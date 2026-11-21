@@ -89,7 +89,10 @@ class BiosSettingTemplateCommandServiceTest {
 
     private static com.example.serverprovision.provisioning.biossetting.vo.ResolvedBiosRegistry resolvedMenu(BiosAttribute... attrs) {
         return new com.example.serverprovision.provisioning.biossetting.vo.ResolvedBiosRegistry(
-                menu(attrs), com.example.serverprovision.provisioning.biossetting.enums.BiosRegistrySource.FILE, null, null, null, null);
+                menu(attrs), com.example.serverprovision.provisioning.biossetting.enums.BiosRegistrySource.TARGET,
+                com.example.serverprovision.provisioning.biossetting.vo.BiosVersionTarget.topBundle(null),
+                com.example.serverprovision.provisioning.biossetting.vo.BiosVersion.of("F44"), "2026-11-21 업로드",
+                com.example.serverprovision.provisioning.biossetting.vo.BiosVersion.of("F44"));
     }
 
     private static BiosSetupMenu menu(BiosAttribute... attrs) {

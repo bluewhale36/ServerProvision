@@ -9,10 +9,13 @@ import com.example.serverprovision.global.redfish.RedfishBiosService;
 import com.example.serverprovision.global.redfish.RedfishRegistry;
 import com.example.serverprovision.global.redfish.RedfishTarget;
 import com.example.serverprovision.global.redfish.RedfishUpdateService;
+import com.example.serverprovision.execution.vo.IpAddressVO;
 import com.example.serverprovision.provisioning.biossetting.entity.BiosRegistrySnapshot;
+import com.example.serverprovision.provisioning.biossetting.enums.BiosMaterialOrigin;
 import com.example.serverprovision.provisioning.biossetting.repository.BiosRegistrySnapshotRepository;
 import com.example.serverprovision.provisioning.biossetting.vo.BiosSettingValues;
 import com.example.serverprovision.provisioning.biossetting.vo.BiosStaleValue;
+import com.example.serverprovision.provisioning.biossetting.vo.BiosVersion;
 import com.example.serverprovision.provisioning.domain.vo.BiosAttributeName;
 import com.example.serverprovision.provisioning.domain.vo.BiosAttributeValue;
 import com.example.serverprovision.provisioning.parser.BiosRegistryParser;
@@ -62,7 +65,7 @@ public class BiosRegistryCapturePortImpl implements BiosRegistryCapturePort {
             List<String> violations = toValues(attributes).staleAgainst(registry.attributes()).stream()
                     .map(BiosStaleValue::message)
                     .toList();
-            return new RegistryCheck(true, captured.snapshot().getBiosVersion(), captured.fresh(), violations);
+            return new RegistryCheck(true, captured.snapshot().getBiosVersion().value(), captured.fresh(), violations);
         } catch (RuntimeException e) {
             log.warn("[setting] {} — 레지스트리 채집 · 대조 불가, BMC 판정에 맡김 : {}", guestServerId, e.getMessage());
             return RegistryCheck.unavailable();
@@ -87,32 +90,31 @@ public class BiosRegistryCapturePortImpl implements BiosRegistryCapturePort {
         if (detail == null || detail.getBoardModel() == null) {
             return null;
         }
-        String version = updateService.firmwareInventory(target, FirmwareAxis.BIOS.getInventoryMember())
+        String reported = updateService.firmwareInventory(target, FirmwareAxis.BIOS.getInventoryMember())
                 .path("Version").asString("").trim();
-        if (version.isBlank()) {
+        if (reported.isBlank()) {
             return null;
         }
+        BiosVersion version = BiosVersion.of(reported);
         Long boardId = detail.getBoardModel().getId();
         Optional<BiosRegistrySnapshot> existing = snapshotRepository.findByBoardModel_IdAndBiosVersion(boardId, version);
-        if (existing.isPresent()) {
+        if (existing.isPresent() && !existing.get().getOrigin().replaceableBy(BiosMaterialOrigin.CAPTURED)) {
             return new Captured(existing.get(), false);
         }
         RedfishRegistry registry = biosService.registry(target);
         int count = registryParser.parse(new ByteArrayInputStream(registry.rawJson().getBytes(StandardCharsets.UTF_8)))
                 .attributes().size();
-        BiosRegistrySnapshot snapshot = BiosRegistrySnapshot.builder()
-                .boardModel(detail.getBoardModel())
-                .biosVersion(version)
-                .capturedAt(LocalDateTime.now())
-                .sourceBmcIp(target.bmcIp())
-                .guestServerId(guestServerId)
-                .attributeCount(count)
-                .registryJson(registry.rawJson())
-                .build();
+        // S23-2-1 — 같은 버전의 업로드본은 BMC 채집본으로 바꾼다(채집본이 그 버전의 정본). 행은 불변이라 지우고 새로 넣는다.
+        existing.ifPresent(uploaded -> {
+            snapshotRepository.delete(uploaded);
+            snapshotRepository.flush();
+        });
+        BiosRegistrySnapshot snapshot = BiosRegistrySnapshot.captured(detail.getBoardModel(), version, LocalDateTime.now(),
+                IpAddressVO.of(target.bmcIp()), guestServerId, count, registry.rawJson());
         try {
             BiosRegistrySnapshot saved = snapshotRepository.saveAndFlush(snapshot);
-            log.info("[setting] {} — BIOS 레지스트리 채집 : board={}, version={}, attributes={}, bmc={}",
-                    guestServerId, detail.getBoardModel().getModelName(), version, count, target.bmcIp());
+            log.info("[setting] {} — BIOS 레지스트리 채집 : board={}, version={}, attributes={}, bmc={}, replacedUpload={}",
+                    guestServerId, detail.getBoardModel().getModelName(), version, count, target.bmcIp(), existing.isPresent());
             return new Captured(saved, true);
         } catch (DataIntegrityViolationException raced) {
             // 같은 (보드, 버전)을 다른 게스트가 먼저 적립했다 — 그것을 쓴다.

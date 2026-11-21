@@ -10,7 +10,6 @@ import com.example.serverprovision.management.board.entity.BoardModel;
 import com.example.serverprovision.management.board.repository.BoardModelRepository;
 import com.example.serverprovision.provisioning.biossetting.dto.response.BiosSettingBoardCardResponse;
 import com.example.serverprovision.provisioning.biossetting.vo.BiosSettingValues;
-import com.example.serverprovision.provisioning.config.BiosResourceProperties;
 import com.example.serverprovision.provisioning.domain.BiosAttribute;
 import com.example.serverprovision.provisioning.domain.BiosAttributeControl;
 import com.example.serverprovision.provisioning.domain.BiosPage;
@@ -24,9 +23,7 @@ import com.example.serverprovision.provisioning.domain.vo.IntegerBounds;
 import com.example.serverprovision.provisioning.domain.vo.PageId;
 import com.example.serverprovision.provisioning.dto.response.BiosSetupPageResponse;
 import com.example.serverprovision.provisioning.dto.response.BiosWidgetRowResponse;
-import com.example.serverprovision.provisioning.exception.BiosBoardNotFoundException;
 import com.example.serverprovision.provisioning.service.BiosRedfishPayloadAssembler;
-import com.example.serverprovision.provisioning.service.BiosSetupLoader;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -42,11 +39,12 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 
 /**
  * U2-2-2 CP4 — 상세(재조인 그룹·stale·Redfish 프리뷰·degraded) + 수정 편집기 overlay 단위 테스트.
- * 재조인·조립 로직이 실제로 실행되도록 registry/조립기는 실 인스턴스, repository/loader 만 mock.
+ * 재조인·조립 로직이 실제로 실행되도록 조립기는 실 인스턴스, repository 와 해석기(S23-2-1 부터 따로 시험)만 mock.
  */
 @ExtendWith(MockitoExtension.class)
 class BiosSettingTemplateQueryServiceTest {
@@ -54,26 +52,32 @@ class BiosSettingTemplateQueryServiceTest {
     @Mock BiosSettingTemplateRepository repository;
     @Mock com.example.serverprovision.provisioning.biossetting.BiosSettingTemplateUsageChecker usageChecker;
     @Mock BoardModelRepository boardModelRepository;
-    @Mock BiosSetupLoader loader;
-    @Mock com.example.serverprovision.provisioning.biossetting.repository.BiosRegistrySnapshotRepository snapshotRepository;
-    @Mock com.example.serverprovision.management.bios.repository.BiosRepository biosRepository;
+    @Mock BiosRegistryResolver registryResolver;
 
     private BiosSettingTemplateQueryService service;
 
     private static final String BOARD = "MS73-HB1";
 
-    // 카탈로그 존재 판정용 실 properties — MS73-HB1 만 등록(카탈로그 보유), 그 외 미보유.
-    private final BiosResourceProperties properties = new BiosResourceProperties("redfish_materials",
-            List.of(new BiosResourceProperties.Board(BOARD, "r.json", "s.xml")));
+    private static final com.example.serverprovision.provisioning.biossetting.vo.BiosVersion F44 =
+            com.example.serverprovision.provisioning.biossetting.vo.BiosVersion.of("F44");
 
     @BeforeEach
     void setUp() {
-        // 해석기는 실 인스턴스 — 스냅샷 · BIOS 자원 mock 이 비어 있으므로 파일(loader) 폴백으로 종전 시나리오를 그대로 지난다.
-        org.mockito.Mockito.lenient().when(loader.registryFileExists(BOARD)).thenReturn(true);
+        // S23-2-1 — 해석 규칙은 BiosRegistryResolverTest 가 본다. 여기서는 자료가 있는 보드(MS73-HB1)만 편집 가능으로 두고
+        // 조회 서비스의 조립(재조인 · stale · Redfish 미리보기)만 본다.
+        org.mockito.Mockito.lenient().when(registryResolver.available(any(BoardModel.class)))
+                .thenAnswer(inv -> BOARD.equals(((BoardModel) inv.getArgument(0)).getModelName()));
         service = new BiosSettingTemplateQueryService(
-                repository, usageChecker, boardModelRepository,
-                new BiosRegistryResolver(snapshotRepository, biosRepository, properties, loader),
+                repository, usageChecker, boardModelRepository, registryResolver,
                 new BiosRedfishPayloadAssembler(), JsonMapper.builder().build());
+    }
+
+    private void givenMenu(BiosSetupMenu menu) {
+        org.mockito.Mockito.lenient().when(registryResolver.resolve(any(BoardModel.class))).thenReturn(
+                new com.example.serverprovision.provisioning.biossetting.vo.ResolvedBiosRegistry(menu,
+                        com.example.serverprovision.provisioning.biossetting.enums.BiosRegistrySource.TARGET,
+                        com.example.serverprovision.provisioning.biossetting.vo.BiosVersionTarget.topBundle(F44),
+                        F44, "2026-11-21 업로드", F44));
     }
 
     // FK 전환 — BoardModel 은 mock(getId/getModelName/getVendor 만 소비).
@@ -138,7 +142,7 @@ class BiosSettingTemplateQueryServiceTest {
         values.put(BiosAttributeName.of("IIO0012"), BiosAttributeValue.ofLong(500L));
         BiosSettingTemplate fixture = template(values);
         given(repository.findById(1L)).willReturn(Optional.of(fixture));
-        given(loader.load(BOARD)).willReturn(menu(
+        givenMenu(menu(
                 enumAttr("TCG003", "./Advanced/Trusted Computing", true),
                 intAttr("IIO0012", "./Chipset/IIO")));
 
@@ -166,7 +170,7 @@ class BiosSettingTemplateQueryServiceTest {
         values.put(BiosAttributeName.of("IIO0012"), BiosAttributeValue.ofLong(500L));
         BiosSettingTemplate fixture = template(values);
         given(repository.findById(1L)).willReturn(Optional.of(fixture));
-        given(loader.load(BOARD)).willReturn(menu(intAttr("IIO0012", "./Chipset/IIO")));
+        givenMenu(menu(intAttr("IIO0012", "./Chipset/IIO")));
 
         BiosSettingTemplateDetailResponse.RedfishPreview redfish = service.findDetail(1L).redfish();
 
@@ -185,7 +189,7 @@ class BiosSettingTemplateQueryServiceTest {
         values.put(BiosAttributeName.of("OLD0001_Removed"), BiosAttributeValue.ofString("Legacy"));
         BiosSettingTemplate fixture = template(values);
         given(repository.findById(1L)).willReturn(Optional.of(fixture));
-        given(loader.load(BOARD)).willReturn(menu(enumAttr("TCG003", "./Advanced/TC", false)));
+        givenMenu(menu(enumAttr("TCG003", "./Advanced/TC", false)));
 
         BiosSettingTemplateDetailResponse detail = service.findDetail(1L);
 
@@ -206,7 +210,7 @@ class BiosSettingTemplateQueryServiceTest {
         values.put(BiosAttributeName.of("TCG003"), BiosAttributeValue.ofString("Enable"));
         BiosSettingTemplate fixture = template(values);
         given(repository.findById(1L)).willReturn(Optional.of(fixture));
-        given(loader.load(BOARD)).willThrow(new BiosBoardNotFoundException(BOARD));
+        given(registryResolver.available(any(BoardModel.class))).willReturn(false);   // S23-2-1 — 자료 없는 보드
 
         BiosSettingTemplateDetailResponse detail = service.findDetail(1L);
 
@@ -224,14 +228,14 @@ class BiosSettingTemplateQueryServiceTest {
         values.put(BiosAttributeName.of("TCG003"), BiosAttributeValue.ofString("Enable"));
         BiosSettingTemplate fixture = template(values);
         given(repository.findById(1L)).willReturn(Optional.of(fixture));
-        // 편집기 가드와 같은 판정 — 파일이 없으면 available=false. 종전에는 loader.load 가 IO 실패(500)로 샜다.
-        given(loader.registryFileExists(BOARD)).willReturn(false);
+        // 편집기 가드와 같은 판정 — 자료가 없으면 available=false(종전 파일 경로의 IO 실패 500 은 사라졌다).
+        given(registryResolver.available(any(BoardModel.class))).willReturn(false);
 
         BiosSettingTemplateDetailResponse detail = service.findDetail(1L);
 
         assertThat(detail.catalogMissing()).isTrue();
         assertThat(detail.stale()).hasSize(1);
-        org.mockito.Mockito.verify(loader, org.mockito.Mockito.never()).load(org.mockito.ArgumentMatchers.anyString());
+        org.mockito.Mockito.verify(registryResolver, org.mockito.Mockito.never()).resolve(any(BoardModel.class));
     }
 
     @Test
@@ -241,7 +245,7 @@ class BiosSettingTemplateQueryServiceTest {
         values.put(BiosAttributeName.of("TCG003"), BiosAttributeValue.ofString("Enable"));
         BiosSettingTemplate saved = template(values);
         given(repository.findById(1L)).willReturn(Optional.of(saved));
-        given(loader.load(BOARD)).willReturn(menu(
+        givenMenu(menu(
                 enumAttr("TCG003", "./Advanced/TC", false),
                 intAttr("IIO0012", "./Chipset/IIO")));
 
@@ -263,7 +267,7 @@ class BiosSettingTemplateQueryServiceTest {
     void editorView_catalogAvailable_returnsPages() {
         BoardModel withCatalog = boardMock(6L, BOARD);
         given(boardModelRepository.findByIdAndIsDeletedFalse(6L)).willReturn(Optional.of(withCatalog));
-        given(loader.load(BOARD)).willReturn(menu(enumAttr("TCG003", "./Advanced/TC", false)));
+        givenMenu(menu(enumAttr("TCG003", "./Advanced/TC", false)));
 
         BiosSetupPageResponse bios = service.editorView(6L);
 
@@ -280,7 +284,7 @@ class BiosSettingTemplateQueryServiceTest {
         assertThatThrownBy(() -> service.editorView(3L))
                 .isInstanceOf(BiosCatalogNotFoundException.class)
                 .hasMessageContaining("RX1330M6");
-        org.mockito.Mockito.verify(loader, org.mockito.Mockito.never()).load(org.mockito.ArgumentMatchers.anyString());
+        org.mockito.Mockito.verify(registryResolver, org.mockito.Mockito.never()).resolve(any(BoardModel.class));
     }
 
     @Test

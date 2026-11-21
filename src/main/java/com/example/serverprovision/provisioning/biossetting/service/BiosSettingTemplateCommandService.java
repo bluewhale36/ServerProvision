@@ -47,7 +47,7 @@ public class BiosSettingTemplateCommandService {
         // 보드는 management 실데이터(FK) — soft-delete 보드로는 생성 불가(404).
         BoardModel board = boardModelRepository.findByIdAndIsDeletedFalse(request.boardModelId())
                 .orElseThrow(() -> new BoardModelNotFoundException(request.boardModelId()));
-        // 해석된 레지스트리(채집본 우선)로 전건 재검증 — 카탈로그 미보유 보드는 BiosBoardNotFoundException(404, UI 차단의 안전망).
+        // 해석된 레지스트리로 전건 재검증 — 자료 미보유 보드는 BiosCatalogNotFoundException(404, UI 차단의 안전망).
         BiosSetupMenu menu = registryResolver.resolve(board).menu();
         BiosSettingValues values = validateAndCoerce(menu, request.attributes());
 

@@ -1,5 +1,17 @@
 package com.example.serverprovision.management.board.controller;
 
+import static org.mockito.ArgumentMatchers.eq;
+
+import java.util.Map;
+
+import org.springframework.security.test.context.support.WithMockUser;
+
+import com.example.serverprovision.management.board.enums.BoardAction;
+
+import com.example.serverprovision.provisioning.biossetting.dto.response.BoardBiosMaterialsResponse;
+
+import com.example.serverprovision.provisioning.biossetting.service.BiosMaterialQueryService;
+
 import com.example.serverprovision.global.lifecycle.dto.ResourceListQuery;
 import com.example.serverprovision.global.lifecycle.LifecycleStage;
 import com.example.serverprovision.management.board.dto.response.BoardModelResponse;
@@ -52,11 +64,12 @@ class BoardModelMetadataControllerTest {
 
     @MockitoBean BoardModelMetadataService boardModelService;
     @MockitoBean JpaMetamodelMappingContext jpaMetamodelMappingContext;
+    @MockitoBean BiosMaterialQueryService biosMaterialQueryService;
 
     private static BoardModelResponse activeBoard() {
         return new BoardModelResponse(
                 3L, Vendor.ASUS, "P13R-E", "desc",
-                0, 0, 0, true, false, false, LifecycleStage.ACTIVE, null);
+                true, false, false, LifecycleStage.ACTIVE, null);
     }
 
     // ==== 성공 2xx ====================================================
@@ -87,20 +100,83 @@ class BoardModelMetadataControllerTest {
                 .andExpect(content().string(not(containsString("onchange=\"window.location"))));
     }
 
-    // R3-1 (흡수) — 집계/모달 카피에 board-scoped Subprogram(드라이버, 유틸리티) 포함 렌더 검증.
     @Test
-    @DisplayName("GET /management/board — 모달 카피(deprecate 신설 포함) + '호환 자원' 에 드라이버와 유틸리티(subprogramCount) 노출")
-    void renders_subprogramCount_inModalAndConnections() throws Exception {
+    @DisplayName("GET /management/board — 셋째 칸: 하위 자원 개수 · 상세 버튼 · 호환 자원 판 없음, 삭제 확인 문구는 개수 없이(S23-2-1 CP7)")
+    void detailPane_withoutChildCounts() throws Exception {
         BoardModelResponse board = new BoardModelResponse(
                 1L, Vendor.GIGABYTE, "MS03-CE0", "",
-                2, 1, 3, true, false, false, LifecycleStage.ACTIVE, null);
+                true, false, false, LifecycleStage.ACTIVE, null);
         given(boardModelService.findAllGrouped(ResourceListQuery.unfiltered(false))).willReturn(List.of(
                 VendorGroupResponse.of(Vendor.GIGABYTE, List.of(board))));
 
         mvc.perform(get("/management/board"))
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString("드라이버와 유틸리티 3건")))
-                .andExpect(content().string(containsString("함께 사용 중단을 권고합니다")));
+                .andExpect(content().string(containsString("data-resource-extra=\"하위 BIOS, BMC, 드라이버, 유틸리티도 함께 삭제합니다.\"")))
+                .andExpect(content().string(containsString("함께 사용 중단을 권고합니다")))
+                .andExpect(content().string(not(containsString("호환 자원"))))
+                .andExpect(content().string(not(containsString("호환 BIOS"))))
+                .andExpect(content().string(not(containsString(">상세</a>"))));
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    @DisplayName("GET /management/board — 셋째 칸 아래 BIOS 자료 표 · 목표 표지 · 채집본은 [삭제] 없이 사유를 표 아래 한 줄 · 업로드본 [삭제] 는 위험 계열 · [BIOS 자료 추가] 링크(S23-2-1 CP7)")
+    void detailPane_rendersBiosMaterials() throws Exception {
+        BoardModelResponse board = new BoardModelResponse(
+                1L, Vendor.GIGABYTE, "MS73-HB1", "", true, false, false, LifecycleStage.ACTIVE, null);
+        given(boardModelService.findAllGrouped(ResourceListQuery.unfiltered(false))).willReturn(List.of(
+                VendorGroupResponse.of(Vendor.GIGABYTE, List.of(board))));
+        BoardBiosMaterialsResponse.Cell captured = new BoardBiosMaterialsResponse.Cell(11L, "채집", "2026-11-21 10:00",
+                "10.0.0.15", true, "BMC 에서 받은 자료는 지울 수 없습니다.");
+        BoardBiosMaterialsResponse.Cell uploaded = new BoardBiosMaterialsResponse.Cell(12L, "업로드", "2026-11-21 10:05",
+                "ops", false, null);
+        given(biosMaterialQueryService.forBoards(eq(List.of(1L)), any())).willReturn(Map.of(1L,
+                new BoardBiosMaterialsResponse(1L, null,
+                        List.of(new BoardBiosMaterialsResponse.Row("F44", true, true, captured, uploaded),
+                        new BoardBiosMaterialsResponse.Row("F29", false, false, null, null)))));
+
+        mvc.perform(get("/management/board"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString(">BIOS 자료</h3>")))
+                .andExpect(content().string(containsString("<span class=\"n-mono\">F44</span>")))
+                .andExpect(content().string(containsString(">목표</span>")))
+                .andExpect(content().string(containsString("<td>등록</td>")))
+                .andExpect(content().string(containsString("<td>미등록</td>")))
+                .andExpect(content().string(containsString("<p class=\"n-hint n-block-gap-sm\">BMC 에서 받은 자료는 지울 수 없습니다.</p>")))
+                .andExpect(content().string(not(containsString("data-tooltip=\"BMC 에서 받은 자료는 지울 수 없습니다.\""))))
+                .andExpect(content().string(containsString("class=\"n-btn n-btn-sm n-btn-danger\">삭제</button>")))
+                .andExpect(content().string(containsString("data-confirm-material-delete data-resource-label=\"BIOS F44 메뉴 자료\"")))
+                .andExpect(content().string(containsString("id=\"confirmMaterialDeleteModal\"")))
+                .andExpect(content().string(not(containsString("/bios-materials/registry/11/delete"))))
+                .andExpect(content().string(containsString("<div class=\"n-mono\">10.0.0.15</div>")))
+                .andExpect(content().string(containsString("<div>ops</div>")))
+                .andExpect(content().string(containsString("/management/board/1/bios-materials/setup-data/12/delete")))
+                .andExpect(content().string(containsString("<a href=\"/management/board/1/bios-materials/new\"")))
+                .andExpect(content().string(containsString("class=\"n-btn n-btn-sm n-btn-secondary\">BIOS 자료 추가</a>")))
+                .andExpect(content().string(not(containsString("enctype=\"multipart/form-data\""))));
+    }
+
+    @Test
+    @WithMockUser(roles = "USER")
+    @DisplayName("GET /management/board — 일반 사용자: [BIOS 자료 추가] disabled + 사유(감싸개 한 곳), 칸마다 삭제 조작은 그리지 않는다")
+    void detailPane_userBlocked() throws Exception {
+        BoardModelResponse board = new BoardModelResponse(
+                1L, Vendor.GIGABYTE, "MS73-HB1", "", true, false, false, LifecycleStage.ACTIVE, null);
+        given(boardModelService.findAllGrouped(ResourceListQuery.unfiltered(false))).willReturn(List.of(
+                VendorGroupResponse.of(Vendor.GIGABYTE, List.of(board))));
+        BoardBiosMaterialsResponse.Cell uploaded = new BoardBiosMaterialsResponse.Cell(12L, "업로드", "2026-11-21 10:05",
+                "ops", false, null);
+        given(biosMaterialQueryService.forBoards(eq(List.of(1L)), any())).willReturn(Map.of(1L,
+                new BoardBiosMaterialsResponse(1L, BoardAction.MATERIAL_MANAGE.deniedMessage(),
+                        List.of(new BoardBiosMaterialsResponse.Row("F44", true, true, null, uploaded)))));
+
+        mvc.perform(get("/management/board"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("data-tooltip=\"BIOS 자료는 관리자만 올리거나 지울 수 있습니다.\"")))
+                .andExpect(content().string(not(containsString("<span class=\"n-hint\">BIOS 자료는 관리자만"))))
+                .andExpect(content().string(not(containsString("/bios-materials/setup-data/12/delete"))))
+                .andExpect(content().string(containsString("<button type=\"button\" class=\"n-btn n-btn-sm n-btn-secondary\" disabled>BIOS 자료 추가</button>")))
+                .andExpect(content().string(not(containsString("/bios-materials/new"))));
     }
 
     @Test
@@ -228,7 +304,7 @@ class BoardModelMetadataControllerTest {
     void list_trashedBoardWithReferences_rendersDisabledPurge() throws Exception {
         String reason = "이 메인보드 모델을 참조하는 다음 항목이 남아 있어 영구 삭제할 수 없습니다: 등록된 서버 2 대.";
         BoardModelResponse trashed = new BoardModelResponse(
-                7L, Vendor.GIGABYTE, "MS74-HB0", "", 0, 0, 0, false, false, true, LifecycleStage.SOFT_DELETED, reason);
+                7L, Vendor.GIGABYTE, "MS74-HB0", "", false, false, true, LifecycleStage.SOFT_DELETED, reason);
         given(boardModelService.findAllGrouped(any())).willReturn(List.of(VendorGroupResponse.of(Vendor.GIGABYTE, List.of(trashed))));
 
         mvc.perform(get("/management/board").param("includeDeleted", "true"))

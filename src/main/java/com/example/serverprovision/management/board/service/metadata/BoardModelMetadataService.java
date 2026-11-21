@@ -2,8 +2,6 @@ package com.example.serverprovision.management.board.service.metadata;
 
 import com.example.serverprovision.global.lifecycle.dto.ResourceListQuery;
 import com.example.serverprovision.global.lifecycle.LifecycleStage;
-import com.example.serverprovision.management.bios.repository.BiosRepository;
-import com.example.serverprovision.management.bmc.repository.BmcRepository;
 import com.example.serverprovision.management.board.dto.request.BoardModelCreateRequest;
 import com.example.serverprovision.management.board.dto.request.BoardModelUpdateRequest;
 import com.example.serverprovision.management.board.dto.response.BoardModelResponse;
@@ -13,7 +11,6 @@ import com.example.serverprovision.management.board.enums.Vendor;
 import com.example.serverprovision.management.board.exception.DuplicateBoardModelException;
 import com.example.serverprovision.management.board.repository.BoardModelRepository;
 import com.example.serverprovision.management.board.service.purge.BoardModelPurgeGuard;
-import com.example.serverprovision.management.subprogram.repository.SubprogramRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,7 +24,7 @@ import java.util.stream.Collectors;
  * R3-3 — BoardModelService 3분할 중 <b>메타 CRUD·조회</b> 책임.
  *
  * <ul>
- *   <li>findById / findAllGrouped — 조회 (자식 BIOS/BMC/Subprogram 개수 집계 · 휴지통 행의 영구 삭제 차단 사유 포함).</li>
+ *   <li>findById / findAllGrouped — 조회 (휴지통 행의 영구 삭제 차단 사유 포함). 하위 자원 개수는 세지 않는다(S23-2-1 CP7).</li>
  *   <li>create / update — 메타 쓰기. (제조사, 모델명) 이 어떤 상태로든 이미 있으면 거절한다(HF26).</li>
  * </ul>
  *
@@ -35,7 +32,7 @@ import java.util.stream.Collectors;
  * 창의 [그래도 등록] 이 같은 모델을 활성으로 둘 만들거나 [기존 영구 삭제 후 등록] 이 판정 없이 보드를 지웠다.
  * 같은 모델은 복구 · Deprecated 해제 · 영구 삭제 뒤 등록으로 다룬다.</p>
  *
- * <p>lifecycle 상태 전이는 {@code BoardModelLifecycleService}, 자식 repository 는 집계용으로만 사용.</p>
+ * <p>lifecycle 상태 전이는 {@code BoardModelLifecycleService} 가 맡는다.</p>
  */
 @Service
 @RequiredArgsConstructor
@@ -43,20 +40,12 @@ import java.util.stream.Collectors;
 public class BoardModelMetadataService {
 
 	private final BoardModelRepository boardModelRepository;
-	// 자식 자원 개수 집계(toResponse / findAllGrouped) 전용 — cross-feature read.
-	private final BiosRepository biosRepository;
-	private final BmcRepository bmcRepository;
-	private final SubprogramRepository subprogramRepository;
 	private final BoardModelPurgeGuard purgeGuard;
 
 	// ==== 조회 ========================================================
 
 	public BoardModelResponse findById(Long id) {
-		BoardModel board = BoardModelGuards.requireActiveBoard(boardModelRepository, id);
-		int biosCount = biosRepository.findAllByBoardModel_IdAndIsDeletedFalse(id).size();
-		int bmcCount = bmcRepository.findAllByBoardModel_IdAndIsDeletedFalse(id).size();
-		int subprogramCount = subprogramRepository.findAllByBoardModel_IdAndIsDeletedFalse(id).size();
-		return toResponse(board, biosCount, bmcCount, subprogramCount, null);
+		return toResponse(BoardModelGuards.requireActiveBoard(boardModelRepository, id), null);
 	}
 
 	/**
@@ -72,17 +61,6 @@ public class BoardModelMetadataService {
 				.filter(b -> query.matches(b, b.getVendor().getDisplayName(), b.getModelName(), b.getDescription()))
 				.toList();
 
-		List<Long> boardIds = boards.stream().map(BoardModel::getId).toList();
-		Map<Long, Integer> biosCounts = biosRepository.findAllByBoardModel_IdIn(boardIds).stream()
-				.filter(bios -> includeDeleted || !bios.isDeleted())
-				.collect(Collectors.groupingBy(bios -> bios.getBoardModel().getId(), Collectors.summingInt(__ -> 1)));
-		Map<Long, Integer> bmcCounts = bmcRepository.findAllByBoardModel_IdIn(boardIds).stream()
-				.filter(bmc -> includeDeleted || !bmc.isDeleted())
-				.collect(Collectors.groupingBy(bmc -> bmc.getBoardModel().getId(), Collectors.summingInt(__ -> 1)));
-		Map<Long, Integer> subprogramCounts = subprogramRepository.findAllByBoardModel_IdIn(boardIds).stream()
-				.filter(sp -> includeDeleted || !sp.isDeleted())
-				.collect(Collectors.groupingBy(sp -> sp.getBoardModel().getId(), Collectors.summingInt(__ -> 1)));
-
 		Map<Vendor, List<BoardModel>> byVendor = boards.stream().collect(
 				Collectors.groupingBy(BoardModel::getVendor, LinkedHashMap::new, Collectors.toList())
 		);
@@ -93,9 +71,6 @@ public class BoardModelMetadataService {
 						entry.getValue().stream()
 								.map(board -> toResponse(
 										board,
-										biosCounts.getOrDefault(board.getId(), 0),
-										bmcCounts.getOrDefault(board.getId(), 0),
-										subprogramCounts.getOrDefault(board.getId(), 0),
 										// HF26 — 휴지통 행의 [영구 삭제] 사전 차단 사유(서버 가드와 같은 판정). 활성 행은 영구 삭제 버튼이 없다
 										board.isDeleted() ? purgeGuard.reasonFor(board.getId()) : null
 								))
@@ -157,16 +132,12 @@ public class BoardModelMetadataService {
 				.orElse(null);
 	}
 
-	private static BoardModelResponse toResponse(BoardModel board, int biosCount, int bmcCount, int subprogramCount,
-												 String purgeBlockReason) {
+	private static BoardModelResponse toResponse(BoardModel board, String purgeBlockReason) {
 		return new BoardModelResponse(
 				board.getId(),
 				board.getVendor(),
 				board.getModelName(),
 				board.getDescription(),
-				biosCount,
-				bmcCount,
-				subprogramCount,
 				board.isEnabled(),
 				board.isDeprecated(),
 				board.isDeleted(),

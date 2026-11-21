@@ -1,10 +1,6 @@
 package com.example.serverprovision.management.board.service.metadata;
 
 import com.example.serverprovision.global.lifecycle.dto.ResourceListQuery;
-import com.example.serverprovision.management.bios.entity.BoardBIOS;
-import com.example.serverprovision.management.bios.repository.BiosRepository;
-import com.example.serverprovision.management.bmc.entity.BoardBMC;
-import com.example.serverprovision.management.bmc.repository.BmcRepository;
 import com.example.serverprovision.management.board.dto.request.BoardModelCreateRequest;
 import com.example.serverprovision.management.board.dto.request.BoardModelUpdateRequest;
 import com.example.serverprovision.management.board.dto.response.BoardModelResponse;
@@ -15,7 +11,6 @@ import com.example.serverprovision.management.board.exception.BoardModelNotFound
 import com.example.serverprovision.management.board.exception.DuplicateBoardModelException;
 import com.example.serverprovision.management.board.repository.BoardModelRepository;
 import com.example.serverprovision.management.board.service.purge.BoardModelPurgeGuard;
-import com.example.serverprovision.management.subprogram.repository.SubprogramRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -32,7 +27,6 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -42,15 +36,12 @@ import static org.mockito.Mockito.verify;
  *
  * <p>구 {@code BoardModelServiceTest} 의 메타 CRUD / 생성 시나리오를 흡수했다. HF26 에서 등록 중복 확인 창(nudge)을 없애고
  * (제조사, 모델명) 이 어떤 상태로든 있으면 상태별 안내와 함께 거절하도록 바꿨다.
- * 자식 자원 repository 는 개수 집계용으로만 사용하므로 mock 으로 빈 리스트 stub 한다(실제 DB 접근 없음).</p>
+ * 하위 자원 개수는 S23-2-1 CP7 에서 응답에서 뺐다.</p>
  */
 @ExtendWith(MockitoExtension.class)
 class BoardModelMetadataServiceTest {
 
     @Mock BoardModelRepository boardModelRepository;
-    @Mock BiosRepository biosRepository;
-    @Mock BmcRepository bmcRepository;
-    @Mock SubprogramRepository subprogramRepository;
     @Mock BoardModelPurgeGuard purgeGuard;
     @InjectMocks BoardModelMetadataService boardModelService;
 
@@ -64,30 +55,15 @@ class BoardModelMetadataServiceTest {
     // ==== findById ====================================================
 
     @Test
-    @DisplayName("findById(happy) : 활성 보드 + 자식 BIOS/BMC/Subprogram 개수를 집계해 응답한다")
-    void findById_aggregatesChildCounts() {
+    @DisplayName("findById(happy) : 활성 보드를 응답한다(하위 자원 개수는 싣지 않는다)")
+    void findById_returnsActiveBoard() {
         BoardModel board = activeBoard(3L, Vendor.ASUS, "P13R-E");
         given(boardModelRepository.findByIdAndIsDeletedFalse(3L)).willReturn(Optional.of(board));
-        BoardBIOS bios = BoardBIOS.builder().id(11L).boardModel(board).name("b").version("1.0")
-                .isEnabled(true).isDeleted(false).build();
-        BoardBMC bmc = BoardBMC.builder().id(21L).boardModel(board).name("m").version("2.0")
-                .treeRootPath("/fw").legacyFilePath("/fw").boardModelIdMirror(3L)
-                .entrypointRelativePath("flash.nsh").manifestHash("h").markerSignature("s")
-                .fileCount(1).totalBytes(1L).isEnabled(true).isDeleted(false).build();
-        given(biosRepository.findAllByBoardModel_IdAndIsDeletedFalse(3L))
-                .willReturn(List.of(bios));
-        given(bmcRepository.findAllByBoardModel_IdAndIsDeletedFalse(3L))
-                .willReturn(List.of(bmc));
-        given(subprogramRepository.findAllByBoardModel_IdAndIsDeletedFalse(3L))
-                .willReturn(List.of());
 
         BoardModelResponse response = boardModelService.findById(3L);
 
         assertThat(response.id()).isEqualTo(3L);
         assertThat(response.vendor()).isEqualTo(Vendor.ASUS);
-        assertThat(response.biosCount()).isEqualTo(1);
-        assertThat(response.bmcCount()).isEqualTo(1);
-        assertThat(response.subprogramCount()).isZero();
     }
 
     @Test
@@ -102,28 +78,22 @@ class BoardModelMetadataServiceTest {
     // ==== findAllGrouped =============================================
 
     @Test
-    @DisplayName("findAllGrouped : vendor 별 그룹핑 + 자식 개수 집계(boardId 매칭)")
-    void findAllGrouped_groupsByVendorWithCounts() {
+    @DisplayName("findAllGrouped : vendor 별 그룹핑")
+    void findAllGrouped_groupsByVendor() {
         BoardModel asus = activeBoard(1L, Vendor.ASUS, "P13R-E");
         BoardModel giga = activeBoard(2L, Vendor.GIGABYTE, "MS03");
         given(boardModelRepository.findAllByIsDeletedFalseOrderByVendorAscCreatedAtDesc())
                 .willReturn(List.of(asus, giga));
 
-        BoardBIOS asusBios = BoardBIOS.builder().id(11L).boardModel(asus).name("b").version("1.0")
-                .isEnabled(true).isDeleted(false).build();
-        given(biosRepository.findAllByBoardModel_IdIn(anyList())).willReturn(List.of(asusBios));
-        given(bmcRepository.findAllByBoardModel_IdIn(anyList())).willReturn(List.of());
-        given(subprogramRepository.findAllByBoardModel_IdIn(anyList())).willReturn(List.of());
 
         List<VendorGroupResponse> groups = boardModelService.findAllGrouped(ResourceListQuery.unfiltered(false));
 
         assertThat(groups).hasSize(2);
-        // ASUS 그룹의 보드 1건 — BIOS 1, BMC 0
+        // ASUS 그룹의 보드 1건
         VendorGroupResponse asusGroup = groups.stream()
                 .filter(g -> g.vendor() == Vendor.ASUS).findFirst().orElseThrow();
         assertThat(asusGroup.items()).hasSize(1);
-        assertThat(asusGroup.items().get(0).biosCount()).isEqualTo(1);
-        assertThat(asusGroup.items().get(0).bmcCount()).isZero();
+        assertThat(asusGroup.items().get(0).modelName()).isEqualTo("P13R-E");
     }
 
     // ==== create (HF26 — 같은 (제조사, 모델명) 은 상태와 무관하게 거절) ====
@@ -229,9 +199,6 @@ class BoardModelMetadataServiceTest {
         BoardModel active = activeBoard(1L, Vendor.GIGABYTE, "MS04-CE0");
         BoardModel trashed = board(2L, Vendor.GIGABYTE, "MS74-HB0", false, true);
         given(boardModelRepository.findAllByOrderByVendorAscCreatedAtDesc()).willReturn(List.of(active, trashed));
-        given(biosRepository.findAllByBoardModel_IdIn(anyList())).willReturn(List.of());
-        given(bmcRepository.findAllByBoardModel_IdIn(anyList())).willReturn(List.of());
-        given(subprogramRepository.findAllByBoardModel_IdIn(anyList())).willReturn(List.of());
         given(purgeGuard.reasonFor(2L)).willReturn("이 메인보드 모델을 참조하는 다음 항목이 남아 있어 영구 삭제할 수 없습니다: 등록된 서버 1 대.");
 
         List<BoardModelResponse> items = boardModelService.findAllGrouped(ResourceListQuery.unfiltered(true)).getFirst().items();

@@ -1,0 +1,1159 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>S23-2-1 Plan : BIOS 자료 저장소</title>
+<style>
+  :root {
+    --bg:#f6f8fa; --card:#fff; --text:#1f2328; --text-muted:#57606a;
+    --border:#d0d7de; --border-soft:#eaecef;
+    --blue:#0075de; --blue-bg:#e6f0ff; --orange:#dd5b00; --orange-bg:rgba(221,91,0,0.10);
+    --yellow:#C29343; --yellow-bg:#FAF3DD; --green:#1aae39; --green-bg:rgba(26,174,57,0.10);
+    --red:#bf2626; --red-bg:rgba(191,38,38,0.10); --purple:#6f4cdd; --purple-bg:rgba(111,76,221,0.10);
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  }
+  html { -webkit-text-size-adjust:100%; -moz-text-size-adjust:100%; text-size-adjust:100%; }
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif;
+    margin:0; background:var(--bg); color:var(--text); line-height:1.65; font-size:14px; }
+
+  header.page-header { background:linear-gradient(180deg,var(--card) 0%,var(--bg) 100%);
+    border-bottom:1px solid var(--border); padding:18px 24px; position:sticky; top:0; z-index:100; }
+  header h1 { margin:0 0 6px; font-size:20px; font-weight:700; letter-spacing:-0.2px; }
+  .meta { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--text-muted); }
+  .meta strong { color:var(--text); font-weight:600; }
+  .meta a { color:var(--blue); }
+  .v2-badge { background:var(--blue-bg); color:var(--blue); font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; }
+
+  .layout { display:grid; grid-template-columns:240px 1fr; gap:24px; max-width:1300px; margin:0 auto; padding:24px; }
+  main { min-width:0; }
+  nav.toc { position:sticky; top:108px; align-self:start; background:var(--card); border:1px solid var(--border); border-radius:8px; padding:14px 16px; font-size:12px; max-height:calc(100vh - 130px); overflow-y:auto; }
+  nav.toc strong { display:block; margin-bottom:6px; font-size:11px; text-transform:uppercase; color:var(--text-muted); letter-spacing:0.5px; }
+  nav.toc ol { list-style:none; padding:0; margin:0 0 12px; }
+  nav.toc li { padding:3px 0; }
+  nav.toc a { color:var(--text-muted); text-decoration:none; display:block; padding:3px 6px; border-radius:4px; }
+  nav.toc a:hover { background:var(--bg); color:var(--blue); }
+  nav.toc a.preview { color:var(--orange); font-weight:600; }
+  nav.toc .toc-actions { display:flex; gap:6px; flex-wrap:wrap; }
+  nav.toc button { border:1px solid var(--border); background:var(--card); padding:4px 8px; font-size:11px; border-radius:4px; cursor:pointer; flex:1; }
+
+  .filter-box { width:100%; padding:9px 12px; font-size:13px; border:1px solid var(--border); border-radius:6px; margin-bottom:14px; background:var(--card); }
+  .filter-box:focus { outline:2px solid var(--blue); outline-offset:-1px; border-color:var(--blue); }
+
+  details.section { background:var(--card); border:1px solid var(--border); border-radius:8px; margin-bottom:14px; overflow:hidden; }
+  details.section > summary { cursor:pointer; padding:14px 18px; font-size:15px; font-weight:600; list-style:none; user-select:none; display:flex; align-items:center; gap:10px; }
+  details.section > summary::-webkit-details-marker { display:none; }
+  details.section > summary::before { content:'›'; color:var(--text-muted); font-size:18px; transition:transform 0.15s; display:inline-block; width:14px; }
+  details.section[open] > summary::before { transform:rotate(90deg); color:var(--blue); }
+  details.section .body { padding:0 18px 18px; border-top:1px solid var(--border-soft); padding-top:14px; }
+  details.section.preview > summary { background:linear-gradient(90deg,var(--orange-bg) 0%,transparent 60%); }
+
+  h4 { margin:16px 0 6px; font-size:13.5px; color:var(--blue); }
+  h4:first-child { margin-top:0; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; font-size:13px; }
+  th,td { border-bottom:1px solid var(--border-soft); padding:7px 9px; text-align:left; vertical-align:top; }
+  th { background:var(--bg); font-weight:600; font-size:12px; color:var(--text-muted); }
+  tr:last-child td { border-bottom:none; }
+  code { background:var(--bg); padding:1px 5px; border-radius:3px; font-size:0.92em; font-family:var(--mono); }
+  pre { background:var(--bg); padding:12px 14px; border-radius:6px; overflow-x:auto; font-size:12px; font-family:var(--mono); line-height:1.5; }
+  pre code { background:none; padding:0; }
+  .mono { font-family:var(--mono); font-size:0.92em; }
+  ul,ol { padding-left:22px; } li { padding:2px 0; }
+
+  .chip { display:inline-block; padding:1px 7px; border-radius:9px; font-size:11px; font-weight:600; letter-spacing:0.3px; white-space:nowrap; }
+  .chip.cp1{background:var(--blue-bg);color:var(--blue);}  .chip.cp2{background:var(--green-bg);color:var(--green);}
+  .chip.cp3{background:var(--yellow-bg);color:var(--yellow);} .chip.cp4{background:var(--orange-bg);color:var(--orange);}
+  .chip.cp5{background:var(--red-bg);color:var(--red);} .chip.cp6{background:var(--purple-bg);color:var(--purple);}
+  .chip.cp7{background:var(--bg);color:var(--text-muted);}
+  .chip.new{background:var(--green-bg);color:var(--green);} .chip.mod{background:var(--yellow-bg);color:var(--yellow);}
+  .chip.del{background:var(--red-bg);color:var(--red);} .chip.keep{background:var(--bg);color:var(--text-muted);}
+  .chip.dep{background:var(--yellow-bg);color:var(--yellow);}
+
+  .callout { border-left:3px solid var(--blue); background:var(--blue-bg); padding:10px 14px; border-radius:0 6px 6px 0; margin:10px 0; font-size:13px; }
+  .callout.warn { border-color:var(--yellow); background:var(--yellow-bg); }
+  .callout.success { border-color:var(--green); background:var(--green-bg); }
+  .callout ul, .callout ol { margin:6px 0 0; }
+
+  ul.check-list { list-style:none; padding:0; }
+  ul.check-list li { padding:4px 0; }
+  ul.check-list label { cursor:pointer; display:inline-flex; align-items:flex-start; gap:8px; }
+  ul.check-list input[type="checkbox"] { margin-top:4px; cursor:pointer; }
+  ul.check-list label.done span { color:var(--text-muted); text-decoration:line-through; }
+  .hidden { display:none !important; }
+
+
+  /* 🎬 데모 */
+  .ux-wrap { border:1px solid var(--border); border-radius:8px; background:var(--bg); padding:16px; margin:12px 0; }
+  .ux-toolbar { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px; align-items:center; }
+  .ux-toolbar .group-label { font-size:11px; color:var(--text-muted); margin-right:4px; min-width:118px; }
+  .ux-toolbar .seg { padding:5px 12px; font-size:12px; font-weight:600; border:1px solid var(--border); background:var(--card); border-radius:6px; cursor:pointer; font-family:var(--mono); }
+  .ux-toolbar .seg:hover { background:var(--blue-bg); }
+  .ux-toolbar .seg.active { background:var(--blue); color:var(--card); border-color:var(--blue); }
+  .ux-toolbar input[type="text"], .ux-toolbar select { padding:4px 8px; font-size:12px; border:1px solid var(--border); border-radius:5px; background:var(--card); font-family:var(--mono); width:9em; }
+  .ux-toolbar select { width:auto; }
+  .ux-row { display:flex; align-items:center; gap:10px; padding:9px 12px; background:var(--card); border:1px solid var(--border-soft); border-radius:6px; margin-bottom:6px; font-size:13px; }
+  .ux-row.muted { opacity:0.6; }
+  .ux-row .label { flex:1; min-width:0; }
+  .ux-wrap .badge { font-size:10px; padding:2px 7px; border-radius:8px; font-weight:600; white-space:nowrap; }
+  .ux-wrap .badge.on { background:var(--green-bg); color:var(--green); } .ux-wrap .badge.off { background:var(--border-soft); color:var(--text-muted); }
+  .ux-wrap .badge.dep { background:var(--yellow-bg); color:var(--yellow); }
+  .n-demo-btn { padding:4px 11px; font-size:12px; border:1px solid var(--blue); color:var(--blue); background:var(--card); border-radius:5px; cursor:pointer; font-weight:600; }
+  .n-demo-btn:hover:not(:disabled) { background:var(--blue-bg); }
+  .n-demo-btn:disabled { opacity:1; cursor:not-allowed; background:var(--border-soft); border-color:transparent; color:var(--text-muted); }
+  .tip { position:relative; display:inline-block; }
+  .tip[data-tip]:hover::after { content:attr(data-tip); position:absolute; bottom:calc(100% + 7px); left:50%; transform:translateX(-50%);
+    background:var(--text); color:var(--card); font-size:11px; line-height:1.4; padding:7px 10px; border-radius:6px; width:220px; z-index:5; }
+  .ux-caps { font-family:var(--mono); font-size:11.5px; background:var(--card); border:1px solid var(--border-soft); border-radius:6px; padding:10px 12px; margin-top:10px; white-space:pre; overflow-x:auto; }
+  .ux-caps .t { color:var(--red); font-weight:700; } .ux-caps .f { color:var(--green); font-weight:700; }
+  .ux-message { padding:10px 12px; border-radius:6px; font-size:12.5px; min-height:20px; border:1px solid var(--border-soft); background:var(--card); margin-top:10px; overflow-wrap:anywhere; }
+  .ux-message.error { background:var(--red-bg); border-color:var(--red); color:var(--red); }
+  .ux-message.success { background:var(--green-bg); border-color:var(--green); color:var(--green); }
+
+  /* .seq 스윔레인 */
+  .seq { display:grid; grid-template-columns:repeat(4,1fr); gap:0; background:var(--bg); border:1px solid var(--border-soft); border-radius:6px; margin:10px 0; overflow:hidden; }
+  .seq .actor { padding:8px 10px; font-family:var(--mono); font-size:11px; font-weight:700; text-align:center; color:var(--text-muted); background:var(--card); border-bottom:1px solid var(--border-soft); }
+  .seq .actor.a1 { color:var(--blue); } .seq .actor.a2 { color:var(--green); } .seq .actor.a3 { color:var(--orange); } .seq .actor.a4 { color:var(--purple); }
+  .seq .step { padding:6px 12px; font-size:12px; line-height:1.55; border-bottom:1px solid var(--border-soft); }
+  .seq .step.a1 { background:rgba(0,117,222,0.04); } .seq .step.a2 { background:rgba(26,174,57,0.04); } .seq .step.a3 { background:rgba(221,91,0,0.04); } .seq .step.a4 { background:rgba(111,76,221,0.04); }
+
+  @media (max-width:1024px){
+    .layout { grid-template-columns:1fr; gap:16px; padding:16px; }
+    header.page-header { position:static; }
+    nav.toc { position:static; max-height:none; top:auto; }
+    code { overflow-wrap:break-word; }
+    table code { overflow-wrap:anywhere; }
+    td:first-child { word-break:keep-all; }
+    .seq { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  }
+  @media (max-width:600px){
+    body { font-size:13.5px; line-height:1.6; }
+    header.page-header { padding:14px 16px; }
+    header h1 { font-size:17px; line-height:1.35; }
+    .meta { gap:6px 12px; font-size:11px; }
+    .layout { padding:12px; gap:12px; }
+    details.section > summary { padding:12px 14px; font-size:14px; }
+    pre { font-size:11.5px; }
+    .ux-toolbar .group-label { min-width:0; width:100%; margin:0 0 2px; }
+    .ux-row { flex-wrap:wrap; }
+    table { display:block; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    th, td { padding:9px 13px; }
+    th:first-child, td:first-child { white-space:nowrap; }
+    th:not(:first-child), td:not(:first-child) { min-width:15em; }
+    table code { font-size:11px; padding:1px 4px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="page-header">
+<h1>S23-2-1 : BIOS 자료 저장소 (CP1 plan) <span class="v2-badge">S23-2 하위 1 / 4</span></h1>
+<div class="meta">
+<span><strong>슬라이스</strong> S23-2-1 (feature)</span>
+<span><strong>상위</strong> S23-2 메인보드 지원 카탈로그 → S23 지원 대상 카탈로그 고정(토론 종결 11-17)</span>
+<span><strong>패치 항목</strong> 신규 메인보드 등록에 필요한 자원 자동 수집 기능(중간)</span>
+<span><strong>브랜치</strong> <code>feat/S23-2_board-catalog</code> (origin/dev e3962b9)</span>
+<span><strong>Notion</strong> <a href="https://app.notion.com/p/41fef0e868f9817cbe37c9ac231e70a3">S23-2-1</a></span>
+<span><strong>생성</strong> 2026-11-21 09:18 KST</span>
+<span><strong>CP1</strong> 사용자 승인 대기</span>
+</div>
+</header>
+
+<div class="layout">
+<nav class="toc">
+<strong>목차</strong>
+<ol id="toc-list">
+<li><a href="#s0">§0 이 plan 이 바뀐 이유</a></li>
+<li><a href="#s1">§1 현재 상태 (실측)</a></li>
+<li><a href="#s2">§2 요구사항 + 비목표</a></li>
+<li><a href="#s2-preview" class="preview">🎬 미리보기 (라이브 데모)</a></li>
+<li><a href="#s3">§3 URL / 데이터 흐름</a></li>
+<li><a href="#s4">§4 도메인 모델 · 저장 구조 (SSOT)</a></li>
+<li><a href="#s5">§5 12단계 + CP</a></li>
+<li><a href="#s6">§6 Step 8 테스트</a></li>
+<li><a href="#s7">§7 예외 계층</a></li>
+<li><a href="#s8">§8 결정 · Open Questions</a></li>
+<li><a href="#s9">§9 Verification</a></li>
+<li><a href="#s10">§10 Critical Files</a></li>
+<li><a href="#s11">§11 다음 마일스톤</a></li>
+</ol>
+<div class="toc-actions">
+<button id="btn-expand">전부 펴기</button>
+<button id="btn-collapse">전부 접기</button>
+</div>
+</nav>
+
+<main>
+<input type="text" class="filter-box" placeholder="섹션 / 단어 검색 …" id="filter">
+
+<details class="section" id="s0" open>
+<summary>§0. 이 plan 이 바뀐 이유</summary>
+<div class="body">
+<div class="callout warn">
+<b>11-20 S23-2 plan(하위 a · b · c)은 사용자가 반려했다.</b> 빠진 것은 셋이다.
+<ol>
+<li>레지스트리와 SetupData 를 <b>어느 경로로 자동 수집하는지</b></li>
+<li>그 자료를 담을 <b>테이블 DDL 과 구조</b></li>
+<li>BIOS FW 버전과의 위계</li>
+</ol>
+그 plan 에는 틀린 전제가 하나 있었다. "SetupData XML 은 BMC 에서 받을 수 없다" 는 전제다. 실제로는 E3-4(시작 전, 2026-08-28)가 HAR 에서 AMI 웹 API 의 <code>/api/bios-setupdata-status</code> 응답(<code>{"bios_status":1}</code>)을 확인해 두었고, 지금 쓰는 XML 파일은 관리자가 BMC 웹 화면 Network 탭에서 수작업으로 받아 온 것이다. 아직 모르는 것은 내려받기 요청의 정확한 모양뿐이다.
+<br><br>
+그래서 S23-2 를 넷으로 다시 나눴고, 이 plan 은 그 첫째다. 이 저장소가 둘째 이후 수집 경로들의 도착점이므로, 그 경로들도 §1-3 지도에 함께 싣는다.
+</div>
+</div>
+</details>
+
+<details class="section" id="s1" open>
+<summary>§1. 현재 상태 (실측, 11-21)</summary>
+<div class="body">
+<h4>1-1. 사용자 용어 ↔ 코드 객체</h4>
+<table>
+<thead><tr><th>패치 항목의 말</th><th>실제 자료</th><th>코드</th><th>크기(실물 5 벌)</th></tr></thead>
+<tbody>
+<tr><td>Attribute JSON</td><td>BIOS 속성 레지스트리(Redfish AttributeRegistry v1_3_1)</td><td><code>BiosRegistryParser</code> → 속성 정의 · 허용값 · 기본값</td><td>152 ~ 177 KB, 속성 271 ~ 346</td></tr>
+<tr><td>Registry XML</td><td>AMI SetupData XML(BIOS 셋업 메뉴 골격: Page · Control · 계층)</td><td><code>BiosSetupDataParser</code> → <code>BiosSetupMenu</code></td><td>170 ~ 563 KB, UTF-16LE BOM, 선언은 거짓 UTF-8</td></tr>
+</tbody>
+</table>
+<ul>
+<li>두 자료를 합쳐야 편집기 트리가 나온다. 레지스트리만으로 트리를 만드는 안은 E3-4 에서 기각됐다(실기 F44 레지스트리 391 속성 중 <code>MenuPath</code> 있는 것 0 건).</li>
+<li><b>두 파일 모두 안에 BIOS 버전이 없다.</b> 레지스트리의 <code>RegistryVersion</code> 은 5 벌 모두 0.1.0 고정이고, XML 에는 Platform Guid 와 메모리 Handle 뿐이다. 그래서 버전 키는 받는 순간 BMC 펌웨어 인벤토리의 BIOS <code>Version</code>(예: F44)에서 와야 한다.</li>
+<li>패치 항목 적요와 MA6 기록: 같은 보드도 BIOS FW 버전마다 레지스트리 내용이 다르다(실측). XML 도 버전마다 다를 수 있다고 사용자가 적었다.</li>
+</ul>
+
+<h4>1-2. 지금 자료가 사는 곳</h4>
+<table>
+<thead><tr><th>항목</th><th>지금</th></tr></thead>
+<tbody>
+<tr><td>자료 목록</td><td><code>application.properties</code> 190 ~ 206 <code>provisioning.bios.boards[0..4]</code>(key · registry · setup-data), 바인딩 <code>BiosResourceProperties</code>(record) + 빈 설정 클래스 <code>BiosProvisioningConfig</code></td></tr>
+<tr><td>파일 위치</td><td>env <code>PROVISION_BIOS_MATERIALS_DIR</code>(기본 상대경로 redfish_materials, 저장소 밖). 운영은 internal/bios-materials, DPL-2 기록은 "레지스트리 JSON 6 종", 개발자 iCloud 원본은 GIGABYTE 5 보드 × 2 파일</td></tr>
+<tr><td>대조 키</td><td><code>BoardModel.modelName</code> 완전일치(제조사 안 봄), 버전 구분 없음</td></tr>
+<tr><td>레지스트리 채집본</td><td><code>bios_registry_snapshot</code>(E3-3, (보드, BIOS 버전) UNIQUE, <code>registry_json</code> LONGTEXT, FK CASCADE, guest_server_id 소프트 참조)</td></tr>
+<tr><td>채집 시점</td><td>설정 phase BIOS 축 착수 <code>BeginSettingStep</code>(<code>captureAndCheck</code>) · 굽기 반영 확인 직후 <code>VerifyFlashStep</code>(<code>captureIfAbsent</code>). 구현 <code>BiosRegistryCapturePortImpl</code>. 진단 때는 없음</td></tr>
+<tr><td>해석</td><td><code>BiosRegistryResolver.resolve</code>: 목표 버전(<code>BoardBiosCatalog.latestEnabled</code> = 순위 1위 활성 번들) 채집본 → <b>채집 시각 최신</b> 채집본 → 파일. XML 은 언제나 파일</td></tr>
+<tr><td>편집 가능 판정</td><td><code>available</code>: properties 항목 있음 &amp;&amp; (채집본 있음 || 레지스트리 파일 있음)</td></tr>
+<tr><td>로더 캐시</td><td><code>BiosSetupLoader</code> <code>ConcurrentHashMap</code>, 키 boardKey 또는 boardKey#snapshotId, 비우는 동작 없음</td></tr>
+<tr><td>소비처</td><td>템플릿 조회 <code>BiosSettingTemplateQueryService</code>(보드 카드 · 편집기 · 상세) · 템플릿 저장 <code>BiosSettingTemplateCommandService</code> · 할당 판정 <code>BiosTemplateStaleInspector</code>(← <code>AssignmentQueryService</code> · <code>AssignmentCommandService</code>)</td></tr>
+<tr><td>자료를 읽지 않는 곳</td><td>E3-1 BIOS 설정 적용(할당 때 동결한 값 + BMC 실시간 채집 대조)</td></tr>
+</tbody>
+</table>
+
+<h4>1-3. S23-2 전체 수집 지도 (하위 단계 넷이 나눠 만든다)</h4>
+<p><b>경로</b> : 어디서 받는가</p>
+<table>
+<thead><tr><th>경로</th><th>요청 사슬</th><th>받는 것</th><th>버전 출처</th><th>상태</th></tr></thead>
+<tbody>
+<tr><td>P1 Redfish 레지스트리</td><td><code>GET /redfish/v1/Systems/Self/Bios</code> → <code>AttributeRegistry</code> 이름 → <code>GET /redfish/v1/Registries/{이름}</code> → <code>Location[0].Uri</code> → <code>GET</code> 그 URI</td><td>레지스트리 JSON</td><td><code>GET UpdateService/FirmwareInventory/{BIOS 멤버}</code> 의 <code>Version</code></td><td>있음(E3-3, <code>RedfishBiosService.registry</code>)</td></tr>
+<tr><td>P2 AMI 웹 API SetupData</td><td><code>POST /api/session</code>(form 로그인 → CSRF 토큰 + 쿠키) → <code>GET /api/bios-setupdata-status</code>(<code>bios_status</code> 1 = BIOS 가 POST 때 BMC 에 올려 둠) → XML 내려받기(엔드포인트 미확인)</td><td>SetupData XML 바이트</td><td>P1 과 같음</td><td>S23-2-2(선행: BIOS 셋업 화면 HAR 1 회 캡처)</td></tr>
+<tr><td>P3 관리자 업로드</td><td>보드 상세 화면 multipart</td><td>둘 다</td><td>관리자가 입력</td><td><b>S23-2-1(이 plan)</b></td></tr>
+</tbody>
+</table>
+<ul>
+<li>자격: P1 은 <code>BmcCredentialsFallback</code>(표준 → 공장 기본), P2 는 <code>AmiWebClient</code> 세션(같은 BMC · 같은 자가서명 TLS · 같은 자격 후보). P2 는 지금 JSON 만 해석하므로 바이트 응답 메서드를 S23-2-2 가 더한다.</li>
+</ul>
+<p><b>시점</b> : 언제 부르는가</p>
+<table>
+<thead><tr><th>시점</th><th>자리</th><th>무엇을</th><th>하위</th></tr></thead>
+<tbody>
+<tr><td>T1 진단 close 뒤</td><td><code>DiagnoseLinuxExecutor</code> → <code>BmcEndpointDiscoveredEvent</code> → <code>BmcAccountStandardizationLauncher</code>(비동기, AFTER_COMMIT) → 표준화 뒤 같은 스레드에서 수집</td><td>P1 + P2</td><td>S23-2-4</td></tr>
+<tr><td>T2 설정 단계 BIOS 축 착수</td><td><code>BeginSettingStep</code></td><td>P1(있음) + P2</td><td>P2 는 S23-2-2</td></tr>
+<tr><td>T3 굽기 반영 확인 직후</td><td><code>VerifyFlashStep</code></td><td>P1(있음) + P2</td><td>P2 는 S23-2-2</td></tr>
+<tr><td>T4 관리자 온디맨드</td><td>보드 상세 [BMC 에서 자료 받기] → 그 보드의 BMC IP 를 아는 게스트 선택</td><td>P1 + P2</td><td>S23-2-2</td></tr>
+<tr><td>T5 관리자 업로드</td><td>보드 상세</td><td>P3</td><td><b>S23-2-1</b></td></tr>
+</tbody>
+</table>
+<ul>
+<li>전제: 보드 행이 있어야 한다. 처음 보는 모델은 지금 <code>/boot</code> 에서 롤백 → 30 초 재시도라 T1 에 못 간다. 그래서 S23-2-4 가 제조사 일치 시 미검증 보드로 자동 등록한다.</li>
+<li>패치 항목의 "게스트로 프로비저닝하지 않고 자동 수집" 의 답은 T1(진단만 거치고 개시 없음)이다.</li>
+<li>모든 경로가 이 plan 의 저장소(§4)에 같은 키 (보드, BIOS 버전)로 쓴다.</li>
+</ul>
+
+<h4>1-4. 구멍 (코드 판독)</h4>
+<table>
+<thead><tr><th>구멍</th><th>조건</th><th>지금</th><th>이 plan 뒤</th></tr></thead>
+<tbody>
+<tr><td>A</td><td>properties 항목 있음 · 파일 없음 · 채집본 없음</td><td>할당 판정 <code>BiosTemplateStaleInspector</code> 가 <code>BiosResourceLoadException</code> 을 못 잡아 500, 템플릿 저장 500</td><td>자료 없음 = unavailable → 판정 null · 저장 404</td></tr>
+<tr><td>B</td><td>채집본 있음 · XML 파일 없음</td><td>보드 카드 활성인데 편집기 500</td><td>XML 행 없음 = unavailable → 카드 disabled</td></tr>
+<tr><td>C(O-7)</td><td>목표 번들 없음 · 채집본 여럿</td><td>"채집 시각 최신" 이라 낮은 버전(F29)이 F44 대신 정본(E3-3 CP5 B3)</td><td>번들 순위 우선(§4-4)</td></tr>
+<tr><td>D</td><td>정의서가 BIOS 를 지정(SPECIFIED)하거나 굽기 단계가 없는 할당</td><td>할당 판정이 보드 1위 번들 버전으로 대조. 실행은 실제 버전으로 대조해 다른 버전을 봄</td><td>판정 버전(D12)으로 대조(§4-5)</td></tr>
+</tbody>
+</table>
+<ul>
+<li>구멍 D: 할당 판정 <code>BiosTemplateStaleInspector.reasonFor(definitionId, boardModelId)</code> 는 그 할당의 굽기 목표를 받지 않는다. 그래서 resolver 가 보드의 순위 1위 활성 번들 버전으로 판정한다. 정의서가 BIOS 를 F30 으로 지정해도 1위가 F31 이면 F31 기준이고, 반대도 같다. 굽기 단계가 없는 정의서도 1위 번들 기준이다(서버가 실제로 돌리는 버전과 무관).</li>
+<li>실행 단계는 정확하다. <code>BeginSettingStep</code> 이 그 서버의 실제 BIOS 버전 레지스트리를 채집해 대조하고, 위반이면 <code>VALUE_NOT_IN_REGISTRY</code> 로 닫는다(프로비저닝 실패, 자동 재시도 아님). 할당 판정과 실행 판정이 서로 다른 버전을 본다.</li>
+</ul>
+</div>
+</details>
+
+<details class="section" id="s2" open>
+<summary>§2. 요구사항 (확정) + 비목표</summary>
+<div class="body">
+<ol>
+<li>레지스트리 · SetupData 를 (보드, BIOS 버전) 키로 DB 에 둔다.</li>
+<li>코드 배포 없이 화면에서 올린다.</li>
+<li>해석은 버전을 안다(목표 → 번들 순위 → 최근).</li>
+<li>properties · 파일 경로 · env 를 없앤다.</li>
+<li>뒤 하위 단계의 채집이 같은 저장소에 쓸 수 있는 모양(출처 컬럼)을 지금 정한다.</li>
+</ol>
+<div class="callout warn"><b>비 목표</b> :
+<ul>
+<li>P2 채집 · 온디맨드 → S23-2-2</li>
+<li>지원 승인 · 개시 가드 → S23-2-3</li>
+<li>자동 등록 · 진단 채집 → S23-2-4</li>
+<li>BIOS 조건부 주입 하드코딩(<code>BiosConditionalInjection</code>) → 관리 포인트로만 기록</li>
+<li><code>ddl/schema.sql</code> 정리</li>
+</ul>
+</div>
+</div>
+</details>
+
+<details class="section preview" id="s2-preview" open>
+<summary>🎬 미리보기 : 버전별 자료 해석 · 업로드 · 채집 라이브 데모</summary>
+<div class="body">
+<p style="margin-top:0;">MS73-HB1 의 번들 · 자료를 바꿔 가며 어느 버전의 레지스트리 · 메뉴 자료가 골라지는지, 업로드와 채집이 서로를 어떻게 덮는지, 역할별로 무엇이 막히는지 본다. 후보 첫 자리(목표)는 '판정 자리 · BIOS 축' 이 정한다: 편집기 = 1위 번들, 할당 판정 = 판정 버전(§4-5). 업로드는 권한 → 버전 → 형식 → 채집본 순. <b>화면 · direct POST 흉내</b> 전환으로 disabled 와 서버 거절이 같은 함수에서 나오는 것을 비교한다.</p>
+
+<div class="ux-wrap">
+<div class="ux-toolbar">
+<span class="group-label">원클릭 시나리오 :</span>
+<button class="n-demo-btn" onclick="demoPreset(1)">① 배포 직후</button>
+<button class="n-demo-btn" onclick="demoPreset(2)">② 기존 자료 이관</button>
+<button class="n-demo-btn" onclick="demoPreset(3)">③ 새 번들 F46 1위</button>
+<button class="n-demo-btn" onclick="demoPreset(4)">④ F46 서버 채집</button>
+<button class="n-demo-btn" onclick="demoPreset(5)">⑤ 403 · 409</button>
+<button class="n-demo-btn" onclick="demoPreset(6)">⑥ F30 지정 정의서</button>
+<button class="n-demo-btn" onclick="demoPreset(0)">처음 상태</button>
+</div>
+<div class="ux-toolbar">
+<span class="group-label">판정 자리 · BIOS 축 :</span>
+<button class="seg" data-group="axis" data-value="EDITOR" onclick="demoSet('axis','EDITOR')">편집기(할당 없음)</button>
+<button class="seg" data-group="axis" data-value="LATEST" onclick="demoSet('axis','LATEST')">최신</button>
+<button class="seg" data-group="axis" data-value="SPECIFIED" onclick="demoSet('axis','SPECIFIED')">지정 버전</button>
+<button class="seg" data-group="axis" data-value="NO_FLASH" onclick="demoSet('axis','NO_FLASH')">굽기 없음</button>
+<button class="seg" data-group="axis" data-value="AXIS_OFF" onclick="demoSet('axis','AXIS_OFF')">축 비활성</button>
+</div>
+<div class="ux-toolbar">
+<span class="group-label">지정 · 서버 현재 :</span>
+<input type="text" id="demo-specver" value="F30" aria-label="정의서 지정 버전" oninput="demoRender()">
+<input type="text" id="demo-curver" value="F44" aria-label="서버 현재 BIOS 버전(비우면 미상)" oninput="demoRender()">
+</div>
+<div class="ux-toolbar">
+<span class="group-label">사용자 역할 :</span>
+<button class="seg" data-group="role" data-value="USER" onclick="demoSet('role','USER')">일반</button>
+<button class="seg" data-group="role" data-value="ADMIN" onclick="demoSet('role','ADMIN')">관리자</button>
+<button class="seg" data-group="role" data-value="SUPER_ADMIN" onclick="demoSet('role','SUPER_ADMIN')">최고 관리자</button>
+</div>
+<div class="ux-toolbar">
+<span class="group-label">버튼 차단 :</span>
+<button class="seg" data-group="mode" data-value="SCREEN" onclick="demoSet('mode','SCREEN')">화면(disabled 적용)</button>
+<button class="seg" data-group="mode" data-value="DIRECT" onclick="demoSet('mode','DIRECT')">direct POST 흉내</button>
+</div>
+
+<h4>BIOS 번들 (BoardBIOS · 순위 · 활성)</h4>
+<div class="ux-toolbar">
+<span class="group-label">번들 추가 :</span>
+<input type="text" id="demo-newbundle" value="F46" aria-label="새 번들 버전">
+<button class="n-demo-btn" onclick="demoAddBundle()">1위로 추가</button>
+</div>
+<div id="demo-bundles"></div>
+
+<h4>BIOS 자료 표 (행 = BIOS 버전, 후보 순서)</h4>
+<div id="demo-materials"></div>
+
+<div class="ux-toolbar">
+<span class="group-label">[업로드] :</span>
+<select id="demo-kind" aria-label="자료 종류" onchange="demoRender()">
+<option value="REGISTRY">레지스트리</option>
+<option value="SETUP_DATA">메뉴 자료</option>
+</select>
+<input type="text" id="demo-version" value="F44" aria-label="BIOS 버전" oninput="demoRender()">
+<button class="seg" data-group="file" data-value="OK" onclick="demoSet('file','OK')">파일 정상</button>
+<button class="seg" data-group="file" data-value="BROKEN" onclick="demoSet('file','BROKEN')">파일 깨짐</button>
+<button class="seg" data-group="file" data-value="EMPTY" onclick="demoSet('file','EMPTY')">빈 파일</button>
+<button class="seg" data-group="file" data-value="LARGE" onclick="demoSet('file','LARGE')">9 MB</button>
+<span id="demo-upload-btn"></span>
+</div>
+<div class="ux-toolbar">
+<span class="group-label">[BMC 채집 흉내] :</span>
+<input type="text" id="demo-capver" value="F46" aria-label="BMC 가 보고한 BIOS 버전">
+<button class="n-demo-btn" onclick="demoCapture()">레지스트리 채집</button>
+</div>
+
+<h4>해석 결과</h4>
+<div id="demo-card"></div>
+<div class="ux-caps" id="demo-caps"></div>
+<div class="ux-message" id="demo-message"></div>
+</div>
+
+<h4>판정 함수 (데모가 실제로 실행하는 원문)</h4>
+<pre id="demo-src"></pre>
+<div class="callout success"><b>드리프트 0</b> : 위 원문은 실행 중인 함수 본문(<code>Function.prototype.toString</code>)이다. 서버 메서드와 같은 이름 · 같은 순서이고, Step 8 단위 테스트가 프리셋을 기대값으로 쓴다(§6).</div>
+</div>
+</details>
+
+<details class="section" id="s3">
+<summary>§3. URL / 데이터 흐름</summary>
+<div class="body">
+<table>
+<thead><tr><th>메서드 · URL</th><th>하는 일</th><th>권한</th></tr></thead>
+<tbody>
+<tr><td><code>GET /management/board/{id}</code></td><td>모델 상세(신설): 기본 정보 + BIOS 자료 표 + 업로드 폼</td><td>로그인</td></tr>
+<tr><td><code>POST /management/board/{id}/bios-materials</code></td><td>multipart: kind(REGISTRY · SETUP_DATA) · biosVersion · file. 같은 (보드, 버전, 종류)의 업로드본은 교체</td><td>관리자 이상</td></tr>
+<tr><td><code>POST /management/board/{id}/bios-materials/{kind}/{materialId}/delete</code></td><td>업로드본 삭제(채집본은 409)</td><td>관리자 이상</td></tr>
+<tr><td>(기존) <code>GET /provisioning/bios-setting/**</code></td><td>편집기 · 카드 · 상세: 해석 결과 사용, 경로 변화 없음</td><td>기존</td></tr>
+</tbody>
+</table>
+<ul>
+<li>업로드 검사 순서는 <b>권한(403) → 버전(400) → 형식(400) → 채집본 충돌(409)</b>이다. 11-20 1차 판정 5 의 "권한 먼저" 와 같은 원칙이다. 일반 사용자가 깨진 파일을 올려도 403 이고, 권한 없는 요청은 파싱 비용을 쓰지 않는다.</li>
+<li>삭제 검사 순서는 <code>BiosMaterialPolicy.deleteBlockReason</code> 의 권한(403) → 채집본(409)이다.</li>
+<li>휴지통 보드는 상세 · 업로드 · 삭제 모두 URL 조회에서 404(<code>BoardModelNotFoundException</code>).</li>
+<li>목록에서 모델 이름이 상세로 가는 링크가 된다(Miller 열의 모델 항목).</li>
+</ul>
+
+<h4>① 업로드</h4>
+<div class="seq">
+<div class="actor a1">브라우저</div><div class="actor a2">BoardModelDetailController</div><div class="actor a3">BiosMaterialCommandService</div><div class="actor a4">파서 · 정책 · Repository</div>
+<div class="step a1">상세 화면 업로드 폼 제출(multipart: kind · biosVersion · file)</div><div class="step a2"><code>POST /management/board/{id}/bios-materials</code>, 휴지통 보드면 404</div><div class="step a3"></div><div class="step a4"></div>
+<div class="step a1"></div><div class="step a2"><code>upload(boardId, kind, version, file, actor)</code></div><div class="step a3">수신</div><div class="step a4"></div>
+<div class="step a1"></div><div class="step a2"></div><div class="step a3">① 권한</div><div class="step a4"><code>BiosMaterialPolicy.uploadBlockReason</code> 의 권한 판정. 일반 사용자면 <code>BoardAccessDeniedException</code> 403</div>
+<div class="step a1"></div><div class="step a2"></div><div class="step a3">② 버전</div><div class="step a4"><code>BiosVersion.parse</code>(공백 · 허용 문자 · 64 자). 실패면 <code>BiosMaterialFormatException</code> 400</div>
+<div class="step a1"></div><div class="step a2"></div><div class="step a3">③ 형식</div><div class="step a4">빈 파일 · 8 MB · <code>BiosMaterialKind</code> 상수별 파서 호출. 실패면 <code>BiosMaterialFormatException</code> 400</div>
+<div class="step a1"></div><div class="step a2"></div><div class="step a3">④ 채집본 충돌</div><div class="step a4"><code>BiosMaterialPolicy.uploadBlockReason</code> 의 채집본 판정. 같은 키에 CAPTURED 행이면 <code>BiosMaterialConflictException</code> 409</div>
+<div class="step a1"></div><div class="step a2"></div><div class="step a3">저장(교체면 삭제 후 삽입, 한 트랜잭션)</div><div class="step a4">해당 종류의 스냅샷 Repository</div>
+<div class="step a1">상세 화면 + flash</div><div class="step a2">상세로 redirect + flash</div><div class="step a3"></div><div class="step a4"></div>
+</div>
+
+<h4>② 채집 (기존 <code>BiosRegistryCapturePortImpl.capture</code>)</h4>
+<div class="seq">
+<div class="actor a1">실행 엔진(BeginSettingStep · VerifyFlashStep)</div><div class="actor a2">BiosRegistryCapturePortImpl</div><div class="actor a3">BMC(Redfish)</div><div class="actor a4">BiosRegistrySnapshotRepository</div>
+<div class="step a1"><code>captureAndCheck</code> · <code>captureIfAbsent</code></div><div class="step a2"><code>capture(guestServerId, target)</code></div><div class="step a3"></div><div class="step a4"></div>
+<div class="step a1"></div><div class="step a2">버전 판독</div><div class="step a3">FirmwareInventory BIOS <code>Version</code></div><div class="step a4"></div>
+<div class="step a1"></div><div class="step a2">같은 키 행 조회</div><div class="step a3"></div><div class="step a4"><code>findByBoardModel_IdAndBiosVersion</code></div>
+<div class="step a1"></div><div class="step a2">행 없음 → 채집 저장</div><div class="step a3">레지스트리 사슬(P1)</div><div class="step a4"><code>captured(...)</code> 삽입</div>
+<div class="step a1"></div><div class="step a2">UPLOADED 행 → 채집본으로 교체</div><div class="step a3">레지스트리 사슬(P1)</div><div class="step a4">삭제 후 <code>captured(...)</code> 삽입</div>
+<div class="step a1"></div><div class="step a2">CAPTURED 행 → 건너뜀(종전)</div><div class="step a3"></div><div class="step a4"></div>
+</div>
+
+<h4>③ 해석</h4>
+<div class="seq">
+<div class="actor a1">소비처</div><div class="actor a2">BiosRegistryResolver</div><div class="actor a3">Repository(요약 projection)</div><div class="actor a4">BiosSetupLoader</div>
+<div class="step a1">템플릿 조회 · 저장(1위 번들) · 할당 판정(<code>ExpectedBiosVersion</code>)</div><div class="step a2"><code>resolve(board, targetVersion)</code></div><div class="step a3"></div><div class="step a4"></div>
+<div class="step a1"></div><div class="step a2">후보 순서 <code>candidateVersions</code></div><div class="step a3">번들 목록 + 두 종류 <code>BiosMaterialSummary</code>(본문 제외)</div><div class="step a4"></div>
+<div class="step a1"></div><div class="step a2">레지스트리 행 · XML 행 결정, 하나라도 없으면 unavailable</div><div class="step a3">고른 두 행만 본문 조회</div><div class="step a4"></div>
+<div class="step a1"></div><div class="step a2"></div><div class="step a3"></div><div class="step a4"><code>load(registrySnapshot, setupDataSnapshot)</code>, 캐시 키 <code>registryId:setupDataId</code></div>
+<div class="step a1"><code>ResolvedBiosRegistry</code> 수신, <code>label()</code> 배지</div><div class="step a2"><code>ResolvedBiosRegistry</code> 조립</div><div class="step a3"></div><div class="step a4"><code>BiosSetupMenu</code></div>
+</div>
+</div>
+</details>
+
+<details class="section" id="s4">
+<summary>§4. 도메인 모델 · 저장 구조 (SSOT)</summary>
+<div class="body">
+<h4>4-1. 위계 결정</h4>
+<pre>BoardModel (vendor, model_name)
+ ├─ BoardBIOS            (version, version_rank)   ← 굽기 번들. 파일 트리 + 마커 (기존, 무변경)
+ ├─ BiosRegistrySnapshot (bios_version, origin)    ← 레지스트리 JSON (기존 테이블 + 컬럼 2)
+ └─ BiosSetupDataSnapshot(bios_version, origin)    ← SetupData XML (신규)
+        세 자식은 FK 로 서로 묶지 않고 같은 '버전 문자열' 로 나란히 선다</pre>
+<ul>
+<li>버전 문자열은 BMC 가 보고하는 표기 그대로(예 F44). <code>BoardBIOS.version</code> 도 같은 표기라 문자열 일치로 대조한다(E3-3 이 이미 이렇게 대조).</li>
+<li>두 스냅샷 엔티티의 버전은 VO <code>BiosVersion</code>(D11)으로 든다. 컬럼은 같은 varchar 이고 JPA <code>AttributeConverter</code> 가 잇는다. <code>BoardBIOS.version</code> 의 String 은 이 하위 밖이라 그대로 두고, 대조는 <code>BiosVersion.matches(String)</code> 로 한다.</li>
+</ul>
+
+<h4>4-2. DDL 전문 : <code>ddl/S23-2-1_bios_materials.sql</code></h4>
+<pre>-- S23-2-1, BIOS 자료 저장소: 레지스트리 채집본에 출처를 더하고 SetupData XML 테이블을 만든다.
+-- 적용: 앱 jar 와 같은 순간에. 다시 적용해도 안전하다(IF NOT EXISTS).
+-- 출처 컬럼은 ENUM 이 아니라 varchar 다: ddl-auto=update 로 만든 스키마의 enum CHECK 함정(MA8 실측)을 피한다.
+-- 검증: SHOW CREATE TABLE bios_registry_snapshot; SHOW CREATE TABLE bios_setup_data_snapshot;
+
+ALTER TABLE `bios_registry_snapshot`
+  ADD COLUMN IF NOT EXISTS `origin` varchar(16) NOT NULL DEFAULT 'CAPTURED'
+    COMMENT 'S23-2-1 BiosMaterialOrigin: CAPTURED(BMC 채집) UPLOADED(관리자 업로드)' AFTER `bios_version`,
+  ADD COLUMN IF NOT EXISTS `uploaded_by` varchar(64) DEFAULT NULL
+    COMMENT 'S23-2-1 업로드한 사용자 이름(채집본은 NULL)' AFTER `guest_server_id`;
+
+CREATE TABLE IF NOT EXISTS `bios_setup_data_snapshot` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `board_model_id` bigint(20) NOT NULL,
+  `bios_version` varchar(64) NOT NULL,
+  `origin` varchar(16) NOT NULL COMMENT 'BiosMaterialOrigin',
+  `captured_at` datetime(6) NOT NULL COMMENT '채집 시각 또는 업로드 시각',
+  `source_bmc_ip` varchar(15) DEFAULT NULL COMMENT '채집본만',
+  `guest_server_id` uuid DEFAULT NULL COMMENT '채집본만, 소프트 참조',
+  `uploaded_by` varchar(64) DEFAULT NULL COMMENT '업로드본만',
+  `file_name` varchar(255) DEFAULT NULL COMMENT '업로드 원본 파일 이름',
+  `page_count` int(11) NOT NULL COMMENT '파싱한 Page 수(형식 검사 결과, 목록 표시용)',
+  `content_sha256` char(64) NOT NULL,
+  `content` longblob NOT NULL COMMENT '원본 바이트 그대로(UTF-16LE BOM 보존, 파서가 BOM 으로 인코딩을 판별)',
+  `created_at` datetime(6) NOT NULL,
+  `updated_at` datetime(6) NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_bios_setup_data_snapshot_board_version` (`board_model_id`,`bios_version`),
+  CONSTRAINT `fk_bios_setup_data_snapshot_board_model` FOREIGN KEY (`board_model_id`)
+    REFERENCES `board_model` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;</pre>
+<ul>
+<li>기존 bios_registry_snapshot 행은 DEFAULT 로 전부 CAPTURED 가 된다. 지금까지 모든 행이 BMC 채집이므로 사실과 같다.</li>
+<li>FK CASCADE 는 E3-3 스냅샷과 같다. HF26 의 RESTRICT 는 파일 트리를 가진 자식(번들)용이고, 자료 행은 파일이 없어 보드 영구 삭제와 함께 사라져도 된다.</li>
+<li>업로드본 레지스트리는 <code>registry_json</code> 에 UTF-8 문자열로, <code>attribute_count</code> 는 파서 결과로, <code>source_bmc_ip</code> · <code>guest_server_id</code> 는 NULL 로 든다.</li>
+<li>크기: XML 최대 563 KB, 레지스트리 177 KB. MariaDB <code>max_allowed_packet</code> 16 MB(로컬 10.11.11 실측). 업로드 상한은 앱에서 8 MB. 전역 multipart 상한 15 GB 는 ISO 용이라 별도 검사가 필요하다.</li>
+<li>배포 점검 SQL(읽기 전용): 운영에 이미 채집본이 있는 보드는 레지스트리 업로드가 필요 없다.</li>
+</ul>
+<pre>SELECT b.model_name, s.bios_version, s.captured_at
+  FROM bios_registry_snapshot s JOIN board_model b ON b.id = s.board_model_id
+ ORDER BY 1, 3;</pre>
+
+<h4>4-3. 객체</h4>
+<table>
+<thead><tr><th>객체</th><th>종류</th><th>내용</th></tr></thead>
+<tbody>
+<tr><td><code>BiosMaterialOrigin</code></td><td><span class="chip new">enum</span></td><td>CAPTURED("채집") · UPLOADED("업로드"). <code>replaceableBy(BiosMaterialOrigin incoming)</code>: CAPTURED 는 못 바뀜(정본), UPLOADED 는 둘 다에게 바뀜</td></tr>
+<tr><td><code>BiosMaterialKind</code></td><td><span class="chip new">enum</span></td><td>REGISTRY("레지스트리") · SETUP_DATA("메뉴 자료"). URL 경로 변수 · 폼 값 · 형식 검사(상수별 파서 호출)</td></tr>
+<tr><td><code>BiosVersion</code></td><td><span class="chip new">VO</span></td><td>record(<code>provisioning.biossetting.vo</code> 또는 <code>management.bios.vo</code>). <code>parse</code> = 공백 · <code>[A-Za-z0-9._-]</code> · 64 자 검증 SSOT. <code>AttributeConverter</code> 로 같은 varchar. <code>matches(String)</code> 로 <code>BoardBIOS.version</code> 대조</td></tr>
+<tr><td><code>IpAddressVO</code> + <code>IpAddressConverter</code></td><td><span class="chip keep">재사용</span></td><td>기존(<code>execution.vo</code> · <code>execution.converter</code>). 두 스냅샷의 <code>source_bmc_ip</code>. 컬럼 무변경</td></tr>
+<tr><td><code>BiosRegistrySnapshot</code></td><td><span class="chip mod">엔티티</span></td><td><code>origin</code> · <code>uploadedBy</code>, 버전 <code>BiosVersion</code> · IP <code>IpAddressVO</code>, 팩토리 <code>captured(...)</code> · <code>uploaded(...)</code>. 불변(교체 = 삭제 후 삽입)</td></tr>
+<tr><td><code>BiosSetupDataSnapshot</code></td><td><span class="chip new">엔티티</span></td><td><code>provisioning.biossetting.entity</code>. §4-2 컬럼, 같은 VO · 팩토리, 불변</td></tr>
+<tr><td><code>BiosSetupDataSnapshotRepository</code></td><td><span class="chip new">신규</span></td><td><code>findByBoardModel_IdAndBiosVersion</code> · <code>existsByBoardModel_Id</code> · 요약 projection 목록</td></tr>
+<tr><td><code>BiosRegistrySnapshotRepository</code></td><td><span class="chip mod">수정</span></td><td>요약 projection 목록. <code>findFirstByBoardModel_IdOrderByCapturedAtDesc</code> 삭제(후보 순서가 대체)</td></tr>
+<tr><td><code>BiosMaterialSummary</code></td><td><span class="chip new">projection</span></td><td>id · biosVersion · origin · capturedAt · sourceBmcIp · uploadedBy · fileName · count. 상세 표와 후보 순서가 씀(LONGTEXT · LONGBLOB 안 읽음)</td></tr>
+<tr><td><code>BiosRegistryResolver</code></td><td><span class="chip mod">수정</span></td><td>파일 · <code>BiosResourceProperties</code> 의존 삭제. 시그니처는 §4-5</td></tr>
+<tr><td><code>ExpectedBiosVersion</code> · <code>BiosTemplateStaleInspector</code></td><td><span class="chip new">신규</span> · <span class="chip mod">수정</span></td><td>§4-5</td></tr>
+<tr><td><code>BiosRegistrySource</code></td><td><span class="chip mod">enum</span></td><td>SNAPSHOT_TARGET → TARGET(이름 변경) · SNAPSHOT_LATEST → FALLBACK(이름 변경 + 의미 확장: 번들 순위 · 최근) · FILE 삭제. 배지 조립은 이 enum, 채집 · 업로드 구분은 <code>BiosMaterialOrigin</code></td></tr>
+<tr><td><code>ResolvedBiosRegistry</code></td><td><span class="chip mod">record</span></td><td>menu · source · 레지스트리 요약 · 메뉴 자료 요약 · targetVersion. <code>label()</code> 이 다른 메뉴 자료 버전을 덧붙임</td></tr>
+<tr><td><code>BiosSetupLoader</code></td><td><span class="chip mod">수정</span></td><td><code>load(registrySnapshot, setupDataSnapshot)</code> 하나, 파일 IO 삭제. 캐시 키 <code>registryId:setupDataId</code>(교체 = 새 id → 자연 무효화)</td></tr>
+<tr><td><code>BiosMaterialCommandService</code></td><td><span class="chip new">신규</span></td><td>management.board 또는 provisioning.biossetting.service. <code>upload(boardId, kind, version, file, actor)</code> · <code>delete(boardId, kind, materialId, actor)</code></td></tr>
+<tr><td><code>BiosMaterialQueryService</code></td><td><span class="chip new">신규</span></td><td>상세 표: 후보 순서대로 행(버전 · 번들 있음 · 두 요약 · 목표 표지)</td></tr>
+<tr><td><code>BiosMaterialPolicy</code></td><td><span class="chip new">판정</span></td><td><code>uploadBlockReason</code> · <code>deleteBlockReason</code>, 권한 → 채집본. 버튼 disabled 와 서버 가드가 공유</td></tr>
+<tr><td><code>BiosRegistryCapturePortImpl</code></td><td><span class="chip mod">수정</span></td><td>같은 키 UPLOADED 행 → 채집본으로 교체, CAPTURED → 건너뜀(종전)</td></tr>
+<tr><td><code>BoardModelDetailController</code> + <code>detail.html</code></td><td><span class="chip new">신규</span></td><td>DESIGN.md 5절: 기본 정보 <code>n-detail-table</code>, 자료 목록 <code>n-table</code> + thead, 업로드 폼 <code>n-form-actions</code></td></tr>
+<tr><td>삭제</td><td><span class="chip del">삭제</span></td><td><code>BiosResourceProperties</code> · <code>BiosProvisioningConfig</code> · properties 190 ~ 206 · env <code>PROVISION_BIOS_MATERIALS_DIR</code> 사용처 · <code>BiosBoardNotFoundException</code>(자료 없음은 <code>BiosCatalogNotFoundException</code> 404 하나) · <code>BiosSetupLoader.registryFileExists</code></td></tr>
+</tbody>
+</table>
+
+<h4>4-4. 해석 규칙 (resolver, 데모 JS 와 동일)</h4>
+<ol>
+<li>후보 버전 순서: 목표(호출부가 넘긴 판정 버전. 할당이 있으면 <code>ExpectedBiosVersion</code>, 편집기 · 템플릿 저장처럼 할당이 없으면 순위 1위 활성 번들 <code>BoardBiosCatalog.latestEnabled</code>) → 나머지 삭제 안 된 번들 버전 순위순 → 자료만 있는 버전 채집 · 업로드 시각 최신순. 여기서 '시각' 은 그 버전의 두 자료 행(레지스트리 · 메뉴 자료) 중 늦은 <code>captured_at</code> 이다.</li>
+<li>레지스트리 = 후보 중 레지스트리 행이 있는 첫 버전.</li>
+<li>메뉴 자료 = 레지스트리와 같은 버전 행, 없으면 후보 중 메뉴 자료 행이 있는 첫 버전. 파서가 XML 에 없는 속성을 미표시로 견디는 것이 E3-3 에서 실측됐다.</li>
+<li>둘 중 하나라도 없으면 unavailable(카드 disabled + 사유, 편집기 404, 할당 판정 null).</li>
+</ol>
+<h4>4-5. 판정 버전 (2차 개정, D12)</h4>
+<div class="callout">판정 버전 = <b>그 할당이 끝났을 때 서버가 돌릴 BIOS 버전</b> 하나(규칙은 §8 D12, 진리표는 §6).</div>
+<ul>
+<li><code>BiosRegistryResolver.resolve(BoardModel board, BiosVersion targetVersion)</code>: 후보 첫 자리 '목표' 가 넘겨받은 버전이 된다. 할당이 없는 편집기 · 템플릿 저장은 호출부가 <code>BoardBiosCatalog.latestEnabled</code> 를 넘긴다.</li>
+<li><code>ExpectedBiosVersion</code>(provisioning.assignment): (정의서, 서버) → 판정 버전. 굽기 축 판정을 다시 구현하지 않고 <code>FirmwareResolver.resolve(...)</code> 를 호출해 BIOS 축 결과가 SELECTED 면 그 버전, 그 밖(DISABLED · NO_CANDIDATE · REFERENCE_GONE · FILE_MISSING · SIGNATURE_INVALID · MARKER_MISSING · BOARD_MISMATCH · 굽기 단계 없음)이면 서버 현재 버전을 쓴다. 현재 버전이 미상이면 1위 활성 번들(<code>latestEnabled</code>)로 대신하고 사유 · 배지에 "판정 버전 미상, 1위 번들 F31 기준" 을 드러내며, 1위 번들도 없으면 종전 후보 순서(최근 시각)로 간다. 미상을 막는 일은 S23-2-5 몫. 할당 판정 · 서버 상세 할당 폼 · 그룹 일괄 할당이 같은 메서드를 쓴다(UI 차단과 서버 가드 SSOT).</li>
+<li><code>BiosTemplateStaleInspector.reasonFor(definitionId, boardModelId, BiosVersion expected)</code>: 판정 버전의 레지스트리가 없으면 해석 순서대로 다른 버전으로 대조하고, 배지 · 사유에 "목표 F31 자료 없음, F30 기준" 을 드러낸다. 미확인 상태를 막는 것은 S23-2-5 몫.</li>
+</ul>
+</div>
+</details>
+
+<details class="section" id="s5">
+<summary>§5. 수직 슬라이스 12 단계 + CP 묶음</summary>
+<div class="body">
+<h4>S23-2 하위 넷</h4>
+<table>
+<thead><tr><th>하위</th><th>범위</th><th>CP5 이야기</th><th>선행</th></tr></thead>
+<tbody>
+<tr><td><b>S23-2-1</b></td><td>저장소 · 업로드 · 해석 · properties 삭제</td><td>올린 자료로 편집기가 열리고 버전별로 골라진다</td><td>없음</td></tr>
+<tr><td>S23-2-2</td><td>P2 SetupData 채집 · 수집기 통합 · T2 T3 에 XML · T4 온디맨드</td><td>BMC 에서 받은 메뉴 자료로 업로드 없이 편집기가 열린다(모의 BMC)</td><td>HAR 1 회(사용자)</td></tr>
+<tr><td>S23-2-3</td><td>지원 상태 · Vendor 자동화 · 최고 관리자 승인 · 개시 가드</td><td>미검증 보드 서버는 개시가 막히고 승인하면 열린다</td><td>S23-2-1(승인 전제 = 자료)</td></tr>
+<tr><td>S23-2-4</td><td>/boot 자동 등록(미검증) · T1 진단 채집</td><td>처음 보는 모델이 부팅해 진단을 마치면 보드가 생기고 자료가 쌓인다(하네스)</td><td>S23-2-2 수집기 · S23-2-3 미검증</td></tr>
+<tr><td>S23-2-5<br>(신설 예정, 토론)</td><td>FW 버전 호환 판정. 판정 버전의 레지스트리가 없으면 '호환 미확인' 으로 막음(최고 관리자 검증 개시), 새 버전 레지스트리가 들어오면 그 보드의 BIOS 템플릿 재판정. 템플릿이 '호환 FW 버전' 을 가져 호환 버전들이 템플릿 하나를 함께 씀</td><td>-</td><td>S23-2-3 뒤</td></tr>
+</tbody>
+</table>
+<ul>
+<li>순서 근거: 1 은 모든 경로의 도착점이다. 2 와 3 은 서로 독립이라 HAR 이 늦으면 3 을 먼저 한다. 4 는 자동 등록된 보드가 곧바로 개시되지 않도록 3 뒤에 둔다.</li>
+</ul>
+
+<h4>Step ↔ CP</h4>
+<table>
+<thead><tr><th>Step</th><th>산출물</th><th>CP</th><th>경계</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>plan html (본 문서)</td><td><span class="chip cp1">CP1</span></td><td>승인</td></tr>
+<tr><td>2~5</td><td>상세 뷰 · 목록 링크 · 컨트롤러 · DTO · 서비스 시그니처</td><td><span class="chip cp2">CP2</span></td><td>보고</td></tr>
+<tr><td>6~7</td><td>Repository · projection · 엔티티 · VO · enum</td><td><span class="chip cp3">CP3</span></td><td>보고</td></tr>
+<tr><td>8~9</td><td>본체 + 단위 · 통합 테스트, DDL 로컬 3306 적용(<code>claude_code</code> CREATE · ALTER 보유) 후 <code>SHOW CREATE TABLE</code>, 전체 테스트 green(CH11 포함)</td><td><span class="chip cp4">CP4</span></td><td>승인 : main + 테스트 코드 검수</td></tr>
+<tr><td>10</td><td>샌드박스 브라우저 검증(§9 항목 계획 + 항목별 스크린샷)</td><td><span class="chip cp5">CP5</span></td><td>보고 (검수는 CP6)</td></tr>
+<tr><td>11</td><td>report html</td><td><span class="chip cp6">CP6</span></td><td>승인</td></tr>
+<tr><td>12</td><td>브라우저 E2E, 사용자 단독</td><td><span class="chip cp7">CP7</span></td><td>승인</td></tr>
+</tbody>
+</table>
+<div class="callout">승인 게이트는 <b>CP1 · CP4(테스트까지 끝낸 코드 검수) · CP6 · CP7</b> 넷이다. 무중단 구간은 둘이다. ① CP1 승인에서 CP4 게이트 지점까지(main 구현, 테스트 작성, CH11 규약 검사 포함 전체 테스트 green. 경계 보고만) ② CP4 승인에서 CP6 제출까지(CP5 검증, report 산출). CP5 는 수행 결과를 보고만 하며 그 검수는 CP6 에서 report 와 함께 받는다.</div>
+</div>
+</details>
+
+<details class="section" id="s6">
+<summary>§6. Step 8 테스트 시나리오</summary>
+<div class="body">
+<table>
+<thead><tr><th>범주</th><th>사례</th><th>나열 수</th></tr></thead>
+<tbody>
+<tr><td>2xx</td><td>레지스트리 업로드 · 메뉴 자료 업로드(상세 표 반영) · 업로드본 재업로드 교체 · 업로드본 삭제 · 상세 조회 · 편집기 조회(업로드 자료, 배지)</td><td>6</td></tr>
+<tr><td>400</td><td>레지스트리 JSON 형식 오류 · <code>RegistryEntries.Attributes</code> 없음 · XML 루트가 SetupData 아님 · 빈 파일 · 8 MB 초과 · 버전 비어 있음 · 버전 허용 문자 밖(<code>[A-Za-z0-9._-]</code>, 64 자)</td><td>7</td></tr>
+<tr><td>403</td><td>일반 사용자 업로드 · 삭제 · 일반 사용자의 깨진 파일 업로드(400 이 아니라 403, 권한 먼저)</td><td>3</td></tr>
+<tr><td>404</td><td>없는 보드 · 휴지통 보드(상세 · 업로드 · 삭제) · 다른 보드의 자료 id(forging) · 자료 없는 보드 편집기</td><td>4</td></tr>
+<tr><td>409</td><td>채집본 있는 버전에 업로드 · 채집본 삭제</td><td>2</td></tr>
+<tr><td>판정 버전</td><td>진리표(아래) · SPECIFIED F30 정의서가 1위 F31 보드에 할당될 때 F30 레지스트리로 판정 · 할당 폼 사유 문구("목표 F31 자료 없음, F30 기준")</td><td>3</td></tr>
+<tr><td>500</td><td>신규 시나리오 없음. 지금 500 으로 새는 구멍 A 는 아래 회귀 행이 "500 아님" 을 검증한다</td><td>0</td></tr>
+<tr><td>회귀</td><td>구멍 A: 자료 없는 보드의 템플릿 할당 폼 200 · 저장 404(500 아님) / 구멍 B: 레지스트리만 있는 보드 카드 disabled</td><td>2</td></tr>
+<tr><td>단위</td><td>후보 순서 표(🎬 데모 프리셋 5 를 그대로 기대값으로) · 메뉴 자료 버전 대체 · <code>BiosMaterialOrigin.replaceableBy</code> · 업로드 검사 순서(권한 → 버전 → 형식 → 채집본) · 채집이 업로드본을 교체 · 채집본 건너뜀 · 로더 캐시 키 · <code>BiosVersion.parse</code> 허용 · 거절 · <code>BiosVersion.matches</code></td><td>9</td></tr>
+</tbody>
+</table>
+<h4>판정 버전 진리표 (<code>ExpectedBiosVersion</code>, 🎬 데모 <code>expectedBiosVersion</code> 과 같은 규칙)</h4>
+<table>
+<thead><tr><th>정의서 BIOS 축</th><th>판정 버전</th></tr></thead>
+<tbody>
+<tr><td>SPECIFIED(F30)</td><td><code>FirmwareResolver</code> 목표 F30</td></tr>
+<tr><td>LATEST</td><td><code>FirmwareResolver</code> 목표(순위 1위 활성 번들)</td></tr>
+<tr><td>SPECIFIED, 후보 없음</td><td>서버 현재 버전</td></tr>
+<tr><td>SPECIFIED, 지정 버전 번들 비활성</td><td>굽지 않음 → 서버 현재 버전</td></tr>
+<tr><td>굽기 단계 없음</td><td>서버 현재 버전(<code>softwareSpec.biosVersion</code>)</td></tr>
+<tr><td>축 비활성</td><td>서버 현재 버전</td></tr>
+<tr><td>현재 버전 미상(굽기 없음 · 축 비활성)</td><td>1위 활성 번들, 사유 · 배지 "판정 버전 미상, 1위 번들 F31 기준". 1위 번들도 없으면 종전 후보 순서</td></tr>
+</tbody>
+</table>
+<p>휴지통 보드 세 경로는 한 사례로 셌다. 실물 파일은 저장소에 넣지 않고 최소 레지스트리 · 최소 SetupData 픽스처(UTF-16LE BOM)를 만든다.</p>
+</div>
+</details>
+
+<details class="section" id="s7">
+<summary>§7. 예외 계층</summary>
+<div class="body">
+<table>
+<thead><tr><th>예외</th><th>부모 · HTTP</th><th>상태</th></tr></thead>
+<tbody>
+<tr><td><code>BiosMaterialFormatException</code></td><td>400(검증 실패와 같은 모양)</td><td><span class="chip new">신규</span> 사유 enum 또는 메시지 키: 형식 · 크기 · 버전(문구는 아래 표)</td></tr>
+<tr><td><code>BiosMaterialConflictException</code></td><td>ConflictException · 409</td><td><span class="chip new">신규</span> "BMC 에서 받은 자료가 이미 있습니다." / "BMC 에서 받은 자료는 지울 수 없습니다."</td></tr>
+<tr><td><code>BoardAccessDeniedException</code> + <code>BoardAction</code> enum</td><td>403(시스템 설정 선례 모양)</td><td><span class="chip new">신규</span> 지금은 MATERIAL_MANAGE("BIOS 자료는 관리자만 올리거나 지울 수 있습니다.") 하나로 업로드 · 삭제를 함께 막는다. S23-2-3 이 SUPPORT_CHANGE 를 더한다</td></tr>
+<tr><td><code>BiosMaterialNotFoundException</code></td><td>NotFoundException · 404</td><td><span class="chip new">신규</span> 삭제 대상 · forging</td></tr>
+<tr><td><code>BiosCatalogNotFoundException</code></td><td>404</td><td><span class="chip keep">재사용</span> 자료 없음</td></tr>
+<tr><td><code>BiosBoardNotFoundException</code></td><td></td><td><span class="chip del">삭제</span></td></tr>
+<tr><td><code>BiosResourceLoadException</code></td><td></td><td><span class="chip keep">유지</span> 파서 내부 실패로 남고, 업로드 경로에서는 <code>BiosMaterialFormatException</code> 으로 감싼다</td></tr>
+</tbody>
+</table>
+<h4>400 문구 (확정, 합니다체)</h4>
+<table>
+<thead><tr><th>사유</th><th>화면 문구</th></tr></thead>
+<tbody>
+<tr><td>버전 비어 있음</td><td>"BIOS 버전을 입력해야 합니다."</td></tr>
+<tr><td>버전 허용 문자 밖</td><td>"BIOS 버전은 영문, 숫자, 점, 밑줄, 하이픈으로 64 자까지 입력해야 합니다."</td></tr>
+<tr><td>레지스트리 형식</td><td>"BIOS 레지스트리 파일이 아닙니다."</td></tr>
+<tr><td>메뉴 자료 형식</td><td>"BIOS 메뉴 자료 파일이 아닙니다."</td></tr>
+<tr><td>빈 파일</td><td>"빈 파일은 올릴 수 없습니다."</td></tr>
+<tr><td>크기</td><td>"파일은 8 MB 까지 올릴 수 있습니다."</td></tr>
+</tbody>
+</table>
+<p>트리거(§6): <code>BiosMaterialFormatException</code> = 400 일곱 · <code>BiosMaterialConflictException</code> = 409 둘 · <code>BoardAccessDeniedException</code> = 403 셋 · <code>BiosMaterialNotFoundException</code> = forging · <code>BiosCatalogNotFoundException</code> = 자료 없는 편집기, 구멍 A 저장 · <code>BoardModelNotFoundException</code> = 없는 보드, 휴지통 보드.</p>
+<div class="callout warn">새 예외마다 통합 시나리오 테스트를 둔다. 착수 전 <code>.claude/domain-conventions/new-exception.md</code> · <code>new-form.md</code> · DESIGN.md 5 · 7 절 · <code>new-user-copy.md</code> 를 연다.</div>
+</div>
+</details>
+
+<details class="section" id="s8">
+<summary>§8. 결정 · Open Questions · 겹침</summary>
+<div class="body">
+<h4>결정 (채택 · 비채택 · 사유)</h4>
+<table>
+<thead><tr><th>D</th><th>채택</th><th>비채택 · 사유</th></tr></thead>
+<tbody>
+<tr><td>D1 위계</td><td>(보드, BIOS 버전) 키. 번들과 FK 없이 같은 버전 문자열로 나란히</td><td>① 번들 하위(FK board_bios_id): 번들 미등록 버전(공장 출하)의 채집본을 둘 곳이 없고 번들 휴지통 · 삭제가 자료를 끌고 감 ② 보드당 한 벌(11-20 plan): 버전마다 다르다는 적요 위배 ③ 'BIOS 버전' 부모 엔티티(OS → ISO 꼴): 키뿐인 빈 테이블</td></tr>
+<tr><td>D2 테이블</td><td>종류별 두 테이블, 같은 키 · 같은 출처 컬럼</td><td>① 한 테이블 두 컬럼: 채집 경로가 달라(Redfish · AMI 웹) 반쪽 행이 정상이 되고 불변 행에 UPDATE 가 생김 ② 파일 + 마커(ISO 꼴): 1 MB 미만인데 마커 · 드리프트 인프라가 따라오고 DB 덤프로 백업이 안 끝남</td></tr>
+<tr><td>D3 출처</td><td><code>origin</code>(CAPTURED · UPLOADED). 채집본이 업로드본을 교체, 업로드는 채집본을 못 바꿈</td><td>① 마지막 쓰기 승리: 사람이 BMC 정본을 덮음 ② 행 둘 공존: UNIQUE 가 깨지고 해석 분기가 늘어남</td></tr>
+<tr><td>D4 해석 순서</td><td>목표 → 번들 순위 → 최근 시각</td><td>① 버전 자연 정렬: E2-1 이 표기 변경(2101 → A40) 때문에 순서 SSOT 를 <code>version_rank</code> 로 정함 ② 채집 시각만(지금): O-7</td></tr>
+<tr><td>D5 메뉴 자료 대체</td><td>같은 버전이 없으면 다른 버전 XML, 배지에 버전 표시</td><td>같은 버전 필수: 업로드 부담, S23-2-2 전까지 편집기가 자주 막힘. 파서가 차이를 견딤(E3-3)</td></tr>
+<tr><td>D6 파일 경로 제거</td><td>폴백 없음, properties · env · 바인딩 삭제</td><td>폴백 유지: 두 출처 비대칭과 구멍 A · B 가 남음</td></tr>
+<tr><td>D7 이관</td><td>가져오기 도구 없이 배포 직후 관리자가 업로드</td><td>시작 때 자동 가져오기: 일회용 경로이고 파일에 버전이 없어 어차피 사람이 정함</td></tr>
+<tr><td>D8 화면</td><td>모델 상세 화면 신설, 목록 모델 이름이 링크. SPV_Design 검수</td><td>① 수정 화면에 얹기: 편집 폼과 성격이 다름 ② Miller 세 번째 열: 표 · 폼을 담기 좁음</td></tr>
+<tr><td>D9 권한</td><td>관리자 이상, 서비스 판정 + 도메인 403, 화면 disabled + 사유</td><td>SecurityConfig 경로 규칙: 버튼 단위 권한이라 서비스 판정이 화면과 SSOT 공유가 쉬움</td></tr>
+<tr><td>D10 큰 컬럼</td><td>목록 · 후보 계산은 projection, 본문은 고른 행만</td><td>엔티티 목록: 수 MB 를 읽음. <code>@Basic(fetch = LAZY)</code> 는 바이트코드 강화 없이 안 됨</td></tr>
+<tr><td>D11 버전 · IP 타입화</td><td>VO <code>BiosVersion</code>(<code>parse</code> = 검증 SSOT, converter) · 기존 <code>IpAddressVO</code>(컬럼 무변경). 스냅샷 · projection · 업로드 Request 가 씀. <code>BoardBIOS.version</code> 은 이 하위 밖</td><td>String 유지: Primitive Obsession 불가침, 새 코드가 위반을 늘리지 않음</td></tr>
+<tr><td>D12 판정 버전</td><td>"할당이 끝났을 때 서버가 돌릴 BIOS 버전": <code>FirmwareResolver.resolve(...)</code> 의 BIOS 축 결과가 SELECTED 면 그 버전, 그 밖(DISABLED · NO_CANDIDATE · REFERENCE_GONE · FILE_MISSING · SIGNATURE_INVALID · MARKER_MISSING · BOARD_MISMATCH · 굽기 없음)이면 서버 현재 버전(<code>GuestServerDetail.softwareSpec.biosVersion</code>), 미상이면 1위 활성 번들</td><td>① 보드 1위 번들(지금): 할당마다 다른 굽기 목표를 무시 ② 실행 때만 판정: 굽고 난 뒤 실패</td></tr>
+</tbody>
+</table>
+
+<h4>Open Questions (CP1 결정)</h4>
+<table>
+<thead><tr><th>Q</th><th>질문</th><th>권고</th></tr></thead>
+<tbody>
+<tr><td>Q1</td><td>S23-2 를 1 → 2 → 3 → 4 로 진행(HAR 이 늦으면 3 먼저)</td><td>권고대로</td></tr>
+<tr><td>Q2</td><td>기존 자료 5 벌의 버전: 파일 안에 버전이 없다</td><td>각 보드의 운영 서버가 지금 쓰는 BIOS 버전으로 올린다(사용자가 BMC 에서 확인). 운영에 채집본이 있는 보드는 레지스트리 업로드 생략</td></tr>
+<tr><td>Q3</td><td>업로드 · 삭제 권한</td><td>관리자 이상</td></tr>
+<tr><td>Q4</td><td>업로드본 삭제 허용</td><td>허용(채집본은 불가)</td></tr>
+<tr><td>Q5</td><td>E3-4(시작 전) · MA6(시작 전) Notion 처리</td><td>둘 다 '취소' 로 바꾸고 본문에 "S23-2-2 · S23-2-4 로 흡수" 를 적는다(E3-4 의 O-7 은 이 plan 의 D4 가 해소)</td></tr>
+<tr><td>Q6</td><td>S23-2-2 선행 HAR: BMC 웹 화면에서 BIOS 셋업 자료를 내려받는 동작을 Network 탭으로 1 회 기록해 줄 수 있는가</td><td>S23-2-1 구현 중에 받으면 순서가 밀리지 않는다</td></tr>
+</tbody>
+</table>
+
+<h4>겹침</h4>
+<table>
+<thead><tr><th>상대</th><th>겹치는 곳</th><th>처리</th></tr></thead>
+<tbody>
+<tr><td>UE <code>feat/E4-1-b-3_kickstart-generator</code>(미병합)</td><td><code>application.properties</code>(다른 줄)</td><td>먼저 병합하는 쪽 뒤에 흡수, UE 통보</td></tr>
+<tr><td>SPV_M MA10 정의서 복수 보드</td><td>보드 고르기</td><td>접촉 없음(이 하위는 정의서를 건드리지 않음)</td></tr>
+<tr><td>디자인(R21)</td><td>보드 목록</td><td>상세 화면은 SPV_Design 검수</td></tr>
+</tbody>
+</table>
+
+<p>부산물(배포 대기 · 관리 포인트 · 설치 문서)은 §10 수정 행과 §11 에 있다.</p>
+</div>
+</details>
+
+<details class="section" id="s9">
+<summary>§9. Verification (CP5 계획 초안)</summary>
+<div class="body">
+<div class="callout">샌드박스는 <code>sandbox</code> skill 로 띄운다. 자료는 개발자 iCloud 원본 5 벌을 업로드 파일로만 쓰고 저장소에 넣지 않는다. 채집 흉내는 mock-redfish(<code>MOCK_REGISTRY_FILE</code>)로 한다.</div>
+<table>
+<thead><tr><th>ID</th><th>조작</th><th>기대</th></tr></thead>
+<tbody>
+<tr><td>A1</td><td>보드 상세에서 MS73-HB1 레지스트리 · 메뉴 자료를 F44 로 업로드</td><td>표 반영 · 템플릿 편집기 열림 · 배지</td></tr>
+<tr><td>A2</td><td>F46 번들을 1위로 등록(자료 없음)</td><td>편집기 배지 "목표 F46 자료 없음"</td></tr>
+<tr><td>A3</td><td>F46 레지스트리만 업로드</td><td>배지 "레지스트리 F46" + "메뉴 자료 F44"</td></tr>
+<tr><td>A4</td><td>업로드본 재업로드 · 삭제</td><td>교체 · 삭제 반영</td></tr>
+<tr><td>A5</td><td>모의 게스트 설정 단계 착수로 채집</td><td>업로드본이 채집본으로 바뀜(하네스, 어려우면 통합 테스트로 대체하고 사유 기록)</td></tr>
+<tr><td>B1</td><td>JSON 이 아닌 파일을 레지스트리로 업로드</td><td>400</td></tr>
+<tr><td>B2</td><td>버전에 공백 · 한글</td><td>400</td></tr>
+<tr><td>B3</td><td>채집본 있는 버전에 업로드</td><td>409</td></tr>
+<tr><td>B4</td><td>채집본 삭제 direct POST</td><td>409</td></tr>
+<tr><td>B5</td><td>일반 사용자 업로드 direct POST</td><td>403</td></tr>
+<tr><td>B6</td><td>휴지통 보드 업로드</td><td>404</td></tr>
+<tr><td>B7</td><td>다른 보드 자료 id 로 삭제</td><td>404</td></tr>
+<tr><td>B8</td><td>9 MB 파일</td><td>400(8 MB 상한)</td></tr>
+<tr><td>C1</td><td>자료 없는 보드 카드</td><td>disabled + 사유</td></tr>
+<tr><td>C2</td><td>일반 사용자 화면의 업로드 · 삭제 버튼</td><td>disabled + 사유</td></tr>
+<tr><td>C3</td><td>채집본 행 삭제 버튼</td><td>disabled + 사유</td></tr>
+<tr><td>C4</td><td>오류 뒤 폼</td><td>값 유지</td></tr>
+</tbody>
+</table>
+<ul class="check-list" data-storage="S23-2-1-verify">
+<li><label><input type="checkbox" data-key="test"> <span>빌드: <code>./gradlew test</code> 전체 통과(CH11 규약 검사 · <code>DesignConventionTest</code> 포함)</span></label></li>
+<li><label><input type="checkbox" data-key="ddl"> <span>빌드: DDL 로컬 3306 적용 + <code>SHOW CREATE TABLE</code> 두 테이블 확인</span></label></li>
+<li><label><input type="checkbox" data-key="func"> <span>기능: CP5 A1 ~ A5 · B1 ~ B8 · C1 ~ C4 항목별 스크린샷</span></label></li>
+<li><label><input type="checkbox" data-key="audit"> <span>기능: design-audit 로 상세 화면 · 목록 점검</span></label></li>
+<li><label><input type="checkbox" data-key="regress"> <span>회귀: 구멍 A(할당 폼 200 · 저장 404) · 구멍 B(카드 disabled) 통합 테스트 green</span></label></li>
+<li><label><input type="checkbox" data-key="baseline"> <span>회귀: <code>convention/baseline.txt</code> 에서 지운 클래스 줄 제거</span></label></li>
+</ul>
+</div>
+</details>
+
+<details class="section" id="s10">
+<summary>§10. Critical Files</summary>
+<div class="body">
+<table>
+<thead><tr><th>분류</th><th>파일 · 클래스</th><th>변경</th></tr></thead>
+<tbody>
+<tr><td><span class="chip new">신규</span></td><td><code>ddl/S23-2-1_bios_materials.sql</code></td><td>§4-2 전문</td></tr>
+<tr><td><span class="chip new">신규</span></td><td><code>BiosMaterialOrigin</code></td><td>enum, <code>replaceableBy</code></td></tr>
+<tr><td><span class="chip new">신규</span></td><td><code>BiosMaterialKind</code></td><td>enum, 상수별 형식 검사</td></tr>
+<tr><td><span class="chip new">신규</span></td><td><code>BiosVersion</code> + JPA <code>AttributeConverter</code></td><td>VO, <code>parse</code> · <code>matches(String)</code></td></tr>
+<tr><td><span class="chip new">신규</span></td><td><code>BiosSetupDataSnapshot</code> + <code>BiosSetupDataSnapshotRepository</code></td><td>엔티티 · Repository</td></tr>
+<tr><td><span class="chip new">신규</span></td><td><code>BiosMaterialSummary</code></td><td>projection</td></tr>
+<tr><td><span class="chip new">신규</span></td><td><code>ExpectedBiosVersion</code> (provisioning.assignment)</td><td>판정 버전(D12)</td></tr>
+<tr><td><span class="chip new">신규</span></td><td><code>BiosMaterialCommandService</code></td><td>upload · delete</td></tr>
+<tr><td><span class="chip new">신규</span></td><td><code>BiosMaterialQueryService</code></td><td>상세 표</td></tr>
+<tr><td><span class="chip new">신규</span></td><td><code>BiosMaterialPolicy</code></td><td><code>uploadBlockReason</code> · <code>deleteBlockReason</code></td></tr>
+<tr><td><span class="chip new">신규</span></td><td>예외 4: <code>BiosMaterialFormatException</code> · <code>BiosMaterialConflictException</code> · <code>BoardAccessDeniedException</code> · <code>BiosMaterialNotFoundException</code></td><td>§7</td></tr>
+<tr><td><span class="chip new">신규</span></td><td><code>BoardAction</code></td><td>enum, MATERIAL_MANAGE</td></tr>
+<tr><td><span class="chip new">신규</span></td><td><code>BoardModelDetailController</code></td><td>상세 · 업로드 · 삭제</td></tr>
+<tr><td><span class="chip new">신규</span></td><td>업로드 Request · 상세 Response</td><td>DTO</td></tr>
+<tr><td><span class="chip new">신규</span></td><td><code>templates/management/board/detail.html</code></td><td>상세 화면</td></tr>
+<tr><td><span class="chip new">신규</span></td><td><code>docs/deploy/pending/S23-2.md</code></td><td>배포 대기</td></tr>
+<tr><td><span class="chip new">신규</span></td><td>테스트 픽스처</td><td>최소 레지스트리 · 최소 SetupData(UTF-16LE BOM)</td></tr>
+<tr><td><span class="chip mod">수정</span></td><td><code>BiosRegistrySnapshot</code> (provisioning.biossetting.entity)</td><td>origin · uploadedBy · 팩토리, 버전 <code>BiosVersion</code> · IP <code>IpAddressVO</code></td></tr>
+<tr><td><span class="chip mod">수정</span></td><td><code>BiosRegistrySnapshotRepository</code> (provisioning.biossetting.repository)</td><td>projection, 최신 조회 삭제</td></tr>
+<tr><td><span class="chip mod">수정</span></td><td><code>BiosRegistryResolver</code> (provisioning.biossetting.service)</td><td>후보 순서 해석</td></tr>
+<tr><td><span class="chip mod">수정</span></td><td><code>BiosRegistrySource</code> (provisioning.biossetting.enums)</td><td>TARGET · FALLBACK</td></tr>
+<tr><td><span class="chip mod">수정</span></td><td><code>ResolvedBiosRegistry</code> (provisioning.biossetting.vo)</td><td>요약 둘 · label</td></tr>
+<tr><td><span class="chip mod">수정</span></td><td><code>BiosSetupLoader</code> (provisioning.service)</td><td>load 하나 · 캐시 키</td></tr>
+<tr><td><span class="chip mod">수정</span></td><td><code>BiosRegistryCapturePortImpl</code> (provisioning.biossetting.service)</td><td>업로드본 교체</td></tr>
+<tr><td><span class="chip mod">수정</span></td><td><code>BiosSettingTemplateQueryService</code></td><td>해석 결과 사용</td></tr>
+<tr><td><span class="chip mod">수정</span></td><td><code>BiosTemplateStaleInspector</code> (provisioning.biossetting.service)</td><td><code>reasonFor(…, BiosVersion expected)</code>, unavailable → null</td></tr>
+<tr><td><span class="chip mod">수정</span></td><td><code>AssignmentCommandService</code> · <code>AssignmentQueryService</code></td><td>판정 버전을 구해 넘김</td></tr>
+<tr><td><span class="chip mod">수정</span></td><td>서버 상세 할당 폼</td><td>판정 버전 사유 문구</td></tr>
+<tr><td><span class="chip mod">수정</span></td><td>그룹 일괄 할당</td><td>같은 판정 메서드</td></tr>
+<tr><td><span class="chip mod">수정</span></td><td><code>BiosSettingBoardCardResponse</code></td><td>주석</td></tr>
+<tr><td><span class="chip mod">수정</span></td><td><code>templates/management/board/list.html</code></td><td>모델 이름 링크</td></tr>
+<tr><td><span class="chip mod">수정</span></td><td><code>application.properties</code></td><td>190 ~ 206 삭제</td></tr>
+<tr><td><span class="chip mod">수정</span></td><td><code>docs/dev/maintenance-points.md</code></td><td>55 · 73 행</td></tr>
+<tr><td><span class="chip mod">수정</span></td><td><code>docs/pxe-server-install.md</code></td><td>181 ~ 182</td></tr>
+<tr><td><span class="chip del">삭제</span></td><td><code>BiosResourceProperties</code> (provisioning.config)</td><td>파일 카탈로그 소멸</td></tr>
+<tr><td><span class="chip del">삭제</span></td><td><code>BiosProvisioningConfig</code> (provisioning.config)</td><td>파일 카탈로그 소멸</td></tr>
+<tr><td><span class="chip del">삭제</span></td><td><code>BiosBoardNotFoundException</code> (provisioning.exception)</td><td><code>BiosCatalogNotFoundException</code> 로 일원화</td></tr>
+<tr><td><span class="chip mod">테스트</span></td><td><code>BiosRegistryResolverTest</code> · <code>BiosSetupLoaderTest</code> · <code>BiosSettingTemplate*Test</code> · <code>BiosTemplateStaleInspectorTest</code></td><td>수정</td></tr>
+<tr><td><span class="chip new">테스트</span></td><td><code>BoardModelDetailController*FlowTest</code> · <code>BiosMaterialCommandServiceTest</code></td><td>신규</td></tr>
+<tr><td><span class="chip mod">테스트</span></td><td><code>src/test/resources/convention/baseline.txt</code></td><td>지운 클래스 줄</td></tr>
+<tr><td><span class="chip keep">유지</span></td><td><code>BoardBIOS</code></td><td>무변경(§4-1, 같은 버전 문자열로 대조만)</td></tr>
+<tr><td><span class="chip keep">유지</span></td><td>E3-1 BIOS 설정 적용 경로</td><td>무변경(자료를 읽지 않음, §1-2)</td></tr>
+<tr><td><span class="chip keep">유지</span></td><td><code>IpAddressVO</code> (execution.vo) + <code>IpAddressConverter</code> (execution.converter)</td><td>무변경, 두 스냅샷이 재사용(D11)</td></tr>
+<tr><td><span class="chip keep">호출</span></td><td><code>FirmwareResolver</code></td><td>무변경, <code>ExpectedBiosVersion</code> 이 <code>resolve(...)</code> 를 호출해 BIOS 축 결과를 씀</td></tr>
+</tbody>
+</table>
+<p>신규 17 행 · 수정 17 행 · 삭제 3 행 · 테스트 3 행 · 유지 3 행 · 호출 1 행. 패키지 표기는 이미 있는 클래스만 실측으로 붙였고, 신규 클래스 패키지는 §4-3 을 따른다.</p>
+</div>
+</details>
+
+<details class="section" id="s11">
+<summary>§11. 다음 마일스톤</summary>
+<div class="body">
+<ul class="check-list" data-storage="S23-2-1-next">
+<li><label><input type="checkbox" data-key="cp1"> <span>CP1 승인 · Q1 ~ Q6 답 → CP2 착수</span></label></li>
+<li><label><input type="checkbox" data-key="q5"> <span>Q5 답에 따라 E3-4 · MA6 Notion 처리</span></label></li>
+<li><label><input type="checkbox" data-key="pending"> <span>배포 대기 <code>pending/S23-2.md</code>: DDL · 점검 SQL · 배포 직후 업로드(보드 수 × 2) · env <code>PROVISION_BIOS_MATERIALS_DIR</code> 삭제 가능</span></label></li>
+<li><label><input type="checkbox" data-key="har"> <span>사용자 HAR 1 회 → S23-2-2 CP1</span></label></li>
+</ul>
+</div>
+</details>
+
+</main>
+</div>
+
+<script>
+  // ① ToC 클릭 → 해당 섹션 펼치고 부드럽게 스크롤
+  document.querySelectorAll('nav.toc a[href^="#"]').forEach(a => {
+    a.addEventListener('click', e => {
+      const target = document.querySelector(a.getAttribute('href'));
+      if (!target) return;
+      e.preventDefault();
+      target.open = true;
+      window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - 108, behavior: 'smooth' });
+    });
+  });
+  // ② 전부 펴기 / 접기
+  document.getElementById('btn-expand').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = true));
+  document.getElementById('btn-collapse').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = false));
+  // ③ filter
+  document.getElementById('filter').addEventListener('input', e => {
+    const q = e.target.value.trim().toLowerCase();
+    document.querySelectorAll('details.section').forEach(d => {
+      if (!q) { d.classList.remove('hidden'); return; }
+      if (d.textContent.toLowerCase().includes(q)) { d.classList.remove('hidden'); d.open = true; }
+      else d.classList.add('hidden');
+    });
+  });
+  // ④ check-list localStorage
+  document.querySelectorAll('ul.check-list[data-storage]').forEach(ul => {
+    const key = ul.dataset.storage;
+    let stored = {};
+    try { stored = JSON.parse(localStorage.getItem(key) || '{}'); } catch (err) { stored = {}; }
+    ul.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      cb.checked = !!stored[cb.dataset.key];
+      cb.closest('label').classList.toggle('done', cb.checked);
+      cb.addEventListener('change', () => {
+        stored[cb.dataset.key] = cb.checked;
+        try { localStorage.setItem(key, JSON.stringify(stored)); } catch (err) { /* sandboxed iframe */ }
+        cb.closest('label').classList.toggle('done', cb.checked);
+      });
+    });
+  });
+
+  //  🎬 판정 함수 : 브리프 원문 그대로 (서버 메서드와 같은 이름 · 같은 순서)
+  function latestEnabled(rankedBundles) {             // BoardBiosCatalog.latestEnabled
+    const t = rankedBundles.find(b => b.enabled);
+    return t ? t.version : null;
+  }
+  function expectedBiosVersion(definitionAxis, rankedBundles, serverCurrentVersion) { // ExpectedBiosVersion.of
+    // 단순화. 실제 = FirmwareResolver.resolve 의 BIOS 축 결과가 SELECTED 인지
+    if (definitionAxis.mode === 'LATEST' && latestEnabled(rankedBundles)) return { version: latestEnabled(rankedBundles), why: 'SELECTED' };
+    if (definitionAxis.mode === 'SPECIFIED' && rankedBundles.some(b => b.enabled && b.version === definitionAxis.version)) return { version: definitionAxis.version, why: 'SELECTED' };
+    if (serverCurrentVersion) return { version: serverCurrentVersion, why: 'SERVER_CURRENT' };   // SELECTED 아님 → 현재 버전
+    const first = latestEnabled(rankedBundles);   // 현재 버전 미상 → 1위 번들, 그것도 없으면 null
+    return first ? { version: first, why: 'UNKNOWN' } : null;
+  }
+  function candidateVersions(bundles, materials, targetVersion) { // BiosRegistryResolver.candidateVersions
+    const ranked = bundles.filter(b => !b.deleted).sort((a,b) => a.rank - b.rank);
+    const out = [];
+    if (targetVersion) out.push({ version: targetVersion, why: 'TARGET' });
+    ranked.forEach(b => { if (!out.some(o => o.version === b.version)) out.push({ version: b.version, why: 'RANKED' }); });
+    materials.slice().sort((a,b) => b.at - a.at)
+      .forEach(m => { if (!out.some(o => o.version === m.version)) out.push({ version: m.version, why: 'RECENT' }); });
+    return out;
+  }
+  function resolve(bundles, materials, targetVersion) { // BiosRegistryResolver.resolve
+    const order = candidateVersions(bundles, materials, targetVersion);
+    const reg = order.find(c => materials.some(m => m.version === c.version && m.registry));
+    if (!reg) return { available: false, reason: 'BIOS 레지스트리가 없습니다.' };
+    const sameXml = materials.find(m => m.version === reg.version && m.setupData);
+    const xml = sameXml ? reg : order.find(c => materials.some(m => m.version === c.version && m.setupData));
+    if (!xml) return { available: false, reason: 'BIOS 메뉴 자료가 없습니다.' };
+    return { available: true, registryVersion: reg.version, setupDataVersion: xml.version, targetHit: reg.why === 'TARGET' };
+  }
+  function uploadDecision(role, existing) {          // BiosMaterialPolicy.uploadBlockReason
+    if (role === 'USER') return { status: 403, message: 'BIOS 자료는 관리자만 올리거나 지울 수 있습니다.' };
+    if (existing && existing.origin === 'CAPTURED') return { status: 409, message: 'BMC 에서 받은 자료가 이미 있습니다.' };
+    return { status: 200, replaced: !!existing };
+  }
+
+  //  보조 판정 : §4-3 · §6 · §7 에서 옮김
+  const ORIGIN = {   // BiosMaterialOrigin.replaceableBy
+    CAPTURED: { label: '채집', replaceableBy: () => false },
+    UPLOADED: { label: '업로드', replaceableBy: () => true }
+  };
+  const KIND = {     // BiosMaterialKind
+    REGISTRY: { label: '레지스트리', key: 'registry' },
+    SETUP_DATA: { label: '메뉴 자료', key: 'setupData' }
+  };
+  const VERSION_RE = /^[A-Za-z0-9._-]{1,64}$/;   // §6 400: 버전 허용 문자, 64 자
+  const MSG_DELETE_CAPTURED = 'BMC 에서 받은 자료는 지울 수 없습니다.';   // §7 BiosMaterialConflictException
+  function deleteDecision(role, material) {          // BiosMaterialPolicy.deleteBlockReason
+    if (role === 'USER') return { status: 403, message: 'BIOS 자료는 관리자만 올리거나 지울 수 있습니다.' };
+    if (material.origin === 'CAPTURED') return { status: 409, message: MSG_DELETE_CAPTURED };
+    return { status: 200 };
+  }
+  function biosVersionParse(raw) {                   // BiosVersion.parse
+    if (!raw) return { ok: false, message: 'BIOS 버전을 입력해야 합니다.' };
+    if (!VERSION_RE.test(raw)) return { ok: false, message: 'BIOS 버전은 영문, 숫자, 점, 밑줄, 하이픈으로 64 자까지 입력해야 합니다.' };
+    return { ok: true, value: raw };
+  }
+  function fileCheck(kind, file) {                   // 빈 파일 → 8 MB → BiosMaterialKind 상수별 파서
+    if (file === 'EMPTY') return { ok: false, message: '빈 파일은 올릴 수 없습니다.' };
+    if (file === 'LARGE') return { ok: false, message: '파일은 8 MB 까지 올릴 수 있습니다.' };
+    if (file === 'BROKEN') return { ok: false, message: kind === 'REGISTRY' ? 'BIOS 레지스트리 파일이 아닙니다.' : 'BIOS 메뉴 자료 파일이 아닙니다.' };
+    return { ok: true };
+  }
+
+  //  🎬 상태 · 액션 · 렌더
+  const DEMO_DATE = '2026-11-21', DEMO_BMC = '10.0.0.15', DEMO_BOARD = 'MS73-HB1';
+  let demo;
+  function demoReset() {
+    demo = {
+      bundles: [
+        { version: 'F44', rank: 1, enabled: true, deleted: false },
+        { version: 'F29', rank: 2, enabled: true, deleted: false }
+      ],
+      mats: {}, role: 'ADMIN', mode: 'SCREEN', file: 'OK', axis: 'EDITOR', clock: 0, log: []
+    };
+    demoEl('demo-specver').value = 'F30';
+    demoEl('demo-curver').value = 'F44';
+  }
+  function demoTargetInfo() {   // 호출부: 편집기는 1위 번들, 할당 판정은 ExpectedBiosVersion
+    const ranked = demoRanked();
+    if (demo.axis === 'EDITOR') { const v = latestEnabled(ranked); return v ? { version: v, why: 'EDITOR' } : null; }
+    return expectedBiosVersion({ mode: demo.axis, version: demoEl('demo-specver').value.trim() },
+      ranked, demoEl('demo-curver').value.trim());
+  }
+  function demoEl(id) { return document.getElementById(id); }
+  function demoEsc(s) { return String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;'); }
+  function demoMaterials() {   // 자료 표 → 판정 함수 입력(버전당 한 항목, at = 두 칸 중 늦은 시각)
+    return Object.keys(demo.mats).map(v => {
+      const m = demo.mats[v];
+      const at = Math.max(m.registry ? m.registry.at : 0, m.setupData ? m.setupData.at : 0);
+      return { version: v, registry: !!m.registry, setupData: !!m.setupData, at: at };
+    }).filter(m => m.registry || m.setupData);
+  }
+  function demoSlot(version) {
+    if (!demo.mats[version]) demo.mats[version] = { registry: null, setupData: null };
+    return demo.mats[version];
+  }
+  function demoExisting(kind, version) {
+    return demo.mats[version] ? demo.mats[version][KIND[kind].key] : null;
+  }
+  function demoLog(kind, text) { demo.log.unshift({ kind: kind, text: text }); demo.log = demo.log.slice(0, 6); }
+  function demoRanked() { return demo.bundles.filter(b => !b.deleted).sort((a, b) => a.rank - b.rank); }
+  function demoRenumber(list) { list.forEach((b, i) => { b.rank = i + 1; }); demo.bundles = list; }
+
+  function demoSet(group, value) { demo[group] = value; demoRender(); }
+
+  function demoUploadAs(kind, version) {
+    const head = '[업로드] ' + KIND[kind].label + ' ' + (version || '(빈 값)') + ' → ';
+    // 검사 순서: 권한(403) → 버전(400) → 형식(400) → 채집본 충돌(409)
+    const denied = uploadDecision(demo.role, null);
+    if (denied.status !== 200) { demoLog('error', head + denied.status + ' "' + denied.message + '"'); return; }
+    const v = biosVersionParse(version);
+    if (!v.ok) { demoLog('error', head + '400 "' + v.message + '"'); return; }
+    const f = fileCheck(kind, demo.file);
+    if (!f.ok) { demoLog('error', head + '400 "' + f.message + '"'); return; }
+    const d = uploadDecision(demo.role, demoExisting(kind, version));
+    if (d.status !== 200) { demoLog('error', head + d.status + ' "' + d.message + '"'); return; }
+    demo.clock++;
+    demoSlot(version)[KIND[kind].key] = { origin: 'UPLOADED', at: demo.clock, ip: null };
+    demoLog('success', head + '302 상세로 이동(' + (d.replaced ? '업로드본 교체' : '새 행') + ')');
+  }
+  function demoUpload() { demoUploadAs(demoEl('demo-kind').value, demoEl('demo-version').value.trim()); demoRender(); }
+
+  function demoCaptureAs(version) {
+    if (!biosVersionParse(version).ok) { demoLog('error', '[채집] 버전 판독 실패 → 채집 안 함'); return; }
+    const slot = demoSlot(version), existing = slot.registry;
+    if (existing && !ORIGIN[existing.origin].replaceableBy('CAPTURED')) {
+      demoLog('', '[채집] 레지스트리 ' + version + ' → 건너뜀(채집본 있음)'); return;
+    }
+    demo.clock++;
+    slot.registry = { origin: 'CAPTURED', at: demo.clock, ip: DEMO_BMC };
+    demoLog('success', '[채집] 레지스트리 ' + version + ' → ' + (existing ? '업로드본을 채집본으로 교체' : '채집본 저장'));
+  }
+  function demoCapture() { demoCaptureAs(demoEl('demo-capver').value.trim()); demoRender(); }
+
+  function demoDelete(version, kind) {
+    const m = demoExisting(kind, version);
+    if (!m) return;
+    const head = '[삭제] ' + KIND[kind].label + ' ' + version + ' → ';
+    const d = deleteDecision(demo.role, m);
+    if (d.status !== 200) { demoLog('error', head + d.status + ' "' + d.message + '"'); demoRender(); return; }
+    demo.mats[version][KIND[kind].key] = null;
+    if (!demo.mats[version].registry && !demo.mats[version].setupData) delete demo.mats[version];
+    demoLog('success', head + '302 상세로 이동(업로드본 삭제)');
+    demoRender();
+  }
+
+  function demoAddBundleAs(version) {
+    if (!VERSION_RE.test(version) || demo.bundles.some(b => b.version === version)) {
+      demoLog('error', '[번들] ' + (version || '(빈 값)') + ' 추가 안 함(형식 또는 중복)'); return;
+    }
+    const list = demoRanked();
+    list.unshift({ version: version, rank: 0, enabled: true, deleted: false });
+    demoRenumber(list);
+    demoLog('', '[번들] ' + version + ' 를 1위로 등록');
+  }
+  function demoAddBundle() { demoAddBundleAs(demoEl('demo-newbundle').value.trim()); demoRender(); }
+  function demoMove(version, delta) {
+    const list = demoRanked(), i = list.findIndex(b => b.version === version), j = i + delta;
+    if (i < 0 || j < 0 || j >= list.length) return;
+    const t = list[i]; list[i] = list[j]; list[j] = t;
+    demoRenumber(list); demoRender();
+  }
+  function demoToggle(version) {
+    const b = demo.bundles.find(x => x.version === version);
+    if (b) b.enabled = !b.enabled;
+    demoRender();
+  }
+
+  function demoBtn(onclick, label, blockedTip) {
+    const blocked = !!blockedTip && demo.mode === 'SCREEN';
+    const tip = blocked ? ' data-tip="' + demoEsc(blockedTip) + '"' : '';
+    return '<span class="tip"' + tip + '><button class="n-demo-btn"' + (blocked ? ' disabled' : '') +
+      ' onclick="' + onclick + '">' + label + '</button></span>';
+  }
+  function demoBadgeOf(m) {
+    if (!m) return '<span class="badge off">없음</span>';
+    return m.origin === 'CAPTURED' ? '<span class="badge on">채집</span>' : '<span class="badge dep">업로드</span>';
+  }
+  function demoCell(version, kind) {
+    const m = demoExisting(kind, version);
+    let html = '<span class="mono">' + KIND[kind].label + '</span> ' + demoBadgeOf(m);
+    if (m) {
+      const d = deleteDecision(demo.role, m);
+      html += ' ' + demoBtn("demoDelete('" + version + "','" + kind + "')", '삭제', d.status === 200 ? null : d.message);
+    }
+    return html;
+  }
+
+  function demoLabel(r, order, info) {   // BiosRegistrySource.label + ResolvedBiosRegistry.label
+    const regM = demo.mats[r.registryVersion].registry;
+    const target = order.find(c => c.why === 'TARGET');
+    let text;
+    if (info && info.why === 'UNKNOWN') {
+      text = '레지스트리 ' + r.registryVersion + '(판정 버전 미상, 1위 번들 ' + info.version + (r.targetHit ? ' 기준)' : ' 자료 없음)');
+    } else if (r.targetHit) {
+      text = regM.origin === 'CAPTURED'
+        ? '레지스트리 ' + r.registryVersion + ', ' + DEMO_DATE + ' 채집, ' + regM.ip
+        : '레지스트리 ' + r.registryVersion + ', ' + DEMO_DATE + ' 업로드';
+    } else if (target) {
+      text = '레지스트리 ' + r.registryVersion + '(목표 ' + target.version + ' 자료 없음)';
+    } else {
+      text = '레지스트리 ' + r.registryVersion + '(목표 번들 없음)';
+    }
+    if (r.setupDataVersion !== r.registryVersion) text += ', 메뉴 자료 ' + r.setupDataVersion;
+    return text;
+  }
+
+  function demoPreset(n) {
+    demoReset();
+    if (n === 0) { demoLog('', '처음 상태: 번들 F44(1위) · F29(2위), 자료 없음'); demoRender(); return; }
+    demo.bundles = [{ version: 'F44', rank: 1, enabled: true, deleted: false }];
+    if (n === 1) { demoLog('', '① 배포 직후: 번들 F44 만, 자료 없음'); }
+    if (n === 6) {
+      demo.bundles = [{ version: 'F31', rank: 1, enabled: true, deleted: false },
+                      { version: 'F30', rank: 2, enabled: true, deleted: false }];
+      ['F31', 'F30'].forEach(v => { demoUploadAs('REGISTRY', v); demoUploadAs('SETUP_DATA', v); });
+      demo.axis = 'SPECIFIED'; demoEl('demo-specver').value = 'F30'; demoEl('demo-curver').value = 'F29';
+      demoLog('', '⑥ 1위 F31 보드에 F30 지정 정의서 할당 → 판정 버전 F30');
+      demoRender(); return;
+    }
+    if (n >= 2) { demoUploadAs('REGISTRY', 'F44'); demoUploadAs('SETUP_DATA', 'F44'); }
+    if (n >= 3) { demoAddBundleAs('F46'); }
+    if (n >= 4) { demoCaptureAs('F46'); }
+    if (n === 5) {
+      demo.mode = 'DIRECT';
+      demo.role = 'USER'; demoUploadAs('REGISTRY', 'F44');
+      demo.role = 'ADMIN'; demoUploadAs('REGISTRY', 'F46');
+    }
+    demoRender();
+  }
+
+  function demoRender() {
+    document.querySelectorAll('#s2-preview .seg[data-group]').forEach(s =>
+      s.classList.toggle('active', demo[s.dataset.group] === s.dataset.value));
+
+    // 번들
+    const ranked = demoRanked();
+    demoEl('demo-bundles').innerHTML = ranked.map((b, i) =>
+      '<div class="ux-row' + (b.enabled ? '' : ' muted') + '"><strong class="mono">' + b.version + '</strong>' +
+      '<span class="label">' + b.rank + '위</span>' +
+      (b.enabled ? '<span class="badge on">활성</span>' : '<span class="badge off">비활성</span>') +
+      demoBtn("demoToggle('" + b.version + "')", b.enabled ? '활성 끄기' : '활성 켜기', null) +
+      demoBtn("demoMove('" + b.version + "',-1)", '▲', i === 0 ? '이미 1위입니다.' : null) +
+      demoBtn("demoMove('" + b.version + "',1)", '▼', i === ranked.length - 1 ? '이미 마지막입니다.' : null) +
+      '</div>').join('') || '<div class="ux-row muted"><span class="label">번들 없음</span></div>';
+
+    // 자료 표 (후보 순서)
+    const mats = demoMaterials();
+    const info = demoTargetInfo(), target = info ? info.version : null;
+    const order = candidateVersions(demo.bundles, mats, target);
+    demoEl('demo-materials').innerHTML = order.map(c =>
+      '<div class="ux-row"><strong class="mono">' + c.version + '</strong>' +
+      '<span class="label"><span class="chip ' + (c.why === 'TARGET' ? 'cp1' : c.why === 'RANKED' ? 'keep' : 'dep') + '">' + c.why + '</span></span>' +
+      '<span>' + demoCell(c.version, 'REGISTRY') + '</span><span>' + demoCell(c.version, 'SETUP_DATA') + '</span></div>'
+    ).join('') || '<div class="ux-row muted"><span class="label">후보 없음</span></div>';
+
+    // 업로드 버튼 (정책 = uploadDecision, 400 은 서버 응답이라 버튼을 막지 않음)
+    const kind = demoEl('demo-kind').value, ver = demoEl('demo-version').value.trim();
+    const policy = uploadDecision(demo.role, demoExisting(kind, ver));
+    demoEl('demo-upload-btn').innerHTML = demoBtn('demoUpload()', '업로드', policy.status === 200 ? null : policy.message);
+
+    // 해석 결과
+    const r = resolve(demo.bundles, mats, target);
+    const card = r.available
+      ? '<span class="badge on">편집 가능</span>' + demoBtn("demoLog('success','[편집기] GET 200');demoRender()", '편집기', null)
+      : '<span class="badge off">편집 불가</span>' + demoBtn("demoLog('error','[편집기] GET 404 BiosCatalogNotFoundException');demoRender()", '편집기', r.reason);
+    demoEl('demo-card').innerHTML =
+      '<div class="ux-row"><strong class="mono">' + DEMO_BOARD + '</strong><span class="label">BIOS 템플릿 보드 카드' +
+      (r.available ? '' : ' : ' + r.reason) + '</span>' + card + '</div>' +
+      '<div class="ux-row"><strong>배지</strong><span class="label mono">' + (r.available ? demoEsc(demoLabel(r, order, info)) : '-') + '</span></div>';
+
+    const tf = v => v ? '<span class="f">true</span>' : '<span class="t">false</span>';
+    const pad = s => (s + '                    ').slice(0, 20);
+    let caps = pad(demo.axis === 'EDITOR' ? 'latestEnabled' : 'expectedBiosVersion') + '= ' + (target || 'null') +
+      (info ? '  why=' + info.why : '') + (demo.axis === 'EDITOR' ? '  (편집기: 1위 번들)' : '  (할당 판정: 축 ' + demo.axis + ')') + '\n';
+    if (demo.axis !== 'EDITOR' && r.available && info && info.why === 'UNKNOWN') {
+      caps += pad('할당 사유') + '= 판정 버전 미상, 1위 번들 ' + target +
+        (r.targetHit ? ' 기준' : ' 자료 없음, ' + r.registryVersion + ' 기준') + '\n';
+    } else if (demo.axis !== 'EDITOR' && r.available && !r.targetHit && target) {
+      caps += pad('할당 사유') + '= 목표 ' + target + ' 자료 없음, ' + r.registryVersion + ' 기준\n';
+    }
+    caps += pad('candidateVersions') + '= ' + (order.map(c => c.version + '(' + c.why + ')').join(' → ') || '[]') + '\n';
+    caps += pad('resolve.available') + '= ' + tf(r.available) + (r.available ? '' : '  reason="' + r.reason + '"') + '\n';
+    if (r.available) {
+      const regM = demo.mats[r.registryVersion].registry, xmlM = demo.mats[r.setupDataVersion].setupData;
+      caps += pad('  레지스트리') + '= ' + r.registryVersion + '  source=' + (r.targetHit ? 'TARGET' : 'FALLBACK') + '  origin=' + regM.origin + '\n';
+      caps += pad('  메뉴 자료') + '= ' + r.setupDataVersion + '  origin=' + xmlM.origin +
+        (r.setupDataVersion === r.registryVersion ? '' : '  (버전 대체, 배지에 덧붙임)') + '\n';
+    }
+    const ex = demoExisting(kind, ver);
+    caps += pad('uploadDecision') + '= (' + demo.role + ', ' + KIND[kind].label + ' ' + (ver || '-') + ' = ' + (ex ? ex.origin : 'null') + ') → ' +
+      policy.status + (policy.status === 200 ? '  replaced=' + policy.replaced : '') + '\n';
+    caps += pad('replaceableBy') + '= CAPTURED → ' + tf(ORIGIN.CAPTURED.replaceableBy()) + '   UPLOADED → ' + tf(ORIGIN.UPLOADED.replaceableBy()) + '\n';
+    caps += pad('버튼 차단') + '= ' + (demo.mode === 'SCREEN' ? '화면: 판정이 막으면 disabled + 사유' : 'direct POST: 버튼을 열고 서버 가드가 같은 판정으로 거절');
+    demoEl('demo-caps').innerHTML = caps;
+
+    const msg = demoEl('demo-message');
+    const last = demo.log[0];
+    msg.className = 'ux-message' + (last && last.kind ? ' ' + last.kind : '');
+    msg.innerHTML = demo.log.length
+      ? demo.log.map(l => demoEsc(l.text)).join('<br>')
+      : '시나리오 버튼을 누르거나 번들 · 업로드 · 채집을 직접 조작하면 결과가 여기에 쌓인다. 막힌 버튼에 마우스를 올리면 사유가 뜬다.';
+  }
+
+  demoEl('demo-src').textContent = [latestEnabled, expectedBiosVersion, candidateVersions, resolve, uploadDecision, deleteDecision, biosVersionParse, fileCheck]
+    .map(f => f.toString()).join('\n');
+  demoReset();
+  demoRender();   // 불가침 : 파일 끝에서 1회 호출
+</script>
+</body>
+</html>

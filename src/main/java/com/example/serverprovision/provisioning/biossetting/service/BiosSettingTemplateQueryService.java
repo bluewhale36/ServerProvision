@@ -20,7 +20,6 @@ import com.example.serverprovision.provisioning.domain.vo.BiosAttributeName;
 import com.example.serverprovision.provisioning.domain.vo.BiosAttributeValue;
 import com.example.serverprovision.provisioning.domain.vo.BiosEnumOption;
 import com.example.serverprovision.provisioning.dto.response.BiosSetupPageResponse;
-import com.example.serverprovision.provisioning.exception.BiosBoardNotFoundException;
 import com.example.serverprovision.provisioning.service.BiosRedfishPayloadAssembler;
 import com.example.serverprovision.provisioning.biossetting.vo.BiosStaleValue;
 import com.example.serverprovision.provisioning.biossetting.vo.ResolvedBiosRegistry;
@@ -62,9 +61,9 @@ public class BiosSettingTemplateQueryService {
     }
 
     /**
-     * 작성 랜딩의 보드 카드 — BoardModel 실데이터(soft-delete 제외). 카탈로그(파일) 미보유 보드는
-     * {@code catalogAvailable=false} 로 내려 UI 가 카드를 disabled(1차 차단)한다 — 판정은
-     * 로더의 404 안전망과 같은 카탈로그 존재 확인({@code properties.findBoard}).
+     * 작성 랜딩의 보드 카드 — BoardModel 실데이터(soft-delete 제외). BIOS 자료(레지스트리 · 메뉴 자료) 미보유 보드는
+     * {@code catalogAvailable=false} 로 내려 UI 가 카드를 disabled(1차 차단)한다. 판정은 편집기 404 안전망과 같은
+     * {@link BiosRegistryResolver#available}.
      */
     public List<BiosSettingBoardCardResponse> findBoards() {
         return boardModelRepository.findAllByIsDeletedFalseOrderByVendorAscCreatedAtDesc().stream()
@@ -139,7 +138,7 @@ public class BiosSettingTemplateQueryService {
                 stale.add(staleValue == null
                         ? new BiosSettingTemplateDetailResponse.StaleEntry(e.getKey().value(), raw,
                                 BiosStaleKind.MISSING_ATTRIBUTE.name(),
-                                List.of(), e.getKey().value() + "(카탈로그 미보유)")
+                                List.of(), e.getKey().value() + "(BIOS 자료 미비)")
                         : new BiosSettingTemplateDetailResponse.StaleEntry(e.getKey().value(), raw,
                                 staleValue.kind().name(), staleValue.allowed(), staleValue.message()));
                 continue;
@@ -164,7 +163,7 @@ public class BiosSettingTemplateQueryService {
                 template.getCreatedAt(), template.getUpdatedAt(),
                 menu == null,
                 resolved == null ? null : resolved.label(),
-                resolved != null && resolved.source().isSnapshot(),
+                resolved != null && resolved.source().isTarget(),
                 groups.entrySet().stream()
                         .map(g -> new BiosSettingTemplateDetailResponse.Group(g.getKey(), List.copyOf(g.getValue())))
                         .toList(),
@@ -187,21 +186,12 @@ public class BiosSettingTemplateQueryService {
                 resolved.label());
     }
 
-    // 보드의 카탈로그(자료 항목)가 미등록인 경우만 degraded(null) — 리소스 파일 파손은 기존 방침대로 500 전파.
     /**
-     * 상세는 카탈로그가 없어도 degraded(전건 stale 경고 행)로 보여준다. 판정은 편집기 가드 · 보드 카드와 같은
-     * {@link BiosRegistryResolver#available} — properties 에는 있는데 파일이 사라진 보드(HF14 앵커 검증 ③)를 로더의
-     * IO 실패(500)에 맡기지 않고 여기서 null 로 돌린다.
+     * 상세는 자료가 없어도 degraded(전건 stale 경고 행)로 보여준다. 판정은 편집기 가드 · 보드 카드와 같은
+     * {@link BiosRegistryResolver#available} 이다(S23-2-1, 종전 파일 경로의 IO 실패 500 이 사라졌다).
      */
     private ResolvedBiosRegistry resolveOrNull(BoardModel board) {
-        if (!registryResolver.available(board)) {
-            return null;
-        }
-        try {
-            return registryResolver.resolve(board);
-        } catch (BiosBoardNotFoundException e) {
-            return null;
-        }
+        return registryResolver.available(board) ? registryResolver.resolve(board) : null;
     }
 
     private Map<BiosAttributeName, String> toFormValues(BiosSettingTemplate template) {

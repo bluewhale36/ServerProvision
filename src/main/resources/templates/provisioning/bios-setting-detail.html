@@ -42,9 +42,9 @@
             <a th:href="@{/provisioning/bios-setting}" class="n-back-link"><svg th:replace="~{fragments/icon :: icon('arrow-left')}"></svg>목록으로</a>
             <h1 class="n-page-title n-page-title-stacked" th:text="${template.name}">템플릿 명칭</h1>
             <span class="n-badge n-badge-blue" th:text="${template.boardModelName}">MS74-HB0</span>
-            <!-- 레지스트리 출처(E3-3 R3) — 채집본이면 초록, 자료 파일이면 회색(어느 BIOS 버전의 것인지 모른다는 신호) -->
+            <!-- 레지스트리 출처(E3-3 R3 · S23-2-1) — 목표 버전 자료면 초록, 다른 버전으로 대신했으면 회색 -->
             <span th:if="${template.registryLabel != null}" class="n-badge"
-                  th:classappend="${template.registryFromSnapshot} ? 'n-badge-green' : 'n-badge-gray'"
+                  th:classappend="${template.registryOnTarget} ? 'n-badge-green' : 'n-badge-gray'"
                   th:text="'레지스트리 ' + ${template.registryLabel}">레지스트리 파일(버전 미상)</span>
         </div>
         <div class="n-header-actions">
@@ -74,7 +74,7 @@
 
     <!-- degraded 배너 — 카탈로그 미보유 시 groups 는 비고 모든 저장 속성이 아래 stale(원시 값)로 내려간다 -->
     <div th:if="${template.catalogMissing}" class="n-alert n-alert-warning" role="status">
-        이 보드의 BIOS 카탈로그가 없어 저장된 속성을 원래 값 그대로 표시합니다.
+        이 보드의 BIOS 자료가 갖춰지지 않아 저장된 속성을 원래 값 그대로 표시합니다.
     </div>
 
     <!-- 기본 정보 -->

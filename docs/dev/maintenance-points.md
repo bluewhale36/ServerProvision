@@ -48,11 +48,11 @@
 
 ## 새 메인보드 도입
 
-운영자는 메인보드 모델을 등록하고 BIOS, BMC 펌웨어를 올리지만, BIOS 설정 편집기와 BMC 팬 설정이 보드별 자료 파일과 설정 항목을 읽으므로 저장소와 application.properties 도 고쳐야 한다.
+운영자는 메인보드 모델을 등록하고 BIOS, BMC 펌웨어와 BIOS 자료를 화면에서 올린다. BMC 팬 설정은 보드별 자료 파일을 읽으므로 저장소를 고쳐야 한다.
 
 | 클래스와 설정 | 고칠 내용 | 확인할 테스트 | 생긴 단계 |
 |---|---|---|---|
-| `provisioning.bios.boards[n].key`, `.registry`, `.setup-data` (`BiosResourceProperties`) | 보드 항목 추가, `provisioning.bios.resource-base` 에 SetupData XML 배치. 레지스트리 JSON 은 채집본이 없을 때만 필요 | BiosSetupLoaderTest, BiosRegistryResolverTest | 미상 |
+| 메인보드 관리 화면의 BIOS 자료(`bios_registry_snapshot`, `bios_setup_data_snapshot`) | 코드 수정 없음. 관리자가 메인보드 관리 화면(모델을 고른 셋째 칸의 [BIOS 자료 추가])에서 그 BIOS 버전의 메뉴 자료(SetupData XML)를 올린다. 레지스트리는 설정 단계나 굽기 확인 때 BMC 에서 채집되며, 그 전에 편집기를 써야 하면 레지스트리도 올린다 | BiosRegistryResolverTest, BiosMaterialCommandServiceTest | S23-2-1 |
 | `bmc/fanprofile/<보드 모델명>.json` (`FanProfileResources`) | 보드의 Fan Profile JSON 추가. 없으면 팬 항목을 건너뛴다 | FanProfileResourcesTest | E3-2 |
 | `BiosAttributeType` | 새 레지스트리에 처음 보는 속성 타입이 있으면 상수 추가. 없으면 로드 실패 | BiosAttributeTypeTest | 미상 |
 | `Vendor.canonicalizeReportedModel` | iPXE 보고 모델명의 접미 규칙 확인, 다르면 정규식 수정 | VendorTest | U1 |
@@ -70,7 +70,7 @@
 | `BmcFirmwareFilePolicyStrategy` | 제조사용 구현 클래스 추가 | 없음 | R12-2 |
 | `RedfishSimpleUpdateProvider` 의 `OEM_VENDOR_NODE`, `OEM_SERIAL_FIELD` | 보드 시리얼이 실린 벤더 확장 경로 추가. 못 읽으면 신원 확인 실패로 굽지 않는다 | RedfishSimpleUpdateProviderTest | E2-2 |
 | `PcieMountEnricher.PCI_INFO_PATH`, `PcieSlotTagger` | BMC 인벤토리 경로와 필드(`hexBusNumber`, `hexDeviceNum`) 대응 추가. 없으면 장착 구분이 비어 있다 | PcieMountEnricherTest, PcieSlotTaggerTest | HF15-6 |
-| `BiosSetupLoader` | 확인 필요: 새 제조사 BIOS 자료가 AMI SetupData XML 형식인지 확인 | BiosSetupLoaderTest | 미상 |
+| `BiosSetupDataParser` | 확인 필요: 새 제조사 BIOS 자료가 AMI SetupData XML 형식인지 확인. 다르면 업로드 형식 검사에서 거절된다 | BiosSetupLoaderTest | 미상 |
 
 ## 새 BMC 제조사(AMI MegaRAC 이 아닌 BMC)
 

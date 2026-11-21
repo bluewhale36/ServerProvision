@@ -6,16 +6,13 @@ import com.example.serverprovision.management.board.enums.Vendor;
 
 /**
  * 메인보드 모델 단일 응답. Miller Columns 의 C2 요약 + C3 상세를 한 타입으로 서빙.
- * MK2 — {@code isDeprecated} / {@code lifecycleStage} 노출.
+ * MK2 — {@code isDeprecated} / {@code lifecycleStage} 노출. 하위 자원 개수는 싣지 않는다(S23-2-1 CP7, 화면에서 뺐다).
  */
 public record BoardModelResponse(
 		Long id,
 		Vendor vendor,
 		String modelName,
 		String description,
-		int biosCount,
-		int bmcCount,
-		int subprogramCount,
 		boolean isEnabled,
 		boolean isDeprecated,
 		boolean isDeleted,
@@ -34,9 +31,6 @@ public record BoardModelResponse(
 				entity.getVendor(),
 				entity.getModelName(),
 				entity.getDescription(),
-				0,
-				0,
-				0,
 				entity.isEnabled(),
 				entity.isDeprecated(),
 				entity.isDeleted(),

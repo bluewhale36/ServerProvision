@@ -9,6 +9,8 @@
                       · displayName   : String ("Gigabyte" 등)
                       · items         : List<BoardModelResponse> (C3 상세 포함)
     selectId      : Long (nullable)              토글/편집 후 초기 선택 복원
+    biosMaterials : Map<Long, BoardBiosMaterialsResponse>  C3 아래 BIOS 자료 표(휴지통 보드는 없음, S23-2-1)
+    flashMessage  : 자료 추가 · 지우기 뒤 PRG flash
     includeDeleted: boolean                      휴지통 모드 여부
 
   CSS: A1 의 miller.css 재사용. 클래스 이름(n-miller-col-names/versions)은
@@ -29,6 +31,8 @@
                class="n-btn n-btn-primary">+ 메인보드 모델 등록</a>
         </div>
     </div>
+
+    <div th:if="${flashMessage}" class="n-alert n-alert-success" role="status" th:text="${flashMessage}"></div>
 
     <!-- S8-3 — 조회 띠(검색 · 활성 · 사용 중단 · 삭제 포함). 조건은 C2 항목에 걸고 맞는 항목이 없는 묶음은 숨긴다. -->
     <form th:replace="~{fragments/ui/resource-filter :: bar(@{/management/board}, ${query}, ${boardGroups.isEmpty() ? 0 : #aggregates.sum(boardGroups.![items.size()])}, 'selectKey selectId', ${links.without('q','enabled','deprecated')})}"></form>
@@ -137,12 +141,6 @@
                             <td th:text="${board.description != null and !#strings.isEmpty(board.description)} ? ${board.description} : '-'"></td>
                         </tr>
                         <tr>
-                            <th>호환 자원</th>
-                            <td>
-                                <span th:text="|BIOS ${board.biosCount}건, BMC ${board.bmcCount}건, 드라이버와 유틸리티 ${board.subprogramCount}건|">BIOS 0건, BMC 0건, 드라이버와 유틸리티 0건</span>
-                            </td>
-                        </tr>
-                        <tr>
                             <th>상태</th>
                             <td>
                                     <div th:replace="~{fragments/ui/lifecycle-actions :: statusActions(deleted=${board.isDeleted}, enabled=${board.isEnabled}, toggleUrl=@{/management/board/{id}/toggle(id=${board.id})}, blockEnable=false, blockTip=null, toggleTitle=null, selectKey=null, includeDeleted=null)}"></div>
@@ -171,7 +169,7 @@
                                   method="post"
                                   data-confirm-soft-delete=""
                                   th:data-resource-label="|메인보드 모델 '${board.vendor.displayName} ${board.modelName}'|"
-                                  th:data-resource-extra="|하위 BIOS ${board.biosCount}건, BMC ${board.bmcCount}건, 드라이버와 유틸리티 ${board.subprogramCount}건도 함께 삭제합니다.|">
+                                  data-resource-extra="하위 BIOS, BMC, 드라이버, 유틸리티도 함께 삭제합니다.">
                                 <button type="submit" class="n-btn n-btn-outline-danger">삭제</button>
                             </form>
                         </th:block>
@@ -202,18 +200,11 @@
                         </th:block>
                     </div>
 
-                    <!-- 구분선 -->
-                    <hr class="n-divider">
-
-                    <h3 class="n-label strong n-lead">호환 BIOS, BMC, 드라이버, 유틸리티</h3>
-                    <div class="n-empty n-empty-sm">
-                        <div class="n-empty-desc n-actions">
-                            <a th:href="@{/management/bios/{boardId}/new(boardId=${board.id})}"
-                               class="n-btn n-btn-sm n-btn-secondary">BIOS 등록</a>
-                            <a th:href="@{/management/bmc/{boardId}/new(boardId=${board.id})}"
-                               class="n-btn n-btn-sm n-btn-secondary">BMC 등록</a>
-                        </div>
-                    </div>
+                    <!--/* S23-2-1 CP7 — BIOS 자료 표와 [BIOS 자료 추가]. 휴지통 보드는 자료를 다루지 않는다. */-->
+                    <th:block th:if="${biosMaterials[board.id] != null}">
+                        <hr class="n-divider">
+                        <th:block th:replace="~{fragments/management/board/bios-materials :: section(materials=${biosMaterials[board.id]})}"></th:block>
+                    </th:block>
 
                 </div>
             </th:block>
@@ -224,6 +215,10 @@
 <!-- S5-2 — 4 종 자원 상태 변경 modal 묶음 + 공통 script 통합. -->
 <!-- S5-6-1 — confirm-purge 만 lazy-load. -->
 <div th:replace="~{fragments/management/confirm-modals :: lazyShell}"></div>
+
+<!--/* S23-2-1 CP7 — BIOS 자료 [삭제] 확인 창. 조각이 prefix 로 매개변수화돼 있어 새 조각 없이 재사용한다(세팅 그룹 삭제 선례). */-->
+<div th:replace="~{fragments/management/confirm-soft-delete :: confirmSoftDeleteModal('confirmMaterialDelete')}"></div>
+<script th:src="@{/management/board/bios-material-delete.js}"></script>
 
 <!-- S5-4 — '삭제된 항목 포함' 토글 시 selectId 등 querystring 보존. -->
 <script th:src="@{/global/list-query.js}"></script>

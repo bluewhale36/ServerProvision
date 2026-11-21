@@ -8,7 +8,7 @@
                · boardModelId     : Long   (편집기 진입 URL 의 path variable)
                · modelName        : String (카드 주 표기)
                · vendor           : String (카드 보조 표기)
-               · catalogAvailable : boolean — BIOS 카탈로그(registry/SetupData) 등록 여부
+               · catalogAvailable : boolean — BIOS 자료(레지스트리와 메뉴 자료) 보유 여부(S23-2-1)
 
   catalogAvailable=true  → 카드 클릭 시 /provisioning/bios-setting/new/{boardModelId} 작성 편집기로 진입.
   catalogAvailable=false → 카드 disabled + tooltip (UI 1차 차단) — direct GET 은 로더의
@@ -34,7 +34,7 @@
 
     <div class="bios-board-grid" th:unless="${#lists.isEmpty(boards)}">
         <th:block th:each="board : ${boards}">
-            <!-- 카탈로그 보유 — 편집기 진입 -->
+            <!-- 자료 보유 — 편집기 진입 -->
             <a th:if="${board.catalogAvailable}" class="bios-board-card"
                th:href="@{/provisioning/bios-setting/new/{id}(id=${board.boardModelId})}">
                 <span class="bios-board-key" th:text="${board.modelName}">MS74-HB0</span>
@@ -45,11 +45,11 @@
                  n-btn-disabled 가 pointer-events 를 제거하므로 hover tooltip 은 wrapper 가 발동한다
                  (detail 페이지 '수정' 버튼과 동일한 S5-3-2 자산 사용법). -->
             <span th:unless="${board.catalogAvailable}" class="n-btn-tooltip-wrap"
-                  data-tooltip="BIOS 카탈로그가 없어 템플릿을 작성할 수 없습니다.">
+                  data-tooltip="BIOS 레지스트리와 메뉴 자료가 있어야 템플릿을 작성할 수 있습니다.">
                 <span class="bios-board-card n-btn-disabled" aria-disabled="true">
                     <span class="bios-board-key" th:text="${board.modelName}">MS74-HB0</span>
                     <span class="n-note" th:text="${board.vendor}">GIGABYTE</span>
-                    <span class="bios-board-go">카탈로그 미보유</span>
+                    <span class="bios-board-go">BIOS 자료 미비</span>
                 </span>
             </span>
         </th:block>
