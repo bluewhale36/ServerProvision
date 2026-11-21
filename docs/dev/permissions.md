@@ -38,6 +38,7 @@
 | 비밀번호 변경 `/password/change` | 본인 비밀번호 변경 | 사용자 이상(본인만) | 인증된 본인 세션 | 없음 | S18 |
 | 시스템 설정 `/system/settings` | 설정 항목 열람, 저장 | 항목마다 최소 등급(`SystemSettingKey.defaultMinRole`, 행에 따로 저장된 값이 있으면 그 값) | `SystemSettingService.assertAccessible`, 거절은 `SystemSettingAccessDeniedException` 403 | 등급이 모자라는 항목은 목록에서 빠짐(`accessibleSettings`) | U7 |
 | 시스템 설정 중 프로비저닝 허용 대역 | 저장 | 최고 관리자 | 위와 같음 | 위와 같음 | U7, HF35 |
+| 메인보드 관리의 BIOS 자료 `/management/board/{id}/bios-materials/**` | 추가 화면, 업로드, 업로드본 삭제 | 관리자 이상 | `BiosMaterialPolicy.manageBlock`, 거절은 `BoardAccessDeniedException(MATERIAL_MANAGE)` 403. 순서는 보드 404, 권한 403, 입력 400, 채집본 409 | 셋째 칸의 [BIOS 자료 추가] 비활성 + 사유, 업로드본 [삭제] 를 그리지 않음 | S23-2-1 |
 
 ## 계정 상태에 따른 제약
 
