@@ -255,6 +255,84 @@ class SettingControllerViewTest {
                 .andExpect(content().string(containsString("id=\"oiPackages\"")));
     }
 
+    private static SettingDetailResponse deletedCopy(SettingDetailResponse d) {
+        return new SettingDetailResponse(d.id(), d.name(), true, d.enabled(), d.deprecated(), d.referencingCount(),
+                d.processList(), d.deprecatedUsages(), d.executionWarnings(), d.references(), d.createdAt(), d.updatedAt());
+    }
+
+    @Test
+    @DisplayName("U9 GET /{id} — 삭제 안 된 정의서 상세에만 [복제] form(POST /{id}/copy)이 있다")
+    void detail_copyFormOnlyWhenNotDeleted() throws Exception {
+        given(queryService.findDetail(1L)).willReturn(detailWithPasswords(1L));
+        mvc.perform(get("/provisioning/setting/{id}", 1L))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("action=\"/provisioning/setting/1/copy\"")))
+                .andExpect(content().string(containsString(">복제</button>")))
+                // U9 CP7 — '목록으로' 가 자기 행 키를 밝혀, 흐름이 끊겨 기본 목록으로 가도 그 행을 짚는다
+                .andExpect(content().string(containsString("data-nav-self-key=\"1\"")));
+
+        given(queryService.findDetail(2L)).willReturn(deletedCopy(detailWithPasswords(2L)));
+        mvc.perform(get("/provisioning/setting/{id}", 2L))
+                .andExpect(status().isOk())
+                .andExpect(content().string(not(containsString("/provisioning/setting/2/copy"))));
+    }
+
+    @Test
+    @DisplayName("U9 GET /{id}/edit — 복제 직후(flash settingCopied)에만 '정의서를 복제했습니다.' 안내")
+    void editForm_showsCopiedNoticeOnlyAfterCopy() throws Exception {
+        given(queryService.findDetail(1L)).willReturn(detailWithPasswords(1L));
+        given(queryService.findBoardOptions()).willReturn(List.of());
+        given(queryService.findOSOptions()).willReturn(List.of());
+
+        mvc.perform(get("/provisioning/setting/{id}/edit", 1L).flashAttr("settingCopied", true))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("정의서를 복제했습니다.")));
+        mvc.perform(get("/provisioning/setting/{id}/edit", 1L))
+                .andExpect(status().isOk())
+                .andExpect(content().string(not(containsString("정의서를 복제했습니다."))));
+    }
+
+    private static final String REMOVE_BLOCKED =
+            "data-step-remove-blocked=\"{0} 단계가 있으면 제거할 수 없습니다.\"";
+
+    /** HF34 — 선행 단계 표지는 [+ OS 설치] 하나에만, [단계 제거] 4 개는 꺼진 tooltip 래퍼 안 · 숨은 곁 글자 옆, 사유 문구는 폼 data 속성 한 곳. */
+    private static void assertStepDependencyMarkup(String html) {
+        assertThat(html).contains("data-step-requires=\"RAID_CONFIGURATION\">+ OS 설치</button>");
+        assertThat(html.split("data-step-requires=", -1)).hasSize(2);
+        assertThat(html.split("data-step-remove-wrap", -1)).hasSize(5);
+        assertThat(html.split("class=\"n-btn-tooltip-wrap\" data-tooltip-align=\"right\" data-tooltip-active=\"false\" data-step-remove-wrap>", -1)).hasSize(5);
+        assertThat(html.split("data-step-remove>단계 제거</button>", -1)).hasSize(5);
+        assertThat(html.split("<span class=\"n-hint\" data-step-remove-reason hidden></span>", -1)).hasSize(5);
+        assertThat(html).contains(REMOVE_BLOCKED);
+    }
+
+    @Test
+    @DisplayName("HF34 GET /new — [+ OS 설치] 가 선행 단계 RAID 구성을 싣고, [단계 제거] 4 개가 사유 tooltip 래퍼 안에 있다")
+    void newForm_marksRequiredStepAndRemoveLocks() throws Exception {
+        given(queryService.findBoardOptions()).willReturn(List.of());
+        given(queryService.findOSOptions()).willReturn(List.of());
+
+        String html = mvc.perform(get("/provisioning/setting/new"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertStepDependencyMarkup(html);
+    }
+
+    @Test
+    @DisplayName("HF34 GET /{id}/edit — 수정 폼도 같은 폼 조각이라 선행 단계 표지와 제거 잠금 래퍼가 같다")
+    void editForm_marksRequiredStepAndRemoveLocks() throws Exception {
+        given(queryService.findDetail(1L)).willReturn(detailWithPasswords(1L));
+        given(queryService.findBoardOptions()).willReturn(List.of());
+        given(queryService.findOSOptions()).willReturn(List.of());
+
+        String html = mvc.perform(get("/provisioning/setting/{id}/edit", 1L))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertStepDependencyMarkup(html);
+    }
+
     @Test
     @DisplayName("GET /{id} — 단계가 없는 정의서는 조각이 빈 상태 문구를 그린다")
     void detail_rendersEmptyProcessState() throws Exception {
