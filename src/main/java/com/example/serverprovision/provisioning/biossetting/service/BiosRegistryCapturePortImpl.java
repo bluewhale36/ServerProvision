@@ -78,7 +78,7 @@ public class BiosRegistryCapturePortImpl implements BiosRegistryCapturePort {
         try {
             capture(guestServerId, target);
         } catch (RuntimeException e) {
-            log.warn("[flash] {} — 레지스트리 채집 불가 : {}", guestServerId, e.getMessage());
+            log.warn("[registry] {} — 레지스트리 채집 불가 : {}", guestServerId, e.getMessage());
         }
     }
 
@@ -93,6 +93,7 @@ public class BiosRegistryCapturePortImpl implements BiosRegistryCapturePort {
         String reported = updateService.firmwareInventory(target, FirmwareAxis.BIOS.getInventoryMember())
                 .path("Version").asString("").trim();
         if (reported.isBlank()) {
+            log.info("[registry] {} — BMC 가 BIOS 버전을 보고하지 않아 채집하지 않는다", guestServerId);
             return null;
         }
         BiosVersion version = BiosVersion.of(reported);
@@ -113,7 +114,7 @@ public class BiosRegistryCapturePortImpl implements BiosRegistryCapturePort {
                 IpAddressVO.of(target.bmcIp()), guestServerId, count, registry.rawJson());
         try {
             BiosRegistrySnapshot saved = snapshotRepository.saveAndFlush(snapshot);
-            log.info("[setting] {} — BIOS 레지스트리 채집 : board={}, version={}, attributes={}, bmc={}, replacedUpload={}",
+            log.info("[registry] {} — BIOS 레지스트리 채집 : board={}, version={}, attributes={}, bmc={}, replacedUpload={}",
                     guestServerId, detail.getBoardModel().getModelName(), version, count, target.bmcIp(), existing.isPresent());
             return new Captured(saved, true);
         } catch (DataIntegrityViolationException raced) {

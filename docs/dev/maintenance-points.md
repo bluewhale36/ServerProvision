@@ -49,12 +49,13 @@
 
 ## 새 메인보드 도입
 
-운영자는 메인보드 모델을 등록하고 BIOS, BMC 펌웨어와 BIOS 자료를 화면에서 올린다. BMC 팬 설정은 보드별 자료 파일을 읽으므로 저장소를 고쳐야 한다.
+처음 보는 모델의 서버가 PXE 로 부팅하면 그 보드가 미검증으로 자동 등록되고, 진단 뒤 BMC 에서 BIOS 레지스트리가 채집된다. 운영자는 BIOS, BMC 펌웨어와 메뉴 자료를 화면에서 올린다. BMC 팬 설정은 보드별 자료 파일을 읽으므로 저장소를 고쳐야 한다.
 
 | 클래스와 설정 | 고칠 내용 | 확인할 테스트 | 생긴 단계 |
 |---|---|---|---|
+| 메인보드 자동 등록(`BoardAutoRegistrar`) | 코드 수정 없음. 목록에 있는 제조사의 처음 보는 모델이 부팅하면 제조사 규약으로 정규화한 이름으로 미검증 보드가 생긴다. 같은 이름이 휴지통에 있으면 자동 등록하지 않으므로 휴지통에서 복구한다. 모델명에 영문, 숫자, 점, 밑줄, 하이픈 밖의 글자가 있으면 자동 등록하지 않는다 | BoardAutoRegistrarTest, GuestServerRegistrationServiceTest | S23-2-4 |
 | 메인보드 지원 상태(`board_model.support_status`) | 코드 수정 없음. 새 보드는 미검증으로 생기고, 최고 관리자가 BIOS 자료를 올린 뒤 셋째 칸 '지원 상태' 행에서 승인해야 일반 사용자가 개시할 수 있다. 승인 전에는 최고 관리자만 검증 개시할 수 있다 | BoardSupportPolicyTest, ProvisioningStartBlocksTest | S23-2-3 |
-| 메인보드 관리 화면의 BIOS 자료(`bios_registry_snapshot`, `bios_setup_data_snapshot`) | 코드 수정 없음. 관리자가 메인보드 관리 화면(모델을 고른 셋째 칸의 [BIOS 자료 추가])에서 그 BIOS 버전의 메뉴 자료(SetupData XML)를 올린다. 레지스트리는 설정 단계나 굽기 확인 때 BMC 에서 채집되며, 그 전에 편집기를 써야 하면 레지스트리도 올린다 | BiosRegistryResolverTest, BiosMaterialCommandServiceTest | S23-2-1 |
+| 메인보드 관리 화면의 BIOS 자료(`bios_registry_snapshot`, `bios_setup_data_snapshot`) | 코드 수정 없음. 관리자가 메인보드 관리 화면(모델을 고른 셋째 칸의 [BIOS 자료 추가])에서 그 BIOS 버전의 메뉴 자료(SetupData XML)를 올린다. 레지스트리는 진단 뒤 BMC 계정이 표준 자격으로 열리면 BMC 에서 채집되고, 설정 단계나 굽기 확인 때도 없으면 채집된다. 채집 전에 편집기를 써야 하면 레지스트리도 올린다 | BiosRegistryResolverTest, BiosMaterialCommandServiceTest | S23-2-1 |
 | `bmc/fanprofile/<보드 모델명>.json` (`FanProfileResources`) | 보드의 Fan Profile JSON 추가. 없으면 팬 항목을 건너뛴다 | FanProfileResourcesTest | E3-2 |
 | `BiosAttributeType` | 새 레지스트리에 처음 보는 속성 타입이 있으면 상수 추가. 없으면 로드 실패 | BiosAttributeTypeTest | 미상 |
 | `Vendor.canonicalizeReportedModel` | iPXE 보고 모델명의 접미 규칙 확인, 다르면 정규식 수정 | VendorTest | U1 |

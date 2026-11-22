@@ -44,7 +44,6 @@ J1	com/example/serverprovision/execution/entity/ProvisioningProgress.java	Provis
 J1	com/example/serverprovision/execution/entity/ProvisioningProgress.java	ProvisioningProgress#positionAt(ProvisioningPhaseStep,LocalDateTime)
 J1	com/example/serverprovision/execution/enums/GuestServerStatus.java	GuestServerStatus#derive(ProvisioningProgress,LocalDateTime)
 J1	com/example/serverprovision/execution/service/GuestServerCommandService.java	GuestServerCommandService#startProvisioning(UUID)
-J1	com/example/serverprovision/execution/service/GuestServerRegistrationService.java	GuestServerRegistrationService#resolveBoardModel(Vendor,String)
 J1	com/example/serverprovision/global/entity/LifecycleEntity.java	LifecycleEntity#childEnableBlockReason()
 J1	com/example/serverprovision/global/entity/LifecycleEntity.java	LifecycleEntity#recomputeEffective()
 J1	com/example/serverprovision/global/exception/ApiExceptionHandler.java	ApiExceptionHandler#handleSecurity(SecurityException)
@@ -825,7 +824,6 @@ J4	com/example/serverprovision/execution/service/GuestServerQueryService.java	Gu
 J4	com/example/serverprovision/execution/service/GuestServerQueryService.java	GuestServerQueryService#assembleSummaries(List)
 J4	com/example/serverprovision/execution/service/GuestServerQueryService.java	GuestServerQueryService#contactRemainingSeconds(LocalDateTime)
 J4	com/example/serverprovision/execution/service/GuestServerQueryService.java	GuestServerQueryService#parseTolerant(String,Class)
-J4	com/example/serverprovision/execution/service/GuestServerRegistrationService.java	GuestServerRegistrationService#resolveBoardModel(Vendor,String)
 J4	com/example/serverprovision/execution/service/GuestServerStreamService.java	GuestServerStreamService
 J4	com/example/serverprovision/execution/service/ScreenNote.java	ScreenNote#REWRITES
 J4	com/example/serverprovision/execution/vo/RaidCollectionNotice.java	RaidCollectionNotice

@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>S23-2-4 Plan — 미검증 보드 자동 등록 · 진단 시점 레지스트리 채집</title>
+<style>
+  :root {
+    --bg:#f6f8fa; --card:#fff; --text:#1f2328; --text-muted:#57606a;
+    --border:#d0d7de; --border-soft:#eaecef;
+    --blue:#0075de; --blue-bg:#e6f0ff; --orange:#dd5b00; --orange-bg:rgba(221,91,0,0.10);
+    --yellow:#C29343; --yellow-bg:#FAF3DD; --green:#1aae39; --green-bg:rgba(26,174,57,0.10);
+    --red:#bf2626; --red-bg:rgba(191,38,38,0.10); --purple:#6f4cdd; --purple-bg:rgba(111,76,221,0.10);
+    --code-kw:#cf222e; --code-str:#0a3069; --code-com:#6e7781; --code-ann:#8250df; --code-type:#953800; --code-key:#0550ae;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  }
+  * { box-sizing:border-box; }
+  html { -webkit-text-size-adjust:100%; -moz-text-size-adjust:100%; text-size-adjust:100%; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif;
+    margin:0; background:var(--bg); color:var(--text); line-height:1.65; font-size:14px; }
+
+  header.page-header { background:linear-gradient(180deg,#fff 0%,#fbfcfd 100%);
+    border-bottom:1px solid var(--border); padding:18px 24px; position:sticky; top:0; z-index:100; }
+  header h1 { margin:0 0 6px; font-size:20px; font-weight:700; letter-spacing:-0.2px; }
+  .meta { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--text-muted); }
+  .meta strong { color:var(--text); font-weight:600; }
+  .v2-badge { background:var(--blue-bg); color:var(--blue); font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; }
+
+  .layout { display:grid; grid-template-columns:220px 1fr; gap:24px; max-width:1680px; margin:0 auto; padding:24px; }
+  main { min-width:0; }
+  nav.toc { position:sticky; top:108px; align-self:start; background:var(--card); border:1px solid var(--border); border-radius:8px; padding:14px 16px; font-size:12px; max-height:calc(100vh - 130px); overflow-y:auto; }
+  nav.toc strong { display:block; margin-bottom:6px; font-size:11px; text-transform:uppercase; color:var(--text-muted); letter-spacing:0.5px; }
+  nav.toc ol { list-style:none; padding:0; margin:0 0 12px; }
+  nav.toc li { padding:3px 0; }
+  nav.toc a { color:var(--text-muted); text-decoration:none; display:block; padding:3px 6px; border-radius:4px; }
+  nav.toc a:hover { background:var(--bg); color:var(--blue); }
+  nav.toc a.preview { color:var(--orange); font-weight:600; }
+  nav.toc .toc-actions { display:flex; gap:6px; flex-wrap:wrap; }
+  nav.toc button { border:1px solid var(--border); background:var(--card); padding:4px 8px; font-size:11px; border-radius:4px; cursor:pointer; flex:1; }
+
+  .filter-box { width:100%; padding:9px 12px; font-size:13px; border:1px solid var(--border); border-radius:6px; margin-bottom:14px; background:var(--card); }
+  .filter-box:focus { outline:2px solid var(--blue); outline-offset:-1px; border-color:var(--blue); }
+
+  details.section { background:var(--card); border:1px solid var(--border); border-radius:8px; margin-bottom:14px; overflow:hidden; }
+  details.section > summary { cursor:pointer; padding:14px 18px; font-size:15px; font-weight:600; list-style:none; user-select:none; display:flex; align-items:center; gap:10px; }
+  details.section > summary::-webkit-details-marker { display:none; }
+  details.section > summary::before { content:'›'; color:var(--text-muted); font-size:18px; transition:transform 0.15s; display:inline-block; width:14px; }
+  details.section[open] > summary::before { transform:rotate(90deg); color:var(--blue); }
+  details.section .body { padding:0 18px 18px; border-top:1px solid var(--border-soft); padding-top:14px; }
+  details.section.preview > summary { background:linear-gradient(90deg,var(--orange-bg) 0%,transparent 60%); }
+
+  h4 { margin:16px 0 6px; font-size:13.5px; color:var(--blue); }
+  h4:first-child { margin-top:0; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; font-size:13px; }
+  .table-scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  th,td { border-bottom:1px solid var(--border-soft); padding:7px 9px; text-align:left; vertical-align:middle; word-break:keep-all; overflow-wrap:break-word; min-width:10em; }
+  th:first-child, td:first-child { min-width:7em; }
+  th { background:var(--bg); font-weight:600; font-size:12px; color:var(--text-muted); }
+  tr:last-child td { border-bottom:none; }
+  code { background:var(--bg); padding:1px 5px; border-radius:3px; font-size:0.92em; font-family:var(--mono); }
+  pre { background:var(--bg); padding:12px 14px; border-radius:6px; overflow-x:auto; font-size:12px; font-family:var(--mono); line-height:1.5; }
+  pre code { background:none; padding:0; }
+  .tok-kw{color:var(--code-kw);font-weight:600;} .tok-str{color:var(--code-str);} .tok-com{color:var(--code-com);font-style:italic;} .tok-ann{color:var(--code-ann);} .tok-type{color:var(--code-type);} .tok-key{color:var(--code-key);}
+  table code { overflow-wrap:anywhere; }
+  ul,ol { padding-left:22px; } li { padding:2px 0; }
+
+  .chip { display:inline-block; white-space:nowrap; padding:1px 7px; border-radius:9px; font-size:11px; font-weight:600; letter-spacing:0.3px; }
+  .chip.new,.chip.add{background:var(--green-bg);color:var(--green);} .chip.mod{background:var(--yellow-bg);color:var(--yellow);} .chip.fact{background:var(--green-bg);color:var(--green);} .chip.guess{background:var(--yellow-bg);color:var(--yellow);}
+
+  .callout { border-left:3px solid var(--blue); background:var(--blue-bg); padding:10px 14px; border-radius:0 6px 6px 0; margin:10px 0; font-size:13px; }
+  .callout.warn { border-color:var(--yellow); background:var(--yellow-bg); }
+  .callout.success { border-color:var(--green); background:var(--green-bg); }
+  .callout.danger { border-color:var(--red); background:var(--red-bg); }
+  .callout ul { margin:6px 0 0; }
+
+  ul.check-list { list-style:none; padding:0; }
+  ul.check-list li { padding:4px 0; }
+  ul.check-list label { cursor:pointer; display:inline-flex; align-items:flex-start; gap:8px; }
+  ul.check-list input[type="checkbox"] { margin-top:4px; cursor:pointer; }
+  ul.check-list label.done span { color:var(--text-muted); text-decoration:line-through; }
+  .hidden { display:none !important; }
+
+  .card-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px; margin:12px 0; }
+  .card { background:var(--card); border:1px solid var(--border-soft); border-radius:6px; padding:14px; min-width:0; }
+  .card h4 { margin:0 0 8px; font-size:13px; font-family:var(--mono); }
+  .card.v-blue { border-color:var(--blue); border-width:2px; } .card.v-blue h4 { color:var(--blue); }
+  .card.v-orange { border-color:var(--orange); border-width:2px; } .card.v-orange h4 { color:var(--orange); }
+  .card.v-purple { border-color:var(--purple); border-width:2px; } .card.v-purple h4 { color:var(--purple); }
+  .card.v-green { border-color:var(--green); border-width:2px; } .card.v-green h4 { color:var(--green); }
+
+  .ux-wrap { border:1px solid var(--border); border-radius:8px; background:var(--bg); padding:16px; margin:12px 0; }
+  .ux-toolbar { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px; align-items:center; }
+  .ux-toolbar .group-label { font-size:11px; color:var(--text-muted); margin-right:4px; min-width:60px; }
+  .ux-toolbar .seg { padding:5px 12px; font-size:12px; font-weight:600; border:1px solid var(--border); background:var(--card); border-radius:6px; cursor:pointer; font-family:var(--mono); }
+  .ux-toolbar .seg:hover { background:var(--blue-bg); }
+  .ux-toolbar .seg.active { background:var(--blue); color:#fff; border-color:var(--blue); }
+  .ux-row { display:flex; align-items:center; gap:8px; padding:7px 10px; background:var(--card); border:1px solid var(--border-soft); border-radius:6px; margin-bottom:5px; font-size:12.5px; }
+  .ux-row.muted { opacity:0.45; }
+  .ux-row .label { flex:1; min-width:0; overflow-wrap:anywhere; }
+  .ux-row .badge { font-size:10px; padding:2px 7px; border-radius:8px; font-weight:600; white-space:nowrap; }
+  .ux-row .badge.on { background:var(--green-bg); color:var(--green); } .ux-row .badge.off { background:rgba(0,0,0,0.06); color:var(--text-muted); }
+  .ux-row .badge.dep { background:var(--yellow-bg); color:var(--yellow); } .ux-row .badge.del { background:var(--red-bg); color:var(--red); }
+  .ux-message { padding:10px 12px; border-radius:6px; font-size:12.5px; min-height:20px; border:1px solid var(--border-soft); background:var(--card); margin-top:10px; }
+  .ux-message.error { background:var(--red-bg); border-color:var(--red); color:var(--red); }
+  .ux-message.success { background:var(--green-bg); border-color:var(--green); color:var(--green); }
+
+  @media (max-width:1024px){
+    .layout { grid-template-columns:1fr; gap:16px; padding:16px; }
+    header.page-header { position:static; }
+    nav.toc { position:static; max-height:none; top:auto; }
+    code { overflow-wrap:break-word; }
+  }
+  @media (max-width:600px){
+    body { font-size:13.5px; line-height:1.6; }
+    header.page-header { padding:14px 16px; }
+    header h1 { font-size:17px; line-height:1.35; }
+    .meta { gap:6px 12px; font-size:11px; }
+    .layout { padding:12px; gap:12px; }
+    details.section > summary { padding:12px 14px; font-size:14px; }
+    pre { font-size:11.5px; }
+    .ux-toolbar .group-label { min-width:0; width:100%; margin:0 0 2px; }
+    table { display:block; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    th, td { padding:9px 13px; }
+    th:first-child, td:first-child { white-space:nowrap; }
+    th:not(:first-child), td:not(:first-child) { min-width:15em; }
+    table code { font-size:11px; padding:1px 4px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="page-header">
+  <h1>S23-2-4 — 미검증 보드 자동 등록 · 진단 시점 레지스트리 채집 <span class="v2-badge">v2</span></h1>
+  <div class="meta">
+    <span><strong>슬라이스</strong> S23-2-4 (feature)</span>
+    <span><strong>상위</strong> S23-2 메인보드 카탈로그</span>
+    <span><strong>브랜치</strong> feat/S23-2_board-catalog</span>
+    <span><strong>생성</strong> 2026-11-22 KST</span>
+    <span><strong>CP1</strong> 사용자 승인 대기</span>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc">
+    <strong>목차</strong>
+    <ol id="toc-list">
+      <li><a href="#s1">§1 한눈에</a></li>
+      <li><a href="#s2">§2 범위</a></li>
+      <li><a href="#s2-preview" class="preview">🎬 데모</a></li>
+      <li><a href="#s3">§3 흐름 A: 자동 등록</a></li>
+      <li><a href="#s4">§4 흐름 B: 레지스트리 채집</a></li>
+      <li><a href="#s4-3">　4-3 BMC 에 보내는 요청</a></li>
+      <li><a href="#s5">§5 결정</a></li>
+      <li><a href="#s6">§6 바뀌는 코드와 테스트</a></li>
+      <li><a href="#s7">§7 CP5 계획</a></li>
+      <li><a href="#s8">§8 열린 질문</a></li>
+      <li><a href="#s9">§9 다음</a></li>
+    </ol>
+    <div class="toc-actions">
+      <button id="btn-expand">전부 펴기</button>
+      <button id="btn-collapse">전부 접기</button>
+    </div>
+  </nav>
+
+  <main>
+    <input type="text" class="filter-box" placeholder="섹션 / 단어 검색 …" id="filter">
+
+    <!-- ===== §1 한눈에 ===== -->
+    <details class="section" id="s1" open>
+      <summary>§1. 한눈에</summary>
+      <div class="body">
+        <div class="callout">이 단계는 두 가지를 바꾼다.
+          ① 처음 보는 GIGABYTE 메인보드가 PXE 로 부팅하면, 지금처럼 30 초마다 재시도만 하지 않고 그 보드를 '미검증' 으로 카탈로그에 자동 등록한 뒤 진단까지 보낸다.
+          ② 진단 뒤 BMC 계정이 표준 자격으로 열리면, 그 자리에서 BMC 에 Redfish GET 다섯 번을 보내 BIOS 레지스트리를 받아 <code>bios_registry_snapshot</code> 에 적립한다.
+          DB 스키마 · 화면 · 권한은 바뀌지 않는다.</div>
+        <div class="table-scroll"><table>
+          <thead><tr><th></th><th>지금</th><th>바뀐 뒤</th></tr></thead>
+          <tbody>
+            <tr><td>모르는 모델로 /boot</td><td>등록 전체 롤백, 30 초마다 재시도, 진단 못 감</td><td>미검증 보드 자동 등록, 진단 진행</td></tr>
+            <tr><td>새 보드의 BIOS 레지스트리</td><td>프로비저닝의 설정 단계 · 굽기 확인 때만 채집</td><td>진단 직후 채집</td></tr>
+            <tr><td>메뉴 자료(SetupData)</td><td>업로드만</td><td>그대로(S23-2-2 가 같은 자리에 붙임, HAR 확보 뒤)</td></tr>
+            <tr><td>개시</td><td>미검증 보드는 사용자 개시 막힘(S23-2-3)</td><td>그대로. 자동 등록 보드도 지원 승인 전에는 막힌다</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- ===== §2 범위 ===== -->
+    <details class="section" id="s2" open>
+      <summary>§2. 범위</summary>
+      <div class="body">
+        <ol>
+          <li>처음 보는 GIGABYTE 보드: 미검증 자동 등록 → 진단 진행</li>
+          <li>진단 뒤 표준 자격으로 열리면: BIOS 레지스트리 채집 → 적립</li>
+        </ol>
+        <div class="callout warn"><b>비 목표</b> :
+          <ul>
+            <li>SetupData BMC 채집 (S23-2-2)</li>
+            <li>새 제조사 자동 등록 (제조사는 코드 enum)</li>
+            <li>자동 등록 알림 (S24)</li>
+            <li>FW 버전 호환 (S23-2-5)</li>
+            <li>지원 승인 자동화 (사람이 한다)</li>
+          </ul>
+        </div>
+      </div>
+    </details>
+
+    <!-- ===== 🎬 데모 ===== -->
+    <details class="section preview" id="s2-preview" open>
+      <summary>🎬 데모 — 프리셋 5 개</summary>
+      <div class="body">
+        <div class="ux-wrap">
+          <div class="ux-toolbar" id="demo-toolbar">
+            <span class="group-label">프리셋 :</span>
+            <button class="seg" data-preset="p1" onclick="demoSet('p1')">1 처음 보는 모델</button>
+            <button class="seg" data-preset="p2" onclick="demoSet('p2')">2 등록 · 채집된 모델</button>
+            <button class="seg" data-preset="p3" onclick="demoSet('p3')">3 휴지통에 같은 이름</button>
+            <button class="seg" data-preset="p4" onclick="demoSet('p4')">4 두 대 동시 부팅</button>
+            <button class="seg" data-preset="p5" onclick="demoSet('p5')">5 BMC 자격 거부</button>
+          </div>
+          <div class="card-grid">
+            <div class="card v-blue"><h4>① /boot 응답</h4><div id="demo-boot"></div></div>
+            <div class="card v-green"><h4>② 카탈로그 보드 행</h4><div id="demo-board"></div></div>
+            <div class="card v-orange"><h4>③ BMC 요청 R1 ~ R5</h4><div id="demo-reqs"></div></div>
+            <div class="card v-purple"><h4>④ bios_registry_snapshot</h4><div id="demo-snap"></div></div>
+          </div>
+          <div class="ux-message" id="demo-message"></div>
+        </div>
+        <p>판정 규칙은 §3 · §4 의 Java 와 같다.</p>
+      </div>
+    </details>
+
+    <!-- ===== §3 흐름 A ===== -->
+    <details class="section" id="s3" open>
+      <summary>§3. 흐름 A: 자동 등록 (/boot)</summary>
+      <div class="body">
+        <p><code>GET /api/pxe/v1/boot</code> 의 첫 등록(<code>GuestServerRegistrationService.initialRegistry</code>)이 보드를 찾지 못하면 <code>BoardAutoRegistrar</code> 가 만든다. 같은 트랜잭션이라 등록이 실패하면 보드 생성도 함께 롤백된다.</p>
+<pre data-lang="java"><span class="tok-com">// GuestServerRegistrationService (수정) — 찾는 순서는 지금과 같고, 마지막만 바뀐다</span>
+<span class="tok-com">// (지금의 "보드 모델 정규화 매칭" INFO 로그는 그대로 둔다. 짧게 보이려고 생략)</span>
+<span class="tok-kw">private</span> <span class="tok-type">BoardModel</span> resolveBoardModel(<span class="tok-type">Vendor</span> vendor, <span class="tok-type">String</span> reportedModel) {
+    <span class="tok-type">String</span> canonical = vendor.canonicalizeReportedModel(reportedModel);   <span class="tok-com">// GIGABYTE: 끝의 "-숫자" 제거</span>
+    <span class="tok-kw">return</span> boardModelRepository.findByVendorAndModelNameAndIsDeletedFalse(vendor, reportedModel)
+            .or(() -&gt; boardModelRepository.findByVendorAndModelNameAndIsDeletedFalse(vendor, canonical))
+            .orElseGet(() -&gt; boardAutoRegistrar.register(vendor, reportedModel, canonical));
+}
+
+<span class="tok-com">// BoardAutoRegistrar (신설, execution.service)</span>
+<span class="tok-kw">public</span> <span class="tok-type">BoardModel</span> register(<span class="tok-type">Vendor</span> vendor, <span class="tok-type">String</span> reportedModel, <span class="tok-type">String</span> canonical) {
+    <span class="tok-kw">if</span> (boardModelRepository.findByVendorAndModelName(vendor, canonical).isPresent()) {
+        <span class="tok-com">// 활성 조회가 모두 빗나갔는데 행이 있다 = 휴지통. UNIQUE(vendor, model_name) 가 휴지통 행도 잡는다.</span>
+        <span class="tok-kw">throw</span> <span class="tok-type">BoardModelNotFoundException</span>.inTrash(vendor, canonical);
+    }
+    <span class="tok-type">BoardModel</span> board = <span class="tok-type">BoardModel</span>.builder()
+            .vendor(vendor)
+            .modelName(canonical)
+            .description(<span class="tok-str">"PXE 자동 등록(보고 "</span> + reportedModel + <span class="tok-str">", "</span> + now() + <span class="tok-str">")"</span>)
+            .build();                                   <span class="tok-com">// 활성 · 미검증(BoardSupport.initial())은 기본값</span>
+    <span class="tok-kw">try</span> {
+        <span class="tok-kw">return</span> boardModelRepository.saveAndFlush(board);
+    } <span class="tok-kw">catch</span> (<span class="tok-type">DataIntegrityViolationException</span> raced) {   <span class="tok-com">// 같은 새 모델을 다른 서버가 먼저 만들었다</span>
+        <span class="tok-kw">throw</span> <span class="tok-kw">new</span> <span class="tok-type">BoardAutoRegisterRaceException</span>(vendor, canonical);
+    }
+}</pre>
+        <div class="table-scroll"><table>
+          <thead><tr><th>경우</th><th>서버</th><th>게스트 응답</th></tr></thead>
+          <tbody>
+            <tr><td>새 모델</td><td>보드 생성 · 등록 계속</td><td>진단 스크립트</td></tr>
+            <tr><td>휴지통 동명</td><td><code>BoardModelNotFoundException.inTrash</code> (404 계열, WARN)</td><td>재시도 스크립트</td></tr>
+            <tr><td>동시 생성</td><td><code>BoardAutoRegisterRaceException</code> (409, WARN)</td><td>재시도 스크립트, 30 초 뒤 다음 부팅이 이미 생긴 보드로 등록</td></tr>
+          </tbody>
+        </table></div>
+        <p>목록에 없는 제조사는 지금처럼 <code>VendorNotFoundException</code> 재시도.</p>
+        <div class="callout">PXE 채널의 예외는 <code>ExecutionRestController</code> 의 @ExceptionHandler 가 재시도 iPXE 스크립트(200)로 바꾼다. 그래서 409 · 404 는 로그 수위만 정하고 게스트 응답은 같다. 새 예외를 두는 이유는 정상 수렴 경로인 동시 생성이 지금 구조로는 <code>DataIntegrityViolationException</code> → 500 분류 → ERROR + stack 으로 남기 때문이다.</div>
+      </div>
+    </details>
+
+    <!-- ===== §4 흐름 B ===== -->
+    <details class="section" id="s4" open>
+      <summary>§4. 흐름 B: 진단 시점 레지스트리 채집</summary>
+      <div class="body">
+        <h4>4-1 언제 도는가</h4>
+        <ol>
+          <li>진단 리눅스가 인벤토리를 보고하고 <code>DiagnoseLinuxExecutor</code> 가 BMC 주소를 적재하면 <code>BmcEndpointDiscoveredEvent</code> 를 발행한다(커밋 확정 뒤 전달, AFTER_COMMIT).</li>
+          <li><code>BmcAccountStandardizationLauncher</code>(@Async, 별도 스레드)가 받는다. 게스트의 보고 응답은 기다리지 않는다.</li>
+          <li><code>standardize</code> 가 결과를 돌려준다(지금은 void).</li>
+          <li>결과가 '표준 자격으로 열림' 이면 <code>DiagnoseRegistryCollector</code> 가 R1 ~ R5 를 보낸다.</li>
+          <li>어느 단계가 실패해도 로그만 남고, 게스트 진행(다음 phase)에는 영향이 없다.</li>
+        </ol>
+
+        <h4>4-2 Java</h4>
+<pre data-lang="java"><span class="tok-com">// BmcAccountStandardizationLauncher (수정)</span>
+<span class="tok-ann">@Async</span>
+<span class="tok-ann">@TransactionalEventListener</span>(phase = <span class="tok-type">TransactionPhase</span>.AFTER_COMMIT, fallbackExecution = <span class="tok-kw">true</span>)
+<span class="tok-kw">public</span> <span class="tok-kw">void</span> onBmcEndpointDiscovered(<span class="tok-type">BmcEndpointDiscoveredEvent</span> event) {
+    <span class="tok-kw">try</span> {
+        <span class="tok-type">BmcAccountResult</span> result = standardizationService.standardize(event.serverId());
+        <span class="tok-kw">if</span> (result.outcome().standardReady()) {
+            registryCollector.collect(event.serverId(), result.target());
+        }
+    } <span class="tok-kw">catch</span> (<span class="tok-type">Exception</span> e) {
+        log.error(<span class="tok-str">"[bmc-account] {} — 표준화 · 채집 중 예상 밖 실패"</span>, event.serverId(), e);
+    }
+}
+
+<span class="tok-com">// BmcAccountResult (신설) — 결과와, 표준화가 BMC 주소를 읽은 그 시점의 대상</span>
+<span class="tok-kw">public</span> <span class="tok-kw">record</span> <span class="tok-type">BmcAccountResult</span>(<span class="tok-type">BmcAccountOutcome</span> outcome, <span class="tok-type">RedfishTarget</span> target) { }
+
+<span class="tok-com">// BmcAccountOutcome (신설)</span>
+<span class="tok-kw">public</span> <span class="tok-kw">enum</span> <span class="tok-type">BmcAccountOutcome</span> {
+    ALREADY_STANDARD(<span class="tok-kw">true</span>),   <span class="tok-com">// 표준 자격으로 이미 열림</span>
+    STANDARDIZED(<span class="tok-kw">true</span>),       <span class="tok-com">// 공장 기본 → 표준 전환 · 반영 확인 성공</span>
+    SKIPPED(<span class="tok-kw">false</span>),           <span class="tok-com">// 재료 없음: BMC 주소 · 표준 비밀번호 · 보드 시리얼 중 하나</span>
+    UNREACHABLE(<span class="tok-kw">false</span>),       <span class="tok-com">// 닿지 못함 · 신원 응답 없음 · 비밀번호 교체 미완(412 포함). 다음 진단 때 다시</span>
+    FAILED(<span class="tok-kw">false</span>);            <span class="tok-com">// 자격 거부 · 신원 불일치 · 반영 확인 실패(원장 FAILED 행)</span>
+    ...
+}
+
+<span class="tok-com">// DiagnoseRegistryCollector (신설, execution.service)</span>
+<span class="tok-kw">public</span> <span class="tok-kw">void</span> collect(UUID serverId, <span class="tok-type">RedfishTarget</span> target) {
+    <span class="tok-type">BmcIdentity</span> identity = firmwareUpdateProvider.verifyIdentity(target, target.boardSerial());   <span class="tok-com">// R1</span>
+    <span class="tok-kw">if</span> (identity != <span class="tok-type">BmcIdentity</span>.MATCHED) {
+        log.info(<span class="tok-str">"[registry] {} — BMC 신원 확인 {}, 채집하지 않는다"</span>, serverId, identity);
+        <span class="tok-kw">return</span>;
+    }
+    registryCapturePort.captureIfAbsent(serverId, target);                                       <span class="tok-com">// R2 ~ R5 + 저장</span>
+}</pre>
+        <p>표준화 원장(SUCCEEDED · FAILED 행)은 지금과 같이 남는다. <code>standardize</code> 는 분기마다 기존 <code>return;</code> 자리에서 결과를 돌려줄 뿐이다.</p>
+
+        <h4 id="s4-3">4-3 BMC 에 보내는 요청 (이 단계의 핵심)</h4>
+        <div class="callout"><b>공통</b>
+          <ul>
+            <li>주소 <code>https://{guest_server_detail.bmc_ip}</code> (443). BMC 자가서명 인증서를 받아들인다(<code>RedfishClientConfig</code> 의 전용 클라이언트). 연결 3 초 · 읽기 10 초.</li>
+            <li>인증 HTTP Basic: <code>Authorization: Basic base64(&lt;표준 계정 사용자&gt;:&lt;표준 비밀번호&gt;)</code>. 후보는 표준 계정 · 공장 기본(비밀번호 = 보드 시리얼) 둘이고, 보드 시리얼별로 마지막에 성공한 자격을 앞에 둔다(<code>BmcCredentialsMemory</code>). 401 일 때만 다음 후보로 넘어간다(<code>BmcCredentialsFallback</code>). 이 흐름은 표준화 성공 뒤에만 돌므로 표준 계정으로 열린다.</li>
+            <li>다섯 요청 모두 <code>GET</code>, 쿼리 파라미터 없음, 요청 바디 없음, 응답은 JSON.</li>
+            <li>모두 기존 메서드를 그대로 쓴다(새 Redfish 코드 없음).</li>
+          </ul>
+        </div>
+        <div class="table-scroll"><table>
+          <thead><tr><th>순번</th><th>요청</th><th>쓰는 기존 메서드</th><th>응답에서 읽는 것</th><th>다음</th><th>근거</th></tr></thead>
+          <tbody>
+            <tr><td><b>R1</b></td><td><code>GET /redfish/v1/Chassis/Self</code></td><td><code>RedfishSimpleUpdateProvider</code><br><code>.verifyIdentity</code></td><td><code>Oem.GBTChassisOemProperty."Board Serial Number"</code></td><td><code>guest_server_detail.board_serial</code> 과 같아야(대소문자 무시) 계속. 다르면 중단</td><td><span class="chip fact">실측</span> 2026-08-23 실기에서 값 확인. 굽기 · 전원 조작 직전 신원 확인으로 실기마다 씀</td></tr>
+            <tr><td><b>R2</b></td><td><code>GET /redfish/v1/UpdateService/FirmwareInventory/BIOS</code></td><td><code>RedfishUpdateService</code><br><code>.firmwareInventory(target, "BIOS")</code></td><td><code>Version</code> (예 <code>F29</code>) → <code>BiosVersion</code></td><td>DB 조회: (board_model_id, bios_version) 행이 채집본이면 여기서 끝. 없거나 업로드본이면 계속</td><td><span class="chip fact">실측</span> E2 펌웨어 실기(BIOS F27 · F29 굽기)의 반영 확인에서 읽음</td></tr>
+            <tr><td><b>R3</b></td><td><code>GET /redfish/v1/Systems/Self/Bios</code></td><td><code>RedfishBiosService</code><br><code>.registry</code> 안</td><td><code>AttributeRegistry</code> (예 <code>BiosAttributeRegistry</code>)</td><td>그 이름으로 R4</td><td rowspan="3"><span class="chip fact">경로 실측</span> E3-3 실측 체인. MS73-HB1 실물의 <code>@odata.id</code> 가 R4 의 Uri 와 같음<br><span class="chip guess">미확인</span> 이 체인을 도는 <code>captureIfAbsent</code> 가 실기에서 끝까지 돈 기록 없음(E3-3 CP7 남음)</td></tr>
+            <tr><td><b>R4</b></td><td><code>GET /redfish/v1/Registries/{AttributeRegistry}</code></td><td>같음</td><td><code>Location[0].Uri</code> (예 <code>/redfish/v1/Registries/BiosAttributeRegistry.json</code>)</td><td>그 경로로 R5</td></tr>
+            <tr><td><b>R5</b></td><td><code>GET {Location[0].Uri}</code></td><td>같음</td><td>응답 전문(레지스트리 JSON)</td><td>파싱 · 저장</td></tr>
+          </tbody>
+        </table></div>
+<pre data-lang="json">R1  { <span class="tok-key">"Oem"</span>: { <span class="tok-key">"GBTChassisOemProperty"</span>: { <span class="tok-key">"Board Serial Number"</span>: <span class="tok-str">"&lt;보드 시리얼&gt;"</span> } } }
+R2  { <span class="tok-key">"Id"</span>: <span class="tok-str">"BIOS"</span>, <span class="tok-key">"Version"</span>: <span class="tok-str">"F29"</span> }
+R3  { <span class="tok-key">"AttributeRegistry"</span>: <span class="tok-str">"BiosAttributeRegistry"</span>, <span class="tok-key">"Attributes"</span>: { … 현재 설정값 … } }
+R4  { <span class="tok-key">"Location"</span>: [ { <span class="tok-key">"Uri"</span>: <span class="tok-str">"/redfish/v1/Registries/BiosAttributeRegistry.json"</span> } ] }
+R5  { <span class="tok-key">"Id"</span>: <span class="tok-str">"BiosAttributeRegistry"</span>, <span class="tok-key">"RegistryVersion"</span>: <span class="tok-str">"0.1.0"</span>, <span class="tok-key">"OwningEntity"</span>: <span class="tok-str">"GBT"</span>,
+      <span class="tok-key">"RegistryEntries"</span>: {
+        <span class="tok-key">"Attributes"</span>: [ { <span class="tok-key">"AttributeName"</span>: <span class="tok-str">"TCG003"</span>, <span class="tok-key">"DisplayName"</span>: <span class="tok-str">"TPM v1.2 Support"</span>,
+                          <span class="tok-key">"MenuPath"</span>: <span class="tok-str">"./Advanced/Trusted Computing"</span>, <span class="tok-key">"Type"</span>: <span class="tok-str">"Enumeration"</span>, … }, … ],
+        <span class="tok-key">"Dependencies"</span>: [ … ] } }</pre>
+        <div class="callout warn"><b>추정인 것 둘 (실기에서 확인)</b>
+<ul>
+<li><b>진단 시점에 레지스트리가 BMC 에 올라와 있는가.</b> 지금까지 채집은 설정 단계 착수 · 굽기 확인 때만 돌았다. 처음 들어온 보드가 진단 리눅스로 한 번 POST 한 직후에 R3 ~ R5 가 응답하는지는 측정한 적이 없다. 같은 POST 를 지난 상태라 응답할 것으로 보지만 추론이다.</li>
+<li><b>새 모델도 같은 이름을 쓰는가.</b> 리소스 ID <code>Self</code> 와 OEM 노드 <code>GBTChassisOemProperty</code> 는 MS73-HB1 · MD72-HB3 같은 기존 GIGABYTE(AMI BMC) 보드에서 확인한 값이다. 처음 보는 모델이 같다는 것은 같은 계열이라는 데서 나온 추정이다.</li>
+</ul>
+틀렸을 때: R1 이 실패하면 채집하지 않고, R3 ~ R5 가 실패하면 저장하지 않고 WARN 만 남긴다(4-5). 게스트 진행은 막히지 않고, 설정 단계 착수 · 굽기 확인 때 다시 채집한다. 두 항목은 <code>docs/T3-checklist.md</code> 에 올려 S 단계 일괄 실기에서 확인한다(Q4).</div>
+<p>R5 의 크기: MS73-HB1 실물 160.9 KB, 속성 287 개. R3 → R4 → R5 체인은 E3-3 실측 체인이며 경로를 하드코딩하지 않고 응답이 가리키는 이름 · Uri 를 따라간다.</p>
+
+        <h4>4-4 저장</h4>
+        <ul>
+          <li>파서 <code>BiosRegistryParser</code> 가 R5 전문을 읽어 속성 수를 센다. 파싱이 실패하면 저장하지 않는다.</li>
+          <li><code>bios_registry_snapshot</code> 에 한 행을 넣는다.</li>
+        </ul>
+        <div class="table-scroll"><table>
+          <thead><tr><th>컬럼</th><th>값</th></tr></thead>
+          <tbody>
+            <tr><td><code>board_model_id</code></td><td>이 서버 상세의 보드</td></tr>
+            <tr><td><code>bios_version</code></td><td>R2 의 Version</td></tr>
+            <tr><td><code>origin</code></td><td><code>CAPTURED</code></td></tr>
+            <tr><td><code>captured_at</code></td><td>지금</td></tr>
+            <tr><td><code>source_bmc_ip</code></td><td>BMC 주소</td></tr>
+            <tr><td><code>guest_server_id</code></td><td>이 서버</td></tr>
+            <tr><td><code>attribute_count</code></td><td>파싱한 속성 수</td></tr>
+            <tr><td><code>registry_json</code></td><td>R5 전문(longtext)</td></tr>
+          </tbody>
+        </table></div>
+        <ul>
+          <li>유일성 (board_model_id, bios_version):
+            <ul>
+              <li>채집본이 이미 있으면 R2 뒤에서 끝(R3 ~ R5 안 보냄).</li>
+              <li>업로드본이 있으면 지우고 채집본을 넣는다(S23-2-1 규칙: 같은 버전은 채집본이 정본).</li>
+              <li>다른 서버가 같은 순간 먼저 넣었으면 그 행을 쓴다.</li>
+            </ul>
+          </li>
+          <li>이 저장은 기존 <code>BiosRegistryCapturePortImpl.captureIfAbsent</code> 가 한다. 바꾸는 것은 <code>captureIfAbsent</code> 경로의 성공 · 실패 로그 태그를 <code>[registry]</code> 로 맞추는 것뿐이다(지금 성공은 <code>[setting]</code>, 실패는 <code>[flash]</code>).</li>
+          <li>저장된 행은 메인보드 목록 셋째 칸 'BIOS 자료' 표에 '채집' 으로 보인다(S23-2-1 화면, 변경 없음).</li>
+        </ul>
+
+        <h4>4-5 실패하면</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>지점</th><th>결과</th><th>다음 기회</th></tr></thead>
+          <tbody>
+            <tr><td>표준화가 열림이 아님</td><td>요청 안 보냄</td><td>다음 진단 때 표준화부터 다시</td></tr>
+            <tr><td>R1 신원 불일치 · 응답 없음</td><td>채집 안 함, INFO 로그</td><td>다음 진단</td></tr>
+            <tr><td>R2 ~ R5 연결 · 인증 · 응답 형식 오류</td><td>저장 안 함, WARN <code>[registry]</code></td><td>설정 단계 착수(<code>captureAndCheck</code>) · 굽기 확인(<code>captureIfAbsent</code>) · 다음 진단</td></tr>
+            <tr><td>파싱 실패</td><td>저장 안 함, WARN</td><td>같음</td></tr>
+            <tr><td>R2 의 Version 이 빈 값</td><td>저장 안 함. 지금은 로그 없이 끝나므로 INFO <code>[registry]</code> 한 줄을 더함</td><td>같음</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- ===== §5 결정 ===== -->
+    <details class="section" id="s5" open>
+      <summary>§5. 결정</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>D</th><th>채택</th><th>비채택 · 사유</th></tr></thead>
+          <tbody>
+            <tr><td>D1 자동 등록 자리</td><td>/boot 등록 트랜잭션 안에서 보드 생성</td><td>대기열 + 관리자 확인: 확인 전엔 진단도 못 가 자료가 안 쌓임 / 실패 + 알림만: 자동 수집이 막힘</td></tr>
+            <tr><td>D2 휴지통 동명</td><td>자동 등록 안 함, 재시도에 남김</td><td>자동 복구: 사람이 지운 결정을 뒤집음 / 새 행: UNIQUE 위반</td></tr>
+            <tr><td>D3 동시 부팅</td><td>잠금 없이 UNIQUE → 새 예외 → 재시도로 수렴</td><td>등록 전 잠금: 드문 경합에 모든 부팅이 비용 / 같은 트랜잭션에서 다시 읽기: 롤백 전용이 되어 못 이어 감</td></tr>
+            <tr><td>D4 채집 시점</td><td>표준화 결과가 '열림' 일 때 같은 비동기 스레드에서</td><td>진단 close 직후: 공장 기본 자격 상태일 수 있음 / 별도 리스너: 표준화와 경합</td></tr>
+            <tr><td>D5 채집 전 신원 확인(R1)</td><td>매번 보드 시리얼 대조</td><td>생략: 표준 계정은 모든 BMC 가 같아서, 낡은 BMC 주소가 다른 서버를 가리키면 그 서버의 레지스트리가 이 보드 이름으로 저장됨</td></tr>
+            <tr><td>D6 채집 대상</td><td>모든 보드(있으면 R2 에서 끝)</td><td>미검증만: FW 갱신 뒤 새 BIOS 버전 레지스트리가 기존 보드에도 빠짐</td></tr>
+            <tr><td>D7 결과 전달</td><td><code>standardize</code> 가 <code>BmcAccountResult</code> 반환</td><td>성공 이벤트 발행: 소비자 하나에 층만 늘어남 / standardize 안에서 채집: 계정 서비스가 BIOS 자료를 알게 됨</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- ===== §6 바뀌는 코드와 테스트 ===== -->
+    <details class="section" id="s6" open>
+      <summary>§6. 바뀌는 코드와 테스트</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>파일</th><th>구분</th><th>한 줄</th></tr></thead>
+          <tbody>
+            <tr><td><code>BoardAutoRegistrar</code></td><td><span class="chip new">신설</span></td><td>찾지 못한 보드를 미검증으로 생성</td></tr>
+            <tr><td><code>BoardAutoRegisterRaceException</code></td><td><span class="chip new">신설</span></td><td>ConflictException 하위, 동시 생성</td></tr>
+            <tr><td><code>BmcAccountOutcome</code></td><td><span class="chip new">신설</span></td><td>표준화 결과 다섯 값</td></tr>
+            <tr><td><code>BmcAccountResult</code></td><td><span class="chip new">신설</span></td><td>결과 + 대상</td></tr>
+            <tr><td><code>DiagnoseRegistryCollector</code></td><td><span class="chip new">신설</span></td><td>R1 확인 뒤 채집</td></tr>
+            <tr><td><code>GuestServerRegistrationService.resolveBoardModel</code></td><td><span class="chip mod">수정</span></td><td>마지막 단계가 자동 등록</td></tr>
+            <tr><td><code>BoardModelNotFoundException</code></td><td><span class="chip mod">수정</span></td><td><code>inTrash</code> 팩토리</td></tr>
+            <tr><td><code>BmcAccountStandardizationService.standardize</code></td><td><span class="chip mod">수정</span></td><td>결과 반환</td></tr>
+            <tr><td><code>BmcAccountStandardizationLauncher</code></td><td><span class="chip mod">수정</span></td><td>열림이면 collect</td></tr>
+            <tr><td><code>BiosRegistryCapturePortImpl</code></td><td><span class="chip mod">수정</span></td><td>로그 태그 <code>[registry]</code> · Version 빈 값 INFO</td></tr>
+            <tr><td><code>docs/dev/maintenance-points.md</code></td><td><span class="chip mod">수정</span></td><td>'새 메인보드 도입' 계기: 보드는 첫 PXE 부팅 때 미검증으로 자동 등록, 레지스트리는 진단 뒤 채집, 메뉴 자료는 S23-2-2 전까지 업로드</td></tr>
+            <tr><td><code>docs/T3-checklist.md</code></td><td><span class="chip mod">수정</span></td><td>실기 항목: 새 보드 첫 부팅 → 진단 뒤 레지스트리 행 생성 · 진단 시점 R3 ~ R5 응답 · 새 모델의 <code>Self</code> · OEM 노드 이름</td></tr>
+          </tbody>
+        </table></div>
+        <p>DDL 없음 · 배포 대기 항목 없음 · 권한 원장 변경 없음.</p>
+        <h4>테스트</h4>
+        <ul>
+          <li>단위: <code>BoardAutoRegistrar</code> 3(새 모델 · 휴지통 동명 · 동시 생성) / <code>GuestServerRegistrationService</code> 3(기존 모델 · 자동 등록 · 모르는 제조사) / <code>standardize</code> 분기마다 결과 / <code>DiagnoseRegistryCollector</code> 3(일치 → 채집 · 불일치 → 안 함 · 응답 없음 → 안 함) / 런처 2(열림 → collect · 아님 → 안 함)</li>
+          <li>통합(<code>ExecutionRestControllerBootFlowTest</code>): 휴지통 동명 → 재시도 스크립트 / <code>BoardAutoRegisterRaceException</code> → 재시도 스크립트(WARN)</li>
+        </ul>
+      </div>
+    </details>
+
+    <!-- ===== §7 CP5 계획 ===== -->
+    <details class="section" id="s7" open>
+      <summary>§7. CP5 계획</summary>
+      <div class="body">
+        <p>모의 게스트 하네스 <code>scripts/mock-guest/boot-register.sh</code> + 메인보드 목록 화면.</p>
+        <ul>
+          <li><b>A1</b> 처음 보는 모델로 등록 → 보드 MS99-XX0 미검증 · 설명 · 진단 스크립트 / <b>A2</b> 같은 서버 재부팅 → 멱등 / <b>A3</b> 메인보드 목록 둘째 · 셋째 칸</li>
+          <li><b>B1</b> 휴지통 동명 → 재시도 · 보드 안 생김 / <b>B2</b> 모르는 제조사 → 재시도 / <b>B3</b> 같은 새 모델 두 대 → 보드 하나</li>
+          <li><b>C1</b> 자동 등록 보드의 서버는 사용자 개시가 막히고 최고 관리자는 검증 개시로 넘어감(S23-2-3)</li>
+        </ul>
+        <div class="callout warn"><b>미수행 예정</b> : 진단 시점 채집(R1 ~ R5)은 샌드박스에 BMC 가 없어 단위 테스트가 덮고, 실기는 <code>docs/T3-checklist.md</code> 에 적어 S 단계 일괄 실기 때 확인한다.</div>
+      </div>
+    </details>
+
+    <!-- ===== §8 열린 질문 ===== -->
+    <details class="section" id="s8" open>
+      <summary>§8. 열린 질문</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>#</th><th>질문</th><th>권고</th></tr></thead>
+          <tbody>
+            <tr><td>Q1</td><td>자동 등록을 켜고 끄는 설정?</td><td>두지 않음(지원 승인 전엔 개시가 막혀 실행으로 새지 않음)</td></tr>
+            <tr><td>Q2</td><td>휴지통 동명일 때 운영자 알림?</td><td>이번엔 로그 · 재시도만, 알림은 S24</td></tr>
+            <tr><td>Q3</td><td>채집을 모든 보드에(D6)?</td><td>예</td></tr>
+            <tr><td>Q4</td><td>추정 둘(4-3)을 실기 전에 따로 확인할까?</td><td>따로 두지 않음. 틀려도 게스트 진행이 막히지 않고 다른 채집 시점이 남아 있어, S 단계 일괄 실기에서 확인</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- ===== §9 다음 ===== -->
+    <details class="section" id="s9" open>
+      <summary>§9. 다음</summary>
+      <div class="body">
+        <ul class="check-list" data-storage="S23-2-4-next">
+          <li><label><input type="checkbox" data-key="cp1"> <span>CP1 승인 · Q1 ~ Q4</span></label></li>
+          <li><label><input type="checkbox" data-key="cp2"> <span>CP2 (캠페인 브랜치 <code>feat/S23-2_board-catalog</code> 이어 씀)</span></label></li>
+          <li><label><input type="checkbox" data-key="s23-2-2"> <span>S23-2-2 (HAR 뒤, 4-2 의 collect 자리에 SetupData 채집)</span></label></li>
+          <li><label><input type="checkbox" data-key="s23-2-5"> <span>S23-2-5 (토론)</span></label></li>
+        </ul>
+      </div>
+    </details>
+  </main>
+</div>
+
+<script>
+  // ① ToC 클릭 → 해당 섹션 open + smooth scroll
+  document.querySelectorAll('nav.toc a[href^="#"]').forEach(a => {
+    a.addEventListener('click', e => {
+      e.preventDefault();
+      const target = document.querySelector(a.getAttribute('href'));
+      if (!target) return;
+      const sec = target.closest('details.section');
+      if (sec) sec.open = true;
+      window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - 108, behavior: 'smooth' });
+    });
+  });
+  // ② 전부 펴기 / 접기
+  document.getElementById('btn-expand').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = true));
+  document.getElementById('btn-collapse').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = false));
+  // ③ filter
+  document.getElementById('filter').addEventListener('input', e => {
+    const q = e.target.value.trim().toLowerCase();
+    document.querySelectorAll('details.section').forEach(d => {
+      if (!q) { d.classList.remove('hidden'); return; }
+      if (d.textContent.toLowerCase().includes(q)) { d.classList.remove('hidden'); d.open = true; }
+      else d.classList.add('hidden');
+    });
+  });
+  // ④ check-list localStorage
+  document.querySelectorAll('ul.check-list[data-storage]').forEach(ul => {
+    const key = ul.dataset.storage;
+    let stored = {};
+    try { stored = JSON.parse(localStorage.getItem(key) || '{}'); } catch (err) { stored = {}; }
+    ul.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      cb.checked = !!stored[cb.dataset.key];
+      cb.closest('label').classList.toggle('done', cb.checked);
+      cb.addEventListener('change', () => {
+        stored[cb.dataset.key] = cb.checked;
+        try { localStorage.setItem(key, JSON.stringify(stored)); } catch (err) { /* 저장 불가 환경 */ }
+        cb.closest('label').classList.toggle('done', cb.checked);
+      });
+    });
+  });
+
+  // 🎬 데모 — §3 · §4 의 Java 와 같은 규칙(원문은 화면에 내지 않는다)
+  const DEMO_BASE_CATALOG = [{ model: 'MS73-HB1', deleted: false }];
+  const DEMO_BASE_SNAPS = [{ board: 'MS73-HB1', version: 'F29', origin: 'CAPTURED', attrs: 287 }];
+  const DEMO_PRESETS = {
+    p1: { servers: ['MS99-XX0-000'], concurrent: false, catalog: [], bmc: { cred: 'factory', serialMatch: true, version: 'F29', attrs: 287 } },
+    p2: { servers: ['MS73-HB1-000'], concurrent: false, catalog: [], bmc: { cred: 'standard', serialMatch: true, version: 'F29', attrs: 287 } },
+    p3: { servers: ['MS99-XX0-000'], concurrent: false, catalog: [{ model: 'MS99-XX0', deleted: true }], bmc: { cred: 'factory', serialMatch: true, version: 'F29', attrs: 287 } },
+    p4: { servers: ['MS99-XX0-000', 'MS99-XX0-000'], concurrent: true, catalog: [], bmc: { cred: 'factory', serialMatch: true, version: 'F29', attrs: 287 } },
+    p5: { servers: ['MS73-HB1-000'], concurrent: false, catalog: [], bmc: { cred: 'rejected', serialMatch: true, version: 'F29', attrs: 287 } }
+  };
+  let demoPreset = 'p1';
+
+  // Vendor.GIGABYTE.canonicalizeReportedModel
+  function demoCanon(reported) { return reported.trim().replace(/-\d+$/, ''); }
+
+  // resolveBoardModel + BoardAutoRegistrar.register — view = 트랜잭션이 읽은 시점, db = UNIQUE 를 판정하는 실제 표
+  function demoRegister(db, view, reported) {
+    const canonical = demoCanon(reported);
+    const active = m => view.find(b => b.model === m && !b.deleted);
+    const hit = active(reported) || active(canonical);
+    if (hit) return { ok: true, board: hit };
+    if (view.find(b => b.model === canonical)) {
+      return { ok: false, canonical, why: '휴지통의 같은 보드를 복구해야 합니다', ex: 'BoardModelNotFoundException.inTrash · 404 계열 · WARN' };
+    }
+    if (db.boards.find(b => b.model === canonical)) {
+      return { ok: false, canonical, why: '같은 새 모델을 다른 서버가 먼저 만들었습니다', ex: 'BoardAutoRegisterRaceException · 409 · WARN' };
+    }
+    const board = { model: canonical, deleted: false, created: true, desc: 'PXE 자동 등록(보고 ' + reported + ', now())' };
+    db.boards.push(board);
+    return { ok: true, board };
+  }
+
+  // standardize → BmcAccountOutcome
+  function demoStandardize(bmc) {
+    if (bmc.cred === 'standard') return { outcome: 'ALREADY_STANDARD', ready: true };
+    if (bmc.cred === 'factory') return { outcome: 'STANDARDIZED', ready: true };
+    return { outcome: 'FAILED(UNKNOWN_CREDENTIALS)', ready: false };
+  }
+
+  // DiagnoseRegistryCollector.collect + BiosRegistryCapturePortImpl.captureIfAbsent
+  function demoCollect(db, board, bmc) {
+    const sent = [];
+    if (!bmc.serialMatch) return { sent: ['R1'], stopAt: 'R1', snap: '저장 안 함(신원 불일치)' };
+    sent.push('R1', 'R2');
+    const existing = db.snaps.find(s => s.board === board.model && s.version === bmc.version);
+    if (existing && existing.origin === 'CAPTURED') return { sent, stopAt: null, snap: '건너뜀(채집본 있음)' };
+    sent.push('R3', 'R4', 'R5');
+    if (existing) db.snaps.splice(db.snaps.indexOf(existing), 1);
+    db.snaps.push({ board: board.model, version: bmc.version, origin: 'CAPTURED', attrs: bmc.attrs });
+    return { sent, stopAt: null, snap: (existing ? '업로드본 교체' : '새 행') + '(CAPTURED, 속성 ' + bmc.attrs + ')' };
+  }
+
+  function demoBlocks(key) {
+    const p = DEMO_PRESETS[key];
+    const db = { boards: DEMO_BASE_CATALOG.concat(p.catalog).map(b => Object.assign({}, b)), snaps: DEMO_BASE_SNAPS.map(s => Object.assign({}, s)) };
+    const firstView = db.boards.map(b => Object.assign({}, b));
+    const boots = [], follow = [];
+    p.servers.forEach((reported, i) => {
+      const name = '서버 ' + (i + 1);
+      const view = p.concurrent ? firstView : db.boards.slice();
+      let reg = demoRegister(db, view, reported);
+      boots.push({ name, when: '부팅', reg });
+      if (!reg.ok && p.concurrent && reg.ex.indexOf('Race') >= 0) {
+        reg = demoRegister(db, db.boards.slice(), reported);
+        boots.push({ name, when: '30 초 뒤 부팅', reg });
+      }
+      if (!reg.ok) return;
+      const std = demoStandardize(p.bmc);
+      const col = std.ready ? demoCollect(db, reg.board, p.bmc) : { sent: [], stopAt: null, snap: '저장 안 함' };
+      follow.push({ name, std, col });
+    });
+    const canonical = demoCanon(p.servers[0]);
+    return { boots, follow, boards: db.boards.filter(b => b.model === canonical) };
+  }
+
+  function demoSet(key) { demoPreset = key; demoRender(); }
+
+  function demoRow(label, badge, cls, muted) {
+    return '<div class="ux-row' + (muted ? ' muted' : '') + '"><span class="label">' + label + '</span>' +
+      (badge ? '<span class="badge ' + cls + '">' + badge + '</span>' : '') + '</div>';
+  }
+
+  const DEMO_REQS = [
+    ['R1', 'Chassis/Self', '보드 시리얼 대조'],
+    ['R2', 'FirmwareInventory/BIOS', 'Version F29'],
+    ['R3', 'Systems/Self/Bios', 'AttributeRegistry'],
+    ['R4', 'Registries/{이름}', 'Location[0].Uri'],
+    ['R5', 'Location[0].Uri', '레지스트리 전문']
+  ];
+
+  function demoRender() {
+    const r = demoBlocks(demoPreset);
+    document.querySelectorAll('#demo-toolbar .seg').forEach(s => s.classList.toggle('active', s.dataset.preset === demoPreset));
+
+    document.getElementById('demo-boot').innerHTML = r.boots.map(b => b.reg.ok
+      ? demoRow('<strong>' + b.name + '</strong> ' + b.when + ' → 진단 스크립트', '진단', 'on')
+      : demoRow('<strong>' + b.name + '</strong> ' + b.when + ' → 재시도 스크립트<br>사유: ' + b.reg.why + '<br>' + b.reg.ex, '재시도', 'dep')
+    ).join('');
+
+    document.getElementById('demo-board').innerHTML = r.boards.map(b => {
+      if (b.deleted) return demoRow('<strong>' + b.model + '</strong><br>휴지통 행, 자동 등록 안 함', '휴지통', 'del', true);
+      if (b.created) return demoRow('<strong>' + b.model + '</strong><br>' + b.desc, '미검증', 'dep');
+      return demoRow('<strong>' + b.model + '</strong><br>기존 보드로 등록', '변경 없음', 'off');
+    }).join('') + demoRow('보드 행 ' + r.boards.filter(b => !b.deleted).length + ' 개', '', '', true);
+
+    const f = r.follow[0];
+    let reqs;
+    if (!f) {
+      reqs = demoRow('진단 없음, 요청 없음', '', '', true) + DEMO_REQS.map(q => demoRow(q[0] + ' ' + q[1], '안 보냄', 'off', true)).join('');
+    } else {
+      reqs = demoRow('표준화 → ' + f.std.outcome, f.std.ready ? '열림' : '실패', f.std.ready ? 'on' : 'del', false);
+      reqs += DEMO_REQS.map(q => {
+        const sent = f.col.sent.indexOf(q[0]) >= 0;
+        if (sent && f.col.stopAt === q[0]) return demoRow('<strong>' + q[0] + '</strong> ' + q[1] + ' · ' + q[2], '중단', 'del');
+        return sent ? demoRow('<strong>' + q[0] + '</strong> ' + q[1] + ' · ' + q[2], '보냄', 'on')
+                    : demoRow(q[0] + ' ' + q[1], '안 보냄', 'off', true);
+      }).join('');
+      if (r.follow.length > 1) reqs += demoRow('위는 서버 1 기준', '', '', true);
+    }
+    document.getElementById('demo-reqs').innerHTML = reqs;
+
+    document.getElementById('demo-snap').innerHTML = r.follow.length
+      ? r.follow.map(x => demoRow('<strong>' + x.name + '</strong> ' + x.col.snap, x.col.snap.indexOf('저장 안 함') === 0 ? '저장 안 함' : (x.col.snap.indexOf('건너뜀') === 0 ? '건너뜀' : '저장'),
+          x.col.snap.indexOf('저장 안 함') === 0 ? 'del' : (x.col.snap.indexOf('건너뜀') === 0 ? 'off' : 'on'))).join('')
+      : demoRow('저장 안 함', '저장 안 함', 'del');
+
+    const msg = document.getElementById('demo-message');
+    const summary = demoPreset + ' | boot=' + r.boots.map(b => b.name + ':' + (b.reg.ok ? '진단' : '재시도')).join(',') +
+      ' | board=' + r.boards.map(b => b.model + (b.deleted ? '(휴지통)' : b.created ? '(미검증)' : '(기존)')).join(',') +
+      ' | std=' + (f ? f.std.outcome : '-') + ' | R=' + (f ? (f.col.sent.join(',') || '없음') : '없음') +
+      ' | snap=' + (r.follow.length ? r.follow.map(x => x.col.snap).join(' / ') : '저장 안 함');
+    msg.dataset.summary = summary;
+    const okAll = r.boots.every(b => b.reg.ok) || r.boots[r.boots.length - 1].reg.ok;
+    msg.className = 'ux-message ' + (okAll ? 'success' : 'error');
+    msg.textContent = okAll
+      ? (f && f.std.ready ? '등록 뒤 진단 진행, 레지스트리 판정: ' + f.col.snap : '등록 뒤 진단 진행, 표준화가 열림이 아니어서 채집하지 않습니다')
+      : '자동 등록하지 않고 30 초마다 재시도합니다';
+  }
+
+  demoRender();   // 파일 끝에서 1회 호출
+</script>
+</body>
+</html>

@@ -1,6 +1,8 @@
 package com.example.serverprovision.execution.service;
 
+import com.example.serverprovision.execution.enums.BmcAccountOutcome;
 import com.example.serverprovision.execution.event.BmcEndpointDiscoveredEvent;
+import com.example.serverprovision.global.redfish.RedfishTarget;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.scheduling.annotation.Async;
@@ -13,6 +15,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
@@ -24,16 +27,41 @@ import static org.mockito.Mockito.verify;
 class BmcAccountStandardizationLauncherTest {
 
     private final BmcAccountStandardizationService service = mock(BmcAccountStandardizationService.class);
-    private final BmcAccountStandardizationLauncher launcher = new BmcAccountStandardizationLauncher(service);
+    private final DiagnoseRegistryCollector collector = mock(DiagnoseRegistryCollector.class);
+    private final BmcAccountStandardizationLauncher launcher = new BmcAccountStandardizationLauncher(service, collector);
+    private static final RedfishTarget TARGET = new RedfishTarget("10.0.0.9", "SN-1");
 
     @Test
     @DisplayName("이벤트 수신 — 사다리 본체로 위임한다")
     void delegates() {
         UUID id = UUID.randomUUID();
+        given(service.standardize(id)).willReturn(new BmcAccountResult(BmcAccountOutcome.UNREACHABLE, TARGET));
 
         launcher.onBmcEndpointDiscovered(new BmcEndpointDiscoveredEvent(id));
 
         verify(service).standardize(id);
+    }
+
+    @Test
+    @DisplayName("S23-2-4 — 표준 자격으로 열리면(이미 표준 · 전환 성공) 같은 대상으로 레지스트리 채집을 부른다")
+    void standardReady_collectsRegistry() {
+        UUID id = UUID.randomUUID();
+        given(service.standardize(id)).willReturn(new BmcAccountResult(BmcAccountOutcome.ALREADY_STANDARD, TARGET));
+
+        launcher.onBmcEndpointDiscovered(new BmcEndpointDiscoveredEvent(id));
+
+        verify(collector).collect(id, TARGET);
+    }
+
+    @Test
+    @DisplayName("S23-2-4 — 표준 자격으로 열리지 않으면(재료 없음 · 닿지 못함 · 실패) 채집하지 않는다")
+    void notReady_skipsRegistry() {
+        UUID id = UUID.randomUUID();
+        given(service.standardize(id)).willReturn(new BmcAccountResult(BmcAccountOutcome.FAILED, TARGET));
+
+        launcher.onBmcEndpointDiscovered(new BmcEndpointDiscoveredEvent(id));
+
+        verify(collector, org.mockito.Mockito.never()).collect(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
     }
 
     @Test

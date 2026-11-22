@@ -5,6 +5,7 @@ import com.example.serverprovision.execution.engine.firmware.BmcIdentity;
 import com.example.serverprovision.execution.engine.firmware.FirmwareUpdateProvider;
 import com.example.serverprovision.execution.entity.GuestServer;
 import com.example.serverprovision.execution.entity.GuestServerDetail;
+import com.example.serverprovision.execution.enums.BmcAccountOutcome;
 import com.example.serverprovision.execution.enums.ProvisioningPhaseStep;
 import com.example.serverprovision.execution.enums.ProvisioningStatus;
 import com.example.serverprovision.execution.repository.GuestServerDetailRepository;
@@ -51,36 +52,37 @@ public class BmcAccountStandardizationService {
     private final ProvisioningHistoryRecorder provisioningHistoryRecorder;
     private final ObjectMapper objectMapper;
 
-    public void standardize(UUID serverId) {
+    public BmcAccountResult standardize(UUID serverId) {
         Optional<GuestServerDetail> found = guestServerDetailRepository.findByServerIdWithBoardModel(serverId);
         if (found.isEmpty() || found.get().getBmcIp() == null) {
-            return;   // 이벤트는 BMC IP 적재 시에만 발행되지만, 비동기 사이 변화에 대한 방어
+            return BmcAccountResult.skippedWithoutTarget();   // 이벤트는 BMC IP 적재 시에만 발행되지만, 비동기 사이 변화에 대한 방어
         }
         GuestServerDetail detail = found.get();
         String bmcIp = detail.getBmcIp().value();
+        RedfishTarget target = new RedfishTarget(bmcIp, detail.getBoardSerial());
 
         Optional<BmcCredentials> standard = credentialsResolver.standardCandidate();
         if (standard.isEmpty()) {
             log.info("[bmc-account] {} — 표준 비밀번호 미설정, 표준화를 생략한다", serverId);
-            return;
+            return result(BmcAccountOutcome.SKIPPED, target);
         }
 
         // 표준 자격으로 열리는가 — 열리면 이미 표준이다(멱등 no-op).
         try {
             redfishAccountService.accounts(bmcIp, standard.get());
             log.debug("[bmc-account] {} — 이미 표준 계정으로 열린다, no-op", serverId);
-            return;
+            return result(BmcAccountOutcome.ALREADY_STANDARD, target);
         } catch (RedfishRequestException e) {
             if (e.getError() != RedfishError.AUTH_FAILED) {
                 log.info("[bmc-account] {} — BMC 에 닿지 못했다, 다음 진단 기회에 재시도 : {}", serverId, e.getMessage());
-                return;
+                return result(BmcAccountOutcome.UNREACHABLE, target);
             }
         }
 
         Optional<BmcCredentials> factory = credentialsResolver.factoryCandidate(detail.getBoardSerial());
         if (factory.isEmpty()) {
             log.info("[bmc-account] {} — 보드 시리얼 미수집, 공장 기본 후보가 없어 생략한다", serverId);
-            return;
+            return result(BmcAccountOutcome.SKIPPED, target);
         }
 
         // 공장 기본으로 열리는가 — 비밀번호 = 그 보드의 시리얼이라, 성공 자체가 신원의 1차 증명이다(D-5).
@@ -90,23 +92,22 @@ public class BmcAccountStandardizationService {
             if (e.getError() == RedfishError.AUTH_FAILED) {
                 record(serverId, ProvisioningStatus.FAILED, "UNKNOWN_CREDENTIALS",
                         "표준 · 공장 기본 자격이 모두 거부됐습니다 — 비밀번호를 확인해 운영자가 개입해야 합니다");
-            } else {
-                log.info("[bmc-account] {} — BMC 에 닿지 못했다, 다음 진단 기회에 재시도 : {}", serverId, e.getMessage());
+                return result(BmcAccountOutcome.FAILED, target);
             }
-            return;
+            log.info("[bmc-account] {} — BMC 에 닿지 못했다, 다음 진단 기회에 재시도 : {}", serverId, e.getMessage());
+            return result(BmcAccountOutcome.UNREACHABLE, target);
         }
 
         // 신원의 2차 증명 — 되돌리기 어려운 조작 직전의 보드 시리얼 대조(E2-2 D-11 원칙의 일관 적용).
-        RedfishTarget target = new RedfishTarget(bmcIp, detail.getBoardSerial());
         BmcIdentity identity = firmwareUpdateProvider.verifyIdentity(target, detail.getBoardSerial());
         if (identity == BmcIdentity.MISMATCHED) {
             record(serverId, ProvisioningStatus.FAILED, "IDENTITY_MISMATCHED",
                     "응답한 장비의 보드 시리얼이 이 서버와 다릅니다 — 계정 변경을 중단했습니다");
-            return;
+            return result(BmcAccountOutcome.FAILED, target);
         }
         if (identity == BmcIdentity.UNREACHABLE) {
             log.info("[bmc-account] {} — 신원 확인 응답 없음, 다음 진단 기회에 재시도", serverId);
-            return;
+            return result(BmcAccountOutcome.UNREACHABLE, target);
         }
 
         try {
@@ -115,7 +116,7 @@ public class BmcAccountStandardizationService {
         } catch (RedfishRequestException e) {
             // 412(동시 사다리 경합) 포함 — 일시 상태로 흡수, 다음 기회에 no-op 으로 수렴한다(D-8).
             log.info("[bmc-account] {} — 비밀번호 교체 미완, 다음 진단 기회에 재시도 : {}", serverId, e.getMessage());
-            return;
+            return result(BmcAccountOutcome.UNREACHABLE, target);
         }
 
         // 반영 확인 — 표준 자격으로 실제 열리는지가 유일한 증거다(F-1 교훈).
@@ -124,11 +125,16 @@ public class BmcAccountStandardizationService {
         } catch (RedfishRequestException e) {
             record(serverId, ProvisioningStatus.FAILED, "VERIFY_FAILED",
                     "비밀번호를 바꿨지만 새 자격으로 열리지 않습니다 — BMC 계정 상태 확인이 필요합니다");
-            return;
+            return result(BmcAccountOutcome.FAILED, target);
         }
         record(serverId, ProvisioningStatus.SUCCEEDED, "ACCOUNT_STANDARDIZED",
                 "공장 기본 → 표준 계정 전환 · 반영 확인 완료");
         log.info("[bmc-account] {} — BMC 계정 표준화 완료", serverId);
+        return result(BmcAccountOutcome.STANDARDIZED, target);
+    }
+
+    private static BmcAccountResult result(BmcAccountOutcome outcome, RedfishTarget target) {
+        return new BmcAccountResult(outcome, target);
     }
 
     /** 최초 전환 · 운영자 개입 필요만 원장에 남긴다 — step 은 IPMI_SETTING(DEC-11 개정, E1.6 이 첫 소비자). */

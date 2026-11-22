@@ -62,9 +62,12 @@ class GuestServerControllerOsInstallViewTest {
     @MockitoBean GuestServerGroupQueryService groupQueryService;
     @MockitoBean com.example.serverprovision.execution.service.GuestServerLookupService lookupService;
     @MockitoBean JpaMetamodelMappingContext jpaMetamodelMappingContext;
+    @MockitoBean com.example.serverprovision.provisioning.assignment.service.ProvisioningStartBlocks provisioningStartBlocks;   // S23-2-3
 
     @BeforeEach
     void stubAssignment() {
+        given(provisioningStartBlocks.of(any(), any()))
+                .willReturn(new com.example.serverprovision.provisioning.assignment.service.StartBlockVerdict(List.of(), false));
         given(assignmentQueryService.plannedPhasesOf(any(UUID.class))).willReturn(AssignmentPlanResponse.unassigned());
         given(assignmentQueryService.assignmentForm(any(UUID.class), anyList()))
                 .willAnswer(invocation -> new AssignmentFormResponse(null,
