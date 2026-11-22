@@ -65,10 +65,11 @@ class BoardModelMetadataControllerTest {
     @MockitoBean BoardModelMetadataService boardModelService;
     @MockitoBean JpaMetamodelMappingContext jpaMetamodelMappingContext;
     @MockitoBean BiosMaterialQueryService biosMaterialQueryService;
+    @MockitoBean com.example.serverprovision.management.board.service.support.BoardSupportQueryService boardSupportQueryService;   // S23-2-3
 
     private static BoardModelResponse activeBoard() {
         return new BoardModelResponse(
-                3L, Vendor.ASUS, "P13R-E", "desc",
+                3L, Vendor.GIGABYTE, "P13R-E", "desc",
                 true, false, false, LifecycleStage.ACTIVE, null);
     }
 
@@ -78,7 +79,7 @@ class BoardModelMetadataControllerTest {
     @DisplayName("GET /management/board — 목록 200 + list 뷰")
     void list_returns200() throws Exception {
         given(boardModelService.findAllGrouped(ResourceListQuery.unfiltered(false))).willReturn(List.of(
-                VendorGroupResponse.of(Vendor.ASUS, List.of(activeBoard()))));
+                VendorGroupResponse.of(Vendor.GIGABYTE, List.of(activeBoard()))));
 
         mvc.perform(get("/management/board"))
                 .andExpect(status().isOk())
@@ -205,7 +206,7 @@ class BoardModelMetadataControllerTest {
         given(boardModelService.create(any())).willReturn(42L);
 
         mvc.perform(post("/management/board")
-                        .param("vendor", "ASUS")
+                        .param("vendor", "GIGABYTE")
                         .param("modelName", "P13R-E")
                         .param("description", "desc"))
                 .andExpect(status().isOk())
@@ -231,7 +232,7 @@ class BoardModelMetadataControllerTest {
     @DisplayName("POST /management/board (JSON) — modelName 누락 → 400 + fieldErrors")
     void create_validationFailure_returns400() throws Exception {
         mvc.perform(post("/management/board")
-                        .param("vendor", "ASUS")
+                        .param("vendor", "GIGABYTE")
                         .param("modelName", "")
                         .param("description", "desc"))
                 .andExpect(status().isBadRequest())
@@ -243,7 +244,7 @@ class BoardModelMetadataControllerTest {
     @DisplayName("HF4-2 : POST /management/board (JSON) — description 1,025자 → 400 + fieldErrors[description] (길이 계약)")
     void create_descriptionOverLimit_returns400() throws Exception {
         mvc.perform(post("/management/board")
-                        .param("vendor", "ASUS")
+                        .param("vendor", "GIGABYTE")
                         .param("modelName", "P13R-E")
                         .param("description", "가".repeat(1025)))
                 .andExpect(status().isBadRequest())
@@ -283,14 +284,14 @@ class BoardModelMetadataControllerTest {
     void create_sameModelInTrash_returns409WithRestoreGuidance() throws Exception {
         com.example.serverprovision.management.board.entity.BoardModel trashed =
                 com.example.serverprovision.management.board.entity.BoardModel.builder()
-                        .vendor(com.example.serverprovision.management.board.enums.Vendor.ASUS)
+                        .vendor(com.example.serverprovision.management.board.enums.Vendor.GIGABYTE)
                         .modelName("P13R-E").build();
         trashed.softDelete();
         willThrow(DuplicateBoardModelException.againstRegistration(trashed)).given(boardModelService).create(any());
 
         mvc.perform(post("/management/board")
                         .accept(org.springframework.http.MediaType.APPLICATION_JSON)
-                        .param("vendor", "ASUS")
+                        .param("vendor", "GIGABYTE")
                         .param("modelName", "P13R-E")
                         .param("description", "desc"))
                 .andExpect(status().isConflict())
@@ -329,5 +330,44 @@ class BoardModelMetadataControllerTest {
                 .andExpect(model().attributeHasFieldErrors("boardModelForm", "modelName"))
                 .andExpect(content().string(containsString(reason)));
         org.mockito.Mockito.verify(boardModelService, org.mockito.Mockito.never()).update(any(), any());
+    }
+
+    @Test
+    @WithMockUser(roles = {"SUPER_ADMIN", "ADMIN", "USER"})
+    @DisplayName("S23-2-3 GET /management/board — 셋째 칸 '지원 상태' 행(미검증 배지 · [지원으로 승인]) · 둘째 칸 '미검증' 표지")
+    void supportRow_unverified() throws Exception {
+        BoardModelResponse board = new BoardModelResponse(
+                1L, Vendor.GIGABYTE, "MS73-HB1", "", true, false, false, LifecycleStage.ACTIVE, null);
+        given(boardModelService.findAllGrouped(ResourceListQuery.unfiltered(false))).willReturn(List.of(
+                VendorGroupResponse.of(Vendor.GIGABYTE, List.of(board))));
+        given(boardSupportQueryService.forBoards(eq(List.of(1L)), any())).willReturn(Map.of(1L,
+                new com.example.serverprovision.management.board.dto.response.BoardSupportResponse("미검증", false, null, null, null)));
+
+        mvc.perform(get("/management/board"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("<th>지원 상태</th>")))
+                .andExpect(content().string(containsString("/management/board/1/support/approve")))
+                .andExpect(content().string(containsString(">지원으로 승인</button>")))
+                .andExpect(content().string(containsString("<span class=\"n-note\">미검증</span>")));
+    }
+
+    @Test
+    @WithMockUser(roles = {"ADMIN", "USER"})
+    @DisplayName("S23-2-3 GET /management/board — 지원 보드: [미검증으로 되돌리기] 비활성 + 권한 사유 · 바꾼 시각 · 사람")
+    void supportRow_supportedBlocked() throws Exception {
+        BoardModelResponse board = new BoardModelResponse(
+                1L, Vendor.GIGABYTE, "MS73-HB1", "", true, false, false, LifecycleStage.ACTIVE, null);
+        given(boardModelService.findAllGrouped(ResourceListQuery.unfiltered(false))).willReturn(List.of(
+                VendorGroupResponse.of(Vendor.GIGABYTE, List.of(board))));
+        given(boardSupportQueryService.forBoards(eq(List.of(1L)), any())).willReturn(Map.of(1L,
+                new com.example.serverprovision.management.board.dto.response.BoardSupportResponse("지원", true,
+                        "2026-11-21 16:00", "S23-2-3 배포", "지원 상태는 최고 관리자만 바꿀 수 있습니다.")));
+
+        mvc.perform(get("/management/board"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("data-tooltip=\"지원 상태는 최고 관리자만 바꿀 수 있습니다.\"")))
+                .andExpect(content().string(containsString("disabled>미검증으로 되돌리기</button>")))
+                .andExpect(content().string(containsString("2026-11-21 16:00 S23-2-3 배포")))
+                .andExpect(content().string(org.hamcrest.Matchers.not(containsString("/management/board/1/support/revoke"))));
     }
 }

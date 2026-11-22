@@ -55,7 +55,7 @@ class BiosSettingTemplateControllerTest {
     @DisplayName("GET /new — 보드 선택 랜딩 200 + boards")
     void boardSelect_returns200() throws Exception {
         given(queryService.findBoards()).willReturn(List.of(
-                new BiosSettingBoardCardResponse(2L, "MS74-HB0", "GIGABYTE", true)));
+                new BiosSettingBoardCardResponse(2L, "MS74-HB0", "GIGABYTE", true, true)));
 
         mvc.perform(get("/provisioning/bios-setting/new"))
                 .andExpect(status().isOk())

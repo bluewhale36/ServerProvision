@@ -72,7 +72,8 @@ public class BiosSettingTemplateQueryService {
                         board.getId(),
                         board.getModelName(),
                         board.getVendor().name(),
-                        registryResolver.available(board)))
+                        registryResolver.available(board),
+                        board.isSupported()))
                 .toList();
     }
 

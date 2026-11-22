@@ -9,6 +9,7 @@
                       · displayName   : String ("Gigabyte" 등)
                       · items         : List<BoardModelResponse> (C3 상세 포함)
     selectId      : Long (nullable)              토글/편집 후 초기 선택 복원
+    boardSupports : Map<Long, BoardSupportResponse>        C3 '지원 상태' 행 · C2 '미검증' 표지(S23-2-3, 휴지통 보드는 없음)
     biosMaterials : Map<Long, BoardBiosMaterialsResponse>  C3 아래 BIOS 자료 표(휴지통 보드는 없음, S23-2-1)
     flashMessage  : 자료 추가 · 지우기 뒤 PRG flash
     includeDeleted: boolean                      휴지통 모드 여부
@@ -86,6 +87,7 @@
                               title="사용 중단"></span>
                         <span class="n-note" th:if="${board.isDeleted}"
                              >(삭제)</span>
+                        <span class="n-note" th:if="${boardSupports[board.id] != null and !boardSupports[board.id].supported}">미검증</span>
                     </span>
                     <span th:unless="${board.isDeleted}"
                           class="n-miller-status-tag"
@@ -154,6 +156,10 @@
                                 <div th:replace="~{fragments/ui/lifecycle-actions :: deprecateActions(deprecated=${board.isDeprecated}, deprecateUrl=@{/management/board/{id}/deprecate(id=${board.id})}, undeprecateUrl=@{/management/board/{id}/undeprecate(id=${board.id})}, deprecateConfirm=true, label=|메인보드 모델 '${board.vendor.displayName} ${board.modelName}'|, extra=|하위 BIOS, BMC, 드라이버, 유틸리티에도 함께 사용 중단을 권고합니다.|, blockUndeprecate=false, blockTip=null, undeprecateConfirm=false, resourceType=null, resourceId=null, selectKey=null, includeDeleted=null, badgeOn='사용 중단', btnOn='사용 중단 권고', btnOff='사용 중단 권고 해제')}"></div>
                             </td>
                         </tr>
+                        <!--/* S23-2-3 — 지원 상태. 휴지통 보드는 응답이 없어 그리지 않는다. */-->
+                        <th:block th:if="${boardSupports[board.id] != null}">
+                            <tr th:replace="~{fragments/management/board/support-row :: row(support=${boardSupports[board.id]}, boardId=${board.id})}"></tr>
+                        </th:block>
                         </tbody>
                     </table>
 

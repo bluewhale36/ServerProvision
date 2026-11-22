@@ -3,11 +3,13 @@ package com.example.serverprovision.provisioning.assignment.service;
 import com.example.serverprovision.execution.exception.ProvisioningStartRejectedException;
 import com.example.serverprovision.execution.service.GuestServerCommandService;
 import com.example.serverprovision.provisioning.assignment.repository.SettingAssignmentSnapshotRepository;
+import com.example.serverprovision.global.security.springsecurity.domain.Role;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.UUID;
 
 /**
@@ -30,9 +32,15 @@ public class AssignmentStartService {
 
     private final GuestServerCommandService guestServerCommandService;
     private final SettingAssignmentSnapshotRepository assignmentRepository;
+    private final ProvisioningStartBlocks startBlocks;
 
+    /**
+     * 미할당 · 보드 사유를 화면과 같은 {@link ProvisioningStartBlocks} 로 먼저 막고 개시한다. 최고 관리자는 미검증 보드를
+     * 검증 개시로 넘길 수 있으므로 권한을 함께 받는다(S23-2-3).
+     */
     @Transactional
-    public void startProvisioning(UUID guestId) {
+    public void startProvisioning(UUID guestId, Collection<Role> roles) {
+        startBlocks.assertStartable(guestId, roles);
         var assignment = assignmentRepository.findByGuestServer_IdAndSupersededAtIsNull(guestId)
                 .orElseThrow(() -> ProvisioningStartRejectedException.unassigned(guestId));
         // 개시 가드(미개시·미회수)를 통과하면 startedAt 기록 — 실패 시 아래 소비까지 함께 롤백된다.

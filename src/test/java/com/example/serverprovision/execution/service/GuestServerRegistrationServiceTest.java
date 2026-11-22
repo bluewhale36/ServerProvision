@@ -244,17 +244,14 @@ class GuestServerRegistrationServiceTest {
     }
 
     @Test
-    @DisplayName("비 Gigabyte 는 -000 을 깎지 않음 — Asus 'P13R-E-000' → 정규화 미적용 → 404, 'P13R-E' 재시도 없음")
-    void register_nonGigabyte_notStripped() {
+    @DisplayName("목록에 없는 제조사(S23-2-3 에서 뺀 Asus) — VendorNotFoundException, 보드 조회까지 가지 않음")
+    void register_removedVendor_rejected() {
         given(guestServerRepository.findBySystemUUIDAndDecommissionedAtIsNull(any(UUID.class))).willReturn(Optional.empty());
-        given(boardModelRepository.findByVendorAndModelNameAndIsDeletedFalse(Vendor.ASUS, "P13R-E-000"))
-                .willReturn(Optional.empty());
 
         assertThatThrownBy(() -> service().initialRegistry(
                 req("aa:bb:cc:dd:ee:ff", "10.20.3.11", UUID_STR, "Asus", "P13R-E-000")))
-                .isInstanceOf(BoardModelNotFoundException.class);
-        verify(boardModelRepository, never())
-                .findByVendorAndModelNameAndIsDeletedFalse(Vendor.ASUS, "P13R-E");
+                .isInstanceOf(com.example.serverprovision.management.board.exception.VendorNotFoundException.class);
+        verify(boardModelRepository, never()).findByVendorAndModelNameAndIsDeletedFalse(any(), any());
     }
 
     @Test

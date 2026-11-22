@@ -220,7 +220,7 @@ class BiosLifecycleServiceTest {
 
     private static BoardModel parent(Long id, boolean enabled, boolean deprecated, boolean deleted) {
         BoardModel p = BoardModel.builder()
-                .id(id).vendor(Vendor.ASUS).modelName("P13R-E")
+                .id(id).vendor(Vendor.GIGABYTE).modelName("P13R-E")
                 .ownEnabled(enabled).ownDeprecated(deprecated).isDeleted(deleted)
                 .build();
         p.recomputeEffective();

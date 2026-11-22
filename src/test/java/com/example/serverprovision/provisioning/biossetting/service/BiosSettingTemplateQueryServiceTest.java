@@ -123,7 +123,7 @@ class BiosSettingTemplateQueryServiceTest {
         BoardModel withCatalog = boardMock(6L, BOARD);
         BoardModel withoutCatalog = boardMock(3L, "RX1330M6");
         org.mockito.Mockito.lenient().when(withCatalog.getVendor()).thenReturn(com.example.serverprovision.management.board.enums.Vendor.GIGABYTE);
-        org.mockito.Mockito.lenient().when(withoutCatalog.getVendor()).thenReturn(com.example.serverprovision.management.board.enums.Vendor.FUJITSU);
+        org.mockito.Mockito.lenient().when(withoutCatalog.getVendor()).thenReturn(com.example.serverprovision.management.board.enums.Vendor.GIGABYTE);
         given(boardModelRepository.findAllByIsDeletedFalseOrderByVendorAscCreatedAtDesc())
                 .willReturn(List.of(withCatalog, withoutCatalog));
 

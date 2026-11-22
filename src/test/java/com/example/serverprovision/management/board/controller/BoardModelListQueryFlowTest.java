@@ -43,6 +43,7 @@ class BoardModelListQueryFlowTest {
     @MockitoBean com.example.serverprovision.global.trash.service.TypedNameVerifier typedNameVerifier;
     @MockitoBean JpaMetamodelMappingContext jpaMetamodelMappingContext;
     @MockitoBean com.example.serverprovision.provisioning.biossetting.service.BiosMaterialQueryService biosMaterialQueryService;   // S23-2-1 CP7 — 셋째 칸 BIOS 자료 표
+    @MockitoBean com.example.serverprovision.management.board.service.support.BoardSupportQueryService boardSupportQueryService;   // S23-2-3
 
     @Test
     @DisplayName("GET /management/board — 조건이 ResourceListQuery 로 묶여 서비스에 가고, 조회 띠가 값 · 선택 보존 · 조건만 푼 초기화 주소를 그린다")

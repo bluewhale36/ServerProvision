@@ -59,6 +59,7 @@ class ErrorResponseChannelTest {
 	@MockitoBean BoardModelMetadataService boardModelMetadataService;
 	@MockitoBean JpaMetamodelMappingContext jpaMetamodelMappingContext;
 	@MockitoBean com.example.serverprovision.provisioning.biossetting.service.BiosMaterialQueryService biosMaterialQueryService;   // S23-2-1 CP7 — 셋째 칸 BIOS 자료 표
+	@MockitoBean com.example.serverprovision.management.board.service.support.BoardSupportQueryService boardSupportQueryService;   // S23-2-3
 
 	/* ═══════════ T1 — 진입 경로(문서 이동)는 HTML 오류 페이지로 수렴한다 ═══════════ */
 

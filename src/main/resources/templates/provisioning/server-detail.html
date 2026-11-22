@@ -226,14 +226,20 @@
                                 정의서 할당
                             </button>
 
-                            <!-- 개시(DEC-26) — startable SSOT. 막는 이유(U3-6 미할당 · U7 네트워크)가 하나라도 있으면 disabled + tooltip -->
+                            <!-- 개시(DEC-26) — startable SSOT. 막는 이유(U3-6 미할당 · S23-2-3 보드 · U7 네트워크)가 하나라도 있으면 disabled + 감싸개 사유 -->
+                            <!--/* S23-2-3 — 최고 관리자가 미검증 보드를 검증 개시로 넘길 때는 확인 창을 거친다(startVerificationStart). */-->
                             <form th:if="${server.progress != null and server.progress.startable and #lists.isEmpty(startBlockReasons)}"
-                                  th:action="@{/provisioning/server/{id}/start(id=${server.id})}" method="post">
+                                  th:action="@{/provisioning/server/{id}/start(id=${server.id})}" method="post"
+                                  th:attr="data-confirm-verification-start=${startVerificationStart} ? 'true' : null,
+                                           data-board-label=${startVerificationStart and server.inventory != null} ? ${server.inventory.boardModelName} : null">
                                 <button type="submit" class="n-btn n-btn-primary">프로비저닝 개시</button>
                             </form>
-                            <!--/* 막힌 사유는 아래 안내 줄(n-next-hint)이 이유마다 한 줄로 말한다. 감싸개를 달면 R21-1 에서 같은 사유가 버튼 아래에 한 번 더 그려진다(7절 표기 3). */-->
-                            <button th:if="${server.progress != null and server.progress.startable and !#lists.isEmpty(startBlockReasons)}"
-                                    type="button" class="n-btn n-btn-secondary" disabled>프로비저닝 개시</button>
+                            <!--/* 막힌 사유(미할당 · 보드 · 네트워크)는 비활성 버튼의 감싸개가 말한다. PC 는 tooltip, 터치 기기는 버튼 아래 글자(사용자 결정 11-22).
+                                   종전에는 아래 안내 줄(n-next-hint)로 이유마다 한 줄을 그렸다. 검증 개시 경고만 안내 줄에 노란 글자로 남긴다. */-->
+                            <span th:if="${server.progress != null and server.progress.startable and !#lists.isEmpty(startBlockReasons)}"
+                                  class="n-btn-tooltip-wrap" th:data-tooltip="${#strings.listJoin(startBlockReasons, ' ')}">
+                                <button type="button" class="n-btn n-btn-secondary" disabled>프로비저닝 개시</button>
+                            </span>
 
                             <!-- 재할당(U3-2-a) — 미개시 활성일 때만 -->
                             <button th:if="${phaseRail.assigned and phaseRail.reassignBlockReason == null and assignmentForm.hasSelectable}"
@@ -274,9 +280,10 @@
                             이 서버가 속한 <a th:href="@{/provisioning/server-group/{gid}(gid=${groupBadge.id})}" th:text="${groupBadge.name}">8월 2차</a>
                             그룹의 표준 정의서는 <b th:text="${groupStandard.name}">web-standard</b> 입니다.
                             <span th:unless="${groupStandard.usable}" class="n-badge n-badge-yellow">사용 불가</span></p>
-                        <!-- U7 — 막는 이유마다 한 줄. -->
-                        <p class="n-next-hint" th:if="${server.progress != null and server.progress.startable}"
-                           th:each="reason : ${startBlockReasons}" th:text="${reason}">막는 이유</p>
+                        <!--/* S23-2-3 — 미검증 보드의 검증 개시(최고 관리자). 다른 사유가 남아 있어도 보드가 미검증이라는 사실을 알린다(CP5 O-1).
+                               막는 사유는 버튼 감싸개로 옮겼고 이 경고만 버튼 아래 노란 글자로 둔다(사용자 결정 11-22). */-->
+                        <p class="n-next-hint n-hint-warn" th:if="${server.progress != null and server.progress.startable and startVerificationStart}">
+                            이 서버의 메인보드는 아직 지원으로 승인되지 않았습니다. 최고 관리자는 검증 개시로 진행할 수 있습니다.</p>
                         <!-- E2-4 Q3 — 펌웨어 단계 재시도의 전원 사이클은 의도다. 미리 알린다. -->
                         <!-- S22-3 — 막힘과, 재시도가 전원을 움직인다는 사실만 남긴다(동작 설명은 문서 몫). -->
                         <p class="n-next-hint" th:if="${server.progress != null and server.progress.failedAt != null and server.progress.retryBlocked}">
@@ -1457,6 +1464,7 @@
 <!--/* U6 — 회수 경고 · 영구 삭제 확인 모달 (관리 공용 fragment 재사용, prefix 로 정의서용과 분리) */-->
 <div th:replace="~{fragments/management/confirm-soft-delete :: confirmSoftDeleteModal('serverDecommission')}"></div>
 <div th:replace="~{fragments/management/confirm-purge :: confirmPurgeModal('serverPurge')}"></div>
+<div th:replace="~{fragments/management/confirm-soft-delete :: confirmSoftDeleteModal('serverVerificationStart')}"></div>
 
 <!--/* ── 정의서 선택 모달 (U3-5-b) ── 할당과 재할당이 이 하나를 함께 쓴다(DEC-E). 다른 것은 제목 · 제출 대상 · 제출 버튼 문구
        셋뿐이라 여는 버튼이 data-* 로 넘기고 JS 가 갈아끼운다. 내용은 처음 열 때 조각 엔드포인트에서 받는다.

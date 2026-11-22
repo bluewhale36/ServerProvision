@@ -121,7 +121,7 @@ class BmcServiceTest {
         com.example.serverprovision.management.board.entity.BoardModel board = activeBoard();
         com.example.serverprovision.management.board.entity.BoardModel empty =
                 com.example.serverprovision.management.board.entity.BoardModel.builder()
-                        .id(20L).vendor(Vendor.ASUS).modelName("P13R").isEnabled(true).isDeleted(false).build();
+                        .id(20L).vendor(Vendor.GIGABYTE).modelName("P13R").isEnabled(true).isDeleted(false).build();
         given(boardModelRepository.findAllByIsDeletedFalseOrderByVendorAscCreatedAtDesc()).willReturn(List.of(board, empty));
         given(bmcRepository.findAllByBoardModel_IdIn(List.of(10L, 20L)))
                 .willReturn(List.of(bmcOf(board, 1L, 1), bmcOf(board, 2L, 2)));

@@ -38,14 +38,14 @@
             <a th:if="${board.catalogAvailable}" class="bios-board-card"
                th:href="@{/provisioning/bios-setting/new/{id}(id=${board.boardModelId})}">
                 <span class="bios-board-key" th:text="${board.modelName}">MS74-HB0</span>
-                <span class="n-note" th:text="${board.vendor}">GIGABYTE</span>
+                <span class="n-note" th:text="${board.supported} ? ${board.vendor} : |${board.vendor}, 미검증|">GIGABYTE</span>
                 <span class="bios-board-go">템플릿 작성 ▶</span>
             </a>
             <!-- 카탈로그 미보유 — disabled 카드(UI 1차 차단). 막힌 사유는 카드 안의 'BIOS 자료 미비' 가 늘 보이며 말한다(S23-2-1).
                  R21-1 — 종전의 감싸개 말풍선은 걷었다. 사유가 카드 아래 글자로 서면 격자의 카드 높이가 갈리고 같은 사실을 두 번 말한다. -->
             <span th:unless="${board.catalogAvailable}" class="bios-board-card n-btn-disabled" aria-disabled="true">
                 <span class="bios-board-key" th:text="${board.modelName}">MS74-HB0</span>
-                <span class="n-note" th:text="${board.vendor}">GIGABYTE</span>
+                <span class="n-note" th:text="${board.supported} ? ${board.vendor} : |${board.vendor}, 미검증|">GIGABYTE</span>
                 <span class="bios-board-go">BIOS 자료 미비</span>
             </span>
         </th:block>

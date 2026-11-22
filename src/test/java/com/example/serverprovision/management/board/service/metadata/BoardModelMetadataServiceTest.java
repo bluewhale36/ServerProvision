@@ -57,13 +57,13 @@ class BoardModelMetadataServiceTest {
     @Test
     @DisplayName("findById(happy) : 활성 보드를 응답한다(하위 자원 개수는 싣지 않는다)")
     void findById_returnsActiveBoard() {
-        BoardModel board = activeBoard(3L, Vendor.ASUS, "P13R-E");
+        BoardModel board = activeBoard(3L, Vendor.GIGABYTE, "P13R-E");
         given(boardModelRepository.findByIdAndIsDeletedFalse(3L)).willReturn(Optional.of(board));
 
         BoardModelResponse response = boardModelService.findById(3L);
 
         assertThat(response.id()).isEqualTo(3L);
-        assertThat(response.vendor()).isEqualTo(Vendor.ASUS);
+        assertThat(response.vendor()).isEqualTo(Vendor.GIGABYTE);
     }
 
     @Test
@@ -80,20 +80,17 @@ class BoardModelMetadataServiceTest {
     @Test
     @DisplayName("findAllGrouped : vendor 별 그룹핑")
     void findAllGrouped_groupsByVendor() {
-        BoardModel asus = activeBoard(1L, Vendor.ASUS, "P13R-E");
-        BoardModel giga = activeBoard(2L, Vendor.GIGABYTE, "MS03");
+        BoardModel first = activeBoard(1L, Vendor.GIGABYTE, "MS73-HB1");
+        BoardModel second = activeBoard(2L, Vendor.GIGABYTE, "MS03");
         given(boardModelRepository.findAllByIsDeletedFalseOrderByVendorAscCreatedAtDesc())
-                .willReturn(List.of(asus, giga));
-
+                .willReturn(List.of(first, second));
 
         List<VendorGroupResponse> groups = boardModelService.findAllGrouped(ResourceListQuery.unfiltered(false));
 
-        assertThat(groups).hasSize(2);
-        // ASUS 그룹의 보드 1건
-        VendorGroupResponse asusGroup = groups.stream()
-                .filter(g -> g.vendor() == Vendor.ASUS).findFirst().orElseThrow();
-        assertThat(asusGroup.items()).hasSize(1);
-        assertThat(asusGroup.items().get(0).modelName()).isEqualTo("P13R-E");
+        // 제조사는 S23-2-3 부터 GIGABYTE 하나 — 한 묶음에 저장소 순서 그대로
+        assertThat(groups).hasSize(1);
+        assertThat(groups.get(0).vendor()).isEqualTo(Vendor.GIGABYTE);
+        assertThat(groups.get(0).items()).extracting("modelName").containsExactly("MS73-HB1", "MS03");
     }
 
     // ==== create (HF26 — 같은 (제조사, 모델명) 은 상태와 무관하게 거절) ====
@@ -124,10 +121,10 @@ class BoardModelMetadataServiceTest {
     @Test
     @DisplayName("create(활성 동명) : 이미 등록된 모델 → DuplicateBoardModelException, 저장 없음")
     void create_whenActiveExists_throws() {
-        given(boardModelRepository.findByVendorAndModelName(Vendor.FUJITSU, "PRIMERGY RX2530 M6"))
-                .willReturn(Optional.of(board(5L, Vendor.FUJITSU, "PRIMERGY RX2530 M6", false, false)));
+        given(boardModelRepository.findByVendorAndModelName(Vendor.GIGABYTE, "PRIMERGY RX2530 M6"))
+                .willReturn(Optional.of(board(5L, Vendor.GIGABYTE, "PRIMERGY RX2530 M6", false, false)));
 
-        assertThatThrownBy(() -> boardModelService.create(new BoardModelCreateRequest(Vendor.FUJITSU, "PRIMERGY RX2530 M6", null)))
+        assertThatThrownBy(() -> boardModelService.create(new BoardModelCreateRequest(Vendor.GIGABYTE, "PRIMERGY RX2530 M6", null)))
                 .isInstanceOf(DuplicateBoardModelException.class)
                 .hasMessageContaining("이미 등록된 메인보드 모델입니다");
         verify(boardModelRepository, never()).save(any());
@@ -148,10 +145,10 @@ class BoardModelMetadataServiceTest {
     @Test
     @DisplayName("create(휴지통 동명) : 거절 + 복구 · 영구 삭제 안내(휴지통 행도 정체를 점유)")
     void create_whenTrashedExists_throwsWithRestoreGuidance() {
-        given(boardModelRepository.findByVendorAndModelName(Vendor.ASUS, "P13R-E"))
-                .willReturn(Optional.of(board(8L, Vendor.ASUS, "P13R-E", false, true)));
+        given(boardModelRepository.findByVendorAndModelName(Vendor.GIGABYTE, "P13R-E"))
+                .willReturn(Optional.of(board(8L, Vendor.GIGABYTE, "P13R-E", false, true)));
 
-        assertThatThrownBy(() -> boardModelService.create(new BoardModelCreateRequest(Vendor.ASUS, "P13R-E", "재등록")))
+        assertThatThrownBy(() -> boardModelService.create(new BoardModelCreateRequest(Vendor.GIGABYTE, "P13R-E", "재등록")))
                 .isInstanceOf(DuplicateBoardModelException.class)
                 .hasMessageContaining("휴지통에서 복구하거나 영구 삭제한 뒤 등록해야 합니다");
         verify(boardModelRepository, never()).save(any());
@@ -162,7 +159,7 @@ class BoardModelMetadataServiceTest {
     @Test
     @DisplayName("update(happy) : modelName/description 갱신 — modelName 변경 없으면 중복 재검증 생략")
     void update_appliesChanges() {
-        BoardModel board = activeBoard(3L, Vendor.ASUS, "P13R-E");
+        BoardModel board = activeBoard(3L, Vendor.GIGABYTE, "P13R-E");
         given(boardModelRepository.findByIdAndIsDeletedFalse(3L)).willReturn(Optional.of(board));
 
         boardModelService.update(3L, new BoardModelUpdateRequest("P13R-E", "새 설명"));
@@ -174,10 +171,10 @@ class BoardModelMetadataServiceTest {
     @Test
     @DisplayName("update(중복) : 바꾸려는 이름이 휴지통에 있어도 거절(등록과 같은 규칙) — 엔티티는 그대로")
     void update_whenRenamedToTrashedName_throws() {
-        BoardModel board = activeBoard(3L, Vendor.ASUS, "P13R-E");
+        BoardModel board = activeBoard(3L, Vendor.GIGABYTE, "P13R-E");
         given(boardModelRepository.findByIdAndIsDeletedFalse(3L)).willReturn(Optional.of(board));
-        given(boardModelRepository.findByVendorAndModelName(Vendor.ASUS, "P13R-E-rev2"))
-                .willReturn(Optional.of(board(9L, Vendor.ASUS, "P13R-E-rev2", false, true)));
+        given(boardModelRepository.findByVendorAndModelName(Vendor.GIGABYTE, "P13R-E-rev2"))
+                .willReturn(Optional.of(board(9L, Vendor.GIGABYTE, "P13R-E-rev2", false, true)));
 
         assertThatThrownBy(() -> boardModelService.update(3L, new BoardModelUpdateRequest("P13R-E-rev2", "new")))
                 .isInstanceOf(DuplicateBoardModelException.class);
@@ -213,10 +210,10 @@ class BoardModelMetadataServiceTest {
     @Test
     @DisplayName("HF26 CP5 D-2 renameConflictReason : 같은 이름이면 null, 휴지통 동명이면 이름 수정용 문구(등록 문구와 다른 다음 행동)")
     void renameConflictReason_usesRenameCopy() {
-        BoardModel board = activeBoard(3L, Vendor.ASUS, "P13R-E");
+        BoardModel board = activeBoard(3L, Vendor.GIGABYTE, "P13R-E");
         given(boardModelRepository.findByIdAndIsDeletedFalse(3L)).willReturn(Optional.of(board));
-        given(boardModelRepository.findByVendorAndModelName(Vendor.ASUS, "P13R-E-rev2"))
-                .willReturn(Optional.of(board(9L, Vendor.ASUS, "P13R-E-rev2", false, true)));
+        given(boardModelRepository.findByVendorAndModelName(Vendor.GIGABYTE, "P13R-E-rev2"))
+                .willReturn(Optional.of(board(9L, Vendor.GIGABYTE, "P13R-E-rev2", false, true)));
 
         assertThat(boardModelService.renameConflictReason(3L, "P13R-E")).isNull();
         assertThat(boardModelService.renameConflictReason(3L, "P13R-E-rev2"))

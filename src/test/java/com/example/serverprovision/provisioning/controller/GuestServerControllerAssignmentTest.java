@@ -11,6 +11,8 @@ import com.example.serverprovision.provisioning.assignment.exception.DuplicateAc
 import com.example.serverprovision.provisioning.assignment.service.AssignmentCommandService;
 import com.example.serverprovision.provisioning.assignment.service.AssignmentQueryService;
 import com.example.serverprovision.provisioning.assignment.service.AssignmentStartService;
+import com.example.serverprovision.provisioning.assignment.service.ProvisioningStartBlocks;
+import com.example.serverprovision.provisioning.assignment.service.StartBlockVerdict;
 import com.example.serverprovision.provisioning.setting.exception.DefinitionNotAssignableException;
 import com.example.serverprovision.provisioning.setting.exception.SettingNotFoundException;
 import com.example.serverprovision.provisioning.setting.service.SettingQueryService;
@@ -52,6 +54,14 @@ class GuestServerControllerAssignmentTest {
     @MockitoBean AssignmentCommandService assignmentCommandService;
     @MockitoBean AssignmentQueryService assignmentQueryService;
     @MockitoBean AssignmentStartService assignmentStartService;
+    @MockitoBean ProvisioningStartBlocks provisioningStartBlocks;   // S23-2-3
+
+    /** S23-2-3 — 개시 사유 판정 기본값: 막는 사유 없음. 개시 화면을 검사하는 테스트가 따로 덮는다. */
+    @org.junit.jupiter.api.BeforeEach
+    void openStartBlocksByDefault() {
+        org.mockito.BDDMockito.given(provisioningStartBlocks.of(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
+                .willReturn(new StartBlockVerdict(java.util.List.of(), false));
+    }
     @MockitoBean SettingQueryService settingQueryService;
     // U3-4 — 목록이 소속 그룹 배지를 합성하므로 컨트롤러가 이 빈을 요구한다.
     @MockitoBean GuestServerGroupQueryService groupQueryService;

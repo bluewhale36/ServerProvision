@@ -573,9 +573,7 @@ J3	com/example/serverprovision/management/bios/controller/BiosMetadataController
 J3	com/example/serverprovision/management/bios/entity/BoardBIOS.java	BoardBIOS#displayName()
 J3	com/example/serverprovision/management/bios/entity/BoardBIOS.java	BoardBIOS#getParentMarkable()
 J3	com/example/serverprovision/management/bios/exception/BiosNudgeRequiredException.java	BiosNudgeRequiredException
-J3	com/example/serverprovision/management/bios/firmware/AsusFirmwareFilePolicyStrategy.java	AsusFirmwareFilePolicyStrategy
 J3	com/example/serverprovision/management/bios/firmware/BiosFirmwareFilePolicyStrategy.java	BiosFirmwareFilePolicyStrategy
-J3	com/example/serverprovision/management/bios/firmware/FujitsuFirmwareFilePolicyStrategy.java	FujitsuFirmwareFilePolicyStrategy
 J3	com/example/serverprovision/management/bios/firmware/GigabyteFirmwareFilePolicyStrategy.java	GigabyteFirmwareFilePolicyStrategy
 J3	com/example/serverprovision/management/bios/repository/BiosRepository.java	BiosRepository#findAllByBoardModel_IdAndIsDeletedTrue(Long)
 J3	com/example/serverprovision/management/bios/repository/BiosRepository.java	BiosRepository#findByIsDeletedTrueAndTrashedPathIsNull()
@@ -607,9 +605,7 @@ J3	com/example/serverprovision/management/bmc/controller/BmcUploadController.jav
 J3	com/example/serverprovision/management/bmc/entity/BoardBMC.java	BoardBMC#displayName()
 J3	com/example/serverprovision/management/bmc/entity/BoardBMC.java	BoardBMC#getParentMarkable()
 J3	com/example/serverprovision/management/bmc/exception/BmcNudgeRequiredException.java	BmcNudgeRequiredException
-J3	com/example/serverprovision/management/bmc/firmware/AsusBmcFirmwareFilePolicyStrategy.java	AsusBmcFirmwareFilePolicyStrategy
 J3	com/example/serverprovision/management/bmc/firmware/BmcFirmwareFilePolicyStrategy.java	BmcFirmwareFilePolicyStrategy
-J3	com/example/serverprovision/management/bmc/firmware/FujitsuBmcFirmwareFilePolicyStrategy.java	FujitsuBmcFirmwareFilePolicyStrategy
 J3	com/example/serverprovision/management/bmc/firmware/GigabyteBmcFirmwareFilePolicyStrategy.java	GigabyteBmcFirmwareFilePolicyStrategy
 J3	com/example/serverprovision/management/bmc/repository/BmcRepository.java	BmcRepository#findAllByBoardModel_IdAndIsDeletedTrue(Long)
 J3	com/example/serverprovision/management/bmc/repository/BmcRepository.java	BmcRepository#findByIsDeletedTrueAndTrashedPathIsNull()

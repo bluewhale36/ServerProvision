@@ -226,7 +226,7 @@ class BiosServiceTest {
     @DisplayName("findAllGrouped(S8-3) : 항목 0 개 보드는 평소에는 남고(첫 등록 진입점) 조건 중에는 빠진다(F-3) · 순위 순서 유지")
     void findAllGrouped_emptyBoardHiddenOnlyWhenFiltered() {
         BoardModel withBios = activeBoard();
-        BoardModel empty = BoardModel.builder().id(20L).vendor(Vendor.ASUS).modelName("P13R")
+        BoardModel empty = BoardModel.builder().id(20L).vendor(Vendor.GIGABYTE).modelName("P13R")
                 .isEnabled(true).isDeleted(false).build();
         given(boardModelRepository.findAllByIsDeletedFalseOrderByVendorAscCreatedAtDesc()).willReturn(List.of(withBios, empty));
         BoardBIOS third = rankedBios(3L, withBios, 3, false, false);

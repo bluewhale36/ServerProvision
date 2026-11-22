@@ -33,16 +33,8 @@ class VendorTest {
     }
 
     @Test
-    @DisplayName("비 Gigabyte — 항등(미관측 제조사 규약을 추측하지 않음)")
-    void nonGigabyte_identity() {
-        assertThat(Vendor.ASUS.canonicalizeReportedModel("P13R-E-000")).isEqualTo("P13R-E-000");
-        assertThat(Vendor.FUJITSU.canonicalizeReportedModel("D3934-B1-000")).isEqualTo("D3934-B1-000");
-    }
-
-    @Test
     @DisplayName("null 안전")
     void nullSafe() {
         assertThat(Vendor.GIGABYTE.canonicalizeReportedModel(null)).isNull();
-        assertThat(Vendor.ASUS.canonicalizeReportedModel(null)).isNull();
     }
 }

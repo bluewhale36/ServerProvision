@@ -10,6 +10,7 @@ import com.example.serverprovision.management.board.dto.response.BoardModelRespo
 import com.example.serverprovision.management.board.dto.response.VendorGroupResponse;
 import com.example.serverprovision.management.board.enums.Vendor;
 import com.example.serverprovision.management.board.service.metadata.BoardModelMetadataService;
+import com.example.serverprovision.management.board.service.support.BoardSupportQueryService;
 import com.example.serverprovision.management.common.web.ControllerValidationSupport;
 import com.example.serverprovision.provisioning.biossetting.service.BiosMaterialQueryService;
 import jakarta.validation.Valid;
@@ -51,6 +52,7 @@ public class BoardModelMetadataController {
 
 	private final BoardModelMetadataService boardModelService;
 	private final BiosMaterialQueryService biosMaterialQueryService;
+	private final BoardSupportQueryService boardSupportQueryService;
 
 	// ==== 목록 ========================================================
 
@@ -65,7 +67,9 @@ public class BoardModelMetadataController {
 	) {
 		List<VendorGroupResponse> boardGroups = boardModelService.findAllGrouped(query);   // S8-3 — 조회 조건
 		model.addAttribute("boardGroups", boardGroups);
-		model.addAttribute("biosMaterials", biosMaterialQueryService.forBoards(boardIdsOf(boardGroups), CurrentActor.roles()));
+		List<Long> boardIds = boardIdsOf(boardGroups);
+		model.addAttribute("biosMaterials", biosMaterialQueryService.forBoards(boardIds, CurrentActor.roles()));
+		model.addAttribute("boardSupports", boardSupportQueryService.forBoards(boardIds, CurrentActor.roles()));   // S23-2-3
 		model.addAttribute("includeDeleted", query.includeDeleted());
 		model.addAttribute("links", links);   // S8-3 — 조건만 푸는 초기화 주소
 		model.addAttribute("selectId", selectId);

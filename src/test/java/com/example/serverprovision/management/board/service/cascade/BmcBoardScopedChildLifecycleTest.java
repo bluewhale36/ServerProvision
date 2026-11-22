@@ -46,7 +46,7 @@ class BmcBoardScopedChildLifecycleTest {
 
     private BoardModel parent(boolean enabled, boolean deprecated) {
         BoardModel p = BoardModel.builder()
-                .id(BOARD_ID).vendor(Vendor.ASUS).modelName("P13R-E")
+                .id(BOARD_ID).vendor(Vendor.GIGABYTE).modelName("P13R-E")
                 .ownEnabled(enabled).ownDeprecated(deprecated).isDeleted(false)
                 .build();
         p.recomputeEffective();

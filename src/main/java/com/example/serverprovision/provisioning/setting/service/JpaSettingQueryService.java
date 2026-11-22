@@ -417,6 +417,7 @@ public class JpaSettingQueryService implements SettingQueryService {
                                 board.isDeprecated(),
                                 deprecatedAtDisplay(board),
                                 board.getDescription(),
+                                board.isSupported(),
                                 biosRepository.findAllByBoardModel_IdAndIsDeletedFalseOrderByVersionRankAsc(board.getId()).stream()
                                         .filter(LifecycleEntity::isEnabled)
                                         .map(b -> new SettingBoardOptionResponse.FirmwareOption(

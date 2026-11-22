@@ -52,6 +52,7 @@
 
 | 클래스와 설정 | 고칠 내용 | 확인할 테스트 | 생긴 단계 |
 |---|---|---|---|
+| 메인보드 지원 상태(`board_model.support_status`) | 코드 수정 없음. 새 보드는 미검증으로 생기고, 최고 관리자가 BIOS 자료를 올린 뒤 셋째 칸 '지원 상태' 행에서 승인해야 일반 사용자가 개시할 수 있다. 승인 전에는 최고 관리자만 검증 개시할 수 있다 | BoardSupportPolicyTest, ProvisioningStartBlocksTest | S23-2-3 |
 | 메인보드 관리 화면의 BIOS 자료(`bios_registry_snapshot`, `bios_setup_data_snapshot`) | 코드 수정 없음. 관리자가 메인보드 관리 화면(모델을 고른 셋째 칸의 [BIOS 자료 추가])에서 그 BIOS 버전의 메뉴 자료(SetupData XML)를 올린다. 레지스트리는 설정 단계나 굽기 확인 때 BMC 에서 채집되며, 그 전에 편집기를 써야 하면 레지스트리도 올린다 | BiosRegistryResolverTest, BiosMaterialCommandServiceTest | S23-2-1 |
 | `bmc/fanprofile/<보드 모델명>.json` (`FanProfileResources`) | 보드의 Fan Profile JSON 추가. 없으면 팬 항목을 건너뛴다 | FanProfileResourcesTest | E3-2 |
 | `BiosAttributeType` | 새 레지스트리에 처음 보는 속성 타입이 있으면 상수 추가. 없으면 로드 실패 | BiosAttributeTypeTest | 미상 |
@@ -64,7 +65,7 @@
 
 | 클래스와 설정 | 고칠 내용 | 확인할 테스트 | 생긴 단계 |
 |---|---|---|---|
-| `Vendor` | 상수 추가(화면 이름, iPXE 제조사 문자열 `ipxeName`) | VendorTest | A2 |
+| `Vendor` | 상수 추가(화면 이름, iPXE 제조사 문자열 `ipxeName`). 아래 실행 경로를 모두 구현한 뒤에 더한다. 목록에 있는 제조사는 자동화된 것으로 본다(ASUS, FUJITSU 는 자동화 일정이 뒤라 S23-2-3 에서 뺐다). DB `board_model.vendor` 는 문자열이라 DDL 이 없다 | VendorTest | A2, S23-2-3 |
 | `Vendor.canonicalizeReportedModel` | 제조사의 모델명 보고 규칙이 있으면 상수별 재정의 | VendorTest | U1 |
 | `BiosFirmwareFilePolicyStrategy` | 제조사용 구현 클래스 추가. 없으면 BIOS 등록에서 `FirmwareFilePolicyMissingException` | BiosFirmwareFilePolicyTest, GigabyteFirmwareFilePolicyStrategyTest | R12-1 |
 | `BmcFirmwareFilePolicyStrategy` | 제조사용 구현 클래스 추가 | 없음 | R12-2 |

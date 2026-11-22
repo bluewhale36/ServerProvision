@@ -5,11 +5,12 @@ import com.example.serverprovision.global.security.springsecurity.domain.Role;
 import java.util.Collection;
 
 /**
- * 보드 자원에서 권한이 필요한 동작과 그 최소 권한 · 거절 문구(S23-2-1). S23-2-3 이 지원 상태 변경을 더한다.
+ * 보드 자원에서 권한이 필요한 동작과 그 최소 권한 · 거절 문구(S23-2-1 BIOS 자료, S23-2-3 지원 상태).
  */
 public enum BoardAction {
 
-    MATERIAL_MANAGE(Role.ADMIN, "BIOS 자료는 관리자만 올리거나 지울 수 있습니다.");
+    MATERIAL_MANAGE(Role.ADMIN, "BIOS 자료는 관리자만 올리거나 지울 수 있습니다."),
+    SUPPORT_CHANGE(Role.SUPER_ADMIN, "지원 상태는 최고 관리자만 바꿀 수 있습니다.");
 
     private final Role minRole;
     private final String deniedMessage;

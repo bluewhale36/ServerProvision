@@ -133,7 +133,7 @@
                                         <optgroup th:each="group : ${boardOptions}" th:label="${group.vendor}">
                                             <option th:each="board : ${group.boards}"
                                                     th:value="${board.boardModelId}"
-                                                    th:text="${board.name}"
+                                                    th:text="${board.supported} ? ${board.name} : |${board.name} (미검증)|"
                                                     th:data-deprecated="${board.deprecated}"
                                                     th:data-deprecated-at="${board.deprecatedAtDisplay}"
                                                     th:data-description="${board.description}"></option>
@@ -218,7 +218,7 @@
                                         <optgroup th:each="group : ${boardOptions}" th:label="${group.vendor}">
                                             <option th:each="board : ${group.boards}"
                                                     th:value="${board.boardModelId}"
-                                                    th:text="${board.name}"
+                                                    th:text="${board.supported} ? ${board.name} : |${board.name} (미검증)|"
                                                     th:data-deprecated="${board.deprecated}"
                                                     th:data-deprecated-at="${board.deprecatedAtDisplay}"
                                                     th:data-description="${board.description}"></option>

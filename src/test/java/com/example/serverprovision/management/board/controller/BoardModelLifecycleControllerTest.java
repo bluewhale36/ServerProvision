@@ -188,7 +188,7 @@ class BoardModelLifecycleControllerTest {
     @Test
     @DisplayName("POST /{id}/restore cascade=true — 활성 (vendor, modelName) 충돌 → Duplicate 409 (advice)")
     void restore_cascade_duplicate_returns409() throws Exception {
-        willThrow(new DuplicateBoardModelException(Vendor.ASUS, "P13R-E"))
+        willThrow(new DuplicateBoardModelException(Vendor.GIGABYTE, "P13R-E"))
                 .given(boardModelService).restore(eq(3L), eq(true));
 
         mvc.perform(post("/management/board/3/restore").param("cascade", "true"))
@@ -205,7 +205,7 @@ class BoardModelLifecycleControllerTest {
     @Test
     @DisplayName("POST /{id}/restore — Accept: application/json + 활성 (vendor, modelName) 충돌 → 409 + JSON message (HF-5 async 채널)")
     void restore_duplicate_xhr_returns409Json() throws Exception {
-        willThrow(new DuplicateBoardModelException(Vendor.ASUS, "P13R-E"))
+        willThrow(new DuplicateBoardModelException(Vendor.GIGABYTE, "P13R-E"))
                 .given(boardModelService).restore(eq(3L), eq(false));
 
         mvc.perform(post("/management/board/3/restore").accept(MediaType.APPLICATION_JSON))
