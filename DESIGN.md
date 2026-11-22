@@ -241,7 +241,7 @@ Miller 의 상태 태그(`n-miller-status-tag-on`, `-off`, `-warn`)는 같은 �
 
 버튼 하나를 감싸는 `<form>` 은 `n-actions`, `n-form-actions`, `n-header-actions` 안에서 `display: contents` 가 되어 배치에 끼어들지 않는다. 인라인 스타일로 폼을 세우지 않는다. `n-inline-form` 은 라벨, 입력, 버튼을 한 줄에 세우는 진짜 폼이라 별개다.
 
-비활성 버튼은 계열과 무관하게 같은 중립 회색이다. 비활성 사유는 `n-btn-tooltip-wrap[data-tooltip]` 으로 감싼다. 사유는 폭과 무관하게 버튼 아래 글자로 늘 보인다(2026-11-19 사용자 결정, R21-1). 버튼의 `title` 에 사유를 두지 않는다. disabled 버튼은 title 을 띄우지 않기 때문이다(`DesignConventionTest`). 막히지 않았을 때는 `data-tooltip` 을 두지 않거나 `data-tooltip-active="false"` 로 끈다. 곁 글자나 배너가 같은 사유를 이미 말하면 감싸지 않는다. 여러 행이 같은 사유로 막히면 행마다 되풀이하지 않고 표 위나 배너에서 한 번 말한다(7절 표기 3). 사용자가 막힐 행동은 서버가 거절하기 전에 이 방식으로 UI 가 먼저 막고 이유를 알린다.
+비활성 버튼은 계열과 무관하게 같은 중립 회색이다. 비활성 사유는 `n-btn-tooltip-wrap[data-tooltip]` 으로 감싼다. 사유가 보이는 방식은 화면 폭이 아니라 입력 장치로 가른다(2026-11-22 사용자 결정, HF38). 마우스가 있는 기기(`hover: hover` 이고 `pointer: fine`)는 버튼에 올렸을 때 말풍선으로, 마우스 올림이 없는 터치 기기(`hover: none` 또는 `pointer: coarse`)는 버튼 아래 글자로 늘 보인다. 2026-11-19 의 사용자 지시는 이 뜻이었는데 R21-1 이 폭과 무관한 아래 글자로 옮겨 적었다. 버튼의 `title` 에 사유를 두지 않는다. disabled 버튼은 title 을 띄우지 않기 때문이다(`DesignConventionTest`). 막히지 않았을 때는 `data-tooltip` 을 두지 않거나 `data-tooltip-active="false"` 로 끈다. 곁 글자나 배너가 같은 사유를 이미 말하면 감싸지 않는다. 여러 행이 같은 사유로 막히면 행마다 되풀이하지 않고 표 위나 배너에서 한 번 말한다(7절 표기 3). 사용자가 막힐 행동은 서버가 거절하기 전에 이 방식으로 UI 가 먼저 막고 이유를 알린다.
 
 ### 폼
 
@@ -335,7 +335,7 @@ BIOS 설정 편집기(`bios-console`)는 펌웨어 화면을 흉내내던 옛 �
 | 긴급 실패(사람이 조치해야 진행이 다시 움직임) | `n-alert-danger` | 화면 전체의 일이면 맨 위 띠, 한 구획의 일이면 그 구획 맨 위 |
 | 주의(진행을 막지 않는 예고, 자원 대기, 되돌릴 수 없는 결과) | `n-alert-warning` 또는 `n-hint-warn` | 관련 항목 곁 |
 | 조작 결과 알림 | 성공 초록, 부분 성공이나 미확인 노랑, 실패 빨강 | 페이지 맨 위 |
-| 차단 사유 | 비활성 버튼 아래 글자(`n-btn-tooltip-wrap`). 같은 사유가 곁에 이미 있으면 한 번만 | 버튼 곁 |
+| 차단 사유 | `n-btn-tooltip-wrap` 의 사유. 마우스 기기는 올렸을 때 말풍선, 터치 기기는 비활성 버튼 아래 글자(4절 버튼). 같은 사유가 곁에 이미 있으면 한 번만 | 버튼 곁 |
 | 결과와 기록 | 보통 글자 | 값 곁 |
 | 빈 값 | '-' 또는 한자어 명사형(미검출, 미소속, 미지정) | 그 칸 |
 
@@ -444,6 +444,8 @@ OS 관리 화면의 업로드 진행 표시(`n-upload-*`)는 `management/os/os-p
 | `list-filter :: search(q, ariaLabel, rows)` | 조회 띠의 검색칸 · Search 버튼 · 토큰 자리 · 조회 조건 창(조건 줄은 화면이 넘김) | 목록 아홉 화면 |
 | `resource-filter :: bar(action, query, count, keep, resetUrl)` | 자원 관리 Miller 화면의 조회 띠(창 안 조건: 활성 · 사용 중단 · 삭제된 항목 / 결과 건수 · 초기화) | 자원 관리 여섯 화면 |
 | `provisioning/server-badges :: statusBadge(server)`, `contactBadge(server)` | 게스트 서버의 운영 상태 배지와 접촉 배지 | 게스트 서버 상세의 머리 띠와 개요 판. 같은 사실을 두 자리에 그리므로 조각 하나다 |
+| `provisioning/os-install :: windowsCard(oi)`, `rhelCard(oi)`, `unsupportedCard(oi)` | 게스트 서버 상세 프로비저닝 탭의 OS 설치 카드. 계열마다 한 조각 | OS 설치 단계 패널. 응답의 계열 내용(`OsInstallCardDetail.fragment()`)이 그릴 조각 이름을 밝히고 패널은 계열로 분기하지 않는다. 계열이 늘면 조각 하나와 응답 타입 하나를 더한다 |
+| `provisioning/os-install :: readinessRow(oi)`, `progressStates(oi)`, `expiredHint(oi)`, `cardTitle(oi)` | OS 설치 카드의 준비도 행, 진행 칸의 실패와 설치 중과 예정, 시한이 지난 설치 안내 | 같은 파일의 계열 카드 조각. 행을 그릴 조건까지 카드끼리 같아야 하므로 조각이 행(tr)을 가진다 |
 
 래퍼(`<tr><th>` 또는 `<dt><dd>`)는 호출하는 템플릿이 가진다. 조각은 그 안의 `n-actions` 만 그린다.
 
