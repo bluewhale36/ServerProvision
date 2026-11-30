@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HF39 Plan — 펌웨어 굽기의 대기 상태 준수</title>
+<style>
+  :root {
+    --bg:#f6f8fa; --card:#fff; --text:#1f2328; --text-muted:#57606a;
+    --border:#d0d7de; --border-soft:#eaecef;
+    --blue:#0075de; --blue-bg:#e6f0ff; --orange:#dd5b00; --orange-bg:rgba(221,91,0,0.10);
+    --yellow:#C29343; --yellow-bg:#FAF3DD; --green:#1aae39; --green-bg:rgba(26,174,57,0.10);
+    --red:#bf2626; --red-bg:rgba(191,38,38,0.10); --purple:#6f4cdd; --purple-bg:rgba(111,76,221,0.10);
+    --code-kw:#cf222e; --code-str:#0a3069; --code-com:#6e7781; --code-ann:#8250df; --code-type:#953800; --code-key:#0550ae;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  }
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif;
+    margin:0; background:var(--bg); color:var(--text); line-height:1.65; font-size:14px; }
+
+  /* ── 헤더 (top sticky) ── */
+  header.page-header { background:linear-gradient(180deg,#fff 0%,#fbfcfd 100%);
+    border-bottom:1px solid var(--border); padding:18px 24px; position:sticky; top:0; z-index:100; }
+  header h1 { margin:0 0 6px; font-size:20px; font-weight:700; letter-spacing:-0.2px; }
+  .meta { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--text-muted); }
+  .meta strong { color:var(--text); font-weight:600; }
+  .v2-badge { background:var(--blue-bg); color:var(--blue); font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; }
+
+  /* ── 2단 레이아웃 + ToC (sticky — 헤더 높이만큼 top offset) ── */
+  .layout { display:grid; grid-template-columns:220px 1fr; gap:24px; max-width:1680px; margin:0 auto; padding:24px; }
+  main { min-width:0; }
+  nav.toc { position:sticky; top:108px; align-self:start; background:var(--card); border:1px solid var(--border); border-radius:8px; padding:14px 16px; font-size:12px; max-height:calc(100vh - 130px); overflow-y:auto; }
+  nav.toc strong { display:block; margin-bottom:6px; font-size:11px; text-transform:uppercase; color:var(--text-muted); letter-spacing:0.5px; }
+  nav.toc ol { list-style:none; padding:0; margin:0 0 12px; }
+  nav.toc li { padding:3px 0; }
+  nav.toc a { color:var(--text-muted); text-decoration:none; display:block; padding:3px 6px; border-radius:4px; }
+  nav.toc a:hover { background:var(--bg); color:var(--blue); }
+  nav.toc .toc-actions { display:flex; gap:6px; flex-wrap:wrap; }
+  nav.toc button { border:1px solid var(--border); background:var(--card); padding:4px 8px; font-size:11px; border-radius:4px; cursor:pointer; flex:1; }
+
+  /* ── 검색 ── */
+  .filter-box { width:100%; padding:9px 12px; font-size:13px; border:1px solid var(--border); border-radius:6px; margin-bottom:14px; background:var(--card); }
+  .filter-box:focus { outline:2px solid var(--blue); outline-offset:-1px; border-color:var(--blue); }
+
+  /* ── 접이식 섹션 (쉐브론 회전) ── */
+  details.section { background:var(--card); border:1px solid var(--border); border-radius:8px; margin-bottom:14px; overflow:hidden; }
+  details.section > summary { cursor:pointer; padding:14px 18px; font-size:15px; font-weight:600; list-style:none; user-select:none; display:flex; align-items:center; gap:10px; }
+  details.section > summary::-webkit-details-marker { display:none; }
+  details.section > summary::before { content:'›'; color:var(--text-muted); font-size:18px; transition:transform 0.15s; display:inline-block; width:14px; }
+  details.section[open] > summary::before { transform:rotate(90deg); color:var(--blue); }
+  details.section .body { padding:0 18px 18px; border-top:1px solid var(--border-soft); padding-top:14px; }
+
+  /* ── 타이포 / 표 / 코드 ── */
+  h4 { margin:16px 0 6px; font-size:13.5px; color:var(--blue); }
+  h4:first-child { margin-top:0; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; font-size:13px; }
+  .table-scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  th,td { border-bottom:1px solid var(--border-soft); padding:7px 9px; text-align:left; vertical-align:middle; word-break:keep-all; overflow-wrap:break-word; min-width:10em; }
+  th:first-child, td:first-child { min-width:7em; }
+  th { background:var(--bg); font-weight:600; font-size:12px; color:var(--text-muted); }
+  tr:last-child td { border-bottom:none; }
+  code { background:var(--bg); padding:1px 5px; border-radius:3px; font-size:0.92em; font-family:var(--mono); }
+  pre { background:var(--bg); padding:12px 14px; border-radius:6px; overflow-x:auto; font-size:12px; font-family:var(--mono); line-height:1.5; }
+  pre code { background:none; padding:0; }
+  .tok-kw{color:var(--code-kw);font-weight:600;} .tok-str{color:var(--code-str);} .tok-com{color:var(--code-com);font-style:italic;} .tok-ann{color:var(--code-ann);} .tok-type{color:var(--code-type);} .tok-key{color:var(--code-key);}
+  ul,ol { padding-left:22px; } li { padding:2px 0; }
+
+  /* ── chip ── */
+  .chip { display:inline-block; white-space:nowrap; padding:1px 7px; border-radius:9px; font-size:11px; font-weight:600; letter-spacing:0.3px; }
+
+  /* ── callout 강조 박스 ── */
+  .callout { border-left:3px solid var(--blue); background:var(--blue-bg); padding:10px 14px; border-radius:0 6px 6px 0; margin:10px 0; font-size:13px; }
+  .callout.warn { border-color:var(--yellow); background:var(--yellow-bg); }
+  .callout.success { border-color:var(--green); background:var(--green-bg); }
+  .callout.danger { border-color:var(--red); background:var(--red-bg); }
+
+  /* ── 진행 체크리스트 (localStorage 동기화) ── */
+  ul.check-list { list-style:none; padding:0; }
+  ul.check-list li { padding:4px 0; }
+  ul.check-list label { cursor:pointer; display:inline-flex; align-items:flex-start; gap:8px; }
+  ul.check-list input[type="checkbox"] { margin-top:4px; cursor:pointer; }
+  ul.check-list label.done span { color:var(--text-muted); text-decoration:line-through; }
+  .hidden { display:none !important; }
+
+  /* ── 반응형 (명세 3장, 데스크톱 무변경) ── */
+  html { -webkit-text-size-adjust:100%; -moz-text-size-adjust:100%; text-size-adjust:100%; }
+  @media (max-width:1024px){
+    .layout { grid-template-columns:1fr; gap:16px; padding:16px; }
+    header.page-header { position:static; }
+    nav.toc { position:static; max-height:none; top:auto; }
+    code { overflow-wrap:break-word; }
+  }
+  @media (max-width:600px){
+    body { font-size:13.5px; line-height:1.6; }
+    header.page-header { padding:14px 16px; }
+    header h1 { font-size:17px; line-height:1.35; }
+    .meta { gap:6px 12px; font-size:11px; }
+    .layout { padding:12px; gap:12px; }
+    details.section > summary { padding:12px 14px; font-size:14px; }
+    pre { font-size:11.5px; }
+    table { display:block; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    th, td { padding:9px 13px; }
+    th:first-child, td:first-child { white-space:nowrap; }
+    th:not(:first-child), td:not(:first-child) { min-width:15em; }
+    table code { font-size:11px; padding:1px 4px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="page-header">
+  <h1>HF39 — 펌웨어 굽기의 대기 상태 준수 <span class="v2-badge">hotfix</span></h1>
+  <div class="meta">
+    <span><strong>단계</strong> HF39 (hotfix)</span>
+    <span><strong>브랜치</strong> <code>fix/HF39_flash-respects-hold</code></span>
+    <span><strong>기준 dev</strong> <code>57c488ab</code></span>
+    <span><strong>작성일</strong> 2026-11-29 KST</span>
+    <span><strong>Notion</strong> <a href="https://app.notion.com/p/427ef0e868f98126a21ef78f4b41a350">HF39 단계 페이지</a></span>
+    <span><strong>진행</strong> 승인 대기 없이 CP6 까지 진행(2026-11-29 사용자 지시), 사용자 결정이 필요한 갈림길은 없었음</span>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc">
+    <strong>목차</strong>
+    <ol id="toc-list">
+      <li><a href="#s1">§1 배경</a></li>
+      <li><a href="#s2">§2 실측</a></li>
+      <li><a href="#s3">§3 결론</a></li>
+      <li><a href="#s4">§4 수정 방향</a></li>
+      <li><a href="#s5">§5 검증과 Critical Files</a></li>
+    </ol>
+    <div class="toc-actions">
+      <button id="btn-expand">전부 펴기</button>
+      <button id="btn-collapse">전부 접기</button>
+    </div>
+  </nav>
+
+  <main>
+    <input type="text" class="filter-box" placeholder="섹션 / 단어 검색 …" id="filter">
+
+    <!-- ===== §1 배경 ===== -->
+    <details class="section" id="s1" open>
+      <summary>§1. 배경</summary>
+      <div class="body">
+        <div class="callout"><b>한 줄 요약</b> : 서버가 '자원 결손 대기' 에 들어가면 펌웨어 굽기 워커가 그 대기를 착수 전 상태로 보지 않아 굽기 행을 그대로 실행한다. 문제가 있는 쪽 FW 는 건너뛰고, 문제가 없는 쪽 FW 는 전원을 끄지 않은 채 굽기 시작한다.</div>
+
+        <h4>출처</h4>
+        <ul>
+          <li>S25-0 토론의 첫 검토 9 절에서 코드 판독으로 찾았다(2026-11-29).</li>
+          <li>사용자 결정(2026-11-29): "본 S23-2 재진행 전에 HF 로 고치고 시작한다." 이어지는 S25(BIOS FW 승인과 템플릿 호환)의 수집 프로비저닝이 같은 굽기 코드를 쓰므로 먼저 고친다.</li>
+        </ul>
+
+        <h4>대기가 하는 일(설계 의도)</h4>
+        <ul>
+          <li>펌웨어 갱신 단계에 들어가기 전에 구울 FW 파일을 본다. 무결성 표식이 없거나(<code>MARKER_MISSING</code>), 서명이 맞지 않거나(<code>SIGNATURE_INVALID</code>), 정의서가 지정한 메인보드가 서버와 다르면(<code>BOARD_MISMATCH</code>) 준비도가 '차단' 이 된다.</li>
+          <li>게스트가 <code>/boot</code> 로 다시 들어오는 순간 진입 게이트(<code>PhaseEntryGate</code>)가 서버를 대기(<code>ProvisioningMotion.HOLD</code>)로 넣는다. 재료가 돌아오면 다음 폴링에서 대기를 풀고, 시한(기본 48 시간, <code>provision.execution.hold-ttl</code>)이 지나면 실패로 바꾼다.</li>
+          <li>대기 중은 굽기 전이라 운영자의 전원 제어, 회수, 수동 실패 전환이 허용된다(<code>ProvisioningProgress.isDisruptionBlocked</code> 가 대기를 뺀다).</li>
+        </ul>
+      </div>
+    </details>
+
+    <!-- ===== §2 실측 ===== -->
+    <details class="section" id="s2" open>
+      <summary>§2. 실측</summary>
+      <div class="body">
+        <h4>2-1 굽기 워커의 행과 대기</h4>
+        <p>굽기 워커(<code>FirmwareFlashWorker</code>)는 10 초마다 대상을 집는다. 대상은 커서가 <code>BIOS_UPDATING</code> 이나 <code>BMC_UPDATING</code> 이고 실패도 종단도 아닌 서버다. 서버마다 행 클래스 일곱 개를 순서대로 물어 처음 맞는 하나를 실행한다(<code>FlashStepRegistry</code>). 진리표는 여덟 행이고 6 · 7 행은 한 클래스가 겸한다.</p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>행</th><th>클래스</th><th>맞는 조건</th><th>하는 일</th><th>대기 중일 때</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td><code>SkipOutOfWindowStep</code></td><td>회수, 미개시, 실패, 종단</td><td>없음</td><td>맞지 않음(개시된 서버다)</td></tr>
+            <tr><td>2</td><td><code>PollFlashTaskStep</code></td><td>굽는 중인 Task 가 있음</td><td>Task 상태 읽기</td><td>맞지 않음(Task 가 없다)</td></tr>
+            <tr><td>3</td><td><code>SkipUnreadyStep</code></td><td>착수 전이고 준비가 안 됨</td><td>없음(기다림)</td><td><b>맞지 않음</b></td></tr>
+            <tr><td>4</td><td><code>BeginFlashStep</code></td><td>착수 전</td><td>신원 확인, 전원 차단</td><td><b>맞지 않음</b></td></tr>
+            <tr><td>5</td><td><code>FlashAxisStep</code></td><td>손대지 않은 축이 있음</td><td>차단, 건너뜀 축은 '건너뜀' 기록. 선택 축은 굽기 요청</td><td><b>맞음</b></td></tr>
+            <tr><td>6 · 7</td><td><code>PowerOnStep</code></td><td>축이 모두 끝났고 게스트 미복귀</td><td>전원 투입, 복귀 대기</td><td>해당 없음</td></tr>
+            <tr><td>8</td><td><code>VerifyFlashStep</code></td><td>축이 모두 끝났고 게스트 복귀</td><td>버전 확인, 다음 단계로</td><td>해당 없음</td></tr>
+          </tbody>
+        </table></div>
+        <p>원인은 '착수 전' 판정 한 줄이다. <code>FlashContext.beforeStart()</code> 는 <code>motion == AWAITING_BOOT</code> 만 본다. 게이트가 motion 을 <code>HOLD</code> 로 바꾸면 3 행과 4 행이 함께 빠지고 5 행이 실행된다. 대기에 들어가기 전(<code>AWAITING_BOOT</code>)에는 3 행이 막아 주므로, 대기에 들어가는 것이 오히려 굽기를 연다.</p>
+
+        <h4>2-2 대기 중에 일어나는 일</h4>
+        <p>BIOS 파일의 서명이 맞지 않고 BMC 파일은 정상인 경우를 코드로 따라간 결과다.</p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>시점</th><th>일어나는 일</th></tr></thead>
+          <tbody>
+            <tr><td>진단 완주(개시된 서버)</td><td>커서 <code>BIOS_UPDATING</code>, motion <code>AWAITING_BOOT</code></td></tr>
+            <tr><td>워커 주기</td><td>3 행이 받아 기다린다(정상)</td></tr>
+            <tr><td>게스트 <code>/boot</code></td><td>게이트가 차단을 보고 대기(<code>HOLD</code>)로 넣는다</td></tr>
+            <tr><td>다음 워커 주기(10 초 안)</td><td>5 행이 BIOS 를 '건너뜀' 으로 원장에 남긴다. 커서를 옮기면서 motion 이 <code>STEP_RUNNING</code> 이 되어 대기가 게이트를 거치지 않고 풀린다</td></tr>
+            <tr><td>그다음 워커 주기</td><td>5 행이 BMC 굽기를 요청한다. 4 행을 거치지 않았으므로 서버는 켜진 채다</td></tr>
+            <tr><td>이후</td><td>Task 완료, 켜진 채인 게스트를 '복귀' 로 판정, 버전 확인, 다음 단계로 넘어간다</td></tr>
+          </tbody>
+        </table></div>
+        <p>결과는 셋이다.</p>
+        <ol>
+          <li>문제가 있는 BIOS 를 굽지 않은 채 다음 단계로 간다. 기다려야 할 상황이 '건너뜀' 으로 처리된다.</li>
+          <li>BMC 를 전원이 켜진 채 굽는다.</li>
+          <li>대기 시한(48 시간)과 화면의 '자원 결손 대기' 표시가 10 초 안에 사라진다.</li>
+        </ol>
+        <p>반대 경우(BIOS 정상, BMC 차단)에는 BIOS 를 전원이 켜진 채 굽기 시작한다.</p>
+
+        <h4>2-3 재현</h4>
+        <p>수정 뒤의 기대를 담은 테스트 다섯 개를 먼저 쓰고, 고치기 전 코드(dev <code>57c488ab</code>)에서 돌렸다. 네 개가 실패했다.</p>
+        <ul>
+          <li>행 선택 두 건(<code>FlashStepMatchingTest</code>): 대기 중인 게스트에 <code>FlashAxisStep</code> 이 잡혔다. 재료가 돌아온 경우도 같다. 기대는 <code>SkipUnreadyStep</code> 이다.</li>
+          <li>한 주기 실행(<code>FlashStepExecutionTest</code>): 주기가 한 번 돈 뒤 대기가 풀려 있었다.</li>
+          <li>엔티티(<code>ProvisioningProgressTest</code>): 대기 중인데 <code>positionAt</code> 이 예외 없이 커서를 옮겼다.</li>
+          <li>통과한 하나는 대기가 풀린 뒤 전원 차단부터 착수하는 정상 경로를 고정하는 테스트다.</li>
+        </ul>
+
+        <h4>2-4 영향 범위</h4>
+        <ul>
+          <li>대기를 만드는 단계는 둘이다. 펌웨어 갱신(<code>FirmwareUpdatingExecutor.readiness</code>)과 OS 설치(<code>OsInstallingExecutor.readiness</code>).</li>
+          <li>주기 워커 셋 가운데 대기를 무시하는 것은 굽기 워커 하나다. 설정 워커(<code>FirmwareSettingWorker</code>)의 단계는 대기를 만들지 않는다. OS 설치 시한 스위퍼(<code>OsInstallTimeoutSweeper</code>)는 <code>STEP_RUNNING</code> 만 본다.</li>
+          <li>대기를 깨는 길이 하나 더 있다. 대기 중인 서버에 같은 단계의 step 시작 보고(<code>POST /api/pxe/v1/agent/steps</code>)를 직접 보내면 <code>AgentReportService.openStep</code> 이 받아 주어 커서가 옮겨지고 대기가 풀린다. 진짜 게스트는 대기 중에 대기 스크립트만 받으므로 직접 전송이나 지연 보고에서만 일어난다. 고치기 전 코드에 테스트를 넣어 확인했다(수락됨, 운동 양태 <code>STEP_RUNNING</code>).</li>
+          <li>운영에서 실제로 일어났는지는 확인하지 못했다. 굽기 워커 쪽은 일어났다면 원장에 흔적이 남는다(§5 의 점검 SQL).</li>
+        </ul>
+      </div>
+    </details>
+
+    <!-- ===== §3 결론 ===== -->
+    <details class="section" id="s3" open>
+      <summary>§3. 결론</summary>
+      <div class="body">
+        <ul>
+          <li>결함이 맞다. 대기는 "깨진 재료로는 시작하지 않는다" 를 지키는 장치인데, 굽기 워커가 10 초 안에 무력화한다.</li>
+          <li>고칠 곳은 둘이다. 굽기 워커의 3 행, 그리고 step 시작 보고를 받는 서비스의 게이트다. 같은 종류의 일이 다시 생기지 않도록 진행 엔티티에 가드 하나를 더한다.</li>
+        </ul>
+      </div>
+    </details>
+
+    <!-- ===== §4 수정 방향 ===== -->
+    <details class="section" id="s4" open>
+      <summary>§4. 수정 방향</summary>
+      <div class="body">
+        <h4>채택</h4>
+        <ol>
+          <li><b>3 행이 대기 중인 게스트를 받는다.</b> <code>FlashContext</code> 에 <code>holding()</code> 을 더하고 <code>SkipUnreadyStep.matches</code> 의 첫 조건으로 둔다. 대기 중에는 워커가 아무것도 하지 않는다. 대기를 풀고 시한을 재는 일은 지금처럼 게이트가 한다.</li>
+          <li><b>대기 중에는 커서를 옮길 수 없게 한다.</b> <code>ProvisioningProgress.positionAt</code> 이 대기 중이면 <code>IllegalStateException</code> 으로 거부한다. <code>holdForShortage</code> 주석에만 적혀 있던 "대기 중에는 다른 전이가 없다" 를 코드로 강제한다.</li>
+          <li><b>대기 중인 서버의 step 시작 보고를 409 로 거절한다.</b> <code>AgentReportService.openStep</code> 에 게이트를 두고 <code>AgentReportRejectedException.holding</code> 으로 거절한다. 같은 메서드의 기존 게이트(개시 전, 진행 단계 밖)와 같은 자리, 같은 방식이다. 2 번의 엔티티 가드는 그 뒤의 안전망으로 남는다.</li>
+          <li><b>같은 영역의 낡은 주석 여섯 곳을 고친다</b>(§5 Critical Files 표).</li>
+        </ol>
+<pre data-lang="java"><span class="tok-com">// SkipUnreadyStep</span>
+<span class="tok-kw">public</span> <span class="tok-kw">boolean</span> matches(<span class="tok-type">FlashContext</span> context) {
+    <span class="tok-kw">if</span> (context.holding()) {
+        <span class="tok-kw">return</span> <span class="tok-kw">true</span>;
+    }
+    <span class="tok-kw">if</span> (!context.beforeStart()) {
+        <span class="tok-kw">return</span> <span class="tok-kw">false</span>;
+    }
+    <span class="tok-kw">return</span> !context.supported() || context.resolution() == <span class="tok-kw">null</span>
+            || context.resolution().grade() == <span class="tok-type">ReadinessGrade</span>.BLOCKED;
+}</pre>
+<pre data-lang="java"><span class="tok-com">// ProvisioningProgress.positionAt 의 가드(실패, 종단 가드 다음)</span>
+<span class="tok-com">// 결손 대기는 resumeFromHold 로만 풀린다. 여기서 풀리면 대기 시한의 기점이 밀리고 대기 중인 게스트가 착수된다.</span>
+<span class="tok-kw">if</span> (isHolding()) {
+    <span class="tok-kw">throw</span> <span class="tok-kw">new</span> <span class="tok-type">IllegalStateException</span>(<span class="tok-str">"결손 대기 중에는 커서를 옮길 수 없습니다. id="</span> + id);
+}</pre>
+<pre data-lang="java"><span class="tok-com">// AgentReportService.openStep 의 게이트(진행 단계 밖 게이트 다음)</span>
+<span class="tok-com">// 결손 대기 중에는 받지 않는다. 받으면 대기가 진입 게이트를 거치지 않고 풀린다.</span>
+<span class="tok-kw">if</span> (progress.isHolding()) {
+    <span class="tok-kw">throw</span> <span class="tok-type">AgentReportRejectedException</span>.holding(server.getId(), stepCode);
+}</pre>
+
+        <h4>견준 대안</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>대안</th><th>탈락 사유</th></tr></thead>
+          <tbody>
+            <tr><td>'착수 전' 의 정의를 넓힌다(<code>AWAITING_BOOT</code> 또는 <code>HOLD</code>)</td><td>재료가 돌아온 순간 4 행이 대기에서 바로 착수한다. 게이트의 해소(<code>resumeFromHold</code>)를 건너뛰어 해소 기록이 남지 않고, 도메인에 없는 전이(대기에서 바로 작업 중)가 생긴다</td></tr>
+            <tr><td>1 행의 '실행 창' 에 대기를 넣는다</td><td>실행 창(회수, 미개시, 실패, 종단이 아님)은 게이트, 화면, 엔티티가 함께 쓰는 정의다. 굽기 워커만 다르게 쓰면 같은 이름이 두 뜻을 갖는다</td></tr>
+            <tr><td>대기 전용 행(빈)을 새로 둔다</td><td>3 행과 책임이 같다(착수 전에 재료가 갖춰지지 않아 기다림). 같은 뜻의 행이 둘이 되고 행 번호 체계가 바뀐다</td></tr>
+          </tbody>
+        </table></div>
+
+        <h4>바뀌는 동작</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>상황</th><th>고치기 전</th><th>고친 뒤</th></tr></thead>
+          <tbody>
+            <tr><td>대기 중 워커 주기</td><td>차단 축은 '건너뜀' 기록, 선택 축은 굽기 요청</td><td>아무것도 하지 않음</td></tr>
+            <tr><td>대기 중 재료가 돌아옴</td><td>대기가 이미 깨져 있음</td><td>게스트의 다음 폴링에서 게이트가 대기를 풀고, 그다음 워커 주기가 전원 차단부터 착수</td></tr>
+            <tr><td>대기 시한이 지남</td><td>대기가 이미 깨져 있음</td><td>게이트가 실패로 바꿈(원래 설계)</td></tr>
+            <tr><td>대기 중 step 시작 보고(직접 전송)</td><td>받아 주어 대기가 풀림</td><td>409 로 거절, 대기 유지</td></tr>
+            <tr><td>서버 상세 화면</td><td>'자원 결손 대기' 가 10 초 안에 사라짐</td><td>풀리거나 실패할 때까지 유지</td></tr>
+          </tbody>
+        </table></div>
+
+        <div class="callout warn"><b>비목표</b> :
+          <ul>
+            <li>전원 차단이 실제로 됐는지 확인하는 일(4 행은 요청만 보내고 결과를 읽지 않는다). 별건으로 보고하고 S25 계획 때 다룰지 정한다.</li>
+            <li>굽기 직전의 전량 해시 재검사. 지금 없다는 사실을 주석에 적기만 하고, 위와 같이 별건으로 보고한다.</li>
+            <li>대기 시한과 재개 규칙의 변경.</li>
+            <li>착수한 뒤에 차단이 된 축의 처리. 5 행은 지금도 그런 축을 '건너뜀' 으로 남기고 진행한다. 진입 전에는 기다리고 착수 뒤에는 건너뛰는 차이가 있다는 점만 기록한다.</li>
+          </ul>
+        </div>
+      </div>
+    </details>
+
+    <!-- ===== §5 검증과 Critical Files ===== -->
+    <details class="section" id="s5" open>
+      <summary>§5. 검증과 Critical Files</summary>
+      <div class="body">
+        <h4>테스트</h4>
+        <ul>
+          <li>새 테스트 열 개가 모두 통과한다. §2-3 의 다섯 개에 step 시작 보고의 단위 하나(거절, 원장 미오염, 대기 유지)와 통합 하나(409 응답), 그리고 CP5 에서 찾은 화면 판정 두 곳의 테스트 셋을 더했다.</li>
+          <li>전체 테스트 4,139 건 통과(실패 0, 건너뜀 6). 코딩 규약 검사 두 개(<code>ArchitectureConventionTest</code>, <code>CodingConventionTest</code>)를 포함한다. 규약 기준선(<code>baseline.txt</code>)은 바뀌지 않았다.</li>
+        </ul>
+
+        <div class="callout"><b>CP5 뒤에 더한 것</b> : 대기가 유지되면서 처음 오래 보이게 된 화면에서 사실과 다른 안내 두 건이 나와 함께 고쳤다. 대기 중인 서버의 굽기 카드가 'BMC 신원을 확인하는 중' 이라고 하던 것과, 대기 시한으로 실패한 서버에 '굽다 멈춰 꺼져 있다' 는 경고가 뜨던 것이다. 고친 곳은 <code>GuestServerQueryService</code> 한 파일이고 화면 문구는 새로 만들지 않았다. 경위와 재검증은 report §3-5 와 §8 에 있다.</div>
+
+        <h4>CP5 계획</h4>
+        <p>화면이 없는 실행 엔진 슬라이스라, 모의 게스트(<code>scripts/mock-guest/</code>)와 모의 BMC(<code>scripts/mock-redfish/mock-redfish.py</code>)로 검증하고 서버 상세 화면만 브라우저로 본다. 샌드박스는 기존 s23-2-1(7807)을 다시 쓴다.</p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>식별자</th><th>확인하려는 것</th></tr></thead>
+          <tbody>
+            <tr><td>A1</td><td>대기에 들어간 뒤 워커 주기가 여러 번 돌아도 대기가 유지된다. 원장에 '건너뜀' 이나 굽기 행이 없고, 모의 BMC 에 전원, 굽기 요청이 0 건이다</td></tr>
+            <tr><td>A2</td><td>재료를 되돌리면 게스트의 다음 폴링에서 대기가 풀리고, 전원 차단, 굽기, 전원 투입, 버전 확인 순으로 끝난다</td></tr>
+            <tr><td>A3</td><td>서버 상세 화면에 '자원 결손 대기' 와 사유가 대기 내내 보인다</td></tr>
+            <tr><td>B1</td><td>비교. 고치기 전 jar(dev)로 같은 시나리오를 돌리면 10 초 안에 대기가 깨지고, 전원 차단 요청 없이 굽기 요청이 간다</td></tr>
+            <tr><td>B2</td><td>대기 중 운영자의 전원 제어, 회수가 종전처럼 허용된다</td></tr>
+            <tr><td>B3</td><td>대기 중인 서버에 step 시작 보고를 직접 보내면 409 로 거절되고 대기가 유지된다</td></tr>
+            <tr><td>C1</td><td>대기의 기점을 시한(48 시간)보다 앞으로 옮기면(샌드박스 DB) 다음 폴링에서 실패로 바뀐다(게이트 동작 유지)</td></tr>
+            <tr><td>C2</td><td>대기 화면이 왜 멈췄는지와 무엇을 해야 풀리는지를 알려 주는가(화면은 바꾸지 않았으므로 관찰만)</td></tr>
+          </tbody>
+        </table></div>
+
+        <h4>배포</h4>
+        <ul>
+          <li>DDL, DML, 새 env 키가 없다.</li>
+          <li>배포 대기 항목은 읽기 전용 점검 SQL 하나다. 원장에서 차단 사유가 적힌 '건너뜀' 행을 찾아 이 결함이 운영에서 지나갔는지 본다. 원문은 <code>docs/deploy/pending/HF39.md</code> 에 둔다.</li>
+        </ul>
+
+        <h4>Critical Files</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>파일</th><th>변경</th></tr></thead>
+          <tbody>
+            <tr><td><code>execution/engine/firmware/step/SkipUnreadyStep.java</code></td><td>대기 중인 게스트를 받는 조건. Javadoc 에 그 사실을 더한다</td></tr>
+            <tr><td><code>execution/engine/firmware/step/FlashContext.java</code></td><td><code>holding()</code> 추가</td></tr>
+            <tr><td><code>execution/entity/ProvisioningProgress.java</code></td><td><code>positionAt</code> 의 대기 가드. 주석 두 곳(<code>motion</code> 필드의 "대기는 값만 선언", <code>holdForShortage</code> 의 "대기 중에는 다른 전이가 없다")을 사실대로 고친다</td></tr>
+            <tr><td><code>execution/engine/diagnose/AgentReportService.java</code></td><td>step 시작 보고의 대기 게이트</td></tr>
+            <tr><td><code>execution/exception/AgentReportRejectedException.java</code></td><td><code>holding</code> 팩토리(기존 409 예외에 사유 하나 추가)</td></tr>
+            <tr><td><code>execution/service/GuestServerQueryService.java</code></td><td>CP5 뒤에 더함. 대기 중의 구간 문구, 꺼짐 판정에서 대기 시한 실패 제외</td></tr>
+            <tr><td><code>execution/enums/ProvisioningMotion.java</code></td><td>주석 두 곳. "대기는 값만 선언하고 진입은 뒤 단계가 만든다" 를 "진입 게이트가 넣고 풀며 시한이 지나면 실패로 바꾼다" 로</td></tr>
+            <tr><td><code>execution/engine/firmware/step/FlashAxisStep.java</code></td><td>주석. "이미 목표 버전인 축은 굽지 않는다" 를 "버전이 같아도 굽는다"(2026-08-25 사용자 결정)로</td></tr>
+            <tr><td><code>provisioning/assignment/service/FirmwareResolver.java</code></td><td>주석. "전량 해시 재계산은 굽기 직전의 방어가 맡는다" 를 "굽기 직전에도 다시 계산하지 않는다" 로</td></tr>
+            <tr><td><code>FlashStepMatchingTest</code>, <code>FlashStepExecutionTest</code>, <code>ProvisioningProgressTest</code>, <code>AgentReportServiceTest</code>, <code>GuestAgentRestControllerFlowTest</code>, <code>GuestServerQueryServiceExecutionViewTest</code></td><td>테스트 열 개</td></tr>
+            <tr><td><code>docs/deploy/pending/HF39.md</code>, <code>docs/deploy/README.md</code>, <code>docs/T3-checklist.md</code></td><td>운영 점검 SQL, 대기 목록 한 줄, 실기에서 볼 항목 하나</td></tr>
+          </tbody>
+        </table></div>
+
+        <h4>남는 일</h4>
+        <ul>
+          <li>CP7 은 실기 일괄 때 본다(E 계열 관례). 사용자 지시로 커밋과 PR 을 올린 뒤 dev 에 들어가면 S25 하위 단계를 시작한다.</li>
+        </ul>
+      </div>
+    </details>
+
+  </main>
+</div>
+
+<script>
+  // ① ToC 클릭 → 해당 섹션 펼치고 부드럽게 스크롤
+  document.querySelectorAll('nav.toc a').forEach(a => {
+    a.addEventListener('click', e => {
+      const href = a.getAttribute('href');
+      if (!href || !href.startsWith('#')) return;
+      e.preventDefault();
+      const target = document.querySelector(href);
+      if (!target) return;
+      target.open = true;
+      window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - 108, behavior: 'smooth' });
+    });
+  });
+  // ② 전부 펴기 / 접기
+  document.getElementById('btn-expand').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = true));
+  document.getElementById('btn-collapse').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = false));
+  // ③ filter 입력 → 매칭 섹션만 표시 (.hidden 토글 + open)
+  document.getElementById('filter').addEventListener('input', e => {
+    const q = e.target.value.trim().toLowerCase();
+    document.querySelectorAll('details.section').forEach(d => {
+      if (!q) { d.classList.remove('hidden'); return; }
+      if (d.textContent.toLowerCase().includes(q)) { d.classList.remove('hidden'); d.open = true; }
+      else d.classList.add('hidden');
+    });
+  });
+  // ④ check-list localStorage 동기화 (+ .done 토글)
+  document.querySelectorAll('ul.check-list').forEach(ul => {
+    const key = ul.dataset.storage;
+    let stored = {};
+    try { stored = JSON.parse(localStorage.getItem(key) || '{}'); } catch (err) { stored = {}; }
+    ul.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      cb.checked = !!stored[cb.dataset.key];
+      cb.closest('label').classList.toggle('done', cb.checked);
+      cb.addEventListener('change', () => {
+        stored[cb.dataset.key] = cb.checked;
+        try { localStorage.setItem(key, JSON.stringify(stored)); } catch (err) {}
+        cb.closest('label').classList.toggle('done', cb.checked);
+      });
+    });
+  });
+</script>
+</body>
+</html>

@@ -116,6 +116,9 @@ public class GuestServerQueryService {
     /** "접촉 중" 판정 임계 — 게스트 폴링 주기(30초) 3회 이내(E1-2, DEC-32 표시 규칙). */
     private static final long CONTACT_ACTIVE_SECONDS = 90;
 
+    /** 결손 대기 중인 서버의 굽기 구간 문구. 경고판의 첫 문장과 같은 말이다. 사유와 남은 시간은 경고판과 갱신 계획이 보인다. */
+    private static final String RESOURCE_WAITING = "자원이 갖춰지기를 기다리는 중입니다.";
+
     @Transactional(readOnly = true)
     public List<GuestServerSummaryResponse> findAll() {
         // 회수 행 포함 전체 — 그룹 구성 갈림 판정처럼 회수 멤버의 스펙 키도 필요한 소비처가 쓴다(U6 D-4).
@@ -649,12 +652,19 @@ public class GuestServerQueryService {
                 .map(axis -> axisFlashOf(axis, flashRows, server.getId()))
                 .toList();
         boolean running = !progress.isFailed() && !progress.isCompleted();
-        // 전원을 켠 뒤의 실패(복귀 시한 만료)만 켜져 있다 — 그 밖의 실패는 굽다 멈춘 것이라 꺼진 채다(D-10).
-        boolean poweredOff = progress.isFailed() && flashRows.stream()
+        // 전원을 켠 뒤의 실패(복귀 시한 만료)와 굽기 전의 실패(자원 대기 시한 만료)는 꺼져 있지 않다.
+        // 그 밖의 실패는 굽다 멈춘 것이라 꺼진 채다(D-10).
+        boolean poweredOff = progress.isFailed() && !failedByHoldTtl(progress, flashRows) && flashRows.stream()
                 .noneMatch(row -> FlashLedger.RETURN_TIMEOUT.equals(row.flashFailureReason()));
         StageView stage = flashStageOf(server, progress, steps, flashRows);
         return new GuestServerDetailResponse.FirmwareFlash(running, axes,
                 stage.text(), stage.remainingMinutes(), observationTextOf(server.getId()), poweredOff);
+    }
+
+    /** 이번 실패가 자원 대기 시한 만료인가. 굽기를 시작하지 않았으므로 전원을 끈 적이 없다. */
+    private static boolean failedByHoldTtl(ProvisioningProgress progress, List<ProvisioningHistory> rows) {
+        return rows.stream()
+                .anyMatch(row -> row.isHoldTtlOrigin() && progress.getFailedAt().equals(row.getFinishedAt()));
     }
 
     /** 구간 표시 한 벌 — 문구와 잔여 분(시한 있는 구간만). */
@@ -671,8 +681,9 @@ public class GuestServerQueryService {
         List<GuestServerDetailResponse.AxisFlash> axes = Arrays.stream(FirmwareAxis.values())
                 .map(a -> new GuestServerDetailResponse.AxisFlash(a.label(), AxisFlashState.PENDING, null, null))
                 .toList();
-        String waiting = identityWaitingReason(detail, progress.getLastTransitionAt(),
-                flashTimeoutPolicy.limitFor(cursorAxis));
+        // 결손 대기 중에는 워커가 BMC 를 부르지 않고 굽기 시한도 흐르지 않는다. 신원 확인 문구를 내면 곧 실패한다고 잘못 알린다.
+        String waiting = progress.isHolding() ? RESOURCE_WAITING
+                : identityWaitingReason(detail, progress.getLastTransitionAt(), flashTimeoutPolicy.limitFor(cursorAxis));
         return new GuestServerDetailResponse.FirmwareFlash(true, axes, waiting, null,
                 observationTextOf(server.getId()), false);
     }

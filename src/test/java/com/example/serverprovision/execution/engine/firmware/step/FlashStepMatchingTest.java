@@ -85,6 +85,18 @@ class FlashStepMatchingTest {
     }
 
     @Test
+    @DisplayName("3행 — 결손 대기 중이면 워커는 굽기를 진행하지 않는다(대기의 해소와 시한은 진입 게이트가 맡는다)")
+    void holdingGuestIsLeftToTheGate() {
+        assertThat(matched(context(holding(), List.of(), blocked()))).isInstanceOf(SkipUnreadyStep.class);
+    }
+
+    @Test
+    @DisplayName("3행 — 결손 대기 중이면 재료가 돌아와도 워커가 먼저 착수하지 않는다(게이트가 대기를 푼 뒤에 착수한다)")
+    void holdingGuestWaitsForGateEvenWhenMaterialIsBack() {
+        assertThat(matched(context(holding(), List.of(), ready()))).isInstanceOf(SkipUnreadyStep.class);
+    }
+
+    @Test
     @DisplayName("4행 — 착수 전이고 재료가 갖춰졌으면 집행을 시작한다")
     void readyBeforeStartBegins() {
         assertThat(matched(context(awaitingBoot(), List.of(), ready()))).isInstanceOf(BeginFlashStep.class);
@@ -178,6 +190,13 @@ class FlashStepMatchingTest {
     private static ProvisioningProgress flashing(FirmwareAxis axis) {
         ProvisioningProgress p = started();
         p.positionAt(axis.getStep(), T);
+        return p;
+    }
+
+    /** 진입 게이트가 결손 대기로 들여보낸 게스트. */
+    private static ProvisioningProgress holding() {
+        ProvisioningProgress p = started();
+        p.holdForShortage(T);
         return p;
     }
 
