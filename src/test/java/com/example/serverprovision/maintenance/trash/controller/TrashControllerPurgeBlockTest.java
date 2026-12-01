@@ -43,6 +43,7 @@ class TrashControllerPurgeBlockTest {
 
 	@Autowired MockMvc mvc;
 
+	@MockitoBean com.example.serverprovision.global.trash.TrashActionGuards trashActionGuards;
 	@MockitoBean TrashTtlExtensionService trashTtlExtensionService;
 	@MockitoBean MarkableScanner markableScanner;
 	@MockitoBean TrashPolicy trashPolicy;

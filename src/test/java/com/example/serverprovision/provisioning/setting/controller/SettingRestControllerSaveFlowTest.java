@@ -43,6 +43,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -143,6 +144,22 @@ class SettingRestControllerSaveFlowTest {
                         .content(body("{\"type\": \"BASIC_SETTING\", \"boardModel\": {\"mode\": \"AUTO\"}, \"biosSettingTemplateIds\": [1]}")))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.fieldErrors[?(@.field == 'boardModel')]").exists());
+    }
+
+    @Test
+    @DisplayName("POST — 승인되지 않은 BIOS 펌웨어를 버전으로 지정 → 409 + fieldErrors[bios] 와 사유(직접 보낸 요청의 안전망)")
+    void create_unapprovedFirmware_returns409_fieldBound() throws Exception {
+        given(commandService.create(any())).willThrow(
+                new com.example.serverprovision.provisioning.setting.exception.UnapprovedFirmwareReferenceException(
+                        "bios", "BIOS F29"));
+
+        mvc.perform(post("/provisioning/setting")
+                        .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
+                        .content(body("{\"type\": \"BASIC_SETTING\", \"boardModel\": {\"mode\": \"AUTO\"}, \"biosSettingTemplateIds\": [1]}")))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.fieldErrors[?(@.field == 'bios')]").exists())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(
+                        "승인되지 않은 펌웨어는 정의서에 사용할 수 없습니다: BIOS F29")));
     }
 
     @Test

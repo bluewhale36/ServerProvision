@@ -77,6 +77,7 @@ public class AssignmentCommandService {
     private final GuestServerDetailRepository guestServerDetailRepository;
     private final BoardModelRepository boardModelRepository;
     private final BiosTemplateStaleInspector staleInspector;
+    private final ExpectedBiosFirmware expectedBiosFirmware;
     private final RaidCardRequirementReader raidCardReader;
 
     @Transactional
@@ -151,7 +152,8 @@ public class AssignmentCommandService {
                 guest,
                 detail,
                 requiredBoardOf(definition),
-                staleInspector.reasonFor(definition.getId(), detail != null ? detail.getBoardModel().getId() : null),
+                staleInspector.reasonFor(definition.getId(), detail != null ? detail.getBoardModel().getId() : null,
+                        () -> expectedBiosFirmware.of(definition.getId(), detail)),
                 raidCardReader.requiredOf(requestsOf(definition)),
                 raidCardReader.inventoryOf(detail));
         AssignmentBlock block = AssignmentBlockKind.evaluate(eligibility);

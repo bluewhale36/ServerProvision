@@ -1,5 +1,6 @@
 package com.example.serverprovision.management.bios.controller;
 
+import org.springframework.security.test.context.support.WithMockUser;
 import com.example.serverprovision.global.trash.service.UserPurgeService;
 import com.example.serverprovision.management.bios.dto.request.BiosUploadIntentRequest;
 import com.example.serverprovision.management.bios.dto.response.BiosUploadIntentResponse;
@@ -60,6 +61,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         BiosNudgeController.class,
         com.example.serverprovision.management.common.filesystem.controller.DirectoryBrowseController.class
 })
+@WithMockUser(roles = "ADMIN")   // BIOS 펌웨어와 메인보드의 상태 변경은 관리자 이상이다(경로 가드)
 class BiosControllerUploadFlowTest {
     @org.springframework.test.context.bean.override.mockito.MockitoBean com.example.serverprovision.global.trash.service.TypedNameVerifier typedNameVerifier;
 

@@ -5,10 +5,12 @@ import com.example.serverprovision.management.bios.entity.BoardBIOS;
 import com.example.serverprovision.management.bios.repository.BiosRepository;
 import com.example.serverprovision.management.board.entity.BoardModel;
 import com.example.serverprovision.provisioning.biossetting.entity.BiosRegistrySnapshot;
-import com.example.serverprovision.provisioning.biossetting.enums.BiosRegistrySource;
+import com.example.serverprovision.provisioning.biossetting.entity.BiosSetupDataSnapshot;
+import com.example.serverprovision.provisioning.biossetting.exception.BiosCatalogNotFoundException;
 import com.example.serverprovision.provisioning.biossetting.repository.BiosRegistrySnapshotRepository;
+import com.example.serverprovision.provisioning.biossetting.repository.BiosSetupDataSnapshotRepository;
+import com.example.serverprovision.provisioning.biossetting.vo.BiosVersion;
 import com.example.serverprovision.provisioning.biossetting.vo.ResolvedBiosRegistry;
-import com.example.serverprovision.provisioning.config.BiosResourceProperties;
 import com.example.serverprovision.provisioning.domain.BiosSetupMenu;
 import com.example.serverprovision.provisioning.service.BiosSetupLoader;
 import lombok.RequiredArgsConstructor;
@@ -18,58 +20,64 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.Optional;
 
 /**
- * "이 보드의 레지스트리" 해석(E3-3 R2 · D-3) — 굽기 목표 버전의 채집본 → 보드의 최신 채집본 → 자료 파일 순.
- * 편집기 · 상세 · 저장 검증 · 할당 판정이 전부 여기를 지나므로 네 곳이 같은 정본을 본다.
- *
- * <p>목표 버전은 {@link BoardBiosCatalog#latestEnabled} — 자원 목록의 최신 태그 · 굽기 해석과 같은 술어다.
- * 메뉴 골격(XML)은 어느 경우든 자료 파일에서 오므로, 자료 항목이 없는 보드는 채집본이 있어도 종전대로
- * {@code BiosBoardNotFoundException} 이다.</p>
+ * "이 보드의 BIOS 자료" 를 고른다. 자료의 주인은 BIOS 펌웨어이고, 편집 화면과 상세, 템플릿 저장은 그 보드의 굽기 목표 펌웨어의
+ * 자료를 쓴다. 굽기 목표는 승인된 펌웨어뿐이고 승인된 펌웨어는 자료 두 가지를 모두 갖고 있어, 다른 펌웨어의 자료로 대신하지 않는다.
  */
 @Component
 @RequiredArgsConstructor
 public class BiosRegistryResolver {
 
-    private final BiosRegistrySnapshotRepository snapshotRepository;
+    private final BiosRegistrySnapshotRepository registryRepository;
+    private final BiosSetupDataSnapshotRepository setupDataRepository;
     private final BiosRepository biosRepository;
-    private final BiosResourceProperties properties;
     private final BiosSetupLoader loader;
 
+    /** 편집 화면, 상세, 템플릿 저장: 그 보드의 굽기 목표 펌웨어의 자료. 없으면 {@link BiosCatalogNotFoundException}. */
     @Transactional(readOnly = true)
     public ResolvedBiosRegistry resolve(BoardModel board) {
-        String targetVersion = BoardBiosCatalog.latestEnabled(
-                        biosRepository.findAllByBoardModel_IdAndIsDeletedFalseOrderByVersionRankAsc(board.getId()))
-                .map(BoardBIOS::getVersion)
-                .orElse(null);
-
-        Optional<BiosRegistrySnapshot> target = targetVersion == null
-                ? Optional.empty()
-                : snapshotRepository.findByBoardModel_IdAndBiosVersion(board.getId(), targetVersion);
-        if (target.isPresent()) {
-            return fromSnapshot(board, target.get(), BiosRegistrySource.SNAPSHOT_TARGET, targetVersion);
-        }
-        Optional<BiosRegistrySnapshot> latest = snapshotRepository.findFirstByBoardModel_IdOrderByCapturedAtDesc(board.getId());
-        if (latest.isPresent()) {
-            return fromSnapshot(board, latest.get(), BiosRegistrySource.SNAPSHOT_LATEST, targetVersion);
-        }
-        BiosSetupMenu menu = loader.load(board.getModelName());
-        return new ResolvedBiosRegistry(menu, BiosRegistrySource.FILE, null, targetVersion, null, null);
+        return usableFirmware(board)
+                .flatMap(bios -> load(board, bios))
+                .orElseThrow(() -> new BiosCatalogNotFoundException(board.getModelName()));
     }
 
     /**
-     * 편집기를 열 수 있는 보드인가(Q3) — 메뉴 골격(XML)이 있는 자료 항목이 필수이고, 레지스트리는 채집본 또는
-     * 파일 중 하나면 된다. 보드 카드의 disabled 판정과 로더 404 안전망이 이 하나를 본다.
+     * 할당 판정: 그 할당이 끝났을 때 서버가 돌릴 펌웨어의 자료. 그 펌웨어를 알 수 없으면 굽기 목표 펌웨어로 대신하고
+     * 그 사실을 결과에 남긴다. 대조할 자료가 없으면 빈 값이고, 호출자는 그 할당을 막지 않는다.
+     */
+    @Transactional(readOnly = true)
+    public Optional<ResolvedBiosRegistry> find(BoardModel board, Optional<BoardBIOS> expected) {
+        if (expected.isPresent()) {
+            return load(board, expected.get());
+        }
+        return usableFirmware(board).flatMap(bios -> load(board, bios)).map(ResolvedBiosRegistry::asSubstitute);
+    }
+
+    /**
+     * 편집 화면을 열 수 있는 보드인가. 굽기 목표 펌웨어가 있고 그 자료 두 가지가 있어야 한다.
+     * 보드 카드의 비활성과 편집 화면의 404 가 함께 본다.
      */
     @Transactional(readOnly = true)
     public boolean available(BoardModel board) {
-        return properties.findBoard(board.getModelName()).isPresent()
-                && (snapshotRepository.existsByBoardModel_Id(board.getId())
-                        || loader.registryFileExists(board.getModelName()));
+        return usableFirmware(board)
+                .filter(bios -> registryRepository.existsByBoardBios_Id(bios.getId())
+                        && setupDataRepository.existsByBoardBios_Id(bios.getId()))
+                .isPresent();
     }
 
-    private ResolvedBiosRegistry fromSnapshot(BoardModel board, BiosRegistrySnapshot snapshot,
-                                              BiosRegistrySource source, String targetVersion) {
-        BiosSetupMenu menu = loader.load(board.getModelName(), snapshot.getId(), snapshot.getRegistryJson());
-        return new ResolvedBiosRegistry(menu, source, snapshot.getBiosVersion(), targetVersion,
-                snapshot.getCapturedAt(), snapshot.getSourceBmcIp());
+    /** 그 보드의 굽기 목표 펌웨어. 순위 순으로 휴지통이 아니고 활성이고 승인된 첫 행이다. */
+    private Optional<BoardBIOS> usableFirmware(BoardModel board) {
+        return BoardBiosCatalog.latestUsable(
+                biosRepository.findAllByBoardModel_IdAndIsDeletedFalseOrderByVersionRankAsc(board.getId()));
+    }
+
+    /** 그 펌웨어의 자료 두 가지가 모두 있으면 메뉴를 만든다. 하나라도 없으면 빈 값이다. */
+    private Optional<ResolvedBiosRegistry> load(BoardModel board, BoardBIOS bios) {
+        Optional<BiosRegistrySnapshot> registry = registryRepository.findByBoardBios_Id(bios.getId());
+        Optional<BiosSetupDataSnapshot> menuRow = setupDataRepository.findByBoardBios_Id(bios.getId());
+        if (registry.isEmpty() || menuRow.isEmpty()) {
+            return Optional.empty();
+        }
+        BiosSetupMenu menu = loader.load(board.getModelName(), registry.get(), menuRow.get());
+        return Optional.of(ResolvedBiosRegistry.of(menu, BiosVersion.of(bios.getVersion()), registry.get().originBadge()));
     }
 }

@@ -176,6 +176,9 @@ public class SettingController {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("name", setting.name());
         payload.put("processList", patched);
+        // 지정한 펌웨어가 선택지에서 사라졌을 때 폼이 그 이름을 안내에 실을 수 있게 저장된 지정의 버전을 함께 준다
+        payload.put("firmwareVersions", Map.of(
+                "bios", setting.references().biosVersions(), "bmc", setting.references().bmcVersions()));
         return objectMapper.writeValueAsString(payload);
     }
 }

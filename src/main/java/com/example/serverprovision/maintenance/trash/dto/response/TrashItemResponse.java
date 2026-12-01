@@ -6,7 +6,7 @@ import com.example.serverprovision.global.trash.RestoreBlockReason;
 import java.time.Instant;
 
 /**
- * MK3 — `/maintenance/trash` 페이지의 휴지통 자원 1건 응답.
+ * 휴지통 화면의 자원 한 건.
  *
  * @param resourceType       자원 도메인 (OS_ISO / BIOS_BUNDLE / BMC_FIRMWARE / SUBPROGRAM 등 — Board 는 자체 trash 미적용 검토 필요)
  * @param resourceId         자원 PK
@@ -37,6 +37,7 @@ import java.time.Instant;
  * @param driftId            MK4-5-1 — 이 자원의 열린 '휴지통 자원 소실' 문제 번호 (없으면 null).
  *                           <b>차단 판정에는 쓰지 않는다</b> — 막는 근거는 파일시스템이고, 이 값은 "어디를 눌러 보면 되는가"
  *                           만 답한다. 그래서 null 이어도 차단은 유지되고 안내만 다음 점검을 가리킨다.
+ * @param permissionBlock    등급이 모자라 이 행을 다룰 수 없는 사유. 서버 가드와 같은 판정이고, 없으면 null 이다. 화면은 표 위에서 한 번만 보인다.
  */
 public record TrashItemResponse(
 		ResourceType resourceType,
@@ -58,19 +59,42 @@ public record TrashItemResponse(
 		int extendStepDays,
 		RestoreBlockReason restoreBlock,
 		Long driftId,
-		String purgeBlockReason
+		String purgeBlockReason,
+		String permissionBlock
 ) {
 
-	/** HF26 — 영구삭제가 막혔는가(참조가 남은 메인보드). 막혔으면 버튼 disabled + 사유 tooltip. */
-	public boolean purgeBlocked() {
-		return purgeBlockReason != null;
+	private static final String EXTEND_UNSUPPORTED = "이 자원 종류는 보존 기간을 연장할 수 없습니다.";
+
+	/** 등급이 모자라 이 행의 동작이 모두 막혔는가. 그 사유는 표 위에서 한 번만 말한다. */
+	public boolean permissionBlocked() {
+		return permissionBlock != null;
 	}
 
-	/**
-	 * 복원이 막혀 있는가. 템플릿이 {@code restoreBlock != null} 을 직접 쓰지 않게 해 의도를 이름으로 드러낸다.
-	 */
-	public boolean restoreBlocked() {
-		return restoreBlock != null;
+	public boolean restoreDisabled() {
+		return permissionBlocked() || restoreBlock != null;
+	}
+
+	/** 복구 버튼 곁에 보일 이 행만의 사유. 등급으로 막힌 행과 막히지 않은 행은 null 이다. */
+	public String restoreOwnReason() {
+		return permissionBlocked() || restoreBlock == null ? null : restoreBlock.getGuidance();
+	}
+
+	public boolean extendDisabled() {
+		return permissionBlocked() || !ttlExtendable;
+	}
+
+	/** 보존 기간 연장 버튼 곁에 보일 이 행만의 사유. */
+	public String extendOwnReason() {
+		return permissionBlocked() || ttlExtendable ? null : EXTEND_UNSUPPORTED;
+	}
+
+	public boolean purgeDisabled() {
+		return permissionBlocked() || purgeBlockReason != null;
+	}
+
+	/** 영구 삭제 버튼 곁에 보일 이 행만의 사유. 참조가 남은 메인보드가 여기에 든다. */
+	public String purgeOwnReason() {
+		return permissionBlocked() ? null : purgeBlockReason;
 	}
 
 	/**

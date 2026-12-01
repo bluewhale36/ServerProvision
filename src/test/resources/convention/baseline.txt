@@ -44,7 +44,6 @@ J1	com/example/serverprovision/execution/entity/ProvisioningProgress.java	Provis
 J1	com/example/serverprovision/execution/entity/ProvisioningProgress.java	ProvisioningProgress#positionAt(ProvisioningPhaseStep,LocalDateTime)
 J1	com/example/serverprovision/execution/enums/GuestServerStatus.java	GuestServerStatus#derive(ProvisioningProgress,LocalDateTime)
 J1	com/example/serverprovision/execution/service/GuestServerCommandService.java	GuestServerCommandService#startProvisioning(UUID)
-J1	com/example/serverprovision/execution/service/GuestServerRegistrationService.java	GuestServerRegistrationService#resolveBoardModel(Vendor,String)
 J1	com/example/serverprovision/global/entity/LifecycleEntity.java	LifecycleEntity#childEnableBlockReason()
 J1	com/example/serverprovision/global/entity/LifecycleEntity.java	LifecycleEntity#recomputeEffective()
 J1	com/example/serverprovision/global/exception/ApiExceptionHandler.java	ApiExceptionHandler#handleSecurity(SecurityException)
@@ -560,8 +559,6 @@ J3	com/example/serverprovision/maintenance/trash/controller/TrashController.java
 J3	com/example/serverprovision/maintenance/trash/controller/TrashController.java	TrashController#restore(ResourceType,Long,Boolean)
 J3	com/example/serverprovision/maintenance/trash/controller/TrashRetryController.java	TrashRetryController
 J3	com/example/serverprovision/maintenance/trash/controller/TrashSettingsController.java	TrashSettingsController
-J3	com/example/serverprovision/maintenance/trash/dto/response/TrashItemResponse.java	TrashItemResponse
-J3	com/example/serverprovision/maintenance/trash/dto/response/TrashItemResponse.java	TrashItemResponse#purgeBlocked()
 J3	com/example/serverprovision/maintenance/trash/exception/TtlExtensionUnsupportedException.java	TtlExtensionUnsupportedException
 J3	com/example/serverprovision/maintenance/trash/service/TrashTtlExtensionService.java	TrashTtlExtensionService
 J3	com/example/serverprovision/maintenance/trash/service/TrashTtlWorker.java	TrashTtlWorker
@@ -571,9 +568,7 @@ J3	com/example/serverprovision/management/bios/controller/BiosMetadataController
 J3	com/example/serverprovision/management/bios/entity/BoardBIOS.java	BoardBIOS#displayName()
 J3	com/example/serverprovision/management/bios/entity/BoardBIOS.java	BoardBIOS#getParentMarkable()
 J3	com/example/serverprovision/management/bios/exception/BiosNudgeRequiredException.java	BiosNudgeRequiredException
-J3	com/example/serverprovision/management/bios/firmware/AsusFirmwareFilePolicyStrategy.java	AsusFirmwareFilePolicyStrategy
 J3	com/example/serverprovision/management/bios/firmware/BiosFirmwareFilePolicyStrategy.java	BiosFirmwareFilePolicyStrategy
-J3	com/example/serverprovision/management/bios/firmware/FujitsuFirmwareFilePolicyStrategy.java	FujitsuFirmwareFilePolicyStrategy
 J3	com/example/serverprovision/management/bios/firmware/GigabyteFirmwareFilePolicyStrategy.java	GigabyteFirmwareFilePolicyStrategy
 J3	com/example/serverprovision/management/bios/repository/BiosRepository.java	BiosRepository#findAllByBoardModel_IdAndIsDeletedTrue(Long)
 J3	com/example/serverprovision/management/bios/repository/BiosRepository.java	BiosRepository#findByIsDeletedTrueAndTrashedPathIsNull()
@@ -605,9 +600,7 @@ J3	com/example/serverprovision/management/bmc/controller/BmcUploadController.jav
 J3	com/example/serverprovision/management/bmc/entity/BoardBMC.java	BoardBMC#displayName()
 J3	com/example/serverprovision/management/bmc/entity/BoardBMC.java	BoardBMC#getParentMarkable()
 J3	com/example/serverprovision/management/bmc/exception/BmcNudgeRequiredException.java	BmcNudgeRequiredException
-J3	com/example/serverprovision/management/bmc/firmware/AsusBmcFirmwareFilePolicyStrategy.java	AsusBmcFirmwareFilePolicyStrategy
 J3	com/example/serverprovision/management/bmc/firmware/BmcFirmwareFilePolicyStrategy.java	BmcFirmwareFilePolicyStrategy
-J3	com/example/serverprovision/management/bmc/firmware/FujitsuBmcFirmwareFilePolicyStrategy.java	FujitsuBmcFirmwareFilePolicyStrategy
 J3	com/example/serverprovision/management/bmc/firmware/GigabyteBmcFirmwareFilePolicyStrategy.java	GigabyteBmcFirmwareFilePolicyStrategy
 J3	com/example/serverprovision/management/bmc/repository/BmcRepository.java	BmcRepository#findAllByBoardModel_IdAndIsDeletedTrue(Long)
 J3	com/example/serverprovision/management/bmc/repository/BmcRepository.java	BmcRepository#findByIsDeletedTrueAndTrashedPathIsNull()
@@ -790,7 +783,6 @@ J4	com/example/serverprovision/execution/engine/raid/RaidInventoryParser.java	Ra
 J4	com/example/serverprovision/execution/engine/raid/RaidLedger.java	RaidLedger
 J4	com/example/serverprovision/execution/engine/raid/RaidResultVerifier.java	RaidResultVerifier#takeMatch(List,PlannedVolume)
 J4	com/example/serverprovision/execution/engine/setting/BiosSettingTarget.java	BiosSettingTarget
-J4	com/example/serverprovision/execution/engine/setting/RegistryCheck.java	RegistryCheck
 J4	com/example/serverprovision/execution/engine/setting/step/BeginBmcSettingStep.java	BeginBmcSettingStep
 J4	com/example/serverprovision/execution/engine/setting/step/BeginSettingStep.java	BeginSettingStep
 J4	com/example/serverprovision/execution/engine/windows/InstallBatRenderer.java	InstallBatRenderer#hostOf(String)
@@ -829,7 +821,6 @@ J4	com/example/serverprovision/execution/service/GuestServerQueryService.java	Gu
 J4	com/example/serverprovision/execution/service/GuestServerQueryService.java	GuestServerQueryService#assembleSummaries(List)
 J4	com/example/serverprovision/execution/service/GuestServerQueryService.java	GuestServerQueryService#contactRemainingSeconds(LocalDateTime)
 J4	com/example/serverprovision/execution/service/GuestServerQueryService.java	GuestServerQueryService#parseTolerant(String,Class)
-J4	com/example/serverprovision/execution/service/GuestServerRegistrationService.java	GuestServerRegistrationService#resolveBoardModel(Vendor,String)
 J4	com/example/serverprovision/execution/service/GuestServerStreamService.java	GuestServerStreamService
 J4	com/example/serverprovision/execution/service/ScreenNote.java	ScreenNote#REWRITES
 J4	com/example/serverprovision/execution/vo/RaidCollectionNotice.java	RaidCollectionNotice
@@ -1020,9 +1011,6 @@ J4	com/example/serverprovision/provisioning/assignment/service/plan/RaidPlanner.
 J4	com/example/serverprovision/provisioning/assignment/service/plan/RaidReportedSize.java	RaidReportedSize#parse(String)
 J4	com/example/serverprovision/provisioning/assignment/vo/OwnedPhases.java	OwnedPhases
 J4	com/example/serverprovision/provisioning/biossetting/dto/response/BiosSettingTemplateDetailResponse.java	BiosSettingTemplateDetailResponse.Entry
-J4	com/example/serverprovision/provisioning/biossetting/service/BiosRegistryCapturePortImpl.java	BiosRegistryCapturePortImpl
-J4	com/example/serverprovision/provisioning/biossetting/service/BiosRegistryResolver.java	BiosRegistryResolver
-J4	com/example/serverprovision/provisioning/biossetting/service/BiosTemplateStaleInspector.java	BiosTemplateStaleInspector
 J4	com/example/serverprovision/provisioning/controller/BmcPasswordController.java	BmcPasswordController
 J4	com/example/serverprovision/provisioning/controller/GuestServerPowerRestController.java	GuestServerPowerRestController#targetOf(UUID)
 J4	com/example/serverprovision/provisioning/domain/BiosSetupMenu.java	BiosSetupMenu
@@ -1051,7 +1039,6 @@ J4	com/example/serverprovision/provisioning/setting/enums/WindowsImagePresence.j
 J4	com/example/serverprovision/provisioning/setting/repository/SettingDefinitionRepository.java	SettingDefinitionRepository#findByIdAndIsDeletedTrue(Long)
 J4	com/example/serverprovision/provisioning/setting/service/AssignmentUsageInspector.java	AssignmentUsageInspector
 J4	com/example/serverprovision/provisioning/setting/service/JpaSettingCommandService.java	JpaSettingCommandService#activeDefinition(Long)
-J4	com/example/serverprovision/provisioning/setting/service/JpaSettingQueryService.java	JpaSettingQueryService#collectExecutionWarnings(List)
 J4	com/example/serverprovision/provisioning/setting/service/JpaSettingQueryService.java	JpaSettingQueryService#resolveReferenceNames(List)
 J4	com/example/serverprovision/provisioning/setting/service/SettingCommandService.java	SettingCommandService
 J4	com/example/serverprovision/provisioning/setting/service/SettingQueryService.java	SettingQueryService

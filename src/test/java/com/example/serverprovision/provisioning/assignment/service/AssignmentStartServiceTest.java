@@ -30,6 +30,7 @@ class AssignmentStartServiceTest {
 
     @Mock GuestServerCommandService guestServerCommandService;
     @Mock SettingAssignmentSnapshotRepository assignmentRepository;
+    @Mock ProvisioningStartBlocks startBlocks;   // S23-2-3
 
     @InjectMocks AssignmentStartService service;
 
@@ -42,7 +43,7 @@ class AssignmentStartServiceTest {
         given(assignmentRepository.findByGuestServer_IdAndSupersededAtIsNull(GUEST))
                 .willReturn(Optional.of(assignment));
 
-        service.startProvisioning(GUEST);
+        service.startProvisioning(GUEST, java.util.Set.of(com.example.serverprovision.global.security.springsecurity.domain.Role.USER));
 
         verify(guestServerCommandService).startProvisioning(GUEST);
         verify(assignment).markConsumed(any(LocalDateTime.class));
@@ -54,7 +55,7 @@ class AssignmentStartServiceTest {
         given(assignmentRepository.findByGuestServer_IdAndSupersededAtIsNull(GUEST))
                 .willReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.startProvisioning(GUEST))
+        assertThatThrownBy(() -> service.startProvisioning(GUEST, java.util.Set.of(com.example.serverprovision.global.security.springsecurity.domain.Role.USER)))
                 .isInstanceOf(com.example.serverprovision.execution.exception.ProvisioningStartRejectedException.class)
                 .hasMessageContaining("할당되지 않은");
 
@@ -70,9 +71,23 @@ class AssignmentStartServiceTest {
         willThrow(new GuestServerNotFoundException(GUEST))
                 .given(guestServerCommandService).startProvisioning(GUEST);
 
-        assertThatThrownBy(() -> service.startProvisioning(GUEST))
+        assertThatThrownBy(() -> service.startProvisioning(GUEST, java.util.Set.of(com.example.serverprovision.global.security.springsecurity.domain.Role.USER)))
                 .isInstanceOf(GuestServerNotFoundException.class);
 
         verify(assignment, never()).markConsumed(any());
+    }
+
+    @Test
+    @DisplayName("S23-2-3 — 보드 사유(미검증 · 제조사)로 막히면 개시 · 소비 모두 일어나지 않는다")
+    void start_boardBlocked_rejectedBeforeStart() {
+        willThrow(com.example.serverprovision.execution.exception.ProvisioningStartRejectedException.boardBlocked("이 서버의 메인보드(MS99)는 아직 지원으로 승인되지 않았습니다."))
+                .given(startBlocks).assertStartable(org.mockito.ArgumentMatchers.eq(GUEST), any());
+
+        assertThatThrownBy(() -> service.startProvisioning(GUEST, java.util.Set.of(com.example.serverprovision.global.security.springsecurity.domain.Role.USER)))
+                .isInstanceOf(com.example.serverprovision.execution.exception.ProvisioningStartRejectedException.class)
+                .hasMessageContaining("지원으로 승인되지 않았습니다");
+
+        verify(guestServerCommandService, never()).startProvisioning(any());
+        verify(assignmentRepository, never()).findByGuestServer_IdAndSupersededAtIsNull(any());
     }
 }

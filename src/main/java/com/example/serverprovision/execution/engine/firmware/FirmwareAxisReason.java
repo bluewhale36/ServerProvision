@@ -21,6 +21,8 @@ public enum FirmwareAxisReason {
     NO_CANDIDATE(AxisOutcome.SKIPPED, "이 보드에 쓸 수 있는 펌웨어가 없어 건너뜁니다"),
     REFERENCE_GONE(AxisOutcome.SKIPPED, "정의서가 지정한 펌웨어가 삭제돼 건너뜁니다"),
     DISABLED(AxisOutcome.SKIPPED, "정의서가 지정한 펌웨어가 비활성이라 건너뜁니다"),
+    /** 정의서가 지정한 BIOS 펌웨어의 승인이 취소됐거나 아직 승인 전이다. 최신을 고른 정의서에서는 후보에서 빠질 뿐이다. */
+    NOT_APPROVED(AxisOutcome.SKIPPED, "정의서가 지정한 펌웨어가 승인되지 않아 건너뜁니다"),
     FILE_MISSING(AxisOutcome.SKIPPED, "펌웨어 파일을 찾을 수 없어 건너뜁니다"),
 
     MARKER_MISSING(AxisOutcome.BLOCKED, "펌웨어 파일의 무결성 표식이 없어 쓸 수 없습니다"),

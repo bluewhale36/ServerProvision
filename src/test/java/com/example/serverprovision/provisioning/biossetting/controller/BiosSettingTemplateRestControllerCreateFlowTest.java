@@ -6,7 +6,7 @@ import com.example.serverprovision.provisioning.biossetting.exception.DuplicateB
 import com.example.serverprovision.provisioning.biossetting.service.BiosSettingTemplateCommandService;
 import com.example.serverprovision.provisioning.domain.vo.BiosAttributeName;
 import com.example.serverprovision.management.board.exception.BoardModelNotFoundException;
-import com.example.serverprovision.provisioning.exception.BiosBoardNotFoundException;
+import com.example.serverprovision.provisioning.biossetting.exception.BiosCatalogNotFoundException;
 import com.example.serverprovision.provisioning.exception.InvalidBiosValueException;
 import com.example.serverprovision.provisioning.exception.UnknownBiosAttributeException;
 import org.junit.jupiter.api.DisplayName;
@@ -123,9 +123,9 @@ class BiosSettingTemplateRestControllerCreateFlowTest {
                         .content(VALID_BODY))
                 .andExpect(status().isNotFound());
 
-        // 카탈로그 미보유 보드(UI disabled 의 direct POST 안전망) — 로더의 기존 404 재사용.
+        // 자료 미보유 보드(UI disabled 의 direct POST 안전망) — 해석기의 404(S23-2-1).
         // 재스터빙: 이미 throw 로 스터빙된 mock 은 given(mock.call()) 호출 자체가 던지므로 will-먼저 형태를 쓴다.
-        willThrow(new BiosBoardNotFoundException("RX1330M6")).given(commandService).create(any());
+        willThrow(new BiosCatalogNotFoundException("RX1330M6")).given(commandService).create(any());
         mvc.perform(post("/provisioning/bios-setting")
                         .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
                         .content(VALID_BODY))

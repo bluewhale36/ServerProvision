@@ -41,6 +41,14 @@ public class ProvisioningStartRejectedException extends ConflictException {
                 "세팅 정의서가 할당되지 않은 서버는 개시할 수 없습니다. 정의서를 할당한 뒤 개시해야 합니다. id=" + id);
     }
 
+    /**
+     * 서버의 메인보드가 아직 지원으로 승인되지 않아 개시를 막을 때. 메시지는 화면 사유 문구 그대로다
+     * ({@code ProvisioningStartBlocks}). 최고 관리자의 검증 개시는 여기까지 오지 않는다(S23-2-3).
+     */
+    public static ProvisioningStartRejectedException boardBlocked(String message) {
+        return new ProvisioningStartRejectedException(message);
+    }
+
     /** BMC 와 LAN 주소가 프로비저닝 허용 대역 밖이거나 판정할 수 없을 때(U7). 메시지는 화면 사유 문구를 공백으로 이은 것이다. */
     public static ProvisioningStartRejectedException outsideAllowedRange(UUID id, List<StartNetworkBlock> blocks) {
         return new ProvisioningStartRejectedException(

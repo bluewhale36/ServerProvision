@@ -22,7 +22,6 @@ public record BiosSettingTemplateDetailResponse(
         LocalDateTime updatedAt,
         boolean catalogMissing,
         String registryLabel,
-        boolean registryFromSnapshot,
         List<Group> groups,
         List<StaleEntry> stale,
         RedfishPreview redfish

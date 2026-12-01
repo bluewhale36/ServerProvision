@@ -4,8 +4,10 @@ import com.example.serverprovision.global.marker.DriftKind;
 import com.example.serverprovision.global.marker.Markable;
 import com.example.serverprovision.global.marker.MarkableScanner;
 import com.example.serverprovision.global.marker.ResourceType;
+import com.example.serverprovision.global.security.springsecurity.session.CurrentActor;
 import com.example.serverprovision.global.trash.ResourceKey;
 import com.example.serverprovision.global.trash.RestoreBlockReason;
+import com.example.serverprovision.global.trash.TrashActionGuards;
 import com.example.serverprovision.global.trash.TrashPolicy;
 import com.example.serverprovision.global.trash.TrashRestoreEvaluator;
 import com.example.serverprovision.global.trash.service.UserPurgeService;
@@ -27,6 +29,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 /**
@@ -45,6 +48,7 @@ public class TrashController {
 	private final List<MarkableScanner> scanners;
 	private final TrashPolicy trashPolicy;
 	private final UserPurgeService userPurgeService;   // HF31 — 사용자 영구 삭제 단일 진입점
+	private final TrashActionGuards trashActionGuards;
 	/**
 	 * MK4-5-1 — 링크 대상 조회 전용. 복원 차단 판정에는 쓰지 않는다(그쪽은 파일시스템이 근거다).
 	 */
@@ -87,6 +91,9 @@ public class TrashController {
 		items.sort(Comparator.comparing(TrashItemResponse::trashedAt, Comparator.nullsLast(Comparator.reverseOrder())));
 
 		model.addAttribute("trashItems", items);
+		// 등급이 모자라 막힌 행의 사유는 행마다 되풀이하지 않고 표 위에서 한 번만 말한다. 자원 종류마다 문장이 다르면 문장마다 한 번이다.
+		model.addAttribute("permissionNotices", items.stream()
+				.map(TrashItemResponse::permissionBlock).filter(Objects::nonNull).distinct().toList());
 		return "maintenance/trash/list";
 	}
 
@@ -98,6 +105,7 @@ public class TrashController {
 			@PathVariable("resourceType") ResourceType resourceType,
 			@PathVariable("resourceId") Long resourceId
 	) {
+		trashActionGuards.assertAllowed(resourceType, CurrentActor.roles());
 		trashTtlExtensionService.extend(resourceType, resourceId);
 		return "redirect:/maintenance/trash";
 	}
@@ -112,6 +120,7 @@ public class TrashController {
 			@PathVariable("resourceId") Long resourceId,
 			@org.springframework.web.bind.annotation.RequestParam(name = "cascade", required = false) Boolean cascade
 	) {
+		trashActionGuards.assertAllowed(resourceType, CurrentActor.roles());
 		MarkableScanner scanner = scannersByType().get(resourceType);
 		if (scanner == null) {
 			throw new IllegalArgumentException("지원하지 않는 자원 종류 : " + resourceType);
@@ -136,6 +145,7 @@ public class TrashController {
 			@PathVariable("resourceId") Long resourceId,
 			@org.springframework.web.bind.annotation.RequestParam("typedName") String typedName
 	) {
+		trashActionGuards.assertAllowed(resourceType, CurrentActor.roles());
 		// HF31 — 자원 화면과 같은 단일 진입점(자원명 확인 → PurgeExecutor: 감사 기록 · 휴지통 실물 정리). 실패 원인은 그대로 전파.
 		userPurgeService.purge(resourceType, resourceId, typedName);
 		return "redirect:/maintenance/trash";
@@ -231,7 +241,8 @@ public class TrashController {
 				restoreBlock,
 				driftId,
 				// HF26 — 영구삭제 사전 차단. 서버 가드(scanner.purgeFromTrash → 도메인 purge)와 같은 판정을 SPI 로 공유
-				!ghost && scanner != null ? scanner.purgeBlockReason(m.getResourceId()) : null
+				!ghost && scanner != null ? scanner.purgeBlockReason(m.getResourceId()) : null,
+				trashActionGuards.blockReason(m.getResourceType(), CurrentActor.roles()).orElse(null)
 		);
 	}
 
@@ -244,6 +255,7 @@ public class TrashController {
 			@PathVariable("resourceType") ResourceType resourceType,
 			@PathVariable("resourceId") Long resourceId
 	) {
+		trashActionGuards.assertAllowed(resourceType, CurrentActor.roles());
 		MarkableScanner scanner = scannersByType().get(resourceType);
 		if (scanner == null) {
 			throw new IllegalArgumentException("지원하지 않는 자원 종류 : " + resourceType);

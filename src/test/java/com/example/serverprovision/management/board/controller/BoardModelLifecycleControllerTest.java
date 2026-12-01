@@ -1,5 +1,6 @@
 package com.example.serverprovision.management.board.controller;
 
+import org.springframework.security.test.context.support.WithMockUser;
 import com.example.serverprovision.global.trash.service.UserPurgeService;
 import com.example.serverprovision.global.marker.ResourceType;
 import com.example.serverprovision.global.exception.TypedNameMismatchException;
@@ -44,6 +45,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * restore 충돌 JSON 채널 = HF-5).</p>
  */
 @WebMvcTest(controllers = BoardModelLifecycleController.class)
+@WithMockUser(roles = "ADMIN")   // BIOS 펌웨어와 메인보드의 상태 변경은 관리자 이상이다(경로 가드)
 class BoardModelLifecycleControllerTest {
 
     @Autowired MockMvc mvc;
@@ -188,7 +190,7 @@ class BoardModelLifecycleControllerTest {
     @Test
     @DisplayName("POST /{id}/restore cascade=true — 활성 (vendor, modelName) 충돌 → Duplicate 409 (advice)")
     void restore_cascade_duplicate_returns409() throws Exception {
-        willThrow(new DuplicateBoardModelException(Vendor.ASUS, "P13R-E"))
+        willThrow(new DuplicateBoardModelException(Vendor.GIGABYTE, "P13R-E"))
                 .given(boardModelService).restore(eq(3L), eq(true));
 
         mvc.perform(post("/management/board/3/restore").param("cascade", "true"))
@@ -205,7 +207,7 @@ class BoardModelLifecycleControllerTest {
     @Test
     @DisplayName("POST /{id}/restore — Accept: application/json + 활성 (vendor, modelName) 충돌 → 409 + JSON message (HF-5 async 채널)")
     void restore_duplicate_xhr_returns409Json() throws Exception {
-        willThrow(new DuplicateBoardModelException(Vendor.ASUS, "P13R-E"))
+        willThrow(new DuplicateBoardModelException(Vendor.GIGABYTE, "P13R-E"))
                 .given(boardModelService).restore(eq(3L), eq(false));
 
         mvc.perform(post("/management/board/3/restore").accept(MediaType.APPLICATION_JSON))

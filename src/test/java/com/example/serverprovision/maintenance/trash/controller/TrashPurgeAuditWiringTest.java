@@ -48,6 +48,7 @@ class TrashPurgeAuditWiringTest {
 	@Autowired
 	MockMvc mvc;
 
+	@MockitoBean com.example.serverprovision.global.trash.TrashActionGuards trashActionGuards;
 	@MockitoBean
 	MarkableScanner markableScanner;
 

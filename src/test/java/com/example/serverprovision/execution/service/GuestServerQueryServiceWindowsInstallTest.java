@@ -86,7 +86,7 @@ class GuestServerQueryServiceWindowsInstallTest {
         ledger = new WindowsInstallLedger(recorder, historyRepository, new ObjectMapper());
         stubWindowsFamily();
         service = new GuestServerQueryService(guestServerRepository, raidConfigurationResolutionProvider,
-                raidVolumeRepository, detailRepository, nicRepository, org.mockito.Mockito.mock(com.example.serverprovision.execution.service.StartNetworkPolicy.class), progressRepository, historyRepository,
+                raidVolumeRepository, detailRepository, nicRepository, progressRepository, historyRepository,
                 firmwareResolutionProvider, holdTtlPolicy, retryPolicy, new FlashTimeoutPolicy(new MockEnvironment()),
                 new SettingLedger(recorder, new ObjectMapper()), new WorkerObservations(), new ObjectMapper(),
                 executor, familyNames,

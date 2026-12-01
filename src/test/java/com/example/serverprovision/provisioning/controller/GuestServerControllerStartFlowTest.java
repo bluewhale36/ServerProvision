@@ -17,6 +17,8 @@ import com.example.serverprovision.provisioning.assignment.enums.AssignmentState
 import com.example.serverprovision.provisioning.assignment.service.AssignmentCommandService;
 import com.example.serverprovision.provisioning.assignment.service.AssignmentQueryService;
 import com.example.serverprovision.provisioning.assignment.service.AssignmentStartService;
+import com.example.serverprovision.provisioning.assignment.service.ProvisioningStartBlocks;
+import com.example.serverprovision.provisioning.assignment.service.StartBlockVerdict;
 import com.example.serverprovision.provisioning.setting.service.SettingQueryService;
 import com.example.serverprovision.provisioning.group.service.GuestServerGroupQueryService;
 import org.junit.jupiter.api.BeforeEach;
@@ -67,6 +69,14 @@ class GuestServerControllerStartFlowTest {
     @MockitoBean AssignmentCommandService assignmentCommandService;
     @MockitoBean AssignmentQueryService assignmentQueryService;
     @MockitoBean AssignmentStartService assignmentStartService;
+    @MockitoBean ProvisioningStartBlocks provisioningStartBlocks;   // S23-2-3
+
+    /** S23-2-3 — 개시 사유 판정 기본값: 막는 사유 없음. 개시 화면을 검사하는 테스트가 따로 덮는다. */
+    @org.junit.jupiter.api.BeforeEach
+    void openStartBlocksByDefault() {
+        org.mockito.BDDMockito.given(provisioningStartBlocks.of(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
+                .willReturn(new StartBlockVerdict(java.util.List.of(), false));
+    }
     @MockitoBean SettingQueryService settingQueryService;
     // U3-4 — 목록이 소속 그룹 배지를 합성하므로 컨트롤러가 이 빈을 요구한다.
     @MockitoBean GuestServerGroupQueryService groupQueryService;
@@ -129,7 +139,7 @@ class GuestServerControllerStartFlowTest {
                 .andExpect(status().is3xxRedirection())
                 .andExpect(header().string("Location", "/provisioning/server/" + id));
 
-        verify(assignmentStartService).startProvisioning(id);
+        verify(assignmentStartService).startProvisioning(org.mockito.ArgumentMatchers.eq(id), org.mockito.ArgumentMatchers.any());
     }
 
     // ==== 404 / 409 (안전망 — 신규 예외 실트리거) ======================
@@ -138,7 +148,7 @@ class GuestServerControllerStartFlowTest {
     @DisplayName("POST /{id}/start — 없는 id → 404 (advice)")
     void start_notFound_returns404() throws Exception {
         UUID id = UUID.randomUUID();
-        willThrow(new GuestServerNotFoundException(id)).given(assignmentStartService).startProvisioning(id);
+        willThrow(new GuestServerNotFoundException(id)).given(assignmentStartService).startProvisioning(org.mockito.ArgumentMatchers.eq(id), org.mockito.ArgumentMatchers.any());
 
         mvc.perform(post("/provisioning/server/{id}/start", id).accept(MediaType.TEXT_HTML))
                 .andExpect(status().isNotFound());
@@ -149,7 +159,7 @@ class GuestServerControllerStartFlowTest {
     void start_alreadyStarted_returns409() throws Exception {
         UUID id = UUID.randomUUID();
         willThrow(ProvisioningStartRejectedException.alreadyStarted(id))
-                .given(assignmentStartService).startProvisioning(id);
+                .given(assignmentStartService).startProvisioning(org.mockito.ArgumentMatchers.eq(id), org.mockito.ArgumentMatchers.any());
 
         mvc.perform(post("/provisioning/server/{id}/start", id).accept(MediaType.TEXT_HTML))
                 .andExpect(status().isConflict());
@@ -160,7 +170,7 @@ class GuestServerControllerStartFlowTest {
     void start_decommissioned_returns409() throws Exception {
         UUID id = UUID.randomUUID();
         willThrow(ProvisioningStartRejectedException.decommissioned(id))
-                .given(assignmentStartService).startProvisioning(id);
+                .given(assignmentStartService).startProvisioning(org.mockito.ArgumentMatchers.eq(id), org.mockito.ArgumentMatchers.any());
 
         mvc.perform(post("/provisioning/server/{id}/start", id).accept(MediaType.TEXT_HTML))
                 .andExpect(status().isConflict());
@@ -214,7 +224,7 @@ class GuestServerControllerStartFlowTest {
     void start_unassigned_returns409() throws Exception {
         UUID id = UUID.randomUUID();
         willThrow(ProvisioningStartRejectedException.unassigned(id))
-                .given(assignmentStartService).startProvisioning(id);
+                .given(assignmentStartService).startProvisioning(org.mockito.ArgumentMatchers.eq(id), org.mockito.ArgumentMatchers.any());
 
         mvc.perform(post("/provisioning/server/{id}/start", id).accept(MediaType.TEXT_HTML))
                 .andExpect(status().isConflict());
@@ -226,6 +236,8 @@ class GuestServerControllerStartFlowTest {
         UUID id = UUID.randomUUID();
         given(queryService.findDetail(id)).willReturn(
                 detail(id, GuestServerStatus.REGISTERED, null, null, true));   // 기본 스텁 = 미할당 계획
+        given(provisioningStartBlocks.of(org.mockito.ArgumentMatchers.eq(id), org.mockito.ArgumentMatchers.any()))
+                .willReturn(new StartBlockVerdict(List.of("세팅 정의서가 할당되지 않았습니다. 정의서를 할당한 뒤 개시할 수 있습니다."), false));
 
         mvc.perform(get("/provisioning/server/{id}", id))
                 .andExpect(status().isOk())
@@ -245,7 +257,7 @@ class GuestServerControllerStartFlowTest {
         GuestServerDetailResponse.Progress p = base.progress();
         GuestServerDetailResponse.Progress blocked = new GuestServerDetailResponse.Progress(
                 p.currentPhase(), p.lastTransitionAt(), p.startedAt(), p.failedAt(), p.failedStepCode(), p.completedAt(),
-                p.startable(), p.markFailable(), p.retryable(), p.retryBlocked(), p.disruptionBlocked(), reasons);
+                p.startable(), p.markFailable(), p.retryable(), p.retryBlocked(), p.disruptionBlocked());
         return new GuestServerDetailResponse(
                 id, "web-01", null, null, UUID.randomUUID(), "464331aabbcc", null, null,
                 GuestServerStatus.REGISTERED, null, T, T, null, null, List.of(), blocked,
@@ -265,7 +277,7 @@ class GuestServerControllerStartFlowTest {
                 new com.example.serverprovision.execution.vo.StartNetworkBlock(
                         com.example.serverprovision.execution.enums.StartNetworkBlockKind.LAN_OUTSIDE,
                         com.example.serverprovision.execution.vo.IpAddressVO.of("172.16.3.40"), range))))
-                .given(assignmentStartService).startProvisioning(id);
+                .given(assignmentStartService).startProvisioning(org.mockito.ArgumentMatchers.eq(id), org.mockito.ArgumentMatchers.any());
 
         mvc.perform(post("/provisioning/server/{id}/start", id).accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isConflict())
@@ -273,30 +285,90 @@ class GuestServerControllerStartFlowTest {
     }
 
     @Test
-    @DisplayName("상세 렌더 — 할당됨 + 네트워크 사유 2 개: 개시 폼 비노출 · 이유마다 안내 한 줄 · 버튼에 사유를 다시 달지 않음")
+    @DisplayName("상세 렌더 — 할당됨 + 네트워크 사유 2 개: 개시 폼 비노출 · 사유는 비활성 버튼 감싸개에 이어서(11-22 사용자 결정) · 안내 줄 없음")
     void detail_networkBlocked_showsAllReasons() throws Exception {
         UUID id = UUID.randomUUID();
         given(assignmentQueryService.plannedPhasesOf(id)).willReturn(assignedPlan());
         given(queryService.findDetail(id)).willReturn(detailWithNetworkReasons(id, List.of(BMC_OUTSIDE, LAN_OUTSIDE)));
+        given(provisioningStartBlocks.of(org.mockito.ArgumentMatchers.eq(id), org.mockito.ArgumentMatchers.any()))
+                .willReturn(new StartBlockVerdict(List.of(BMC_OUTSIDE, LAN_OUTSIDE), false));
 
         mvc.perform(get("/provisioning/server/{id}", id))
                 .andExpect(status().isOk())
                 .andExpect(content().string(not(containsString(startActionUrl(id)))))
-                .andExpect(content().string(not(containsString("data-tooltip=\"" + BMC_OUTSIDE))))
-                .andExpect(content().string(containsString(">" + BMC_OUTSIDE + "</p>")))
-                .andExpect(content().string(containsString(">" + LAN_OUTSIDE + "</p>")))
+                .andExpect(content().string(containsString("data-tooltip=\"" + BMC_OUTSIDE + " " + LAN_OUTSIDE + "\"")))
+                .andExpect(content().string(not(containsString(">" + BMC_OUTSIDE + "</p>"))))
                 .andExpect(content().string(not(containsString("[프로비저닝 개시]</strong> 를 눌러야 진행됩니다"))));
     }
 
     @Test
-    @DisplayName("상세 렌더 — 미할당 + 네트워크 사유: 미할당 문구가 맨 앞, 두 이유가 함께")
+    @DisplayName("상세 렌더 — 미할당 + 네트워크 사유: 감싸개 사유에서 미할당 문구가 맨 앞, 두 이유가 함께")
     void detail_unassignedAndNetworkBlocked_showsBoth() throws Exception {
         UUID id = UUID.randomUUID();
         given(queryService.findDetail(id)).willReturn(detailWithNetworkReasons(id, List.of(BMC_OUTSIDE)));   // 기본 스텁 = 미할당
+        // S23-2-3 — 사유 목록은 ProvisioningStartBlocks 가 미할당, 보드, 네트워크 순으로 만든다(화면은 받은 순서대로 그린다).
+        given(provisioningStartBlocks.of(org.mockito.ArgumentMatchers.eq(id), org.mockito.ArgumentMatchers.any()))
+                .willReturn(new StartBlockVerdict(List.of("세팅 정의서가 할당되지 않았습니다. 정의서를 할당한 뒤 개시할 수 있습니다.", BMC_OUTSIDE), false));
 
         mvc.perform(get("/provisioning/server/{id}", id))
                 .andExpect(status().isOk())
-                .andExpect(content().string(matchesPattern("(?s).*>세팅 정의서가 할당되지 않았습니다\\. 정의서를 할당한 뒤 개시할 수 있습니다\\.</p>.*>"
-                        + java.util.regex.Pattern.quote(BMC_OUTSIDE) + "</p>.*")));
+                .andExpect(content().string(containsString("data-tooltip=\"세팅 정의서가 할당되지 않았습니다. 정의서를 할당한 뒤 개시할 수 있습니다. " + BMC_OUTSIDE + "\"")));
+    }
+
+    @Test
+    @DisplayName("S23-2-3 상세 렌더 — 보드 사유(미검증)가 비활성 개시 버튼의 감싸개에 선다")
+    void detail_boardUnverified_blocksStart() throws Exception {
+        UUID id = UUID.randomUUID();
+        given(queryService.findDetail(id)).willReturn(detailWithNetworkReasons(id, List.of()));
+        String reason = "이 서버의 메인보드(MS99-XX0)는 아직 지원으로 승인되지 않았습니다.";
+        given(provisioningStartBlocks.of(org.mockito.ArgumentMatchers.eq(id), org.mockito.ArgumentMatchers.any()))
+                .willReturn(new StartBlockVerdict(List.of(reason), false));
+
+        mvc.perform(get("/provisioning/server/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("class=\"n-btn-tooltip-wrap\" data-tooltip=\"" + reason + "\"")))
+                .andExpect(content().string(containsString("type=\"button\" class=\"n-btn n-btn-secondary\" disabled>프로비저닝 개시</button>")));
+    }
+
+    @Test
+    @DisplayName("S23-2-3 상세 렌더 — 최고 관리자 검증 개시: 버튼은 열리고 경고 한 줄 + 확인 창 표지")
+    void detail_verificationStart_warnsAndConfirms() throws Exception {
+        UUID id = UUID.randomUUID();
+        given(queryService.findDetail(id)).willReturn(detailWithNetworkReasons(id, List.of()));
+        given(provisioningStartBlocks.of(org.mockito.ArgumentMatchers.eq(id), org.mockito.ArgumentMatchers.any()))
+                .willReturn(new StartBlockVerdict(List.of(), true));
+
+        mvc.perform(get("/provisioning/server/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("data-confirm-verification-start=\"true\"")))
+                .andExpect(content().string(containsString("최고 관리자는 검증 개시로 진행할 수 있습니다.")))
+                .andExpect(content().string(containsString("id=\"serverVerificationStartModal\"")));
+    }
+
+    @Test
+    @DisplayName("S23-2-3 상세 렌더 — 최고 관리자: 미할당이 남아도 미검증 경고 줄이 선다(CP5 O-1) · 버튼은 비활성")
+    void detail_verificationWarningWithOtherReasons() throws Exception {
+        UUID id = UUID.randomUUID();
+        given(queryService.findDetail(id)).willReturn(detailWithNetworkReasons(id, List.of()));
+        given(provisioningStartBlocks.of(org.mockito.ArgumentMatchers.eq(id), org.mockito.ArgumentMatchers.any()))
+                .willReturn(new StartBlockVerdict(List.of("세팅 정의서가 할당되지 않았습니다. 정의서를 할당한 뒤 개시할 수 있습니다."), true));
+
+        mvc.perform(get("/provisioning/server/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("class=\"n-next-hint n-hint-warn\"")))
+                .andExpect(content().string(containsString("type=\"button\" class=\"n-btn n-btn-secondary\" disabled>프로비저닝 개시</button>")))
+                .andExpect(content().string(not(containsString("data-confirm-verification-start"))));
+    }
+
+    @Test
+    @DisplayName("S23-2-3 POST /{id}/start — 보드 사유(미검증 · 제조사)면 409")
+    void start_boardBlocked_returns409() throws Exception {
+        UUID id = UUID.randomUUID();
+        willThrow(ProvisioningStartRejectedException.boardBlocked("이 제조사는 자동 프로비저닝을 지원하지 않습니다."))
+                .given(assignmentStartService).startProvisioning(org.mockito.ArgumentMatchers.eq(id), org.mockito.ArgumentMatchers.any());
+
+        mvc.perform(post("/provisioning/server/{id}/start", id).accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isConflict())
+                .andExpect(content().string(containsString("이 제조사는 자동 프로비저닝을 지원하지 않습니다.")));
     }
 }

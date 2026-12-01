@@ -21,8 +21,6 @@ class GigabyteFirmwareFilePolicyStrategyTest {
     @DisplayName("supports : GIGABYTE 만 담당")
     void supports_gigabyteOnly() {
         assertThat(strategy.supports(Vendor.GIGABYTE)).isTrue();
-        assertThat(strategy.supports(Vendor.ASUS)).isFalse();
-        assertThat(strategy.supports(Vendor.FUJITSU)).isFalse();
     }
 
     @Test

@@ -773,6 +773,11 @@
     color: var(--n-text-sec);
 }
 
+/* 다음 행동 안내 중 주의 한 줄(S23-2-3 검증 개시 경고). 위 규칙이 전역 .n-hint-warn 과 명시도가 같고 뒤에 실려 색을 덮으므로 두 클래스를 함께 건다 */
+.n-next-hint.n-hint-warn {
+    color: var(--n-yellow);
+}
+
 /* 개요 표의 실패 사유 · 관리 탭의 차단 사유 — 값 아래 한 줄 경고 */
 .n-detail-table .n-hint-warn {
     margin: 4px 0 0;

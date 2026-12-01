@@ -1,5 +1,6 @@
 package com.example.serverprovision.management.board.controller;
 
+import org.springframework.security.test.context.support.WithMockUser;
 import com.example.serverprovision.global.marker.ResourceType;
 import com.example.serverprovision.global.trash.PurgeRequest;
 import com.example.serverprovision.global.trash.PurgeResult;
@@ -35,6 +36,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @Import(UserPurgeService.class)
 @WebMvcTest(controllers = BoardModelLifecycleController.class)
+@WithMockUser(roles = "ADMIN")   // BIOS 펌웨어와 메인보드의 상태 변경은 관리자 이상이다(경로 가드)
 class BoardModelPurgeUnifiedFlowTest {
 
 	@Autowired MockMvc mvc;

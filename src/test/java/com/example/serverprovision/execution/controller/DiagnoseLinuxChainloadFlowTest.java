@@ -1,6 +1,7 @@
 package com.example.serverprovision.execution.controller;
 
 import com.example.serverprovision.execution.config.PxeAssetsConfig;
+import com.example.serverprovision.execution.service.GuestRegistration;
 import com.example.serverprovision.execution.config.PxeAssetsProperties;
 import com.example.serverprovision.execution.dto.BootIPXEInfoRequest;
 import com.example.serverprovision.execution.engine.boot.BootScriptDispatcher;
@@ -101,7 +102,7 @@ class DiagnoseLinuxChainloadFlowTest {
 
     private ResultActions boot(ProvisioningProgress progress) throws Exception {
         GuestServer s = server();
-        given(registrationService.initialRegistry(any(BootIPXEInfoRequest.class))).willReturn(s);
+        given(registrationService.initialRegistry(any(BootIPXEInfoRequest.class))).willReturn(GuestRegistration.of(s));
         given(progressRepository.findByGuestServer_Id(s.getId())).willReturn(Optional.of(progress));
         return mvc.perform(get("/api/pxe/v1/boot")
                 .queryParam("macAddress", "aa:bb:cc:dd:ee:ff").queryParam("ipAddress", "10.20.3.11")

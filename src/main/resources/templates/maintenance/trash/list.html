@@ -46,6 +46,10 @@
         <div th:replace="~{fragments/ui/empty :: state(title='휴지통이 비어 있습니다.', desc=null)}"></div>
     </th:block>
 
+    <!--/* 등급이 모자라 막힌 행의 사유. 행마다 되풀이하지 않고 표 위에서 한 번만 말한다(DESIGN.md 4절 버튼).
+           자원 종류마다 문장이 다르면 문장마다 한 줄이다. 그 사유로 막힌 버튼은 감싸개의 사유 없이 비활성으로만 둔다. */-->
+    <div th:each="notice : ${permissionNotices}" class="n-alert n-alert-info" role="status" th:text="${notice}">BIOS 펌웨어는 관리자만 등록하거나 바꿀 수 있습니다.</div>
+
     <!--/* 자원 목록 */-->
     <div class="n-table-scroll" th:if="${not #lists.isEmpty(trashItems)}">
         <table class="n-table">
@@ -125,7 +129,8 @@
                               data-confirm-soft-delete=""
                               th:data-resource-label="|${item.resourceType.displayName} #${item.resourceId} 유령 기록|"
                               data-resource-extra="복구할 파일이 없는 기록만 지웁니다.">
-                            <button type="submit" class="n-btn n-btn-sm n-btn-outline-danger">정리</button>
+                            <button type="submit" class="n-btn n-btn-sm n-btn-outline-danger"
+                                    th:disabled="${item.permissionBlocked()}">정리</button>
                         </form>
 
                         <!--/* 정상 trash 자원 — 기존 3 액션 그대로. 부모 메타 자원 (OS_IMAGE/BOARD_MODEL) 은 cascade 라디오 노출. */-->
@@ -144,9 +149,9 @@
                                      테이블 오른쪽 끝 액션 컬럼이라 tooltip 잘림 방지 위해 우측 정렬. -->
                                 <span class="n-btn-tooltip-wrap"
                                       data-tooltip-align="right"
-                                      th:attr="data-tooltip=${item.restoreBlocked()} ? ${item.restoreBlock.guidance} : null">
+                                      th:attr="data-tooltip=${item.restoreOwnReason()}">
                                 <button type="submit" class="n-btn n-btn-sm n-btn-primary"
-                                        th:disabled="${item.restoreBlocked()}">복구</button>
+                                        th:disabled="${item.restoreDisabled()}">복구</button>
                             </span>
                             </form>
                             <!-- HF4-1 — 연장 전용 modal 마커(data-confirm-extend) + step 라벨 동적화. -->
@@ -162,9 +167,9 @@
                                   data-resource-extra="만료일에 더합니다.">
                                 <span class="n-btn-tooltip-wrap"
                                       data-tooltip-align="right"
-                                      th:attr="data-tooltip=${!item.ttlExtendable} ? '이 자원 종류는 보존 기간을 연장할 수 없습니다.' : null">
+                                      th:attr="data-tooltip=${item.extendOwnReason()}">
                                 <button type="submit" class="n-btn n-btn-sm n-btn-outline"
-                                        th:disabled="${!item.ttlExtendable}"
+                                        th:disabled="${item.extendDisabled()}"
                                         th:text="|+${item.extendStepDays}일 연장|">+30일 연장</button>
                             </span>
                             </form>
@@ -179,9 +184,9 @@
                                 <!--/* HF26 — 참조가 남은 메인보드는 영구삭제를 먼저 막는다. 사유는 서버 가드와 같은 문자열(BoardModelPurgeGuard). */-->
                                 <span class="n-btn-tooltip-wrap"
                                       data-tooltip-align="right"
-                                      th:attr="data-tooltip=${item.purgeBlocked} ? ${item.purgeBlockReason} : null">
+                                      th:attr="data-tooltip=${item.purgeOwnReason()}">
                                 <button type="submit" class="n-btn n-btn-sm n-btn-outline-danger"
-                                        th:disabled="${item.purgeBlocked}">영구 삭제</button>
+                                        th:disabled="${item.purgeDisabled()}">영구 삭제</button>
                                 </span>
                             </form>
                         </th:block>

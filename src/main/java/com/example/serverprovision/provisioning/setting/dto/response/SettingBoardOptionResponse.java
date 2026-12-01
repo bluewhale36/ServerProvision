@@ -8,6 +8,7 @@ import java.util.List;
  * <p>U2-3 에서 management 실데이터(BoardModel + BIOS/BMC 목록) 연결 완료 — 이 Response 가 그 계약이다.
  * lifecycle 유효성(사용자 지시 2026-07-05): disabled(effective) 자원은 옵션에 포함하지 않고(렌더 배제),
  * deprecated 자원은 포함하되 메타(deprecatedAtDisplay)를 실어 화면이 확인 modal·뱃지로 안내한다.</p>
+ * <p>S23-2-3 — {@code supported} 가 거짓인 보드(미검증)도 고를 수 있고 이름 뒤에 '(미검증)' 표지만 단다. 개시에서 막는다.</p>
  */
 public record SettingBoardOptionResponse(
         Long boardModelId,
@@ -15,6 +16,7 @@ public record SettingBoardOptionResponse(
         boolean deprecated,
         String deprecatedAtDisplay,
         String description,
+        boolean supported,
         List<FirmwareOption> biosList,
         List<FirmwareOption> bmcList
 ) {

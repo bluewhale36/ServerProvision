@@ -55,7 +55,7 @@ class BiosSettingTemplateControllerTest {
     @DisplayName("GET /new — 보드 선택 랜딩 200 + boards")
     void boardSelect_returns200() throws Exception {
         given(queryService.findBoards()).willReturn(List.of(
-                new BiosSettingBoardCardResponse(2L, "MS74-HB0", "GIGABYTE", true)));
+                new BiosSettingBoardCardResponse(2L, "MS74-HB0", "GIGABYTE", true, true)));
 
         mvc.perform(get("/provisioning/bios-setting/new"))
                 .andExpect(status().isOk())
@@ -102,7 +102,7 @@ class BiosSettingTemplateControllerTest {
         return new BiosSettingTemplateDetailResponse(
                 id, "Rocky9 표준", "설명", 6L, "MS73-HB1", false, LocalDateTime.now(), LocalDateTime.now(),
                 catalogMissing,
-                null, false,
+                null,
                 catalogMissing ? List.of() : List.of(new BiosSettingTemplateDetailResponse.Group(
                         "./Advanced/Trusted Computing",
                         List.of(new BiosSettingTemplateDetailResponse.Entry(
@@ -154,13 +154,13 @@ class BiosSettingTemplateControllerTest {
     // ---- E3-3 — 출처 배지 · 드리프트 경고 행 ---------------------------------------
 
     @Test
-    @DisplayName("GET /{id} — 채집본 배지와 값 불허 경고 행(허용 목록)이 렌더된다")
+    @DisplayName("GET /{id} — 어느 펌웨어의 자료인지 알리는 배지와 값 불허 경고 행(허용 목록)이 렌더된다")
     void detail_rendersRegistryBadgeAndStaleRow() throws Exception {
         BiosSettingTemplateDetailResponse base = detail(1L, false);
         BiosSettingTemplateDetailResponse withStale = new BiosSettingTemplateDetailResponse(
                 base.id(), base.name(), base.description(), base.boardModelId(), base.boardModelName(), base.inUse(),
                 base.createdAt(), base.updatedAt(), false,
-                "F44 · 2026-08-27 채집 · 192.168.1.130", true,
+                "F44, 2026-11-30 업로드",
                 base.groups(),
                 List.of(new BiosSettingTemplateDetailResponse.StaleEntry("Whitley0000", "Disabled", "VALUE_NOT_ALLOWED",
                         List.of("Disable", "Enable"), "Whitley0000 = Disabled(허용 값: Disable, Enable)")),
@@ -170,10 +170,10 @@ class BiosSettingTemplateControllerTest {
         mvc.perform(get("/provisioning/bios-setting/{id}", 1L))
                 .andExpect(status().isOk())
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content()
-                        .string(org.hamcrest.Matchers.containsString("레지스트리 F44 · 2026-08-27 채집 · 192.168.1.130")))
+                        .string(org.hamcrest.Matchers.containsString("BIOS F44, 2026-11-30 업로드")))
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content()
                         .string(org.hamcrest.Matchers.containsString("허용 값: Disable, Enable")))
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content()
-                        .string(org.hamcrest.Matchers.containsString("레지스트리와 어긋난 저장 속성")));
+                        .string(org.hamcrest.Matchers.containsString("속성 JSON 과 어긋난 저장 속성")));
     }
 }

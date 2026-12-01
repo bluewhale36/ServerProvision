@@ -56,6 +56,7 @@ public class AssignmentQueryService {
     private final GuestServerDetailRepository guestServerDetailRepository;
     private final BoardModelRepository boardModelRepository;
     private final BiosTemplateStaleInspector staleInspector;
+    private final ExpectedBiosFirmware expectedBiosFirmware;
     private final RaidCardRequirementReader raidCardReader;
 
     /**
@@ -226,7 +227,8 @@ public class AssignmentQueryService {
                                                 SettingSummaryResponse summary,
                                                 Map<Long, RequiredRaidCard> requiredCards, RaidInventory inventory) {
         return new AssignmentEligibility(server, detail, requiredBoardOf(summary),
-                staleInspector.reasonFor(summary.id(), detail != null ? detail.getBoardModel().getId() : null),
+                staleInspector.reasonFor(summary.id(), detail != null ? detail.getBoardModel().getId() : null,
+                        () -> expectedBiosFirmware.of(summary.id(), detail)),
                 requiredCards.get(summary.id()), inventory);
     }
 

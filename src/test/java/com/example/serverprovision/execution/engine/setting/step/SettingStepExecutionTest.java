@@ -78,7 +78,7 @@ class SettingStepExecutionTest {
 
     @Mock ProvisioningHistoryRecorder recorder;
     @Mock FirmwareUpdateProvider provider;
-    @Mock com.example.serverprovision.execution.engine.setting.BiosRegistryCapturePort registryPort;
+    @Mock com.example.serverprovision.execution.engine.setting.BiosRegistryCheckPort registryPort;
     @Mock BmcAddressRediscovery rediscovery;
     @Mock RedfishBiosService biosService;
     @Mock RedfishPowerService powerService;
@@ -107,8 +107,8 @@ class SettingStepExecutionTest {
         given(biosService.pending(any())).willReturn(Optional.of(attributes(TARGET)));
         given(powerService.powerState(any())).willReturn(PowerControlResult.sent(RedfishPowerState.ON, "On"));
         given(powerService.reset(any(), any())).willReturn(PowerControlResult.sent(RedfishPowerState.ON, "sent"));
-        // 레지스트리 채집 불가 = 판정 없음 — 종전 시나리오(PATCH → BMC 판정)를 그대로 지난다(E3-3 Q2).
-        given(registryPort.captureAndCheck(any(), any(), any()))
+        // 속성 JSON 을 받지 못하면 판정이 없는 것이다. 값을 그대로 보내 BMC 의 판정에 맡기는 시나리오를 기본으로 둔다.
+        given(registryPort.check(any(), any(), any()))
                 .willReturn(com.example.serverprovision.execution.engine.setting.RegistryCheck.unavailable());
     }
 
@@ -611,13 +611,13 @@ class SettingStepExecutionTest {
         return new RedfishResource(attributes(values), "W/\"1\"");
     }
 
-    // ---- E3-3 — 집행 전 레지스트리 대조 ------------------------------------------
+    // ---- 집행 전 속성 JSON 대조(BMC 에서 받아 대조만 하고 저장하지 않는다) ----------
 
     @Test
-    @DisplayName("착수 — 채집한 레지스트리 허용값 밖이면 PATCH 없이 VALUE_NOT_IN_REGISTRY 로 닫는다(2026-08-27 실기: BMC 400 을 기다리지 않는다)")
+    @DisplayName("착수 — BMC 에서 받은 속성 JSON 의 허용값 밖이면 PATCH 없이 VALUE_NOT_IN_REGISTRY 로 닫는다(2026-08-27 실기: BMC 400 을 기다리지 않는다)")
     void begin_registryViolationClosesWithoutPatch() {
-        given(registryPort.captureAndCheck(any(), any(), any())).willReturn(
-                new com.example.serverprovision.execution.engine.setting.RegistryCheck(true, "F44", true,
+        given(registryPort.check(any(), any(), any())).willReturn(
+                com.example.serverprovision.execution.engine.setting.RegistryCheck.checked("F44",
                         List.of("Whitley0000 = Disabled(허용 값: Disable, Enable)")));
         ProvisioningProgress progress = started();
 
@@ -625,7 +625,8 @@ class SettingStepExecutionTest {
 
         ProvisioningHistory row = opened.get();
         assertThat(row.getStatus()).isEqualTo(ProvisioningStatus.FAILED);
-        assertThat(row.getStatusMeta()).contains(SettingLedger.VALUE_NOT_IN_REGISTRY).contains("F44").contains("Whitley0000");
+        assertThat(row.getStatusMeta()).contains(SettingLedger.VALUE_NOT_IN_REGISTRY).contains("Whitley0000")
+                .contains("BIOS 설정 템플릿이 이 보드의 BIOS(F44)와 맞지 않습니다: ");
         assertThat(ledger.targetOf(row)).containsExactlyInAnyOrderEntriesOf(TARGET);
         assertThat(progress.isFailed()).isTrue();
         verify(biosService, never()).patchPending(any(), any());
@@ -635,8 +636,8 @@ class SettingStepExecutionTest {
     @Test
     @DisplayName("착수 — 대조가 정합이면 종전대로 PATCH · pending · 재부팅으로 간다")
     void begin_registryOkProceedsToPatch() {
-        given(registryPort.captureAndCheck(any(), any(), any())).willReturn(
-                new com.example.serverprovision.execution.engine.setting.RegistryCheck(true, "F44", false, List.of()));
+        given(registryPort.check(any(), any(), any())).willReturn(
+                com.example.serverprovision.execution.engine.setting.RegistryCheck.checked("F44", List.of()));
         ProvisioningProgress progress = started();
 
         begin().execute(context(server(), progress, List.of(), target(), T));

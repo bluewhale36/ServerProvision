@@ -315,6 +315,33 @@ class JpaSettingQueryServiceTest {
     }
 
     @Test
+    @DisplayName("findDetail — 보드에 BIOS 펌웨어가 등록돼 있어도 승인된 것이 없으면 생략 경고가 난다. 승인된 것이 있으면 경고가 없다")
+    void findDetail_warnsWhenNoApprovedBios() {
+        given(referenceInspectors.inspectorFor(org.mockito.ArgumentMatchers.any())).willReturn(inspector);
+        given(inspector.describeDeprecatedReferences(org.mockito.ArgumentMatchers.any())).willReturn(List.of());
+        given(assignmentUsageInspector.countReferencing(org.mockito.ArgumentMatchers.any())).willReturn(0L);
+        SettingDefinition definition = SettingDefinition.builder()
+                .name("승인 경고 세팅")
+                .processes(List.of(new SettingProcess(new ProcessPayload(new BasicUpdateRequest(
+                        new BoardModelSelectionRequest(BoardModelSelectionMode.SPECIFIED, 6L),
+                        new FirmwareSelectionRequest(FirmwareSelectionMode.LATEST, null),
+                        new FirmwareSelectionRequest(FirmwareSelectionMode.LATEST, null))))))
+                .build();
+        given(repository.findById(1L)).willReturn(Optional.of(definition));
+        BoardBMC bmc = Mockito.mock(BoardBMC.class);
+        given(bmc.isEnabled()).willReturn(true);
+        given(bmcRepository.findAllByBoardModel_IdAndIsDeletedFalse(6L)).willReturn(List.of(bmc));
+        BoardBIOS unverified = BoardBIOS.builder().id(1L).name("b1").version("R25").isEnabled(true).isDeleted(false).build();
+        given(biosRepository.findAllByBoardModel_IdAndIsDeletedFalse(6L)).willReturn(List.of(unverified));
+
+        assertThat(service.findDetail(1L).executionWarnings().get(0).warnings())
+                .containsExactly("이 보드에 승인된 BIOS 펌웨어가 없어 실행 시 BIOS 업데이트를 생략합니다.");
+
+        unverified.approve("root", java.time.LocalDateTime.of(2026, 11, 30, 10, 0));
+        assertThat(service.findDetail(1L).executionWarnings()).isEmpty();
+    }
+
+    @Test
     @DisplayName("findBoardOptions — BoardModel 실데이터 + 보드별 BIOS/BMC 버전 목록 (D5)")
     void findBoardOptions_mapsManagementData() {
         BoardModel board = Mockito.mock(BoardModel.class);
@@ -329,7 +356,7 @@ class JpaSettingQueryServiceTest {
         BoardBIOS bios = Mockito.mock(BoardBIOS.class);
         given(bios.getId()).willReturn(1L);
         given(bios.getVersion()).willReturn("F10");
-        given(bios.isEnabled()).willReturn(true);
+        given(bios.isUsable()).willReturn(true);   // 활성이고 승인된 펌웨어만 선택지다
         given(bios.isDeprecated()).willReturn(false);
         given(biosRepository.findAllByBoardModel_IdAndIsDeletedFalseOrderByVersionRankAsc(6L))
                 .willReturn(List.of(bios));
@@ -357,7 +384,7 @@ class JpaSettingQueryServiceTest {
     }
 
     @Test
-    @DisplayName("findBoardOptions — disabled(effective) 보드/펌웨어는 옵션에서 배제(렌더 차단, 사용자 지시)")
+    @DisplayName("findBoardOptions — 비활성 보드와 쓸 수 없는 BIOS 펌웨어(비활성, 미검증)는 옵션에서 뺀다")
     void findBoardOptions_excludesDisabledResources() {
         BoardModel disabledBoard = Mockito.mock(BoardModel.class);
         given(disabledBoard.isEnabled()).willReturn(false);
@@ -369,10 +396,12 @@ class JpaSettingQueryServiceTest {
         given(enabledBoard.isDeprecated()).willReturn(false);
         given(boardModelRepository.findAllByIsDeletedFalseOrderByVendorAscCreatedAtDesc())
                 .willReturn(List.of(disabledBoard, enabledBoard));
-        BoardBIOS disabledBios = Mockito.mock(BoardBIOS.class);
-        given(disabledBios.isEnabled()).willReturn(false);
+        // 실제 엔티티로 판정을 지나게 한다: 비활성인 승인 펌웨어와 활성인 미검증 펌웨어 모두 굽기 목표가 아니다.
+        BoardBIOS disabledApproved = BoardBIOS.builder().id(1L).name("b1").version("F31").isEnabled(false).isDeleted(false).build();
+        disabledApproved.approve("root", java.time.LocalDateTime.of(2026, 11, 30, 10, 0));
+        BoardBIOS enabledUnverified = BoardBIOS.builder().id(2L).name("b2").version("F32").isEnabled(true).isDeleted(false).build();
         given(biosRepository.findAllByBoardModel_IdAndIsDeletedFalseOrderByVersionRankAsc(6L))
-                .willReturn(List.of(disabledBios));
+                .willReturn(List.of(disabledApproved, enabledUnverified));
         given(bmcRepository.findAllByBoardModel_IdAndIsDeletedFalseOrderByVersionRankAsc(6L))
                 .willReturn(List.of());
 
@@ -380,7 +409,7 @@ class JpaSettingQueryServiceTest {
 
         assertThat(groups).hasSize(1); // disabled 보드는 그룹 자체에 미포함
         assertThat(groups.get(0).boards()).hasSize(1);
-        assertThat(groups.get(0).boards().get(0).biosList()).isEmpty(); // disabled 펌웨어 배제
+        assertThat(groups.get(0).boards().get(0).biosList()).isEmpty(); // 비활성 펌웨어와 미검증 펌웨어 모두 배제
     }
 
     @Test

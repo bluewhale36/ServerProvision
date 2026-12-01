@@ -65,7 +65,7 @@ class BoardModelLifecycleServiceTest {
 
     private BoardModel activeParent() {
         BoardModel p = BoardModel.builder()
-                .id(7L).vendor(Vendor.ASUS).modelName("P13R-E")
+                .id(7L).vendor(Vendor.GIGABYTE).modelName("P13R-E")
                 .ownEnabled(true).ownDeprecated(false).isDeleted(false)
                 .build();
         p.recomputeEffective();
@@ -73,7 +73,7 @@ class BoardModelLifecycleServiceTest {
     }
 
     private BoardModel deletedParent() {
-        return BoardModel.builder().id(7L).vendor(Vendor.ASUS).modelName("P13R-E")
+        return BoardModel.builder().id(7L).vendor(Vendor.GIGABYTE).modelName("P13R-E")
                 .ownEnabled(true).ownDeprecated(false).isDeleted(true).build();
     }
 
@@ -176,7 +176,7 @@ class BoardModelLifecycleServiceTest {
     void restore_noCascade_returnsNoneAndSkipsChildren() {
         BoardModel p = deletedParent();
         given(boardModelRepository.findByIdAndIsDeletedTrue(7L)).willReturn(Optional.of(p));
-        given(boardModelRepository.existsByVendorAndModelNameAndIsDeletedFalse(Vendor.ASUS, "P13R-E"))
+        given(boardModelRepository.existsByVendorAndModelNameAndIsDeletedFalse(Vendor.GIGABYTE, "P13R-E"))
                 .willReturn(false);
 
         RestoreResponse response = boardModelService.restore(7L, false);
@@ -193,7 +193,7 @@ class BoardModelLifecycleServiceTest {
     void restore_singleArgOverload_behavesAsNoCascade() {
         BoardModel p = deletedParent();
         given(boardModelRepository.findByIdAndIsDeletedTrue(7L)).willReturn(Optional.of(p));
-        given(boardModelRepository.existsByVendorAndModelNameAndIsDeletedFalse(Vendor.ASUS, "P13R-E"))
+        given(boardModelRepository.existsByVendorAndModelNameAndIsDeletedFalse(Vendor.GIGABYTE, "P13R-E"))
                 .willReturn(false);
 
         boardModelService.restore(7L);
@@ -207,7 +207,7 @@ class BoardModelLifecycleServiceTest {
     void restore_cascadeTrue_sumsChildRestores() {
         BoardModel p = deletedParent();
         given(boardModelRepository.findByIdAndIsDeletedTrue(7L)).willReturn(Optional.of(p));
-        given(boardModelRepository.existsByVendorAndModelNameAndIsDeletedFalse(Vendor.ASUS, "P13R-E"))
+        given(boardModelRepository.existsByVendorAndModelNameAndIsDeletedFalse(Vendor.GIGABYTE, "P13R-E"))
                 .willReturn(false);
         given(biosChild.restoreDeleted(7L)).willReturn(2);
         given(bmcChild.restoreDeleted(7L)).willReturn(1);
@@ -227,7 +227,7 @@ class BoardModelLifecycleServiceTest {
     void restore_whenActiveKeyExists_throwsDuplicate() {
         BoardModel p = deletedParent();
         given(boardModelRepository.findByIdAndIsDeletedTrue(7L)).willReturn(Optional.of(p));
-        given(boardModelRepository.existsByVendorAndModelNameAndIsDeletedFalse(Vendor.ASUS, "P13R-E"))
+        given(boardModelRepository.existsByVendorAndModelNameAndIsDeletedFalse(Vendor.GIGABYTE, "P13R-E"))
                 .willReturn(true);
 
         assertThatThrownBy(() -> boardModelService.restore(7L, true))
@@ -249,10 +249,10 @@ class BoardModelLifecycleServiceTest {
     void restore_cascade_childConflict_propagates() {
         BoardModel p = deletedParent();
         given(boardModelRepository.findByIdAndIsDeletedTrue(7L)).willReturn(Optional.of(p));
-        given(boardModelRepository.existsByVendorAndModelNameAndIsDeletedFalse(Vendor.ASUS, "P13R-E"))
+        given(boardModelRepository.existsByVendorAndModelNameAndIsDeletedFalse(Vendor.GIGABYTE, "P13R-E"))
                 .willReturn(false);
         given(biosChild.restoreDeleted(7L))
-                .willThrow(new DuplicateBoardModelException(Vendor.ASUS, "P13R-E"));
+                .willThrow(new DuplicateBoardModelException(Vendor.GIGABYTE, "P13R-E"));
 
         assertThatThrownBy(() -> boardModelService.restore(7L, true))
                 .isInstanceOf(DuplicateBoardModelException.class);
