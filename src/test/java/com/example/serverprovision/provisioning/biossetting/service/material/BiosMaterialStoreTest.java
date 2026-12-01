@@ -1,6 +1,6 @@
 package com.example.serverprovision.provisioning.biossetting.service.material;
 
-import com.example.serverprovision.management.board.entity.BoardModel;
+import com.example.serverprovision.management.bios.entity.BoardBIOS;
 import com.example.serverprovision.provisioning.biossetting.entity.BiosRegistrySnapshot;
 import com.example.serverprovision.provisioning.biossetting.entity.BiosSetupDataSnapshot;
 import com.example.serverprovision.provisioning.biossetting.enums.BiosMaterialOrigin;
@@ -17,6 +17,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.Optional;
 
 import static com.example.serverprovision.support.BiosMaterialFixtures.AT;
+import static com.example.serverprovision.support.BiosMaterialFixtures.board;
+import static com.example.serverprovision.support.BiosMaterialFixtures.firmware;
 import static com.example.serverprovision.support.BiosMaterialFixtures.setupDataUtf16;
 import static com.example.serverprovision.support.BiosMaterialFixtures.uploadedRegistry;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -24,24 +26,23 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
-/** S23-2-1 — 저장소 동작: 같은 키의 업로드본은 지우고(flush) 새 행을 넣는다 · 다른 보드의 id 는 404 · 본문 변환. */
+/** 자료 저장소 동작. 펌웨어마다 한 행이라 올린 것을 바꿀 때는 지우고 반영한 뒤 새 행을 넣는다. */
 class BiosMaterialStoreTest {
 
-    private final BoardModel board = mock(BoardModel.class);
-    private static final BiosVersion F44 = BiosVersion.of("F44");
+    private final BoardBIOS bios = firmware(7L, board(5L, "MS04-CE0"), "F31");
 
     @Test
-    @DisplayName("레지스트리: 기존 업로드본을 지우고 flush 한 뒤 새 업로드본을 넣는다 · UTF-8 BOM 은 떼어 저장")
+    @DisplayName("속성 JSON: 그 펌웨어의 기존 행을 지우고 flush 한 뒤 새 행을 넣는다. UTF-8 BOM 은 떼어 저장한다")
     void registry_replacesAndStripsBom() {
         BiosRegistrySnapshotRepository repository = mock(BiosRegistrySnapshotRepository.class);
-        given(board.getId()).willReturn(5L);
-        BiosRegistrySnapshot old = uploadedRegistry(1L, board, "F44", "{}");
-        given(repository.findByBoardModel_IdAndBiosVersion(5L, F44)).willReturn(Optional.of(old));
+        BiosRegistrySnapshot old = uploadedRegistry(1L, bios, "{}");
+        given(repository.findByBoardBios_Id(7L)).willReturn(Optional.of(old));
         RegistryMaterialStore store = new RegistryMaterialStore(repository);
 
-        store.putUpload(board, F44, new BiosMaterialUpload(("﻿{\"a\":1}").getBytes(StandardCharsets.UTF_8),
+        store.putUpload(bios, new BiosMaterialUpload(("﻿{\"a\":1}").getBytes(StandardCharsets.UTF_8),
                 "r.json", 3, "ops", AT));
 
         InOrder order = inOrder(repository);
@@ -53,19 +54,21 @@ class BiosMaterialStoreTest {
         assertThat(saved.getValue().getOrigin()).isEqualTo(BiosMaterialOrigin.UPLOADED);
         assertThat(saved.getValue().getUploadedBy()).isEqualTo("ops");
         assertThat(saved.getValue().getAttributeCount()).isEqualTo(3);
+        assertThat(saved.getValue().getBoardBios()).isSameAs(bios);
+        assertThat(saved.getValue().getBiosVersion()).isEqualTo(BiosVersion.of("F31"));
     }
 
     @Test
-    @DisplayName("메뉴 자료: 원본 바이트 그대로 · SHA-256 · 파일 이름 · 페이지 수")
+    @DisplayName("메뉴 XML: 기존 행이 없으면 지우지 않고 넣는다. 원본 바이트, SHA-256, 파일 이름, 페이지 수를 든다")
     void setupData_keepsBytesAndHash() {
         BiosSetupDataSnapshotRepository repository = mock(BiosSetupDataSnapshotRepository.class);
-        given(board.getId()).willReturn(5L);
-        given(repository.findByBoardModel_IdAndBiosVersion(5L, F44)).willReturn(Optional.empty());
+        given(repository.findByBoardBios_Id(7L)).willReturn(Optional.empty());
         SetupDataMaterialStore store = new SetupDataMaterialStore(repository);
         byte[] xml = setupDataUtf16();
 
-        store.putUpload(board, F44, new BiosMaterialUpload(xml, "SetupData.xml", 1, "ops", AT));
+        store.putUpload(bios, new BiosMaterialUpload(xml, "SetupData.xml", 1, "ops", AT));
 
+        verify(repository, never()).delete(org.mockito.ArgumentMatchers.any(BiosSetupDataSnapshot.class));
         ArgumentCaptor<BiosSetupDataSnapshot> saved = ArgumentCaptor.forClass(BiosSetupDataSnapshot.class);
         verify(repository).save(saved.capture());
         assertThat(saved.getValue().getContent()).isEqualTo(xml);
@@ -75,13 +78,18 @@ class BiosMaterialStoreTest {
     }
 
     @Test
-    @DisplayName("다른 보드의 자료 id(forging) · 없는 id 는 404")
-    void foreignId_notFound() {
+    @DisplayName("있는 행의 출처를 돌려주고, 행이 없는 펌웨어의 자료를 지우려 하면 404 다")
+    void existingOriginAndDelete() {
         BiosRegistrySnapshotRepository repository = mock(BiosRegistrySnapshotRepository.class);
-        given(repository.findByIdAndBoardModel_Id(9L, 5L)).willReturn(Optional.empty());
+        BiosRegistrySnapshot row = uploadedRegistry(1L, bios, "{}");
+        given(repository.findByBoardBios_Id(7L)).willReturn(Optional.of(row));
+        given(repository.findByBoardBios_Id(8L)).willReturn(Optional.empty());
         RegistryMaterialStore store = new RegistryMaterialStore(repository);
 
-        assertThatThrownBy(() -> store.originOf(5L, 9L)).isInstanceOf(BiosMaterialNotFoundException.class);
-        assertThatThrownBy(() -> store.delete(5L, 9L)).isInstanceOf(BiosMaterialNotFoundException.class);
+        assertThat(store.existingOrigin(7L)).contains(BiosMaterialOrigin.UPLOADED);
+        assertThat(store.existingOrigin(8L)).isEmpty();
+        store.delete(7L);
+        verify(repository).delete(row);
+        assertThatThrownBy(() -> store.delete(8L)).isInstanceOf(BiosMaterialNotFoundException.class);
     }
 }

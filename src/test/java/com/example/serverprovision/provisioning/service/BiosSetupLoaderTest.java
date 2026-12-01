@@ -1,6 +1,6 @@
 package com.example.serverprovision.provisioning.service;
 
-import com.example.serverprovision.management.board.entity.BoardModel;
+import com.example.serverprovision.management.bios.entity.BoardBIOS;
 import com.example.serverprovision.provisioning.biossetting.entity.BiosRegistrySnapshot;
 import com.example.serverprovision.provisioning.biossetting.entity.BiosSetupDataSnapshot;
 import com.example.serverprovision.provisioning.domain.BiosSetupMenu;
@@ -16,19 +16,20 @@ import static com.example.serverprovision.support.BiosMaterialFixtures.registryJ
 import static com.example.serverprovision.support.BiosMaterialFixtures.uploadedSetupData;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.mock;
+import static com.example.serverprovision.support.BiosMaterialFixtures.board;
+import static com.example.serverprovision.support.BiosMaterialFixtures.firmware;
 
-/** S23-2-1 — DB 의 레지스트리 행 + SetupData 행(UTF-16LE BOM)으로 메뉴를 만들고, 두 행의 id 로 캐시한다. */
+/** DB 의 속성 JSON 행과 메뉴 XML 행(UTF-16LE BOM)으로 메뉴를 만들고, 두 행의 id 로 캐시한다. */
 class BiosSetupLoaderTest {
 
     private final BiosSetupLoader loader = new BiosSetupLoader(new BiosRegistryParser(), new BiosSetupDataParser());
-    private final BoardModel board = mock(BoardModel.class);
+    private final BoardBIOS bios = firmware(7L, board(5L, "MD72-HB3"), "F44");
 
     @Test
-    @DisplayName("UTF-16LE BOM SetupData 와 레지스트리를 결합해 메뉴를 만든다 — 허용값은 레지스트리 행의 것")
+    @DisplayName("UTF-16LE BOM 메뉴 XML 과 속성 JSON 을 결합해 메뉴를 만든다. 허용값은 속성 JSON 행의 것이다")
     void parsesUtf16SetupDataWithRegistry() {
-        BiosRegistrySnapshot registry = capturedRegistry(1L, board, "F44", registryJson("Disable", "Enable"));
-        BiosSetupDataSnapshot setupData = uploadedSetupData(2L, board, "F44");
+        BiosRegistrySnapshot registry = capturedRegistry(1L, bios, registryJson("Disable", "Enable"));
+        BiosSetupDataSnapshot setupData = uploadedSetupData(2L, bios);
 
         BiosSetupMenu menu = loader.load("MD72-HB3", registry, setupData);
 
@@ -37,12 +38,12 @@ class BiosSetupLoaderTest {
     }
 
     @Test
-    @DisplayName("캐시 키 = 두 행의 id — 같은 행이면 같은 메뉴, 업로드로 바뀐 행(새 id)이면 다시 읽는다")
+    @DisplayName("캐시 키는 두 행의 id 다. 같은 행이면 같은 메뉴, 업로드로 바뀐 행이면 다시 읽는다")
     void cachesByRowIds() {
-        BiosSetupDataSnapshot setupData = uploadedSetupData(2L, board, "F44");
-        BiosSetupMenu first = loader.load("MD72-HB3", capturedRegistry(1L, board, "F44", registryJson("Disable", "Enable")), setupData);
-        BiosSetupMenu again = loader.load("MD72-HB3", capturedRegistry(1L, board, "F44", registryJson("Other")), setupData);
-        BiosSetupMenu replaced = loader.load("MD72-HB3", capturedRegistry(3L, board, "F44", registryJson("Other")), setupData);
+        BiosSetupDataSnapshot setupData = uploadedSetupData(2L, bios);
+        BiosSetupMenu first = loader.load("MD72-HB3", capturedRegistry(1L, bios, registryJson("Disable", "Enable")), setupData);
+        BiosSetupMenu again = loader.load("MD72-HB3", capturedRegistry(1L, bios, registryJson("Other")), setupData);
+        BiosSetupMenu replaced = loader.load("MD72-HB3", capturedRegistry(3L, bios, registryJson("Other")), setupData);
 
         assertThat(again).isSameAs(first);
         assertThat(replaced).isNotSameAs(first);
@@ -50,10 +51,10 @@ class BiosSetupLoaderTest {
     }
 
     @Test
-    @DisplayName("저장된 레지스트리가 깨져 있으면 도메인 예외로 감싼다")
+    @DisplayName("저장된 속성 JSON 이 깨져 있으면 도메인 예외로 감싼다")
     void brokenRegistry_wrapsAsLoadFailure() {
-        BiosRegistrySnapshot broken = capturedRegistry(9L, board, "F44", "{not json");
-        assertThatThrownBy(() -> loader.load("MD72-HB3", broken, uploadedSetupData(2L, board, "F44")))
+        BiosRegistrySnapshot broken = capturedRegistry(9L, bios, "{not json");
+        assertThatThrownBy(() -> loader.load("MD72-HB3", broken, uploadedSetupData(2L, bios)))
                 .isInstanceOf(BiosResourceLoadException.class);
     }
 }

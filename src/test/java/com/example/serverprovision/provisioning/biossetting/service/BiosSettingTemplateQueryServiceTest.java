@@ -63,8 +63,8 @@ class BiosSettingTemplateQueryServiceTest {
 
     @BeforeEach
     void setUp() {
-        // S23-2-1 — 해석 규칙은 BiosRegistryResolverTest 가 본다. 여기서는 자료가 있는 보드(MS73-HB1)만 편집 가능으로 두고
-        // 조회 서비스의 조립(재조인 · stale · Redfish 미리보기)만 본다.
+        // 자료를 고르는 규칙은 BiosRegistryResolverTest 가 본다. 여기서는 승인된 펌웨어가 있는 보드(MS73-HB1)만 편집 가능으로 두고
+        // 조회 서비스의 조립(재조인, 어긋난 값, Redfish 미리보기)만 본다.
         org.mockito.Mockito.lenient().when(registryResolver.available(any(BoardModel.class)))
                 .thenAnswer(inv -> BOARD.equals(((BoardModel) inv.getArgument(0)).getModelName()));
         service = new BiosSettingTemplateQueryService(
@@ -74,10 +74,7 @@ class BiosSettingTemplateQueryServiceTest {
 
     private void givenMenu(BiosSetupMenu menu) {
         org.mockito.Mockito.lenient().when(registryResolver.resolve(any(BoardModel.class))).thenReturn(
-                new com.example.serverprovision.provisioning.biossetting.vo.ResolvedBiosRegistry(menu,
-                        com.example.serverprovision.provisioning.biossetting.enums.BiosRegistrySource.TARGET,
-                        com.example.serverprovision.provisioning.biossetting.vo.BiosVersionTarget.topBundle(F44),
-                        F44, "2026-11-21 업로드", F44));
+                com.example.serverprovision.provisioning.biossetting.vo.ResolvedBiosRegistry.of(menu, F44, "2026-11-30 업로드"));
     }
 
     // FK 전환 — BoardModel 은 mock(getId/getModelName/getVendor 만 소비).

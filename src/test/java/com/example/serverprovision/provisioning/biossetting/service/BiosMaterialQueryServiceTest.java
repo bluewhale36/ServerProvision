@@ -1,109 +1,153 @@
 package com.example.serverprovision.provisioning.biossetting.service;
 
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-
-import com.example.serverprovision.management.board.exception.BoardModelNotFoundException;
-
-import com.example.serverprovision.management.board.exception.BoardAccessDeniedException;
-
-import com.example.serverprovision.provisioning.biossetting.dto.response.BiosMaterialUploadFormResponse;
-
 import com.example.serverprovision.global.security.springsecurity.domain.Role;
+import com.example.serverprovision.management.bios.entity.BoardBIOS;
+import com.example.serverprovision.management.bios.exception.ApprovedBiosLockedException;
+import com.example.serverprovision.management.bios.exception.BiosAccessDeniedException;
+import com.example.serverprovision.management.bios.exception.BiosNotFoundException;
+import com.example.serverprovision.management.bios.repository.BiosRepository;
 import com.example.serverprovision.management.board.entity.BoardModel;
-import com.example.serverprovision.management.board.enums.Vendor;
+import com.example.serverprovision.management.board.exception.BoardModelNotFoundException;
 import com.example.serverprovision.management.board.repository.BoardModelRepository;
-import com.example.serverprovision.provisioning.biossetting.dto.response.BoardBiosMaterialsResponse;
+import com.example.serverprovision.provisioning.biossetting.dto.response.BiosMaterialUploadFormResponse;
+import com.example.serverprovision.provisioning.biossetting.dto.response.BiosMaterialsResponse;
 import com.example.serverprovision.provisioning.biossetting.enums.BiosMaterialOrigin;
-import com.example.serverprovision.provisioning.biossetting.repository.BiosMaterialSummary;
 import com.example.serverprovision.provisioning.biossetting.repository.BiosRegistrySnapshotRepository;
+import com.example.serverprovision.provisioning.biossetting.repository.BiosRegistrySummary;
 import com.example.serverprovision.provisioning.biossetting.repository.BiosSetupDataSnapshotRepository;
-import com.example.serverprovision.provisioning.biossetting.vo.BiosVersion;
+import com.example.serverprovision.provisioning.biossetting.repository.BiosSetupDataSummary;
+import com.example.serverprovision.provisioning.parser.BiosRegistryParser;
+import com.example.serverprovision.provisioning.parser.BiosSetupDataParser;
+import com.example.serverprovision.provisioning.service.BiosSetupLoader;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
+import static com.example.serverprovision.support.BiosMaterialFixtures.approvedFirmware;
+import static com.example.serverprovision.support.BiosMaterialFixtures.board;
+import static com.example.serverprovision.support.BiosMaterialFixtures.firmware;
+import static com.example.serverprovision.support.BiosMaterialFixtures.registryJson;
+import static com.example.serverprovision.support.BiosMaterialFixtures.registrySummary;
+import static com.example.serverprovision.support.BiosMaterialFixtures.setupDataSummary;
+import static com.example.serverprovision.support.BiosMaterialFixtures.uploadedRegistry;
+import static com.example.serverprovision.support.BiosMaterialFixtures.uploadedSetupData;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
-/** S23-2-1 CP7 — 메인보드 목록 셋째 칸의 BIOS 자료 표. 보드마다 한 벌, 휴지통 보드는 빠지고, 권한 사유는 모든 표에 같다. */
+/** BIOS 펌웨어 목록 셋째 칸의 BIOS 자료 필드. 펌웨어마다 한 벌이고 휴지통 펌웨어는 빠진다. */
 class BiosMaterialQueryServiceTest {
 
+    private static final Set<Role> ADMIN = Set.of(Role.ADMIN, Role.USER);
+    private static final Set<Role> USER = Set.of(Role.USER);
+    private static final List<Long> IDS = List.of(7L, 8L, 9L);
+
     private final BoardModelRepository boardModelRepository = mock(BoardModelRepository.class);
+    private final BiosRepository biosRepository = mock(BiosRepository.class);
     private final BiosRegistrySnapshotRepository registryRepository = mock(BiosRegistrySnapshotRepository.class);
     private final BiosSetupDataSnapshotRepository setupDataRepository = mock(BiosSetupDataSnapshotRepository.class);
-    private final BiosRegistryResolver resolver = mock(BiosRegistryResolver.class);
-    private final BiosMaterialQueryService service =
-            new BiosMaterialQueryService(boardModelRepository, registryRepository, setupDataRepository, resolver);
+    private final BiosMaterialQueryService service = new BiosMaterialQueryService(boardModelRepository, biosRepository,
+            registryRepository, setupDataRepository, new BiosSetupLoader(new BiosRegistryParser(), new BiosSetupDataParser()));
 
-    private final BoardModel active = BoardModel.builder().id(1L).vendor(Vendor.GIGABYTE).modelName("MS73-HB1")
-            .isEnabled(true).isDeleted(false).build();
-    private final BoardModel trashed = BoardModel.builder().id(2L).vendor(Vendor.GIGABYTE).modelName("MD72-HB3")
-            .isEnabled(false).isDeleted(true).build();
+    private final BoardModel board = board(5L, "MS04-CE0");
+    private final BoardBIOS unverified = firmware(7L, board, "F31");
+    private final BoardBIOS approved = approvedFirmware(8L, board, "F30");
+    private final BoardBIOS trashed = BoardBIOS.builder().id(9L).boardModel(board).name("BIOS F29").version("F29")
+            .versionRank(9).isEnabled(true).isDeleted(true).build();
 
     @BeforeEach
     void setUp() {
-        given(boardModelRepository.findAllById(List.of(1L, 2L))).willReturn(List.of(active, trashed));
-        given(resolver.orderedVersions(active)).willReturn(List.of(BiosVersion.of("F44"), BiosVersion.of("F29")));
-        given(resolver.bundleVersions(active)).willReturn(List.of(BiosVersion.of("F44")));
-        given(resolver.topBundleVersion(active)).willReturn(Optional.of(BiosVersion.of("F44")));
-        BiosMaterialSummary uploaded = summary(7L, "F44");
-        given(registryRepository.findByBoardModel_IdOrderByCapturedAtDesc(1L)).willReturn(List.of(uploaded));
-        given(setupDataRepository.findByBoardModel_IdOrderByCapturedAtDesc(1L)).willReturn(List.of());
-    }
-
-    private static BiosMaterialSummary summary(Long id, String version) {
-        BiosMaterialSummary row = mock(BiosMaterialSummary.class);
-        given(row.getId()).willReturn(id);
-        given(row.getBiosVersion()).willReturn(BiosVersion.of(version));
-        given(row.getOrigin()).willReturn(BiosMaterialOrigin.UPLOADED);
-        given(row.getCapturedAt()).willReturn(LocalDateTime.of(2026, 11, 21, 10, 5));
-        given(row.getUploadedBy()).willReturn("ops");
-        return row;
+        given(biosRepository.findAllById(IDS)).willReturn(List.of(unverified, approved, trashed));
+        given(registryRepository.findByBoardBios_IdIn(IDS, BiosRegistrySummary.class)).willReturn(List.of(
+                registrySummary(71L, 7L, BiosMaterialOrigin.UPLOADED, 12),
+                registrySummary(81L, 8L, BiosMaterialOrigin.TRANSFERRED, 1)));
+        given(setupDataRepository.findByBoardBios_IdIn(IDS, BiosSetupDataSummary.class)).willReturn(List.of(
+                setupDataSummary(82L, 8L, BiosMaterialOrigin.TRANSFERRED, 1)));
+        given(registryRepository.findById(81L))
+                .willReturn(Optional.of(uploadedRegistry(81L, approved, registryJson("Disable", "Enable"))));
+        given(setupDataRepository.findById(82L)).willReturn(Optional.of(uploadedSetupData(82L, approved)));
     }
 
     @Test
-    @DisplayName("관리자: 활성 보드 한 벌만(휴지통 보드 제외), 행은 해석 순서, 목표 표지 · 업로드본 칸 · 올리기 가능")
-    void admin_activeBoardOnly() {
-        Map<Long, BoardBiosMaterialsResponse> tables = service.forBoards(List.of(1L, 2L), Set.of(Role.ADMIN, Role.USER));
+    @DisplayName("관리자: 휴지통 펌웨어는 빠진다. 올린 속성 JSON 칸은 출처, 올린 사람, 속성 수를 들고 지울 수 있다")
+    void admin_uploadedCell() {
+        Map<Long, BiosMaterialsResponse> rows = service.forFirmwares(IDS, ADMIN);
 
-        assertThat(tables).containsOnlyKeys(1L);
-        BoardBiosMaterialsResponse table = tables.get(1L);
-        assertThat(table.canManage()).isTrue();
-        assertThat(table.rows()).extracting(BoardBiosMaterialsResponse.Row::biosVersion).containsExactly("F44", "F29");
-        assertThat(table.rows().get(0).top()).isTrue();
-        assertThat(table.rows().get(0).registry().source()).isEqualTo("ops");
-        assertThat(table.rows().get(0).registry().sourceIsAddress()).isFalse();
-        assertThat(table.rows().get(0).setupData()).isNull();
-        assertThat(table.deleteBlockNote()).isNull();
+        assertThat(rows).containsOnlyKeys(7L, 8L);
+        BiosMaterialsResponse row = rows.get(7L);
+        assertThat(row.canUpload()).isTrue();
+        assertThat(row.registry().badge()).isEqualTo("2026-11-30 업로드");
+        assertThat(row.registry().source()).isEqualTo("ops");
+        assertThat(row.registry().sourceIsAddress()).isFalse();
+        assertThat(row.registry().countLabel()).isEqualTo("속성 12개");
+        assertThat(row.registry().deletable()).isTrue();
+        assertThat(row.registry().kindPath()).isEqualTo("registry");
+        assertThat(row.setupData()).isNull();
+        assertThat(row.coverageNote()).isNull();
     }
 
     @Test
-    @DisplayName("일반 사용자: 표는 그대로 그리고 올리기 · 삭제 사유를 싣는다")
-    void user_blockedReason() {
-        BoardBiosMaterialsResponse table = service.forBoards(List.of(1L, 2L), Set.of(Role.USER)).get(1L);
+    @DisplayName("사용자 등급: 행은 그대로 그리고 올리기 사유를 싣는다. 지우기는 그리지 않는다")
+    void user_blocked() {
+        BiosMaterialsResponse row = service.forFirmwares(IDS, USER).get(7L);
 
-        assertThat(table.canManage()).isFalse();
-        assertThat(table.manageBlockReason()).isEqualTo("BIOS 자료는 관리자만 올리거나 지울 수 있습니다.");
+        assertThat(row.canUpload()).isFalse();
+        assertThat(row.uploadBlockReason()).isEqualTo("BIOS 자료는 관리자만 올리거나 지울 수 있습니다.");
+        assertThat(row.registry().deletable()).isFalse();
     }
 
     @Test
-    @DisplayName("추가 화면: 대상 보드 표시와 버전 제안 · 일반 사용자는 403 · 휴지통 보드는 404")
+    @DisplayName("승인된 펌웨어: 자료가 잠긴다. 넘긴 자료는 날짜 없는 배지를 쓰고 두 자료의 대조 한 줄이 붙는다")
+    void approved_lockedWithCoverage() {
+        BiosMaterialsResponse row = service.forFirmwares(IDS, ADMIN).get(8L);
+
+        assertThat(row.uploadBlockReason()).isEqualTo("승인된 펌웨어는 승인을 취소한 뒤에 바꿀 수 있습니다.");
+        assertThat(row.registry().badge()).isEqualTo("배포 이관");
+        assertThat(row.registry().source()).isNull();
+        assertThat(row.registry().deletable()).isFalse();
+        assertThat(row.setupData().countLabel()).isEqualTo("페이지 1개");
+        assertThat(row.coverageNote()).isEqualTo("메뉴 XML 에 놓인 속성 1개, 속성 JSON 에만 있는 속성 0개");
+    }
+
+    @Test
+    @DisplayName("대조 한 줄은 두 행의 id 로 한 번만 만든다. 목록을 다시 열어도 본문을 다시 읽지 않는다")
+    void coverageIsCached() {
+        service.forFirmwares(IDS, ADMIN);
+        service.forFirmwares(IDS, ADMIN);
+
+        verify(registryRepository, times(1)).findById(81L);
+        verify(setupDataRepository, times(1)).findById(82L);
+    }
+
+    @Test
+    @DisplayName("올리기 화면: 대상 펌웨어를 보인다. 사용자 등급은 403, 승인된 펌웨어는 409, 휴지통이거나 다른 보드의 펌웨어와 휴지통 보드는 404 다")
     void uploadForm() {
-        given(boardModelRepository.findByIdAndIsDeletedFalse(1L)).willReturn(Optional.of(active));
-        given(boardModelRepository.findByIdAndIsDeletedFalse(2L)).willReturn(Optional.empty());
+        given(boardModelRepository.findByIdAndIsDeletedFalse(5L)).willReturn(Optional.of(board));
+        given(boardModelRepository.findByIdAndIsDeletedFalse(6L)).willReturn(Optional.empty());
+        given(biosRepository.findByIdAndBoardModel_Id(7L, 5L)).willReturn(Optional.of(unverified));
+        given(biosRepository.findByIdAndBoardModel_Id(8L, 5L)).willReturn(Optional.of(approved));
+        given(biosRepository.findByIdAndBoardModel_Id(9L, 5L)).willReturn(Optional.of(trashed));
+        given(biosRepository.findByIdAndBoardModel_Id(77L, 5L)).willReturn(Optional.empty());
 
-        BiosMaterialUploadFormResponse form = service.uploadForm(1L, Set.of(Role.ADMIN));
-        assertThat(form.boardLabel()).isEqualTo("Gigabyte MS73-HB1");
-        assertThat(form.bundleVersions()).containsExactly("F44");
+        BiosMaterialUploadFormResponse form = service.uploadForm(5L, 7L, ADMIN);
+        assertThat(form.firmwareLabel()).isEqualTo("Gigabyte MS04-CE0 F31");
+        assertThat(form.boardId()).isEqualTo(5L);
+        assertThat(form.biosId()).isEqualTo(7L);
 
-        assertThatThrownBy(() -> service.uploadForm(1L, Set.of(Role.USER))).isInstanceOf(BoardAccessDeniedException.class);
-        assertThatThrownBy(() -> service.uploadForm(2L, Set.of(Role.ADMIN))).isInstanceOf(BoardModelNotFoundException.class);
+        assertThatThrownBy(() -> service.uploadForm(5L, 7L, USER)).isInstanceOf(BiosAccessDeniedException.class);
+        // 제출하면 반드시 거절될 화면은 열지 않는다. 등급이 모자라면 잠금보다 등급 사유가 먼저다
+        assertThatThrownBy(() -> service.uploadForm(5L, 8L, ADMIN)).isInstanceOf(ApprovedBiosLockedException.class);
+        assertThatThrownBy(() -> service.uploadForm(5L, 8L, USER)).isInstanceOf(BiosAccessDeniedException.class);
+        assertThatThrownBy(() -> service.uploadForm(5L, 9L, ADMIN)).isInstanceOf(BiosNotFoundException.class);
+        assertThatThrownBy(() -> service.uploadForm(5L, 77L, ADMIN)).isInstanceOf(BiosNotFoundException.class);
+        assertThatThrownBy(() -> service.uploadForm(6L, 7L, ADMIN)).isInstanceOf(BoardModelNotFoundException.class);
     }
 }

@@ -4,7 +4,6 @@ import com.example.serverprovision.execution.engine.ProvisioningHistoryRecorder;
 import com.example.serverprovision.execution.engine.firmware.BmcIdentity;
 import com.example.serverprovision.execution.engine.firmware.FirmwareUpdateProvider;
 import com.example.serverprovision.execution.entity.GuestServer;
-import com.example.serverprovision.execution.enums.BmcAccountOutcome;
 import com.example.serverprovision.execution.entity.GuestServerDetail;
 import com.example.serverprovision.execution.enums.ProvisioningPhaseStep;
 import com.example.serverprovision.execution.enums.ProvisioningStatus;
@@ -16,7 +15,6 @@ import com.example.serverprovision.global.redfish.BmcCredentialsResolver;
 import com.example.serverprovision.global.redfish.RedfishAccountService;
 import com.example.serverprovision.global.redfish.RedfishError;
 import com.example.serverprovision.global.redfish.RedfishRequestException;
-import com.example.serverprovision.global.redfish.RedfishTarget;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -107,21 +105,10 @@ class BmcAccountStandardizationServiceTest {
     void alreadyStandard_noop() {
         standardProbe(null);
 
-        assertThat(service.standardize(SERVER_ID).outcome()).isEqualTo(BmcAccountOutcome.ALREADY_STANDARD);
+        service.standardize(SERVER_ID);
 
         verify(accountService, never()).changePassword(anyString(), any(), anyString(), anyString());
         verify(recorder, never()).recordInstant(any(), any(), any(), any(), any());
-    }
-
-    @Test
-    @DisplayName("S23-2-4 — 결과에 표준화가 읽은 BMC 주소와 보드 시리얼이 대상으로 실린다(진단 시점 채집의 재료)")
-    void result_carriesTarget() {
-        standardProbe(null);
-
-        BmcAccountResult result = service.standardize(SERVER_ID);
-
-        assertThat(result.outcome().standardReady()).isTrue();
-        assertThat(result.target()).isEqualTo(new RedfishTarget("10.0.0.9", SERIAL));
     }
 
     @Test
@@ -134,7 +121,7 @@ class BmcAccountStandardizationServiceTest {
         factoryProbe(null);
         given(provider.verifyIdentity(any(), eq(SERIAL))).willReturn(BmcIdentity.MATCHED);
 
-        assertThat(service.standardize(SERVER_ID).outcome()).isEqualTo(BmcAccountOutcome.STANDARDIZED);
+        service.standardize(SERVER_ID);
 
         verify(accountService).changePassword(eq("10.0.0.9"), any(), eq("admin"), eq("standard-pw"));
         String meta = recordedMeta(ProvisioningStatus.SUCCEEDED);
@@ -150,7 +137,7 @@ class BmcAccountStandardizationServiceTest {
         factoryProbe(null);
         given(provider.verifyIdentity(any(), eq(SERIAL))).willReturn(BmcIdentity.MATCHED);
 
-        assertThat(service.standardize(SERVER_ID).outcome()).isEqualTo(BmcAccountOutcome.FAILED);
+        service.standardize(SERVER_ID);
 
         assertThat(recordedMeta(ProvisioningStatus.FAILED)).contains("VERIFY_FAILED");
     }
@@ -161,7 +148,7 @@ class BmcAccountStandardizationServiceTest {
         standardProbe(error(RedfishError.AUTH_FAILED));
         factoryProbe(error(RedfishError.AUTH_FAILED));
 
-        assertThat(service.standardize(SERVER_ID).outcome()).isEqualTo(BmcAccountOutcome.FAILED);
+        service.standardize(SERVER_ID);
 
         verify(accountService, never()).changePassword(anyString(), any(), anyString(), anyString());
         assertThat(recordedMeta(ProvisioningStatus.FAILED)).contains("UNKNOWN_CREDENTIALS");
@@ -172,7 +159,7 @@ class BmcAccountStandardizationServiceTest {
     void unreachable_silent() {
         standardProbe(error(RedfishError.CONNECT_FAILED));
 
-        assertThat(service.standardize(SERVER_ID).outcome()).isEqualTo(BmcAccountOutcome.UNREACHABLE);
+        service.standardize(SERVER_ID);
 
         verify(recorder, never()).recordInstant(any(), any(), any(), any(), any());
     }
@@ -186,7 +173,7 @@ class BmcAccountStandardizationServiceTest {
         willThrow(error(RedfishError.PRECONDITION_FAILED))
                 .given(accountService).changePassword(anyString(), any(), anyString(), anyString());
 
-        assertThat(service.standardize(SERVER_ID).outcome()).isEqualTo(BmcAccountOutcome.UNREACHABLE);
+        service.standardize(SERVER_ID);
 
         verify(recorder, never()).recordInstant(any(), any(), any(), any(), any());
     }
@@ -198,7 +185,7 @@ class BmcAccountStandardizationServiceTest {
         factoryProbe(null);
         given(provider.verifyIdentity(any(), eq(SERIAL))).willReturn(BmcIdentity.MISMATCHED);
 
-        assertThat(service.standardize(SERVER_ID).outcome()).isEqualTo(BmcAccountOutcome.FAILED);
+        service.standardize(SERVER_ID);
 
         verify(accountService, never()).changePassword(anyString(), any(), anyString(), anyString());
         assertThat(recordedMeta(ProvisioningStatus.FAILED)).contains("IDENTITY_MISMATCHED");
@@ -211,7 +198,7 @@ class BmcAccountStandardizationServiceTest {
         factoryProbe(null);
         given(provider.verifyIdentity(any(), eq(SERIAL))).willReturn(BmcIdentity.UNREACHABLE);
 
-        assertThat(service.standardize(SERVER_ID).outcome()).isEqualTo(BmcAccountOutcome.UNREACHABLE);
+        service.standardize(SERVER_ID);
 
         verify(accountService, never()).changePassword(anyString(), any(), anyString(), anyString());
         verify(recorder, never()).recordInstant(any(), any(), any(), any(), any());
@@ -224,7 +211,7 @@ class BmcAccountStandardizationServiceTest {
                 serverRepository, detailRepository, new BmcCredentialsResolver("admin", ""),
                 accountService, provider, recorder, mapper);
 
-        assertThat(bare.standardize(SERVER_ID).outcome()).isEqualTo(BmcAccountOutcome.SKIPPED);
+        bare.standardize(SERVER_ID);
 
         verify(accountService, never()).accounts(anyString(), any());
         verify(recorder, never()).recordInstant(any(), any(), any(), any(), any());
@@ -239,7 +226,7 @@ class BmcAccountStandardizationServiceTest {
         given(detailRepository.findByServerIdWithBoardModel(SERVER_ID)).willReturn(Optional.of(detail));
         standardProbe(error(RedfishError.AUTH_FAILED));
 
-        assertThat(service.standardize(SERVER_ID).outcome()).isEqualTo(BmcAccountOutcome.SKIPPED);
+        service.standardize(SERVER_ID);
 
         verify(recorder, never()).recordInstant(any(), any(), any(), any(), any());
     }
@@ -249,7 +236,7 @@ class BmcAccountStandardizationServiceTest {
     void noBmcIp_noop() {
         given(detailRepository.findByServerIdWithBoardModel(SERVER_ID)).willReturn(Optional.empty());
 
-        assertThat(service.standardize(SERVER_ID).outcome()).isEqualTo(BmcAccountOutcome.SKIPPED);
+        service.standardize(SERVER_ID);
 
         verify(accountService, never()).accounts(anyString(), any());
     }

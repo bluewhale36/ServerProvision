@@ -1,5 +1,6 @@
 package com.example.serverprovision.management.board.controller;
 
+import org.springframework.security.test.context.support.WithMockUser;
 import com.example.serverprovision.global.trash.service.UserPurgeService;
 import com.example.serverprovision.global.lifecycle.dto.ResourceListQuery;
 import org.junit.jupiter.api.DisplayName;
@@ -32,6 +33,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * 컨트롤러 · 바인딩 · 인터셉터 · 템플릿은 실제로 실행된다.</p>
  */
 @WebMvcTest(controllers = {BoardModelMetadataController.class, BoardModelLifecycleController.class})
+@WithMockUser(roles = "ADMIN")   // BIOS 펌웨어와 메인보드의 상태 변경은 관리자 이상이다(경로 가드)
 class BoardModelListQueryFlowTest {
 
     @Autowired MockMvc mvc;
@@ -42,7 +44,6 @@ class BoardModelListQueryFlowTest {
 
     @MockitoBean com.example.serverprovision.global.trash.service.TypedNameVerifier typedNameVerifier;
     @MockitoBean JpaMetamodelMappingContext jpaMetamodelMappingContext;
-    @MockitoBean com.example.serverprovision.provisioning.biossetting.service.BiosMaterialQueryService biosMaterialQueryService;   // S23-2-1 CP7 — 셋째 칸 BIOS 자료 표
     @MockitoBean com.example.serverprovision.management.board.service.support.BoardSupportQueryService boardSupportQueryService;   // S23-2-3
 
     @Test

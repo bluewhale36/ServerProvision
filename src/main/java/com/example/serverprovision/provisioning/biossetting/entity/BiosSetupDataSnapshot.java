@@ -1,7 +1,7 @@
 package com.example.serverprovision.provisioning.biossetting.entity;
 
 import com.example.serverprovision.execution.vo.IpAddressVO;
-import com.example.serverprovision.management.board.entity.BoardModel;
+import com.example.serverprovision.management.bios.entity.BoardBIOS;
 import com.example.serverprovision.provisioning.biossetting.vo.BiosVersion;
 import jakarta.persistence.Basic;
 import jakarta.persistence.Column;
@@ -17,13 +17,12 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 /**
- * AMI SetupData XML(BIOS 셋업 메뉴 골격) 한 벌(S23-2-1) — 키는 (보드, BIOS 버전). 원본 바이트를 그대로 두는 이유는 파일이
+ * BIOS 메뉴 XML(AMI SetupData) 한 벌. BIOS 펌웨어 하나에 한 행이다. 원본 바이트를 그대로 두는 이유는 파일이
  * UTF-16LE BOM 이고 선언은 UTF-8 이라, 파서가 BOM 으로 인코딩을 판별해야 하기 때문이다. 공통 사실은 {@link BiosMaterialRow} 가 든다.
  */
 @Entity
 @Table(name = "bios_setup_data_snapshot",
-        uniqueConstraints = @UniqueConstraint(name = "uk_bios_setup_data_snapshot_board_version",
-                columnNames = {"board_model_id", "bios_version"}))
+        uniqueConstraints = @UniqueConstraint(name = "uk_bios_setup_data_snapshot_bios", columnNames = "board_bios_id"))
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class BiosSetupDataSnapshot extends BiosMaterialRow {
@@ -41,26 +40,26 @@ public class BiosSetupDataSnapshot extends BiosMaterialRow {
     @Column(name = "content", nullable = false, columnDefinition = "longblob", updatable = false)
     private byte[] content;
 
-    private BiosSetupDataSnapshot(BoardModel boardModel, BiosVersion biosVersion, LocalDateTime capturedAt,
+    private BiosSetupDataSnapshot(BoardBIOS boardBios, BiosVersion biosVersion, LocalDateTime capturedAt,
                                   IpAddressVO sourceBmcIp, UUID guestServerId) {
-        super(boardModel, biosVersion, capturedAt, sourceBmcIp, guestServerId);
+        super(boardBios, biosVersion, capturedAt, sourceBmcIp, guestServerId);
     }
 
-    private BiosSetupDataSnapshot(BoardModel boardModel, BiosVersion biosVersion, LocalDateTime uploadedAt, String uploadedBy) {
-        super(boardModel, biosVersion, uploadedAt, uploadedBy);
+    private BiosSetupDataSnapshot(BoardBIOS boardBios, LocalDateTime uploadedAt, String uploadedBy) {
+        super(boardBios, uploadedAt, uploadedBy);
     }
 
-    public static BiosSetupDataSnapshot captured(BoardModel boardModel, BiosVersion biosVersion, LocalDateTime capturedAt,
+    public static BiosSetupDataSnapshot captured(BoardBIOS boardBios, BiosVersion biosVersion, LocalDateTime capturedAt,
                                                  IpAddressVO sourceBmcIp, UUID guestServerId,
                                                  int pageCount, String contentSha256, byte[] content) {
-        return new BiosSetupDataSnapshot(boardModel, biosVersion, capturedAt, sourceBmcIp, guestServerId)
+        return new BiosSetupDataSnapshot(boardBios, biosVersion, capturedAt, sourceBmcIp, guestServerId)
                 .withBody(null, pageCount, contentSha256, content);
     }
 
-    public static BiosSetupDataSnapshot uploaded(BoardModel boardModel, BiosVersion biosVersion, LocalDateTime uploadedAt,
+    public static BiosSetupDataSnapshot uploaded(BoardBIOS boardBios, LocalDateTime uploadedAt,
                                                  String uploadedBy, String fileName,
                                                  int pageCount, String contentSha256, byte[] content) {
-        return new BiosSetupDataSnapshot(boardModel, biosVersion, uploadedAt, uploadedBy)
+        return new BiosSetupDataSnapshot(boardBios, uploadedAt, uploadedBy)
                 .withBody(fileName, pageCount, contentSha256, content);
     }
 

@@ -229,12 +229,35 @@
             }
         }
 
+        // 저장된 지정 펌웨어의 id → 버전(수정 화면의 초기값이 싣는다). 선택지에서 사라진 지정의 이름을 안내에 싣는 데만 쓴다.
+        let savedFirmwareVersions = {bios: {}, bmc: {}};
+
+        /**
+         * 저장된 지정 펌웨어를 더 고를 수 없어 '최신 버전' 으로 바꿔 보였다는 안내(수정 화면).
+         * 정의서의 뜻이 말없이 바뀌지 않게 하려는 것이라, 사용자가 이 칸의 값을 직접 고를 때만 내린다
+         * (보드를 바꿔도 저장하면 최신 버전이 되는 사실은 그대로다).
+         */
+        function setStaleFirmwareHint(select, shown, version) {
+            const hint = document.getElementById(select === buBios ? 'buBiosStaleHint' : 'buBmcStaleHint');
+            if (!hint) return;
+            hint.hidden = !shown;
+            const name = hint.querySelector('[data-stale-version]');
+            if (name) {
+                name.textContent = version ? '(' + version + ')' : '';
+                name.hidden = !version;
+            }
+        }
+
         function onBoardModelChange() {
             const auto = isBoardAuto();
             const boardId = auto ? null : buBoardModel.value;
             syncFirmwareSelect(buBios, auto, boardId);
             syncFirmwareSelect(buBmc, auto, boardId);
         }
+
+        [buBios, buBmc].forEach(select => {
+            if (select) select.addEventListener('change', () => setStaleFirmwareHint(select, false));
+        });
 
         if (buBoardModel) {
             buBoardModel.addEventListener('change', onBoardModelChange);
@@ -2427,7 +2450,11 @@
                 ? String(selector.firmwareId)
                 : FIRMWARE_LATEST;
             const current = selectedOption(select);
-            if (!current || current.disabled) select.value = FIRMWARE_LATEST; // 선택지에서 사라진 펌웨어 방어
+            // 선택지에서 사라진 펌웨어(삭제, 비활성, 승인 취소)는 '최신 버전' 으로 바꿔 보이고 그 사실을 칸 아래에 알린다
+            const gone = !current || current.disabled;
+            if (gone) select.value = FIRMWARE_LATEST;
+            const versions = (select === buBios ? savedFirmwareVersions.bios : savedFirmwareVersions.bmc) || {};
+            setStaleFirmwareHint(select, gone, gone ? versions[String(selector.firmwareId)] : null);
         }
 
         const stepPrefillers = {
@@ -2603,6 +2630,7 @@
                 return;
             }
             if (data.name) document.getElementById('settingName').value = data.name;
+            if (data.firmwareVersions) savedFirmwareVersions = data.firmwareVersions;
             (Array.isArray(data.processList) ? data.processList : []).forEach(proc => {
                 const type = proc && proc.type;
                 if (!type || !cardOf(type)) return;

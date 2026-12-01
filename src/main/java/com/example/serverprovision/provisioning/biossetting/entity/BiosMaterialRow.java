@@ -3,7 +3,7 @@ package com.example.serverprovision.provisioning.biossetting.entity;
 import com.example.serverprovision.execution.converter.IpAddressConverter;
 import com.example.serverprovision.execution.vo.IpAddressVO;
 import com.example.serverprovision.global.entity.BaseTimeEntity;
-import com.example.serverprovision.management.board.entity.BoardModel;
+import com.example.serverprovision.management.bios.entity.BoardBIOS;
 import com.example.serverprovision.provisioning.biossetting.enums.BiosMaterialOrigin;
 import com.example.serverprovision.provisioning.biossetting.vo.BiosVersion;
 import com.example.serverprovision.provisioning.biossetting.vo.BiosVersionConverter;
@@ -28,8 +28,8 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 /**
- * BIOS 자료 한 벌의 공통 사실(S23-2-1) — 키 (보드, BIOS 버전), 출처(채집 · 업로드), 어디서 · 누가 · 언제. 레지스트리와 메뉴
- * 자료가 같은 모양이라 여기 둔다. 행은 불변이고 바꿀 때는 지우고 새로 넣는다.
+ * BIOS 자료 한 벌의 공통 사실. 주인은 BIOS 펌웨어 하나이고, 출처와 받은 곳, 올린 사람, 받은 때를 든다.
+ * 속성 JSON 과 메뉴 XML 이 같은 모양이라 여기 둔다. 행은 불변이고 바꿀 때는 지우고 새로 넣는다.
  */
 @MappedSuperclass
 @Getter
@@ -42,8 +42,10 @@ public abstract class BiosMaterialRow extends BaseTimeEntity {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @OnDelete(action = OnDeleteAction.CASCADE)
-    @JoinColumn(name = "board_model_id", nullable = false, updatable = false)
-    private BoardModel boardModel;
+    @JoinColumn(name = "board_bios_id", nullable = false, updatable = false)
+    private BoardBIOS boardBios;
+
+    /** 받을 때의 BIOS 버전 기록. 손으로 올린 자료는 그때 펌웨어에 적힌 버전이다. */
 
     @Convert(converter = BiosVersionConverter.class)
     @Column(name = "bios_version", nullable = false, length = 64, updatable = false)
@@ -68,20 +70,20 @@ public abstract class BiosMaterialRow extends BaseTimeEntity {
     @Column(name = "uploaded_by", length = 64, updatable = false)
     private String uploadedBy;
 
-    protected BiosMaterialRow(BoardModel boardModel, BiosVersion biosVersion, LocalDateTime capturedAt,
+    protected BiosMaterialRow(BoardBIOS boardBios, BiosVersion biosVersion, LocalDateTime capturedAt,
                               IpAddressVO sourceBmcIp, UUID guestServerId) {
-        this(boardModel, biosVersion, BiosMaterialOrigin.CAPTURED, capturedAt);
+        this(boardBios, biosVersion, BiosMaterialOrigin.CAPTURED, capturedAt);
         this.sourceBmcIp = sourceBmcIp;
         this.guestServerId = guestServerId;
     }
 
-    protected BiosMaterialRow(BoardModel boardModel, BiosVersion biosVersion, LocalDateTime uploadedAt, String uploadedBy) {
-        this(boardModel, biosVersion, BiosMaterialOrigin.UPLOADED, uploadedAt);
+    protected BiosMaterialRow(BoardBIOS boardBios, LocalDateTime uploadedAt, String uploadedBy) {
+        this(boardBios, BiosVersion.of(boardBios.getVersion()), BiosMaterialOrigin.UPLOADED, uploadedAt);
         this.uploadedBy = uploadedBy;
     }
 
-    private BiosMaterialRow(BoardModel boardModel, BiosVersion biosVersion, BiosMaterialOrigin origin, LocalDateTime at) {
-        this.boardModel = boardModel;
+    private BiosMaterialRow(BoardBIOS boardBios, BiosVersion biosVersion, BiosMaterialOrigin origin, LocalDateTime at) {
+        this.boardBios = boardBios;
         this.biosVersion = biosVersion;
         this.origin = origin;
         this.capturedAt = at;

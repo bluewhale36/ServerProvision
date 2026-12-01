@@ -28,7 +28,9 @@ public record BiosResponse(
 		// 서버 가드와 동일한 LifecycleEntity.blocksChildXxx() 결과를 캡처 (UI ↔ 서버 드리프트 0).
 		boolean parentBlocksEnable,
 		boolean parentBlocksRestore,
-		boolean parentBlocksUndeprecate
+		boolean parentBlocksUndeprecate,
+		// 굽기 목표가 될 수 있는가(휴지통 아님, 활성, 승인). 순위를 바꾼 화면은 이 값만 읽어 '최신' 표시를 옮긴다.
+		boolean usable
 ) {
 
 }

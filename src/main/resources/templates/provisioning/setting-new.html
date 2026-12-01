@@ -164,9 +164,13 @@
                                                 </th:block>
                                             </select>
                                         </span>
-                                        <!-- SPECIFIED 보드에 등록 펌웨어 0개 — 저장은 허용(실행 시 skip), deprecated 와 같은 노란 강조(사용자 지시) -->
+                                        <!-- 지정한 보드에 승인된 BIOS 펌웨어 0 개 — 저장은 허용(실행 때 생략), deprecated 와 같은 노란 강조(사용자 지시) -->
                                         <span class="n-hint n-hint-warn-panel" id="buBiosEmptyHint" hidden>
-                                            이 보드에 등록된 BIOS 펌웨어가 없습니다. 실행 전까지 등록하지 않으면 BIOS 업데이트를 생략합니다.</span>
+                                            이 보드에 승인된 BIOS 펌웨어가 없습니다. 실행 전까지 승인하지 않으면 BIOS 업데이트를 생략합니다.</span>
+                                        <!-- 수정 화면에서 저장된 지정 펌웨어를 더 고를 수 없을 때(삭제, 비활성, 승인 취소) 값을 '최신 버전' 으로 바꿔 보인다.
+                                             정의서의 뜻이 말없이 바뀌지 않게 그 사실을 알린다. 사용자가 이 칸의 값을 직접 고르면 내린다.
+                                             지정했던 버전을 알면 스크립트가 괄호 안에 채운다(문장은 여기 것을 쓴다). -->
+                                        <span class="n-hint n-hint-warn-panel" id="buBiosStaleHint" hidden>지정했던 BIOS 펌웨어<span data-stale-version hidden></span>는 지금 쓸 수 없습니다. 저장하면 최신 버전으로 바뀝니다.</span>
                                     </div>
                                     <div class="n-form-group" data-error-field="bmc">
                                         <label class="n-label strong" for="buBmc">업데이트할 BMC 버전</label>
@@ -191,6 +195,7 @@
                                         <!-- SPECIFIED 보드에 등록 펌웨어 0개 — 저장은 허용(실행 시 skip), deprecated 와 같은 노란 강조(사용자 지시) -->
                                         <span class="n-hint n-hint-warn-panel" id="buBmcEmptyHint" hidden>
                                             이 보드에 등록된 BMC 펌웨어가 없습니다. 실행 전까지 등록하지 않으면 BMC 업데이트를 생략합니다.</span>
+                                        <span class="n-hint n-hint-warn-panel" id="buBmcStaleHint" hidden>지정했던 BMC 펌웨어<span data-stale-version hidden></span>는 지금 쓸 수 없습니다. 저장하면 최신 버전으로 바뀝니다.</span>
                                     </div>
                                 </div>
                             </div>

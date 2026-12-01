@@ -9,6 +9,7 @@ import com.example.serverprovision.provisioning.setting.dto.request.WindowsInsta
 import com.example.serverprovision.provisioning.setting.dto.response.WindowsImageOptionResponse;
 import com.example.serverprovision.provisioning.setting.enums.WindowsImagePresence;
 import com.example.serverprovision.provisioning.setting.vo.RequiredBoardModel;
+import com.example.serverprovision.management.bios.entity.BoardBIOS;
 import com.example.serverprovision.management.bios.repository.BiosRepository;
 import com.example.serverprovision.management.bmc.repository.BmcRepository;
 import com.example.serverprovision.global.entity.LifecycleEntity;
@@ -224,10 +225,9 @@ public class JpaSettingQueryService implements SettingQueryService {
     }
 
     /**
-     * "실행 시 건너뜀 가능" 경고(사용자 확정 2026-07-06) — SPECIFIED 보드 + '최신 버전' 인데 그 보드의
-     * enabled 펌웨어가 0개면 해당 축은 실행 시 해석 불가 → skip + PARTIAL_SUCCESS(Stage 4, Q2 선례).
-     * 저장은 막지 않는다(정의서=재사용 템플릿 — 실행 전 펌웨어 등록 시 자동 해소). AUTO 는 감지 보드를
-     * 설계 시점에 모르므로 판정 대상이 아니다.
+     * 실행 때 펌웨어 업데이트를 생략하게 될 정의서의 경고. 보드를 지정하고 '최신 버전' 을 골랐는데 그 보드에 쓸 수 있는
+     * 펌웨어가 없는 경우다. BIOS 는 승인되고 활성인 펌웨어, BMC 는 활성인 펌웨어가 쓸 수 있는 것이다.
+     * 저장은 막지 않는다. 펌웨어를 등록하고 승인하면 풀린다. 자동 감지 보드는 설계 때 알 수 없어 판정하지 않는다.
      */
     private List<ExecutionWarningResponse> collectExecutionWarnings(List<AbstractProcessRequest> processList) {
         List<ExecutionWarningResponse> result = new ArrayList<>();
@@ -239,8 +239,8 @@ public class JpaSettingQueryService implements SettingQueryService {
             List<String> warnings = new ArrayList<>();
             if (firmware.getBios().isLatest()
                     && biosRepository.findAllByBoardModel_IdAndIsDeletedFalse(boardId).stream()
-                            .noneMatch(LifecycleEntity::isEnabled)) {
-                warnings.add("이 보드에 등록된 BIOS 펌웨어가 없어 실행 시 BIOS 업데이트를 생략합니다.");
+                            .noneMatch(BoardBIOS::isUsable)) {
+                warnings.add("이 보드에 승인된 BIOS 펌웨어가 없어 실행 시 BIOS 업데이트를 생략합니다.");
             }
             if (firmware.getBmc().isLatest()
                     && bmcRepository.findAllByBoardModel_IdAndIsDeletedFalse(boardId).stream()
@@ -419,7 +419,7 @@ public class JpaSettingQueryService implements SettingQueryService {
                                 board.getDescription(),
                                 board.isSupported(),
                                 biosRepository.findAllByBoardModel_IdAndIsDeletedFalseOrderByVersionRankAsc(board.getId()).stream()
-                                        .filter(LifecycleEntity::isEnabled)
+                                        .filter(BoardBIOS::isUsable)   // 승인된 펌웨어만 굽기 목표가 된다
                                         .map(b -> new SettingBoardOptionResponse.FirmwareOption(
                                                 b.getId(), b.getVersion(), b.isDeprecated(), deprecatedAtDisplay(b), b.getDescription()))
                                         .toList(),

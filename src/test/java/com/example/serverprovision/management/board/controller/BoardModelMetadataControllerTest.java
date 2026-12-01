@@ -6,11 +6,8 @@ import java.util.Map;
 
 import org.springframework.security.test.context.support.WithMockUser;
 
-import com.example.serverprovision.management.board.enums.BoardAction;
 
-import com.example.serverprovision.provisioning.biossetting.dto.response.BoardBiosMaterialsResponse;
 
-import com.example.serverprovision.provisioning.biossetting.service.BiosMaterialQueryService;
 
 import com.example.serverprovision.global.lifecycle.dto.ResourceListQuery;
 import com.example.serverprovision.global.lifecycle.LifecycleStage;
@@ -58,13 +55,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * + 404 1 (editForm) + 409 1 (create 메타 충돌).</p>
  */
 @WebMvcTest(controllers = BoardModelMetadataController.class)
+@WithMockUser(roles = "ADMIN")   // 등록과 수정은 관리자 이상이다. 사용자 등급 시나리오만 메서드에서 덮는다
 class BoardModelMetadataControllerTest {
 
     @Autowired MockMvc mvc;
 
     @MockitoBean BoardModelMetadataService boardModelService;
     @MockitoBean JpaMetamodelMappingContext jpaMetamodelMappingContext;
-    @MockitoBean BiosMaterialQueryService biosMaterialQueryService;
     @MockitoBean com.example.serverprovision.management.board.service.support.BoardSupportQueryService boardSupportQueryService;   // S23-2-3
 
     private static BoardModelResponse activeBoard() {
@@ -120,64 +117,91 @@ class BoardModelMetadataControllerTest {
     }
 
     @Test
-    @WithMockUser(roles = "ADMIN")
-    @DisplayName("GET /management/board — 셋째 칸 아래 BIOS 자료 표 · 목표 표지 · 채집본은 [삭제] 없이 사유를 표 아래 한 줄 · 업로드본 [삭제] 는 위험 계열 · [BIOS 자료 추가] 링크(S23-2-1 CP7)")
-    void detailPane_rendersBiosMaterials() throws Exception {
+    @DisplayName("GET /management/board — 관리자: BIOS 자료 표는 이 화면에 없다(BIOS 펌웨어 화면이 다룬다). 등록과 수정, 상태 전환은 활성이다")
+    void detailPane_adminActions_noBiosMaterials() throws Exception {
         BoardModelResponse board = new BoardModelResponse(
                 1L, Vendor.GIGABYTE, "MS73-HB1", "", true, false, false, LifecycleStage.ACTIVE, null);
         given(boardModelService.findAllGrouped(ResourceListQuery.unfiltered(false))).willReturn(List.of(
                 VendorGroupResponse.of(Vendor.GIGABYTE, List.of(board))));
-        BoardBiosMaterialsResponse.Cell captured = new BoardBiosMaterialsResponse.Cell(11L, "채집", "2026-11-21 10:00",
-                "10.0.0.15", true, "BMC 에서 받은 자료는 지울 수 없습니다.");
-        BoardBiosMaterialsResponse.Cell uploaded = new BoardBiosMaterialsResponse.Cell(12L, "업로드", "2026-11-21 10:05",
-                "ops", false, null);
-        given(biosMaterialQueryService.forBoards(eq(List.of(1L)), any())).willReturn(Map.of(1L,
-                new BoardBiosMaterialsResponse(1L, null,
-                        List.of(new BoardBiosMaterialsResponse.Row("F44", true, true, captured, uploaded),
-                        new BoardBiosMaterialsResponse.Row("F29", false, false, null, null)))));
 
         mvc.perform(get("/management/board"))
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString(">BIOS 자료</h3>")))
-                .andExpect(content().string(containsString("<span class=\"n-mono\">F44</span>")))
-                .andExpect(content().string(containsString(">목표</span>")))
-                .andExpect(content().string(containsString("<td>등록</td>")))
-                .andExpect(content().string(containsString("<td>미등록</td>")))
-                .andExpect(content().string(containsString("<p class=\"n-hint n-block-gap-sm\">BMC 에서 받은 자료는 지울 수 없습니다.</p>")))
-                .andExpect(content().string(not(containsString("data-tooltip=\"BMC 에서 받은 자료는 지울 수 없습니다.\""))))
-                .andExpect(content().string(containsString("class=\"n-btn n-btn-sm n-btn-danger\">삭제</button>")))
-                .andExpect(content().string(containsString("data-confirm-material-delete data-resource-label=\"BIOS F44 메뉴 자료\"")))
-                .andExpect(content().string(containsString("id=\"confirmMaterialDeleteModal\"")))
-                .andExpect(content().string(not(containsString("/bios-materials/registry/11/delete"))))
-                .andExpect(content().string(containsString("<div class=\"n-mono\">10.0.0.15</div>")))
-                .andExpect(content().string(containsString("<div>ops</div>")))
-                .andExpect(content().string(containsString("/management/board/1/bios-materials/setup-data/12/delete")))
-                .andExpect(content().string(containsString("<a href=\"/management/board/1/bios-materials/new\"")))
-                .andExpect(content().string(containsString("class=\"n-btn n-btn-sm n-btn-secondary\">BIOS 자료 추가</a>")))
-                .andExpect(content().string(not(containsString("enctype=\"multipart/form-data\""))));
+                .andExpect(content().string(not(containsString("BIOS 자료"))))
+                .andExpect(content().string(not(containsString("bios-materials"))))
+                .andExpect(content().string(not(containsString("confirmMaterialDeleteModal"))))
+                .andExpect(content().string(containsString("href=\"/management/board/new\"")))
+                .andExpect(content().string(containsString("<a href=\"/management/board/1/edit\"")))
+                .andExpect(content().string(containsString("action=\"/management/board/1/toggle\"")))
+                .andExpect(content().string(not(containsString("메인보드는 관리자만 등록하거나 바꿀 수 있습니다."))));
     }
 
     @Test
     @WithMockUser(roles = "USER")
-    @DisplayName("GET /management/board — 일반 사용자: [BIOS 자료 추가] disabled + 사유(감싸개 한 곳), 칸마다 삭제 조작은 그리지 않는다")
+    @DisplayName("GET /management/board — 사용자 등급: 등록, 수정, 삭제, 상태 전환이 비활성이고 그 사유는 화면 위 안내 띠가 한 번만 말한다. 링크와 폼은 그리지 않는다")
     void detailPane_userBlocked() throws Exception {
         BoardModelResponse board = new BoardModelResponse(
                 1L, Vendor.GIGABYTE, "MS73-HB1", "", true, false, false, LifecycleStage.ACTIVE, null);
         given(boardModelService.findAllGrouped(ResourceListQuery.unfiltered(false))).willReturn(List.of(
                 VendorGroupResponse.of(Vendor.GIGABYTE, List.of(board))));
-        BoardBiosMaterialsResponse.Cell uploaded = new BoardBiosMaterialsResponse.Cell(12L, "업로드", "2026-11-21 10:05",
-                "ops", false, null);
-        given(biosMaterialQueryService.forBoards(eq(List.of(1L)), any())).willReturn(Map.of(1L,
-                new BoardBiosMaterialsResponse(1L, BoardAction.MATERIAL_MANAGE.deniedMessage(),
-                        List.of(new BoardBiosMaterialsResponse.Row("F44", true, true, null, uploaded)))));
 
         mvc.perform(get("/management/board"))
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString("data-tooltip=\"BIOS 자료는 관리자만 올리거나 지울 수 있습니다.\"")))
-                .andExpect(content().string(not(containsString("<span class=\"n-hint\">BIOS 자료는 관리자만"))))
-                .andExpect(content().string(not(containsString("/bios-materials/setup-data/12/delete"))))
-                .andExpect(content().string(containsString("<button type=\"button\" class=\"n-btn n-btn-sm n-btn-secondary\" disabled>BIOS 자료 추가</button>")))
-                .andExpect(content().string(not(containsString("/bios-materials/new"))));
+                .andExpect(content().string(containsString(
+                        "<div class=\"n-alert n-alert-info\" role=\"status\">메인보드는 관리자만 등록하거나 바꿀 수 있습니다.</div>")))
+                .andExpect(content().string(not(containsString("data-tooltip=\"메인보드는 관리자만 등록하거나 바꿀 수 있습니다.\""))))
+                .andExpect(content().string(containsString("<button type=\"button\" class=\"n-btn n-btn-primary\" disabled>+ 메인보드 모델 등록</button>")))
+                .andExpect(content().string(containsString("class=\"n-btn n-btn-secondary\" disabled>수정</button>")))
+                .andExpect(content().string(containsString("class=\"n-btn n-btn-outline-danger\" disabled>삭제</button>")))
+                .andExpect(content().string(containsString("disabled>비활성화</button>")))
+                .andExpect(content().string(containsString("disabled>사용 중단 권고</button>")))
+                .andExpect(content().string(not(containsString("href=\"/management/board/new\""))))
+                .andExpect(content().string(not(containsString("/management/board/1/edit"))))
+                .andExpect(content().string(not(containsString("action=\"/management/board/1/toggle\""))))
+                .andExpect(content().string(not(containsString("action=\"/management/board/1/delete\""))))
+                .andExpect(content().string(not(containsString("action=\"/management/board/1/deprecate\""))));
+    }
+
+    // ==== 403 — 등급 가드(경로 인터셉터) ================================
+
+    @Test
+    @WithMockUser(roles = "USER")
+    @DisplayName("POST /management/board (JSON) — 사용자 등급의 등록은 403 이고 본문이 화면 사유와 같다. 서비스에 닿지 않는다")
+    void create_userForbidden_returns403() throws Exception {
+        mvc.perform(post("/management/board")
+                        .accept(org.springframework.http.MediaType.APPLICATION_JSON)
+                        .param("vendor", "GIGABYTE")
+                        .param("modelName", "P13R-E")
+                        .param("description", "desc"))
+                .andExpect(status().isForbidden())
+                .andExpect(content().string(containsString("메인보드는 관리자만 등록하거나 바꿀 수 있습니다.")));
+        org.mockito.Mockito.verify(boardModelService, org.mockito.Mockito.never()).create(any());
+    }
+
+    @Test
+    @WithMockUser(roles = "USER")
+    @DisplayName("POST /management/board/{id}/edit — 사용자 등급의 수정은 403 이다")
+    void update_userForbidden_returns403() throws Exception {
+        mvc.perform(post("/management/board/3/edit")
+                        .accept(org.springframework.http.MediaType.APPLICATION_JSON)
+                        .param("modelName", "P13R-E-rev2")
+                        .param("description", "new desc"))
+                .andExpect(status().isForbidden());
+        org.mockito.Mockito.verify(boardModelService, org.mockito.Mockito.never()).update(any(), any());
+    }
+
+    @Test
+    @WithMockUser(roles = "USER")
+    @DisplayName("GET /management/board/new, /{id}/edit — 사용자 등급은 등록과 수정 화면을 여는 요청부터 403 이다. 목록은 열린다")
+    void formScreens_userForbidden_returns403() throws Exception {
+        for (String screen : new String[]{"/management/board/new", "/management/board/3/edit"}) {
+            mvc.perform(get(screen).accept(org.springframework.http.MediaType.APPLICATION_JSON))
+                    .andExpect(status().isForbidden())
+                    .andExpect(content().string(containsString("메인보드는 관리자만 등록하거나 바꿀 수 있습니다.")));
+        }
+        org.mockito.Mockito.verify(boardModelService, org.mockito.Mockito.never()).findById(any());
+
+        given(boardModelService.findAllGrouped(any())).willReturn(java.util.List.of());
+        mvc.perform(get("/management/board")).andExpect(status().isOk());
     }
 
     @Test

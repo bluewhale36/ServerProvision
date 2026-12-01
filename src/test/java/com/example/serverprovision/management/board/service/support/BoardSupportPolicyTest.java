@@ -18,7 +18,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class BoardSupportPolicyTest {
 
     private static final BoardSupportPrerequisite READY = board -> Optional.empty();
-    private static final BoardSupportPrerequisite MISSING = board -> Optional.of("BIOS 레지스트리와 메뉴 자료가 있어야 지원으로 승인할 수 있습니다.");
+    private static final BoardSupportPrerequisite MISSING = board -> Optional.of("승인된 BIOS 펌웨어가 있어야 지원으로 승인할 수 있습니다.");
 
     private static BoardModel board(Vendor vendor, boolean enabled) {
         return BoardModel.builder().id(1L).vendor(vendor).modelName("MS73-HB1")
@@ -44,7 +44,7 @@ class BoardSupportPolicyTest {
 
         assertThat(policy(MISSING).approveBlock(board(Vendor.GIGABYTE, false))).contains("비활성 보드는 지원으로 바꿀 수 없습니다.");
         assertThat(policy(READY, MISSING).approveBlock(board(Vendor.GIGABYTE, true)))
-                .contains("BIOS 레지스트리와 메뉴 자료가 있어야 지원으로 승인할 수 있습니다.");
+                .contains("승인된 BIOS 펌웨어가 있어야 지원으로 승인할 수 있습니다.");
     }
 
     @Test

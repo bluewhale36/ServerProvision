@@ -94,11 +94,11 @@ public class BiosService {
 	}
 
 	/**
-	 * "최신" 판정 — 순위 1위인 enabled(effective) 후보(E2-1-a). resolve(E2-1-b)의 LATEST 와 같은 술어라
-	 * 화면의 최신 태그 = 실행이 고를 대상이 구조로 일치한다. 없으면 null(후보 0 — 태그 미표시).
+	 * "최신" 표시가 붙는 펌웨어. 굽기 목표와 같은 술어라 화면의 최신 표시와 실행이 고르는 대상이 같다.
+	 * 승인되고 활성인 펌웨어가 없으면 null 이고 표시가 붙지 않는다.
 	 */
 	private static Long latestOf(List<BoardBIOS> rankOrdered) {
-		return BoardBiosCatalog.latestEnabled(rankOrdered)
+		return BoardBiosCatalog.latestUsable(rankOrdered)
 				.map(BoardBIOS::getId)
 				.orElse(null);
 	}
@@ -179,7 +179,8 @@ public class BiosService {
 				// R2-2 — 부모 BoardModel lifecycle 가드 (엔티티 그래프로 도달, repo 조회 0).
 				entity.getBoardModel().blocksChildEnable(),
 				entity.getBoardModel().blocksChildRestore(),
-				entity.getBoardModel().blocksChildUndeprecate()
+				entity.getBoardModel().blocksChildUndeprecate(),
+				entity.isUsable()
 		);
 	}
 }

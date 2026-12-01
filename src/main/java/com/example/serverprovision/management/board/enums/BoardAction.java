@@ -3,13 +3,13 @@ package com.example.serverprovision.management.board.enums;
 import com.example.serverprovision.global.security.springsecurity.domain.Role;
 
 import java.util.Collection;
+import java.util.Optional;
 
-/**
- * 보드 자원에서 권한이 필요한 동작과 그 최소 권한 · 거절 문구(S23-2-1 BIOS 자료, S23-2-3 지원 상태).
- */
+/** 메인보드에서 등급이 필요한 동작과 그 최소 등급, 거절 문구. */
 public enum BoardAction {
 
-    MATERIAL_MANAGE(Role.ADMIN, "BIOS 자료는 관리자만 올리거나 지울 수 있습니다."),
+    /** 등록, 수정, 활성 전환, 휴지통 이동과 복구, 영구 삭제. */
+    EDIT(Role.ADMIN, "메인보드는 관리자만 등록하거나 바꿀 수 있습니다."),
     SUPPORT_CHANGE(Role.SUPER_ADMIN, "지원 상태는 최고 관리자만 바꿀 수 있습니다.");
 
     private final Role minRole;
@@ -27,5 +27,10 @@ public enum BoardAction {
 
     public String deniedMessage() {
         return deniedMessage;
+    }
+
+    /** 등급이 모자라면 그 사유. 화면의 비활성 사유와 서버의 403 이 이 문장을 함께 쓴다. */
+    public Optional<String> blockReason(Collection<Role> roles) {
+        return allows(roles) ? Optional.empty() : Optional.of(deniedMessage);
     }
 }

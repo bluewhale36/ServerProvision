@@ -3,6 +3,7 @@ package com.example.serverprovision.management.board.controller;
 import com.example.serverprovision.global.lifecycle.dto.ResourceListQuery;
 import com.example.serverprovision.global.security.springsecurity.session.CurrentActor;
 import com.example.serverprovision.global.web.list.ListLinks;
+import com.example.serverprovision.management.board.enums.BoardAction;
 import com.example.serverprovision.management.board.dto.request.BoardModelCreateRequest;
 import com.example.serverprovision.management.board.dto.request.BoardModelUpdateRequest;
 import com.example.serverprovision.management.board.dto.response.BoardModelCreateResponse;
@@ -12,7 +13,6 @@ import com.example.serverprovision.management.board.enums.Vendor;
 import com.example.serverprovision.management.board.service.metadata.BoardModelMetadataService;
 import com.example.serverprovision.management.board.service.support.BoardSupportQueryService;
 import com.example.serverprovision.management.common.web.ControllerValidationSupport;
-import com.example.serverprovision.provisioning.biossetting.service.BiosMaterialQueryService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -33,8 +33,8 @@ import java.util.List;
  *   <li>nudge confirm (proceed / replace / cancel) : {@link BoardModelNudgeController}</li>
  * </ul>
  *
- * <p>본 컨트롤러의 의존성은 {@link BoardModelMetadataService} 와, 목록 셋째 칸의 BIOS 자료 표를 그리는
- * {@link BiosMaterialQueryService}(S23-2-1 CP7 — 따로 있던 보드 상세 화면을 셋째 칸으로 합쳤다)다.</p>
+ * <p>본 컨트롤러의 의존성은 {@link BoardModelMetadataService} 와, 목록 셋째 칸의 지원 상태 행을 그리는
+ * {@link BoardSupportQueryService} 다. BIOS 자료는 BIOS 펌웨어 화면이 다룬다.</p>
  *
  * <p>레이어 약속 :
  * <ul>
@@ -51,7 +51,6 @@ import java.util.List;
 public class BoardModelMetadataController {
 
 	private final BoardModelMetadataService boardModelService;
-	private final BiosMaterialQueryService biosMaterialQueryService;
 	private final BoardSupportQueryService boardSupportQueryService;
 
 	// ==== 목록 ========================================================
@@ -68,8 +67,8 @@ public class BoardModelMetadataController {
 		List<VendorGroupResponse> boardGroups = boardModelService.findAllGrouped(query);   // S8-3 — 조회 조건
 		model.addAttribute("boardGroups", boardGroups);
 		List<Long> boardIds = boardIdsOf(boardGroups);
-		model.addAttribute("biosMaterials", biosMaterialQueryService.forBoards(boardIds, CurrentActor.roles()));
 		model.addAttribute("boardSupports", boardSupportQueryService.forBoards(boardIds, CurrentActor.roles()));   // S23-2-3
+		model.addAttribute("editBlockReason", BoardAction.EDIT.blockReason(CurrentActor.roles()).orElse(null));
 		model.addAttribute("includeDeleted", query.includeDeleted());
 		model.addAttribute("links", links);   // S8-3 — 조건만 푸는 초기화 주소
 		model.addAttribute("selectId", selectId);

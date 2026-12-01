@@ -9,6 +9,7 @@
     contextLabel            : String  "Gigabyte · MS03-CE0"
     treeRootPath            : String  펌웨어 파일이 놓인 디렉토리 (읽기 전용 표시 — 진입점과 합성해 파일 경로로 노출)
     entrypointRelativePath  : String  펌웨어 파일명 (읽기 전용 표시)
+    versionLockReason       : String (nullable)  승인된 펌웨어면 버전 칸을 잠그는 사유
 
   파일 교체는 지원하지 않는다. 파일을 바꾸려면 soft delete 후 재등록.
 -->
@@ -53,11 +54,14 @@
 
                 <div class="n-form-group">
                     <label class="n-label strong" for="version">버전</label>
+                    <!--/* 승인된 펌웨어는 버전을 바꿀 수 없다. 칸을 읽기 전용으로 두고 사유를 보인다(서버 가드는 같은 판정). */-->
                     <input id="version" type="text" th:field="*{version}"
                            class="n-input"
                            data-error-field="version"
+                           th:readonly="${versionLockReason != null}"
                            th:classappend="${#fields.hasErrors('version')} ? 'is-invalid'">
-                    <div class="n-hint">같은 메인보드 안에서 버전은 유일해야 합니다.</div>
+                    <div class="n-hint" th:if="${versionLockReason == null}">같은 메인보드 안에서 버전은 유일해야 합니다.</div>
+                    <div class="n-hint" th:unless="${versionLockReason == null}" th:text="${versionLockReason}">승인된 펌웨어는 승인을 취소한 뒤에 바꿀 수 있습니다.</div>
                     <div class="n-error" th:if="${#fields.hasErrors('version')}" th:errors="*{version}"></div>
                 </div>
 

@@ -20,6 +20,7 @@
 |---|---|---|
 | URL 인가 | 경로 전체 | `SecurityConfig`, `GuestSecurityConfig` 의 `authorizeHttpRequests`. 거절은 `ReasonedAccessDeniedHandler` 가 사유와 함께 403 으로 돌려준다 |
 | 도메인 정책 | 한 화면 안의 특정 동작 | 정책 메서드가 막힌 사유 문장을 돌려준다(예: `BiosMaterialPolicy.manageBlock`, `UserAction.blockReason`, `SystemSetting.isAccessible`). 서버 가드는 그 사유로 예외를 던진다 |
+| 경로 가드 | 한 자원의 상태 변경 요청 전부 | `MutationGuardInterceptor` 를 그 자원의 경로에 건다(`BiosEditWebConfig`, `BoardEditWebConfig`). GET, HEAD, OPTIONS 밖의 요청을 도메인의 동작 enum 으로 판정하고 도메인 403 예외를 던진다. 진입로가 많아 핸들러마다 판정을 두면 빠지기 쉬운 자원에 쓴다 |
 | 화면 표시 | 버튼, 메뉴 | 컨트롤러가 도메인 정책의 결과를 모델 값으로 넘기고 템플릿은 그 값만 본다 |
 
 - 화면은 Thymeleaf 의 `sec:authorize` 를 쓰지 않는다. 등급 조건을 템플릿에 따로 적으면 서버 규칙과 어긋날 수 있고, `sec:authorize` 는 그리거나 숨기는 것만 할 수 있어 막힌 사유를 보일 수 없기 때문이다. UI 차단 조건과 서버 가드는 같은 정책 메서드를 부른다(CLAUDE.md 의 예외 원칙).
@@ -40,7 +41,11 @@
 | 시스템 설정 중 프로비저닝 허용 대역 | 저장 | 최고 관리자 | 위와 같음 | 위와 같음 | U7, HF35 |
 | 메인보드 지원 승인, 해제 `/management/board/{id}/support/**` | 지원으로 승인, 미검증으로 되돌리기 | 최고 관리자 | `BoardSupportPolicy.permissionBlock`, 거절은 `BoardAccessDeniedException(SUPPORT_CHANGE)` 403. 순서는 보드 404, 권한 403, 상태와 전제 409 | 셋째 칸 '지원 상태' 행의 버튼 비활성 + 사유(권한이 먼저) | S23-2-3 |
 | 게스트 서버 프로비저닝 개시 중 미검증 보드 | 검증 개시 | 최고 관리자(경고와 확인 창) | `ProvisioningStartBlocks`(최고 관리자만 미검증 보드를 넘긴다), 거절은 `ProvisioningStartRejectedException.boardBlocked` 409 | 개시 버튼 비활성 + 안내 줄 사유, 최고 관리자에게는 경고 한 줄과 확인 창 | S23-2-3 |
-| 메인보드 관리의 BIOS 자료 `/management/board/{id}/bios-materials/**` | 추가 화면, 업로드, 업로드본 삭제 | 관리자 이상 | `BiosMaterialPolicy.manageBlock`, 거절은 `BoardAccessDeniedException(MATERIAL_MANAGE)` 403. 순서는 보드 404, 권한 403, 입력 400, 채집본 409 | 셋째 칸의 [BIOS 자료 추가] 비활성 + 사유, 업로드본 [삭제] 를 그리지 않음 | S23-2-1 |
+| 메인보드의 등록, 수정, 상태 전환 `/management/board/**` | 등록 화면과 수정 화면, 등록, 수정, 활성 전환, 휴지통 이동, 복구, 사용 중단 권고와 해제, 영구 삭제 | 관리자 이상 | 경로 가드 `BoardEditWebConfig`(`BoardAction.EDIT`), 거절은 `BoardAccessDeniedException(EDIT)` 403. 지원 승인 경로는 가드에서 빠져 있다. 순서는 권한 403 이 먼저다 | 등록, 수정, 삭제, 상태 전환 버튼 비활성 + 사유(`editBlockReason`). PXE 부팅 때의 자동 등록은 이 경로를 지나지 않는다 | S25-1 |
+| BIOS 펌웨어의 등록, 수정, 순위, 상태 전환 `/management/bios/**` | 등록 화면과 수정 화면, 올리기 의도와 올리기, 두 확인 창의 진행과 교체와 취소, 수정, 순위 변경, 활성 전환, 휴지통 이동, 복구, 사용 중단 권고와 해제, 영구 삭제 | 관리자 이상 | 경로 가드 `BiosEditWebConfig`(`BiosAction.EDIT`), 거절은 `BiosAccessDeniedException(EDIT)` 403. 승인, 자료, 무결성 다시 검증 경로는 가드에서 빠져 있다 | 등록, 수정, 삭제, 상태 전환 버튼 비활성 + 사유, 순위 드래그 끔(`editBlockReason`) | S25-1 |
+| BIOS 펌웨어 승인, 승인 취소 `/management/bios/{boardId}/bios/{biosId}/approval/**` | 승인, 승인 취소 | 최고 관리자 | `BiosFirmwareApprovalPolicy.permissionBlock`(`BiosAction.APPROVAL_CHANGE`), 거절은 `BiosAccessDeniedException(APPROVAL_CHANGE)` 403. 순서는 펌웨어 404, 권한 403, 상태와 전제 409 | 셋째 칸 '승인 상태' 필드의 버튼 비활성 + 사유(권한이 먼저) | S25-1 |
+| BIOS 펌웨어의 BIOS 자료 `/management/bios/{boardId}/bios/{biosId}/materials/**` | 올리기 화면, 올리기, 지우기 | 관리자 이상 | `BiosMaterialPolicy.manageBlock`(`BiosAction.MATERIAL_MANAGE`), 거절은 `BiosAccessDeniedException(MATERIAL_MANAGE)` 403. 순서는 펌웨어 404, 권한 403, 입력 400, 승인 잠금과 채집본 409. 올리기 화면도 같은 판정이라 승인된 펌웨어의 화면은 409 로 열리지 않는다 | 셋째 칸의 [자료 올리기] 비활성 + 사유, 지울 수 없는 자료는 [삭제] 를 그리지 않음 | S23-2-1, S25-1 |
+| 휴지통 화면의 메인보드, BIOS 펌웨어 `/maintenance/trash/{종류}/{id}/**` | 복구, 보존 기간 연장, 영구 삭제, 유령 기록 정리 | 관리자 이상(그 밖의 자원 종류는 사용자 이상) | `TrashActionGuards`(도메인이 `TrashActionGuard` 를 끼운 종류만), 거절은 그 도메인의 403 예외 | 그 행의 버튼 비활성 + 사유(`TrashItemResponse.permissionBlock`) | S25-1 |
 
 ## 계정 상태에 따른 제약
 
@@ -62,7 +67,7 @@
 
 ## 새 권한 판정을 만들 때
 
-1. 등급으로 판정한다면 정책 메서드 하나에 두고 막힌 사유 문장을 돌려주게 한다. 서버 가드와 화면 모델 값이 그 메서드를 함께 부른다.
+1. 등급으로 판정한다면 정책 메서드 하나에 두고 막힌 사유 문장을 돌려주게 한다. 서버 가드와 화면 모델 값이 그 메서드를 함께 부른다. 한 자원의 상태 변경 요청 전부를 같은 등급으로 막는다면 핸들러마다 부르지 않고 경로 가드(`MutationGuardInterceptor`)를 쓴다. 그 자원의 컨트롤러 테스트에는 그 등급의 인증(`@WithMockUser`)이 필요하다.
 2. 화면에서는 버튼을 비활성 + 사유로 막는다. `sec:authorize` 로 등급 조건을 템플릿에 적지 않는다.
 3. 거절 예외는 403 으로 매핑되는 `DomainException` 하위로 만든다(`.claude/domain-conventions/new-exception.md`). 통합 테스트에 403 시나리오를 넣는다.
 4. 이 문서의 표에 행을 더한다. 같은 PR 에 넣는다.

@@ -14,6 +14,7 @@ import com.example.serverprovision.provisioning.setting.dto.request.RHELInstalla
 import com.example.serverprovision.provisioning.setting.dto.request.RootPasswordRequest;
 import com.example.serverprovision.provisioning.setting.dto.request.TimezoneRequest;
 import com.example.serverprovision.provisioning.setting.dto.request.UserRequest;
+import com.example.serverprovision.provisioning.setting.dto.response.ReferenceNamesResponse;
 import com.example.serverprovision.provisioning.setting.dto.response.SettingDetailResponse;
 import com.example.serverprovision.provisioning.setting.dto.response.SettingSummaryResponse;
 import com.example.serverprovision.provisioning.setting.enums.BoardModelSelectionMode;
@@ -38,6 +39,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
@@ -291,6 +293,18 @@ class SettingControllerViewTest {
                 .andExpect(content().string(containsString("id=\"oiPackages\"")));
     }
 
+    @Test
+    @DisplayName("GET /new — 지정했던 펌웨어를 더 고를 수 없을 때의 안내가 BIOS 와 BMC 칸에 숨은 채 붙어 있다(수정 화면의 스크립트가 띄운다)")
+    void newForm_includesStaleFirmwareHints() throws Exception {
+        given(queryService.findBoardOptions()).willReturn(List.of());
+        given(queryService.findOSOptions()).willReturn(List.of());
+
+        mvc.perform(get("/provisioning/setting/new"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("id=\"buBiosStaleHint\" hidden>지정했던 BIOS 펌웨어<span data-stale-version hidden></span>는 지금 쓸 수 없습니다. 저장하면 최신 버전으로 바뀝니다.</span>")))
+                .andExpect(content().string(containsString("id=\"buBmcStaleHint\" hidden>지정했던 BMC 펌웨어<span data-stale-version hidden></span>는 지금 쓸 수 없습니다. 저장하면 최신 버전으로 바뀝니다.</span>")));
+    }
+
     private static SettingDetailResponse deletedCopy(SettingDetailResponse d) {
         return new SettingDetailResponse(d.id(), d.name(), true, d.enabled(), d.deprecated(), d.referencingCount(),
                 d.processList(), d.deprecatedUsages(), d.executionWarnings(), d.references(), d.createdAt(), d.updatedAt());
@@ -430,7 +444,26 @@ class SettingControllerViewTest {
                 // 비밀번호는 서버 밖으로 다시 내보내지 않는다 (기존-유지 플래그로 대체).
                 .andExpect(model().attribute("initialSettingJson", not(containsString("root-secret-pw"))))
                 .andExpect(model().attribute("initialSettingJson", not(containsString("user-secret-pw"))))
-                .andExpect(model().attribute("initialSettingJson", containsString("\"keepExistingPassword\":true")));
+                .andExpect(model().attribute("initialSettingJson", containsString("\"keepExistingPassword\":true")))
+                // 지정한 펌웨어가 선택지에서 사라졌을 때 폼이 그 이름을 안내에 싣도록 저장된 지정의 버전을 함께 준다
+                .andExpect(model().attribute("initialSettingJson", containsString("\"firmwareVersions\":{")));
+    }
+
+    @Test
+    @DisplayName("GET /{id}/edit — initialSettingJson 이 저장된 지정 펌웨어의 버전을 싣는다(승인 취소된 지정도 이름을 알 수 있다)")
+    void editForm_initialJsonCarriesFirmwareVersions() throws Exception {
+        SettingDetailResponse base = detailWithPasswords(1L);
+        ReferenceNamesResponse names = new ReferenceNamesResponse(Map.of(), Map.of(3L, "F46"), Map.of(1L, "13.06.27"),
+                Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of());
+        given(queryService.findDetail(1L)).willReturn(new SettingDetailResponse(base.id(), base.name(), false, true, false, 0L,
+                base.processList(), List.of(), List.of(), names, base.createdAt(), base.updatedAt()));
+        given(queryService.findBoardOptions()).willReturn(List.of());
+        given(queryService.findOSOptions()).willReturn(List.of());
+
+        mvc.perform(get("/provisioning/setting/{id}/edit", 1L))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("initialSettingJson", containsString("\"3\":\"F46\"")))
+                .andExpect(model().attribute("initialSettingJson", containsString("\"1\":\"13.06.27\"")));
     }
 
     // ==== 404 ========================================================

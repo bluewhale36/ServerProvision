@@ -1,17 +1,16 @@
 package com.example.serverprovision.provisioning.biossetting.service.material;
 
-import com.example.serverprovision.management.board.entity.BoardModel;
+import com.example.serverprovision.management.bios.entity.BoardBIOS;
 import com.example.serverprovision.provisioning.biossetting.entity.BiosSetupDataSnapshot;
 import com.example.serverprovision.provisioning.biossetting.enums.BiosMaterialKind;
 import com.example.serverprovision.provisioning.biossetting.repository.BiosSetupDataSnapshotRepository;
-import com.example.serverprovision.provisioning.biossetting.vo.BiosVersion;
 import org.springframework.stereotype.Component;
 
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 
-/** SetupData XML 의 저장소 동작. 원본 바이트를 그대로 두고(BOM 보존) 해시를 함께 적는다. */
+/** 메뉴 XML 의 저장소 동작. 원본 바이트를 그대로 두고(BOM 보존) 해시를 함께 적는다. */
 @Component
 public class SetupDataMaterialStore extends AbstractBiosMaterialStore<BiosSetupDataSnapshot> {
 
@@ -25,9 +24,9 @@ public class SetupDataMaterialStore extends AbstractBiosMaterialStore<BiosSetupD
     }
 
     @Override
-    protected BiosSetupDataSnapshot newUpload(BoardModel board, BiosVersion version, BiosMaterialUpload upload) {
+    protected BiosSetupDataSnapshot newUpload(BoardBIOS bios, BiosMaterialUpload upload) {
         byte[] content = upload.content();
-        return BiosSetupDataSnapshot.uploaded(board, version, upload.at(), upload.uploadedBy(), upload.fileName(),
+        return BiosSetupDataSnapshot.uploaded(bios, upload.at(), upload.uploadedBy(), upload.fileName(),
                 upload.itemCount(), sha256(content), content);
     }
 

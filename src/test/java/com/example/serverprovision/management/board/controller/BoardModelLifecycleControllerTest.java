@@ -1,5 +1,6 @@
 package com.example.serverprovision.management.board.controller;
 
+import org.springframework.security.test.context.support.WithMockUser;
 import com.example.serverprovision.global.trash.service.UserPurgeService;
 import com.example.serverprovision.global.marker.ResourceType;
 import com.example.serverprovision.global.exception.TypedNameMismatchException;
@@ -44,6 +45,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * restore 충돌 JSON 채널 = HF-5).</p>
  */
 @WebMvcTest(controllers = BoardModelLifecycleController.class)
+@WithMockUser(roles = "ADMIN")   // BIOS 펌웨어와 메인보드의 상태 변경은 관리자 이상이다(경로 가드)
 class BoardModelLifecycleControllerTest {
 
     @Autowired MockMvc mvc;

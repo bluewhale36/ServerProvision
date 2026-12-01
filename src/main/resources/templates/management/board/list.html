@@ -10,8 +10,8 @@
                       · items         : List<BoardModelResponse> (C3 상세 포함)
     selectId      : Long (nullable)              토글/편집 후 초기 선택 복원
     boardSupports : Map<Long, BoardSupportResponse>        C3 '지원 상태' 행 · C2 '미검증' 표지(S23-2-3, 휴지통 보드는 없음)
-    biosMaterials : Map<Long, BoardBiosMaterialsResponse>  C3 아래 BIOS 자료 표(휴지통 보드는 없음, S23-2-1)
-    flashMessage  : 자료 추가 · 지우기 뒤 PRG flash
+    editBlockReason: String (nullable)                     등록, 수정, 상태 전환을 할 수 없는 등급이면 그 사유
+    flashMessage  : 지원 상태를 바꾼 뒤 PRG flash
     includeDeleted: boolean                      휴지통 모드 여부
 
   CSS: A1 의 miller.css 재사용. 클래스 이름(n-miller-col-names/versions)은
@@ -28,10 +28,15 @@
     <div class="n-page-header">
         <h1 class="n-page-title">메인보드 모델 관리</h1>
         <div class="n-header-actions">
-            <a th:href="@{/management/board/new}"
+            <a th:if="${editBlockReason == null}" th:href="@{/management/board/new}"
                class="n-btn n-btn-primary">+ 메인보드 모델 등록</a>
+            <button th:unless="${editBlockReason == null}" type="button" class="n-btn n-btn-primary" disabled>+ 메인보드 모델 등록</button>
         </div>
     </div>
+
+    <!--/* 등급이 모자라면 이 화면의 등록, 수정, 상태 전환이 모두 같은 사유로 막힌다. 사유는 여기서 한 번만 말하고
+           그 사유로 막힌 버튼은 감싸지 않은 채 비활성으로만 둔다(DESIGN.md 4절 버튼). 지원 승인은 사유가 달라 버튼 곁에 둔다. */-->
+    <div th:if="${editBlockReason != null}" class="n-alert n-alert-info" role="status" th:text="${editBlockReason}">메인보드는 관리자만 등록하거나 바꿀 수 있습니다.</div>
 
     <div th:if="${flashMessage}" class="n-alert n-alert-success" role="status" th:text="${flashMessage}"></div>
 
@@ -96,8 +101,10 @@
                 </button>
                 <!-- S5-5 — C2 내부 + 등록 버튼. -->
                 <div class="n-miller-col-foot">
-                    <a th:href="@{/management/board/new}"
+                    <a th:if="${editBlockReason == null}" th:href="@{/management/board/new}"
                        class="n-btn n-btn-sm n-btn-secondary n-btn-block">+ 메인보드 모델 등록</a>
+                    <button th:unless="${editBlockReason == null}" type="button"
+                            class="n-btn n-btn-sm n-btn-secondary n-btn-block" disabled>+ 메인보드 모델 등록</button>
                 </div>
             </div>
         </div>
@@ -144,7 +151,7 @@
                         </tr>
                         <tr>
                             <th>상태</th>
-                            <td>
+                            <td th:with="lifecycleDenied=${editBlockReason != null}">
                                     <div th:replace="~{fragments/ui/lifecycle-actions :: statusActions(deleted=${board.isDeleted}, enabled=${board.isEnabled}, toggleUrl=@{/management/board/{id}/toggle(id=${board.id})}, blockEnable=false, blockTip=null, toggleTitle=null, selectKey=null, includeDeleted=null)}"></div>
                                 </td>
                         </tr>
@@ -152,7 +159,7 @@
                                조작을 액션 줄에 두면 무엇이 바뀌는지 화면에서 보이지 않아 상태 옆으로 옮겼다. */-->
                         <tr th:unless="${board.isDeleted}">
                             <th>사용 중단 권고</th>
-                            <td>
+                            <td th:with="lifecycleDenied=${editBlockReason != null}">
                                 <div th:replace="~{fragments/ui/lifecycle-actions :: deprecateActions(deprecated=${board.isDeprecated}, deprecateUrl=@{/management/board/{id}/deprecate(id=${board.id})}, undeprecateUrl=@{/management/board/{id}/undeprecate(id=${board.id})}, deprecateConfirm=true, label=|메인보드 모델 '${board.vendor.displayName} ${board.modelName}'|, extra=|하위 BIOS, BMC, 드라이버, 유틸리티에도 함께 사용 중단을 권고합니다.|, blockUndeprecate=false, blockTip=null, undeprecateConfirm=false, resourceType=null, resourceId=null, selectKey=null, includeDeleted=null, badgeOn='사용 중단', btnOn='사용 중단 권고', btnOff='사용 중단 권고 해제')}"></div>
                             </td>
                         </tr>
@@ -163,9 +170,15 @@
                         </tbody>
                     </table>
 
-                    <!-- 수정/삭제/복구 : 우측 정렬 -->
+                    <!--/* 수정, 삭제, 복구, 영구 삭제. 등급이 모자라면 숨기지 않고 비활성으로 둔다. 그 사유는 화면 위 안내 띠가 말한다. */-->
                     <div class="n-form-actions">
-                        <th:block th:unless="${board.isDeleted}">
+                        <th:block th:if="${editBlockReason != null}">
+                            <button type="button" class="n-btn" th:classappend="${board.isDeleted} ? 'n-btn-outline-info' : 'n-btn-secondary'"
+                                    disabled th:text="${board.isDeleted} ? '복구' : '수정'">수정</button>
+                            <button type="button" class="n-btn" th:classappend="${board.isDeleted} ? 'n-btn-danger' : 'n-btn-outline-danger'"
+                                    disabled th:text="${board.isDeleted} ? '영구 삭제' : '삭제'">삭제</button>
+                        </th:block>
+                        <th:block th:if="${editBlockReason == null and !board.isDeleted}">
                             <a th:href="@{/management/board/{id}/edit(id=${board.id})}"
                                class="n-btn n-btn-secondary">수정</a>
                             <!-- MK2 — Deprecated 토글. -->
@@ -179,7 +192,7 @@
                                 <button type="submit" class="n-btn n-btn-outline-danger">삭제</button>
                             </form>
                         </th:block>
-                        <th:block th:if="${board.isDeleted}">
+                        <th:block th:if="${editBlockReason == null and board.isDeleted}">
                             <form th:action="@{/management/board/{id}/restore(id=${board.id})}"
                                   method="post"
                                   data-confirm-restore=""
@@ -206,11 +219,6 @@
                         </th:block>
                     </div>
 
-                    <!--/* S23-2-1 CP7 — BIOS 자료 표와 [BIOS 자료 추가]. 휴지통 보드는 자료를 다루지 않는다. */-->
-                    <th:block th:if="${biosMaterials[board.id] != null}">
-                        <hr class="n-divider">
-                        <th:block th:replace="~{fragments/management/board/bios-materials :: section(materials=${biosMaterials[board.id]})}"></th:block>
-                    </th:block>
 
                 </div>
             </th:block>
@@ -222,9 +230,6 @@
 <!-- S5-6-1 — confirm-purge 만 lazy-load. -->
 <div th:replace="~{fragments/management/confirm-modals :: lazyShell}"></div>
 
-<!--/* S23-2-1 CP7 — BIOS 자료 [삭제] 확인 창. 조각이 prefix 로 매개변수화돼 있어 새 조각 없이 재사용한다(세팅 그룹 삭제 선례). */-->
-<div th:replace="~{fragments/management/confirm-soft-delete :: confirmSoftDeleteModal('confirmMaterialDelete')}"></div>
-<script th:src="@{/management/board/bios-material-delete.js}"></script>
 
 <!-- S5-4 — '삭제된 항목 포함' 토글 시 selectId 등 querystring 보존. -->
 <script th:src="@{/global/list-query.js}"></script>

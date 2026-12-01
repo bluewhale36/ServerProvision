@@ -559,8 +559,6 @@ J3	com/example/serverprovision/maintenance/trash/controller/TrashController.java
 J3	com/example/serverprovision/maintenance/trash/controller/TrashController.java	TrashController#restore(ResourceType,Long,Boolean)
 J3	com/example/serverprovision/maintenance/trash/controller/TrashRetryController.java	TrashRetryController
 J3	com/example/serverprovision/maintenance/trash/controller/TrashSettingsController.java	TrashSettingsController
-J3	com/example/serverprovision/maintenance/trash/dto/response/TrashItemResponse.java	TrashItemResponse
-J3	com/example/serverprovision/maintenance/trash/dto/response/TrashItemResponse.java	TrashItemResponse#purgeBlocked()
 J3	com/example/serverprovision/maintenance/trash/exception/TtlExtensionUnsupportedException.java	TtlExtensionUnsupportedException
 J3	com/example/serverprovision/maintenance/trash/service/TrashTtlExtensionService.java	TrashTtlExtensionService
 J3	com/example/serverprovision/maintenance/trash/service/TrashTtlWorker.java	TrashTtlWorker
@@ -785,7 +783,6 @@ J4	com/example/serverprovision/execution/engine/raid/RaidInventoryParser.java	Ra
 J4	com/example/serverprovision/execution/engine/raid/RaidLedger.java	RaidLedger
 J4	com/example/serverprovision/execution/engine/raid/RaidResultVerifier.java	RaidResultVerifier#takeMatch(List,PlannedVolume)
 J4	com/example/serverprovision/execution/engine/setting/BiosSettingTarget.java	BiosSettingTarget
-J4	com/example/serverprovision/execution/engine/setting/RegistryCheck.java	RegistryCheck
 J4	com/example/serverprovision/execution/engine/setting/step/BeginBmcSettingStep.java	BeginBmcSettingStep
 J4	com/example/serverprovision/execution/engine/setting/step/BeginSettingStep.java	BeginSettingStep
 J4	com/example/serverprovision/execution/engine/windows/InstallBatRenderer.java	InstallBatRenderer#hostOf(String)
@@ -1014,9 +1011,6 @@ J4	com/example/serverprovision/provisioning/assignment/service/plan/RaidPlanner.
 J4	com/example/serverprovision/provisioning/assignment/service/plan/RaidReportedSize.java	RaidReportedSize#parse(String)
 J4	com/example/serverprovision/provisioning/assignment/vo/OwnedPhases.java	OwnedPhases
 J4	com/example/serverprovision/provisioning/biossetting/dto/response/BiosSettingTemplateDetailResponse.java	BiosSettingTemplateDetailResponse.Entry
-J4	com/example/serverprovision/provisioning/biossetting/service/BiosRegistryCapturePortImpl.java	BiosRegistryCapturePortImpl
-J4	com/example/serverprovision/provisioning/biossetting/service/BiosRegistryResolver.java	BiosRegistryResolver
-J4	com/example/serverprovision/provisioning/biossetting/service/BiosTemplateStaleInspector.java	BiosTemplateStaleInspector
 J4	com/example/serverprovision/provisioning/controller/BmcPasswordController.java	BmcPasswordController
 J4	com/example/serverprovision/provisioning/controller/GuestServerPowerRestController.java	GuestServerPowerRestController#targetOf(UUID)
 J4	com/example/serverprovision/provisioning/domain/BiosSetupMenu.java	BiosSetupMenu
@@ -1045,7 +1039,6 @@ J4	com/example/serverprovision/provisioning/setting/enums/WindowsImagePresence.j
 J4	com/example/serverprovision/provisioning/setting/repository/SettingDefinitionRepository.java	SettingDefinitionRepository#findByIdAndIsDeletedTrue(Long)
 J4	com/example/serverprovision/provisioning/setting/service/AssignmentUsageInspector.java	AssignmentUsageInspector
 J4	com/example/serverprovision/provisioning/setting/service/JpaSettingCommandService.java	JpaSettingCommandService#activeDefinition(Long)
-J4	com/example/serverprovision/provisioning/setting/service/JpaSettingQueryService.java	JpaSettingQueryService#collectExecutionWarnings(List)
 J4	com/example/serverprovision/provisioning/setting/service/JpaSettingQueryService.java	JpaSettingQueryService#resolveReferenceNames(List)
 J4	com/example/serverprovision/provisioning/setting/service/SettingCommandService.java	SettingCommandService
 J4	com/example/serverprovision/provisioning/setting/service/SettingQueryService.java	SettingQueryService

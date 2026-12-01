@@ -1,5 +1,6 @@
 package com.example.serverprovision.global.exception;
 
+import org.springframework.security.test.context.support.WithMockUser;
 import com.example.serverprovision.global.trash.service.UserPurgeService;
 import com.example.serverprovision.global.marker.ResourceType;
 import com.example.serverprovision.management.board.controller.BoardModelLifecycleController;
@@ -42,6 +43,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * 단순화하는 순간 이 가드는 다시 아무것도 지키지 못한다.</p>
  */
 @WebMvcTest(controllers = {BoardModelLifecycleController.class, BoardModelMetadataController.class})
+@WithMockUser(roles = "ADMIN")   // BIOS 펌웨어와 메인보드의 상태 변경은 관리자 이상이다(경로 가드)
 class ErrorResponseChannelTest {
 
 	/** 크롬이 document navigation 에 실제로 보내는 Accept. {@code *}{@code /*} 가 섞여 있는 것이 핵심이다. */
@@ -58,7 +60,6 @@ class ErrorResponseChannelTest {
 	@MockitoBean UserPurgeService userPurgeService;   // HF31 — 영구 삭제 단일 진입점
 	@MockitoBean BoardModelMetadataService boardModelMetadataService;
 	@MockitoBean JpaMetamodelMappingContext jpaMetamodelMappingContext;
-	@MockitoBean com.example.serverprovision.provisioning.biossetting.service.BiosMaterialQueryService biosMaterialQueryService;   // S23-2-1 CP7 — 셋째 칸 BIOS 자료 표
 	@MockitoBean com.example.serverprovision.management.board.service.support.BoardSupportQueryService boardSupportQueryService;   // S23-2-3
 
 	/* ═══════════ T1 — 진입 경로(문서 이동)는 HTML 오류 페이지로 수렴한다 ═══════════ */

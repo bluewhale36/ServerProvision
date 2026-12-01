@@ -19,19 +19,15 @@ import org.springframework.transaction.event.TransactionalEventListener;
 public class BmcAccountStandardizationLauncher {
 
     private final BmcAccountStandardizationService standardizationService;
-    private final DiagnoseRegistryCollector registryCollector;
 
     @Async
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onBmcEndpointDiscovered(BmcEndpointDiscoveredEvent event) {
         try {
-            BmcAccountResult result = standardizationService.standardize(event.serverId());
-            if (result.outcome().standardReady()) {
-                registryCollector.collect(event.serverId(), result.target());   // S23-2-4 진단 시점 레지스트리 채집
-            }
+            standardizationService.standardize(event.serverId());
         } catch (Exception e) {
             // 비동기 스레드의 예외는 아무 데도 전파되지 않는다 — 여기서 남기지 않으면 조용히 사라진다.
-            log.error("[bmc-account] {} — 표준화 · 채집 중 예상 밖 실패", event.serverId(), e);
+            log.error("[bmc-account] {} — 표준화 시도 중 예상 밖 실패", event.serverId(), e);
         }
     }
 }

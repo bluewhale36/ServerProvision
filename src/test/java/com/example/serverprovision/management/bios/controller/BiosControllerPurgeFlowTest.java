@@ -1,5 +1,6 @@
 package com.example.serverprovision.management.bios.controller;
 
+import org.springframework.security.test.context.support.WithMockUser;
 import com.example.serverprovision.global.trash.service.UserPurgeService;
 import com.example.serverprovision.global.marker.ResourceType;
 import com.example.serverprovision.global.lifecycle.dto.ResourceListQuery;
@@ -38,11 +39,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         BiosLifecycleController.class,
         BiosMetadataController.class
 })
+@WithMockUser(roles = "ADMIN")   // BIOS 펌웨어와 메인보드의 상태 변경은 관리자 이상이다(경로 가드)
 class BiosControllerPurgeFlowTest {
     @org.springframework.test.context.bean.override.mockito.MockitoBean com.example.serverprovision.global.trash.service.TypedNameVerifier typedNameVerifier;
 
     @Autowired MockMvc mvc;
 
+    @MockitoBean com.example.serverprovision.management.bios.service.approval.BiosFirmwareApprovalQueryService approvalQueryService;
+    @MockitoBean com.example.serverprovision.provisioning.biossetting.service.BiosMaterialQueryService materialQueryService;
     @MockitoBean BiosService biosService;
     @MockitoBean UserPurgeService userPurgeService;   // HF31 — 영구 삭제 단일 진입점
     @MockitoBean com.example.serverprovision.management.bios.service.BiosFirmwareFilePolicy biosFirmwareFilePolicy;
@@ -141,7 +145,7 @@ class BiosControllerPurgeFlowTest {
                 0, 0L,
                 null,
                 com.example.serverprovision.global.marker.IntegrityStatus.NOT_VERIFIED,
-                false, true, false, false, false, false);
+                false, true, false, false, false, false, false);
         var boardWithBios = new com.example.serverprovision.management.bios.dto.response.BoardWithBiosListResponse(
                 3L, com.example.serverprovision.management.board.enums.Vendor.GIGABYTE,
                 "Gigabyte", "MS73-HB1", false,

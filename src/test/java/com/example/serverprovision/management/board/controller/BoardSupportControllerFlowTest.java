@@ -77,10 +77,10 @@ class BoardSupportControllerFlowTest {
 
     @Test
     @WithMockUser(roles = {"SUPER_ADMIN", "ADMIN", "USER"})
-    @DisplayName("409 — 승인 전제 넷(이미 지원 · 비활성 · 제조사 · 자료)과 해제 이미 미검증(BoardSupportConflictException)")
+    @DisplayName("409 — 승인 전제 넷(이미 지원 · 비활성 · 제조사 · 승인된 BIOS 펌웨어)과 해제 이미 미검증(BoardSupportConflictException)")
     void conflicts() throws Exception {
         for (String reason : new String[]{"이미 지원으로 승인된 보드입니다.", "비활성 보드는 지원으로 바꿀 수 없습니다.",
-                "이 제조사는 자동 프로비저닝을 지원하지 않습니다.", "BIOS 레지스트리와 메뉴 자료가 있어야 지원으로 승인할 수 있습니다."}) {
+                "이 제조사는 자동 프로비저닝을 지원하지 않습니다.", "승인된 BIOS 펌웨어가 있어야 지원으로 승인할 수 있습니다."}) {
             willThrow(new BoardSupportConflictException(reason)).given(commandService).approve(eq(5L), any(), any());
             mvc.perform(post("/management/board/5/support/approve").accept(MediaType.APPLICATION_JSON))
                     .andExpect(status().isConflict())

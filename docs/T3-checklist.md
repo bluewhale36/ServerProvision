@@ -55,10 +55,14 @@ U4-1 은 정의서가 **RAID 구성과 디스크 역할을 적는 것**까지만
 - [ ] **통신 다이어그램 반영** (HF20 · 다이어그램 규약): `diagram/guest-provisioning-canvas.html` 에 BMC 통로의 BootOrder PATCH 두 지점과 Windows 착수 Once=Hdd 를 추가.
 - [ ] **정의서 9 의 18차 재실행** (HF20 K-2 재검): K-2 는 17차에서 셸 낙하(G-1) 뒤 수동 개입으로 완주했다. 굽기 + 설정 + RAID + Windows 전 경로를 18차(G-1 보완)로 손대지 않고 완주하는지 한 번 더.
 
-### S23-2-4 — 새 보드 자동 등록 · 진단 시점 레지스트리 채집 (2026-11-22 신설)
+### S23-2-4 — 새 보드 자동 등록 (2026-11-22 신설, 2026-11-30 개정: 진단 시점 채집은 S25-1 에서 걷어냈다)
 - [ ] **새 보드 첫 부팅의 자동 등록**: 카탈로그에 없는 GIGABYTE 모델의 실보드가 PXE 로 부팅하면 콘솔에 `new board model <이름> registered as unverified` 가 보이고, 메인보드 목록에 정규화 이름 · 미검증 · 설명 'PXE 자동 등록' 으로 생기며 진단까지 가는지.
-- [ ] **진단 시점의 레지스트리 응답**: 그 서버의 진단 close 뒤 BMC 계정 표준화가 끝나면 `GET /redfish/v1/Systems/Self/Bios` → `Registries/{AttributeRegistry}` → `Location[0].Uri` 가 응답해 `bios_registry_snapshot` 에 채집본 행(origin CAPTURED)이 생기는지. 지금까지 채집은 설정 단계 · 굽기 확인 때만 돌아, 진단 리눅스로 처음 POST 한 직후에도 BMC 가 레지스트리를 내놓는지는 측정한 적이 없다. 앱 로그 `[registry]` 줄로 판정한다.
-- [ ] **새 모델의 Redfish 이름**: 처음 보는 모델에서도 리소스 ID `Self` 와 OEM 노드 `Oem.GBTChassisOemProperty."Board Serial Number"` 가 같은지. 다르면 신원 확인(R1)이 응답 없음으로 끝나 채집하지 않는다(로그 `BMC 신원 확인 UNREACHABLE`).
+- [ ] **새 모델의 Redfish 이름**: 처음 보는 모델에서도 리소스 ID `Self` 와 OEM 노드 `Oem.GBTChassisOemProperty."Board Serial Number"` 가 같은지. 다르면 신원 확인이 응답 없음으로 끝나 BMC 계정 표준화와 굽기가 진행되지 않는다.
+
+### S25-1 BIOS FW 승인과 자료 연결 (2026-11-30 신설)
+- [ ] **BIOS 설정 직전 대조(저장 없음)**: 실보드에서 BIOS 설정 단계에 들어갈 때 `GET /redfish/v1/Systems/Self/Bios`, `Registries/{AttributeRegistry}`, `Location[0].Uri` 로 받은 속성 JSON 으로 템플릿 값을 대조하는지. 값이 맞으면 종전대로 PATCH 로 가고 `bios_registry_snapshot` 에 새 행이 생기지 않는지(행 수가 설정 전후로 같다). 허용값 밖의 값이 든 템플릿은 PATCH 없이 실패하고 사유에 그 서버의 BIOS 버전이 보이는지. 샌드박스에서는 모의 BMC 로만 확인했다.
+- [ ] **넘긴 메뉴 XML 로 만든 템플릿의 실기 적용**: 운영 전환 때 자료 디렉터리의 메뉴 XML 을 승인 펌웨어마다 넣었다. 그 파일은 그 펌웨어를 구운 서버에서 받았다는 보장이 없다. 전환 뒤 그 펌웨어의 서버에서 편집 화면으로 만든 템플릿이 거절 없이 적용되는지 한 번 본다.
+- [ ] **승인 뒤의 굽기 목표**: 승인된 펌웨어가 굽기 목표가 되고, 새로 등록한 미검증 펌웨어가 순위 1 위인 메인보드에서 그 펌웨어를 건너뛰고 승인된 다음 순위를 굽는지. 승인된 펌웨어가 없는 메인보드에서는 BIOS 굽기를 생략하고 나머지 단계가 진행되는지.
 
 ### S19 — 게스트 채널 인증 (2026-09-15 신설)
 - [ ] **게스트 토큰 인증의 실기 무회귀** (S19-1): 실보드의 진단 에이전트(`X-Guest-Token`) · Windows 완료 보고 · 토큰 번들 서빙 · 펌웨어 ImageURI 가 전용 게스트 체인(401 JSON 거절)에서 종전과 같이 통과하는지. 위조 · 회수 토큰이 404 가 아니라 401 인지(하네스는 401 로 갱신).

@@ -1,5 +1,6 @@
 package com.example.serverprovision.management.bios.controller;
 
+import org.springframework.security.test.context.support.WithMockUser;
 import com.example.serverprovision.global.trash.service.UserPurgeService;
 import com.example.serverprovision.global.lifecycle.dto.ResourceListQuery;
 import org.junit.jupiter.api.DisplayName;
@@ -32,10 +33,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * 컨트롤러 · 바인딩 · 인터셉터 · 템플릿은 실제로 실행된다.</p>
  */
 @WebMvcTest(controllers = {BiosMetadataController.class, BiosLifecycleController.class})
+@WithMockUser(roles = "ADMIN")   // BIOS 펌웨어와 메인보드의 상태 변경은 관리자 이상이다(경로 가드)
 class BiosListQueryFlowTest {
 
     @Autowired MockMvc mvc;
 
+    @MockitoBean com.example.serverprovision.management.bios.service.approval.BiosFirmwareApprovalQueryService approvalQueryService;
+    @MockitoBean com.example.serverprovision.provisioning.biossetting.service.BiosMaterialQueryService materialQueryService;
     @MockitoBean UserPurgeService userPurgeService;   // HF31 — 컨트롤러 의존성(영구 삭제 단일 진입점)
     @MockitoBean com.example.serverprovision.management.bios.service.BiosService biosService;
     @MockitoBean com.example.serverprovision.management.board.service.metadata.BoardModelMetadataService boardModelService;
@@ -106,7 +110,7 @@ class BiosListQueryFlowTest {
                 10L, com.example.serverprovision.management.board.enums.Vendor.GIGABYTE, "Gigabyte", "MS03-CE0", false, 5L, List.of(new com.example.serverprovision.management.bios.dto.response.BiosResponse(
                 5L, 10L, "fw", "F10", "/fw/F10", "startup.nsh", "h", 1, 1L, null,
                 com.example.serverprovision.global.marker.IntegrityStatus.NOT_VERIFIED,
-                true, false, false, false, false, false)))));
+                true, false, false, false, false, false, true)))));
 
         mvc.perform(get("/management/bios?q=ab"))
                 .andExpect(status().isOk())

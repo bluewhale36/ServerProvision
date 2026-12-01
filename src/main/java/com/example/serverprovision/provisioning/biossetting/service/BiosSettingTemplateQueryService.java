@@ -62,9 +62,8 @@ public class BiosSettingTemplateQueryService {
     }
 
     /**
-     * 작성 랜딩의 보드 카드 — BoardModel 실데이터(soft-delete 제외). BIOS 자료(레지스트리 · 메뉴 자료) 미보유 보드는
-     * {@code catalogAvailable=false} 로 내려 UI 가 카드를 disabled(1차 차단)한다. 판정은 편집기 404 안전망과 같은
-     * {@link BiosRegistryResolver#available}.
+     * 작성 화면의 보드 카드. 휴지통 보드는 뺀다. 승인된 BIOS 펌웨어가 없는 보드는 {@code catalogAvailable=false} 로 내려
+     * 화면이 카드를 비활성으로 둔다. 판정은 편집 화면의 404 안전망과 같은 {@link BiosRegistryResolver#available} 이다.
      */
     public List<BiosSettingBoardCardResponse> findBoards() {
         return boardModelRepository.findAllByIsDeletedFalseOrderByVendorAscCreatedAtDesc().stream()
@@ -165,7 +164,6 @@ public class BiosSettingTemplateQueryService {
                 template.getCreatedAt(), template.getUpdatedAt(),
                 menu == null,
                 resolved == null ? null : resolved.label(),
-                resolved != null && resolved.source().isTarget(),
                 groups.entrySet().stream()
                         .map(g -> new BiosSettingTemplateDetailResponse.Group(g.getKey(), List.copyOf(g.getValue())))
                         .toList(),
@@ -189,8 +187,8 @@ public class BiosSettingTemplateQueryService {
     }
 
     /**
-     * 상세는 자료가 없어도 degraded(전건 stale 경고 행)로 보여준다. 판정은 편집기 가드 · 보드 카드와 같은
-     * {@link BiosRegistryResolver#available} 이다(S23-2-1, 종전 파일 경로의 IO 실패 500 이 사라졌다).
+     * 상세는 승인된 펌웨어가 없어도 저장값 전부를 경고 행으로 보여 준다. 판정은 편집 화면의 가드, 보드 카드와 같은
+     * {@link BiosRegistryResolver#available} 이다.
      */
     private ResolvedBiosRegistry resolveOrNull(BoardModel board) {
         return registryResolver.available(board) ? registryResolver.resolve(board) : null;

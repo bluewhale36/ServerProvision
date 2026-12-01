@@ -8,7 +8,7 @@
                · boardModelId     : Long   (편집기 진입 URL 의 path variable)
                · modelName        : String (카드 주 표기)
                · vendor           : String (카드 보조 표기)
-               · catalogAvailable : boolean — BIOS 자료(레지스트리와 메뉴 자료) 보유 여부(S23-2-1)
+               · catalogAvailable : boolean — 승인된 BIOS 펌웨어가 있는가(편집 화면은 그 펌웨어의 자료로 열린다)
 
   catalogAvailable=true  → 카드 클릭 시 /provisioning/bios-setting/new/{boardModelId} 작성 편집기로 진입.
   catalogAvailable=false → 카드 disabled + tooltip (UI 1차 차단) — direct GET 은 로더의
@@ -34,19 +34,19 @@
 
     <div class="bios-board-grid" th:unless="${#lists.isEmpty(boards)}">
         <th:block th:each="board : ${boards}">
-            <!-- 자료 보유 — 편집기 진입 -->
+            <!-- 승인된 펌웨어 있음 — 편집기 진입 -->
             <a th:if="${board.catalogAvailable}" class="bios-board-card"
                th:href="@{/provisioning/bios-setting/new/{id}(id=${board.boardModelId})}">
                 <span class="bios-board-key" th:text="${board.modelName}">MS74-HB0</span>
                 <span class="n-note" th:text="${board.supported} ? ${board.vendor} : |${board.vendor}, 미검증|">GIGABYTE</span>
                 <span class="bios-board-go">템플릿 작성 ▶</span>
             </a>
-            <!-- 카탈로그 미보유 — disabled 카드(UI 1차 차단). 막힌 사유는 카드 안의 'BIOS 자료 미비' 가 늘 보이며 말한다(S23-2-1).
+            <!-- 승인된 펌웨어 없음 — disabled 카드(UI 1차 차단). 막힌 사유는 카드 안의 'BIOS 펌웨어 미승인' 이 늘 보이며 말한다.
                  R21-1 — 종전의 감싸개 말풍선은 걷었다. 사유가 카드 아래 글자로 서면 격자의 카드 높이가 갈리고 같은 사실을 두 번 말한다. -->
             <span th:unless="${board.catalogAvailable}" class="bios-board-card n-btn-disabled" aria-disabled="true">
                 <span class="bios-board-key" th:text="${board.modelName}">MS74-HB0</span>
                 <span class="n-note" th:text="${board.supported} ? ${board.vendor} : |${board.vendor}, 미검증|">GIGABYTE</span>
-                <span class="bios-board-go">BIOS 자료 미비</span>
+                <span class="bios-board-go">BIOS 펌웨어 미승인</span>
             </span>
         </th:block>
     </div>
