@@ -239,6 +239,22 @@ class AgentReportServiceTest {
     }
 
     @Test
+    @DisplayName("openStep — 결손 대기 중인 서버의 같은 phase step → AgentReportRejected(409) + 원장 미오염 + 대기 유지")
+    void openStep_holding_rejected() {
+        GuestServer g = stubGuest();
+        ProvisioningProgress p = progress(g, false, ProvisioningPhaseStep.BIOS_UPDATING);
+        p.start(T);
+        p.holdForShortage(T);                                                               // 진입 게이트가 대기로 들여보낸 상태
+        given(provisioningProgressRepository.findByGuestServer_Id(g.getId())).willReturn(Optional.of(p));
+
+        assertThatThrownBy(() -> service.openStep(GUEST, ProvisioningPhaseStep.BMC_UPDATING))      // 같은 phase 의 step
+                .isInstanceOf(AgentReportRejectedException.class).hasMessageContaining("결손 대기");
+        verify(provisioningHistoryRecorder, never()).openRunning(any(), any(), any());   // 원장 미오염
+        assertThat(p.isHolding()).isTrue();                                                // 대기 유지
+        assertThat(p.getCurrentStep()).isEqualTo(ProvisioningPhaseStep.BIOS_UPDATING);     // 커서 불변
+    }
+
+    @Test
     @DisplayName("R13 미개시 진단 창 — 미개시 + 진단 커서 openStep 수리: 원장 open + 커서 이동")
     void openStep_notStarted_diagnosticWindow_accepted() {
         GuestServer g = stubGuest();

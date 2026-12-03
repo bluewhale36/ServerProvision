@@ -86,6 +86,10 @@ public class AgentReportService {
         if (stepCode.getPhaseType() != progress.currentPhase()) {
             throw AgentReportRejectedException.phaseMismatch(server.getId(), stepCode, progress.getCurrentStep());
         }
+        // 결손 대기 중에는 받지 않는다. 받으면 대기가 진입 게이트를 거치지 않고 풀린다.
+        if (progress.isHolding()) {
+            throw AgentReportRejectedException.holding(server.getId(), stepCode);
+        }
         LocalDateTime now = LocalDateTime.now();
         ProvisioningHistory step = provisioningHistoryRecorder.openRunning(server, stepCode, now);
         progress.positionAt(stepCode, now);

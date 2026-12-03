@@ -352,6 +352,56 @@ class FlashStepExecutionTest {
         verify(cursorAdvancer, never()).advanceOrComplete(any(), any(), any());
     }
 
+    // ---- 결손 대기 중에는 워커가 손대지 않는다 -----------------------------------
+
+    @Test
+    @DisplayName("결손 대기 — 한 축이 차단이고 다른 축이 선택이어도 워커 주기는 커서 · 원장 · 전원 · 굽기 요청을 건드리지 않는다")
+    void holding_cycleTouchesNothing() {
+        ProvisioningProgress progress = started();
+        progress.holdForShortage(T);
+        FirmwareResolution biosBlockedBmcSelected = new FirmwareResolution(
+                AxisResolution.of(FirmwareAxisReason.SIGNATURE_INVALID),
+                AxisResolution.selected(2L, "13.06.27", "/opt/fw/bmc.ima_enc"));
+        FlashContext ctx = new FlashContext(server(), progress, detail(), List.of(), biosBlockedBmcSelected,
+                provider, T.plusSeconds(10));
+
+        runCycle(ctx);
+
+        assertThat(progress.isHolding()).isTrue();
+        assertThat(progress.getLastTransitionAt()).isEqualTo(T);   // 대기 시한의 기점은 대기에 들어간 시각 그대로다
+        verify(recorder, never()).recordInstant(any(), any(), any(), any(), any());
+        verify(powerService, never()).reset(any(), any());
+        verify(provider, never()).startFlash(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("결손 대기 해소 — 게이트가 대기를 푼 뒤의 주기에서 착수하고, 굽기보다 전원 차단이 먼저다")
+    void resumedFromHold_beginsWithPowerOff() {
+        ProvisioningProgress progress = started();
+        progress.holdForShortage(T);
+        progress.resumeFromHold(T.plusSeconds(30));
+        FlashContext ctx = new FlashContext(server(), progress, detail(), List.of(), ready(), provider,
+                T.plusSeconds(40));
+
+        runCycle(ctx);
+
+        verify(powerService).reset(any(), eq(RedfishResetType.FORCE_OFF));
+        verify(provider, never()).startFlash(any(), any(), any());   // 굽기 요청은 다음 주기의 5행이 낸다
+    }
+
+    /** 워커의 한 주기 — 실제 행 일곱 개를 순서대로 물어 처음 맞는 행을 실행한다. */
+    private void runCycle(FlashContext ctx) {
+        new FlashStepRegistry(List.of(
+                new SkipOutOfWindowStep(),
+                new PollFlashTaskStep(timeoutPolicy, ledger, tokenRegistry, observations, progressBoard),
+                new SkipUnreadyStep(),
+                new BeginFlashStep(guard, powerService, ledger),
+                new FlashAxisStep(guard, tokenRegistry, ledger),
+                new PowerOnStep(guard, powerService, timeoutPolicy, ledger),
+                new VerifyFlashStep(guard, cursorAdvancer, ledger)))
+                .firstMatching(ctx).ifPresent(step -> step.execute(ctx));
+    }
+
     // ---- 픽스처 --------------------------------------------------------------
 
     private String metaOf(ProvisioningStatus status) {

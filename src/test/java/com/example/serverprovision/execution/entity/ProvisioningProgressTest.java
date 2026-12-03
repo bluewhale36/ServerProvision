@@ -364,6 +364,19 @@ class ProvisioningProgressTest {
         assertThat(p.getCurrentStep()).isEqualTo(ProvisioningPhaseStep.DIAGNOSTIC_BOOTING);
     }
 
+    @Test
+    @DisplayName("positionAt — 결손 대기 중에는 거부 : 대기는 resumeFromHold 로만 풀리고 시한 기점이 흔들리지 않는다")
+    void position_whileHolding_rejected() {
+        ProvisioningProgress p = started();
+        p.advanceToEntry(ProvisioningPhaseStep.BIOS_UPDATING, T1);
+        p.holdForShortage(T1);
+
+        assertThatThrownBy(() -> p.positionAt(ProvisioningPhaseStep.BIOS_UPDATING, T1.plusMinutes(1)))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(p.isHolding()).isTrue();
+        assertThat(p.getLastTransitionAt()).isEqualTo(T1);
+    }
+
     // ==== currentPhase 파생 (ES-2 D3 — 정보 손실 없음) ==========================
 
     @Test
