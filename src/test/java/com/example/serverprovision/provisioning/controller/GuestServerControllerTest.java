@@ -661,4 +661,79 @@ class GuestServerControllerTest {
                 .andExpect(content().string(containsString("잠긴 사유는 정의서 목록에서 확인할 수 있습니다")))
                 .andExpect(content().string(not(containsString("모두 다른 메인보드를 요구합니다"))));
     }
+
+    // ==== S25-4 — 펌웨어 갱신 계획의 BIOS 설정 사유와, 끝난 단계에는 계획을 그리지 않는 것 ====
+
+    private static final String BIOS_SETTING_BLOCK =
+            "BIOS 세팅 템플릿(표준 BIOS)이 구울 BIOS 펌웨어(F47)를 기준이나 호환으로 두지 않습니다. 템플릿에 호환 펌웨어로 추가해야 합니다.";
+
+    /** 펌웨어 업데이트와 펌웨어 설정이 계획에 든 서버. 커서 단계, 개시 여부, 대기 여부를 정한다. */
+    private GuestServerDetailResponse detailWithBlockedFirmwarePlan(UUID id, ProvisioningPhase cursor, boolean started,
+                                                                   boolean holding) {
+        given(assignmentQueryService.plannedPhasesOf(id)).willReturn(new AssignmentPlanResponse(true, "표준 정의서",
+                started ? com.example.serverprovision.provisioning.assignment.enums.AssignmentState.ACTIVE_CONSUMED
+                        : com.example.serverprovision.provisioning.assignment.enums.AssignmentState.ACTIVE_UNCONSUMED,
+                null, null,
+                List.of(ProvisioningPhase.DIAGNOSE_LINUX, ProvisioningPhase.FIRMWARE_UPDATING, ProvisioningPhase.FIRMWARE_SETTING)));
+        var plan = new GuestServerDetailResponse.FirmwarePlan(
+                com.example.serverprovision.execution.engine.phase.ReadinessGrade.BLOCKED,
+                new GuestServerDetailResponse.FirmwarePlan.Axis(false, null, "BIOS: " + BIOS_SETTING_BLOCK),
+                new GuestServerDetailResponse.FirmwarePlan.Axis(true, "13.06.27", "BMC 13.06.27 적용 예정"),
+                holding, holding ? 2879L : 0L);
+        return new GuestServerDetailResponse(
+                id, "web-01", "RE2108", "RE2108X", UUID.randomUUID(), "464331aabbcc", null, "memo",
+                GuestServerStatus.REGISTERED, null, LocalDateTime.now(), LocalDateTime.now(),
+                null,
+                new GuestServerDetailResponse.Inventory(Vendor.GIGABYTE, 3L, "MS73-HB1-000", "GB-001",
+                        DiscoveryStage.DIAGNOSTIC_ENRICHED, null, null, null, null, null, List.of()),
+                List.of(),
+                new GuestServerDetailResponse.Progress(cursor, LocalDateTime.now(), started ? LocalDateTime.now() : null,
+                        null, null, null, !started, started, false, false, false),
+                plan, null, null, null,
+                null,
+                List.of(),
+                List.of());
+    }
+
+    @Test
+    @DisplayName("S25-4 — 대기 중인 서버의 상세는 경보 띠와 함께 갱신 계획의 BIOS 줄에 사유 문장을 보인다")
+    void detail_holdingServerShowsBiosSettingBlockOnPlan() throws Exception {
+        UUID id = UUID.randomUUID();
+        GuestServerDetailResponse detail = detailWithBlockedFirmwarePlan(id, ProvisioningPhase.FIRMWARE_UPDATING, true, true);
+        given(queryService.findDetail(id)).willReturn(detail);
+
+        mvc.perform(get("/provisioning/server/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("펌웨어 자원 대기")))
+                .andExpect(content().string(containsString("대기 잔여 2879분")))
+                .andExpect(content().string(containsString("펌웨어 갱신 계획")))
+                .andExpect(content().string(containsString("BIOS: " + BIOS_SETTING_BLOCK)))
+                .andExpect(content().string(containsString("BMC 13.06.27 적용 예정")));
+    }
+
+    @Test
+    @DisplayName("S25-4 — 개시 전 서버의 갱신 계획도 같은 사유 문장을 보인다(개시 버튼의 사유와 같은 판정이다)")
+    void detail_unstartedServerShowsBiosSettingBlockOnPlan() throws Exception {
+        UUID id = UUID.randomUUID();
+        GuestServerDetailResponse detail = detailWithBlockedFirmwarePlan(id, ProvisioningPhase.DIAGNOSE_LINUX, false, false);
+        given(queryService.findDetail(id)).willReturn(detail);
+
+        mvc.perform(get("/provisioning/server/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("BIOS: " + BIOS_SETTING_BLOCK)))
+                .andExpect(content().string(not(containsString("펌웨어 자원 대기"))));
+    }
+
+    @Test
+    @DisplayName("S25-4 — 펌웨어 업데이트 단계를 마친 서버의 상세에는 갱신 계획을 그리지 않는다")
+    void detail_firmwarePlanHiddenAfterPhaseDone() throws Exception {
+        UUID id = UUID.randomUUID();
+        GuestServerDetailResponse detail = detailWithBlockedFirmwarePlan(id, ProvisioningPhase.FIRMWARE_SETTING, true, false);
+        given(queryService.findDetail(id)).willReturn(detail);
+
+        mvc.perform(get("/provisioning/server/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(content().string(not(containsString("펌웨어 갱신 계획"))))
+                .andExpect(content().string(not(containsString(BIOS_SETTING_BLOCK))));
+    }
 }

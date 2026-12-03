@@ -12,7 +12,9 @@ import com.example.serverprovision.provisioning.biossetting.vo.BiosTemplateFitne
 import com.example.serverprovision.provisioning.biossetting.vo.ResolvedBiosRegistry;
 import com.example.serverprovision.provisioning.domain.BiosAttribute;
 import com.example.serverprovision.provisioning.domain.vo.BiosAttributeName;
+import com.example.serverprovision.provisioning.exception.BiosResourceLoadException;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,6 +30,7 @@ import java.util.function.Function;
  * 템플릿과 BIOS 펌웨어 사이의 판정 한 곳. 어느 펌웨어를 기준이나 호환으로 삼을 수 있는지와,
  * 템플릿의 값이 그 펌웨어에 맞는지를 정한다. 선택지의 비활성 사유, 판정 미리 보기, 저장 가드, 할당과 개시의 판정이 함께 부른다.
  */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class BiosTemplateFirmwarePolicy {
@@ -81,17 +84,24 @@ public class BiosTemplateFirmwarePolicy {
     }
 
     /**
-     * 그 값을 그 펌웨어 위에 적용해도 되는지의 사실. 선언, 자료, 값 순으로 본다. 할당과 개시, 정의서 화면의 경고가 함께 부른다.
+     * 그 값을 그 펌웨어 위에 적용해도 되는지의 사실. 선언, 자료, 값 순으로 본다. 할당과 개시, 굽기 직전의 판정과 정의서 화면의
+     * 경고가 함께 부른다. 예외를 내지 않는다. 굽기 직전의 판정은 굽기 워커 안에서 돌아, 예외가 나면 주기마다 되풀이된다.
      *
-     * @param values 적용할 값. 할당은 템플릿의 지금 값을, 개시는 할당할 때 복사해 둔 값을 넘긴다
+     * @param values 적용할 값. 할당은 템플릿의 지금 값을, 개시와 굽기 직전은 할당할 때 복사해 둔 값을 넘긴다
      */
     @Transactional(readOnly = true)
     public BiosTemplateFitness fitnessOf(BiosSettingTemplate template, BiosSettingValues values, BoardBIOS target) {
         if (!template.isBase(target) && !template.isCompatible(target)) {
             return BiosTemplateFitness.undeclared();
         }
-        return registryResolver.materialsOf(target)
-                .map(ResolvedBiosRegistry::registry)
+        Optional<ResolvedBiosRegistry> materials;
+        try {
+            materials = registryResolver.materialsOf(target);
+        } catch (BiosResourceLoadException unreadable) {
+            log.debug("[bios-template] BIOS 자료를 읽을 수 없습니다. biosId={}, 사유={}", target.getId(), unreadable.getMessage());
+            return BiosTemplateFitness.unreadableMaterials();
+        }
+        return materials.map(ResolvedBiosRegistry::registry)
                 .map(registry -> BiosTemplateFitness.compared(values.staleAgainst(registry).stream()
                         .map(stale -> stale.lineIn(registry))
                         .toList()))
@@ -107,15 +117,15 @@ public class BiosTemplateFirmwarePolicy {
     public Optional<String> blockReason(BiosSettingTemplate template, BiosSettingValues values, BoardBIOS target,
                                         Function<String, String> mismatchSentence) {
         BiosTemplateFitness fitness = fitnessOf(template, values, target);
-        if (!fitness.declared()) {
-            return Optional.of(NOT_DECLARED_PATTERN.replace("{1}", target.getVersion()).replace("{0}", template.getName()));
-        }
-        if (!fitness.materialsPresent()) {
-            return Optional.of("구울 BIOS 펌웨어(" + target.getVersion() + ")의 BIOS 자료가 없어 값을 확인할 수 없습니다.");
-        }
-        return fitness.mismatchLines().isEmpty()
-                ? Optional.empty()
-                : Optional.of(mismatchSentence.apply(String.join(LINE_SEPARATOR, fitness.mismatchLines())));
+        String version = target.getVersion();
+        return switch (fitness.verdict()) {
+            case UNDECLARED -> Optional.of(NOT_DECLARED_PATTERN.replace("{1}", version).replace("{0}", template.getName()));
+            case NO_MATERIALS -> Optional.of("구울 BIOS 펌웨어(" + version + ")의 BIOS 자료가 없어 값을 확인할 수 없습니다.");
+            case UNREADABLE_MATERIALS -> Optional.of("구울 BIOS 펌웨어(" + version + ")의 BIOS 자료를 읽을 수 없어 값을 확인할 수 없습니다.");
+            case COMPARED -> fitness.mismatchLines().isEmpty()
+                    ? Optional.empty()
+                    : Optional.of(mismatchSentence.apply(String.join(LINE_SEPARATOR, fitness.mismatchLines())));
+        };
     }
 
     /** 템플릿의 지금 값을 그 펌웨어에 적용할 수 없는 사유. 할당 판정과 정의서 상세의 경고가 함께 쓴다. */

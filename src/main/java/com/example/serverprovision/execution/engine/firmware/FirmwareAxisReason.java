@@ -35,7 +35,19 @@ public enum FirmwareAxisReason {
     SIGNATURE_INVALID(AxisOutcome.BLOCKED, "펌웨어 파일이 변조됐거나 손상돼 쓸 수 없습니다(무결성 표식 불일치)",
             "펌웨어 파일이 변조됐거나 손상됐습니다."),
     BOARD_MISMATCH(AxisOutcome.BLOCKED, "정의서가 지정한 메인보드가 이 서버의 보드와 다릅니다",
-            "정의서가 지정한 메인보드가 이 서버의 메인보드와 다릅니다.");
+            "정의서가 지정한 메인보드가 이 서버의 메인보드와 다릅니다."),
+
+    /**
+     * BIOS 설정이 뒤따르는 할당인데 그 설정을 적용할 BIOS 펌웨어를 구울 수 없다. 구울 수 없는 경우와 템플릿이 그 펌웨어와
+     * 맞지 않는 경우를 함께 덮는다. 무엇이 왜 그런지는 판정한 쪽이 지은 문장이 말하고, 아래 문장은 그 문장이 없을 때만 쓴다.
+     */
+    BIOS_SETTING_BLOCKED(AxisOutcome.BLOCKED, "BIOS 설정을 적용할 BIOS 펌웨어를 구울 수 없습니다",
+            "BIOS 설정을 적용할 BIOS 펌웨어를 구울 수 없습니다.") {
+        @Override
+        public boolean skippableAfterStart() {
+            return false;
+        }
+    };
 
     private final AxisOutcome outcome;
     private final String userMessage;
@@ -45,4 +57,12 @@ public enum FirmwareAxisReason {
      * {@link #userMessage} 는 결과(건너뜀, 쓸 수 없음)까지 말하므로 막는 자리의 문장과 부딪힌다.
      */
     private final String cause;
+
+    /**
+     * 굽기에 착수한 뒤 이 사유를 만났을 때 그 펌웨어의 굽기만 건너뛰어도 되는가.
+     * 뒤 단계가 그 굽기에 기대는 사유만 아니라고 답한다. 그 경우 건너뛰면 구워지지 않은 펌웨어 위에서 뒤 단계가 돈다.
+     */
+    public boolean skippableAfterStart() {
+        return true;
+    }
 }

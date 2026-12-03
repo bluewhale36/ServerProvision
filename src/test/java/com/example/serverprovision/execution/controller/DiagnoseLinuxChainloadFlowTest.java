@@ -191,6 +191,35 @@ class DiagnoseLinuxChainloadFlowTest {
     }
 
     @Test
+    @DisplayName("BIOS 설정이 걸린 차단 — BMC 를 구울 수 있어도 대기 스크립트를 받고, 콘솔 요약에는 사유 코드만 실린다. 풀리면 다음 폴링이 대기를 푼다")
+    void firmwarePhase_biosSettingBlock_holdsThenResumes() throws Exception {
+        var bmc = com.example.serverprovision.execution.engine.firmware.AxisResolution.selected(2L, "13.06.27", "/tmp/fw/13.06.27.img");
+        given(firmwareResolutionProvider.resolveFor(org.mockito.ArgumentMatchers.any()))
+                .willReturn(java.util.Optional.of(new com.example.serverprovision.execution.engine.firmware.FirmwareResolution(
+                        com.example.serverprovision.execution.engine.firmware.AxisResolution.of(
+                                com.example.serverprovision.execution.engine.firmware.FirmwareAxisReason.BIOS_SETTING_BLOCKED,
+                                "BIOS 세팅 템플릿(표준 BIOS)이 구울 BIOS 펌웨어(F47)를 기준이나 호환으로 두지 않습니다. 템플릿에 호환 펌웨어로 추가해야 합니다."),
+                        bmc)));
+        ProvisioningProgress progress = startedFirmwareProgress();
+
+        boot(progress)
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("waiting for resources: BIOS=BIOS_SETTING_BLOCKED BMC=13.06.27")))
+                .andExpect(content().string(org.hamcrest.Matchers.not(containsString("템플릿"))));   // 문장은 게스트 콘솔에 싣지 않는다
+        org.assertj.core.api.Assertions.assertThat(progress.isHolding()).isTrue();
+
+        // 템플릿에 호환 펌웨어를 추가해 판정이 풀렸다
+        given(firmwareResolutionProvider.resolveFor(org.mockito.ArgumentMatchers.any()))
+                .willReturn(java.util.Optional.of(new com.example.serverprovision.execution.engine.firmware.FirmwareResolution(
+                        com.example.serverprovision.execution.engine.firmware.AxisResolution.selected(1L, "F47", "/tmp/fw/F47.img"), bmc)));
+
+        boot(progress)
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("firmware plan: BIOS=F47 BMC=13.06.27")));
+        org.assertj.core.api.Assertions.assertThat(progress.isHolding()).isFalse();
+    }
+
+    @Test
     @DisplayName("E2-1-b 건너뜀 — 한 축 결손(DEGRADED)은 대기가 아니라 진행")
     void firmwarePhase_degraded_proceeds() throws Exception {
         given(firmwareResolutionProvider.resolveFor(org.mockito.ArgumentMatchers.any()))

@@ -4,6 +4,7 @@ import com.example.serverprovision.execution.engine.ProvisioningHistoryRecorder;
 import com.example.serverprovision.execution.entity.GuestServer;
 import com.example.serverprovision.execution.enums.ProvisioningPhaseStep;
 import com.example.serverprovision.execution.enums.ProvisioningStatus;
+import com.example.serverprovision.execution.entity.ProvisioningHistory;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -52,5 +53,12 @@ class FlashLedgerTest {
         assertThat(FlashLedger.isPhaseLevel(FlashLedger.RETURN_TIMEOUT)).isTrue();
         assertThat(FlashLedger.isPhaseLevel(FlashLedger.FLASH_COMPLETED)).isFalse();
         assertThat(FlashLedger.isPhaseLevel(null)).isFalse();
+    }
+
+    @Test
+    @DisplayName("isPhaseLevel — 자원 대기 시한 만료도 단계 수준 사건이다(굽기를 시작하기 전의 실패라 어느 펌웨어의 결과도 아니다)")
+    void holdTtlExpiryIsPhaseLevel() {
+        assertThat(FlashLedger.isPhaseLevel(ProvisioningHistory.HOLD_TTL_ORIGIN)).isTrue();
+        assertThat(FlashLedger.isPhaseLevel(FlashLedger.RESOLVE_BLOCKED)).isFalse();   // 착수한 뒤의 그 줄의 실패는 그 줄의 결과다
     }
 }

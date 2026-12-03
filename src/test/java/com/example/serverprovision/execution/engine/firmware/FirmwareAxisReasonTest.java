@@ -32,7 +32,16 @@ class FirmwareAxisReasonTest {
                 FirmwareAxisReason.FILE_MISSING, "펌웨어 파일을 찾을 수 없습니다.",
                 FirmwareAxisReason.MARKER_MISSING, "펌웨어 파일의 무결성 표식이 없습니다.",
                 FirmwareAxisReason.SIGNATURE_INVALID, "펌웨어 파일이 변조됐거나 손상됐습니다.",
-                FirmwareAxisReason.BOARD_MISMATCH, "정의서가 지정한 메인보드가 이 서버의 메인보드와 다릅니다."));
+                FirmwareAxisReason.BOARD_MISMATCH, "정의서가 지정한 메인보드가 이 서버의 메인보드와 다릅니다.",
+                FirmwareAxisReason.BIOS_SETTING_BLOCKED, "BIOS 설정을 적용할 BIOS 펌웨어를 구울 수 없습니다."));
+    }
+
+    @Test
+    @DisplayName("착수한 뒤 건너뛸 수 없는 사유는 BIOS 설정이 걸린 것 하나뿐이고, 그 사유의 등급은 차단이다")
+    void onlyBiosSettingBlockIsUnskippableAfterStart() {
+        assertThat(Arrays.stream(FirmwareAxisReason.values()).filter(reason -> !reason.skippableAfterStart()))
+                .containsExactly(FirmwareAxisReason.BIOS_SETTING_BLOCKED);
+        assertThat(FirmwareAxisReason.BIOS_SETTING_BLOCKED.getOutcome()).isEqualTo(AxisResolution.AxisOutcome.BLOCKED);
     }
 
     @ParameterizedTest

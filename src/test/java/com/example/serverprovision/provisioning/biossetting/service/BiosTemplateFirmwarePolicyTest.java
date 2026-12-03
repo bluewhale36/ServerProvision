@@ -20,6 +20,7 @@ import com.example.serverprovision.provisioning.domain.vo.BiosAttributeName;
 import com.example.serverprovision.provisioning.domain.vo.BiosAttributeValue;
 import com.example.serverprovision.provisioning.domain.vo.BiosEnumOption;
 import com.example.serverprovision.provisioning.domain.vo.PasswordLength;
+import com.example.serverprovision.provisioning.exception.BiosResourceLoadException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -326,8 +327,7 @@ class BiosTemplateFirmwarePolicyTest {
 
         BiosTemplateFitness frozen = policy.fitnessOf(template, values("TurboMode", "Disabled", "Gone0001", "x"), f32);
 
-        assertThat(frozen.declared()).isTrue();
-        assertThat(frozen.materialsPresent()).isTrue();
+        assertThat(frozen.verdict()).isEqualTo(BiosTemplateFitness.Verdict.COMPARED);
         assertThat(frozen.mismatchLines()).containsExactly(
                 "Turbo Mode TurboMode Disabled(허용 값: Enable, Disable)",
                 "Gone0001 이 BIOS 에 없는 항목");
@@ -341,9 +341,23 @@ class BiosTemplateFirmwarePolicyTest {
 
         BiosTemplateFitness fitness = policy.fitnessOf(template, template.getValues(), f32);
 
+        assertThat(fitness.verdict()).isEqualTo(BiosTemplateFitness.Verdict.NO_MATERIALS);
         assertThat(fitness.declared()).isTrue();
-        assertThat(fitness.materialsPresent()).isFalse();
         assertThat(fitness.fits()).isFalse();
+    }
+
+    @Test
+    @DisplayName("적용: 그 펌웨어의 자료를 읽을 수 없으면 예외를 내지 않고 읽을 수 없다고 답한다. 사유의 문장도 그렇게 말한다")
+    void fitness_unreadableMaterials_answersInsteadOfThrowing() {
+        BiosSettingTemplate template = template(1L, "표준 BIOS", f31, values("TurboMode", "Disable"), f32);
+        given(registryResolver.materialsOf(f32)).willThrow(new BiosResourceLoadException("BIOS 자료 해석 실패"));
+
+        BiosTemplateFitness fitness = policy.fitnessOf(template, template.getValues(), f32);
+
+        assertThat(fitness.verdict()).isEqualTo(BiosTemplateFitness.Verdict.UNREADABLE_MATERIALS);
+        assertThat(fitness.fits()).isFalse();
+        assertThat(policy.blockReason(template, template.getValues(), f32, lines -> "값: " + lines))
+                .contains("구울 BIOS 펌웨어(F32)의 BIOS 자료를 읽을 수 없어 값을 확인할 수 없습니다.");
     }
 
     @Test

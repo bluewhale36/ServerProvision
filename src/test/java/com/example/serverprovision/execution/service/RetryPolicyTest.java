@@ -62,6 +62,18 @@ class RetryPolicyTest {
     }
 
     @Test
+    @DisplayName("착수한 뒤 건너뛸 수 없는 펌웨어를 구울 수 없게 된 실패 → 차단 (전원을 끈 뒤라 재시도하면 진입 판정 없이 워커만 돈다)")
+    void resolveBlockedAfterStart_isBlocked() {
+        ProvisioningProgress progress = failedAt(ProvisioningPhaseStep.BIOS_UPDATING);
+        List<ProvisioningHistory> history = List.of(
+                failureRow(ProvisioningPhaseStep.BIOS_UPDATING, ProvisioningHistory.flashOutcomeMeta(FlashLedger.RESOLVE_BLOCKED,
+                        "BIOS: BIOS 설정에 앞서 구울 BIOS 펌웨어를 쓸 수 없습니다. 펌웨어 파일을 찾을 수 없습니다.")));
+
+        assertThat(retryPolicy.isBlocked(progress, history)).isTrue();
+        assertThat(retryPolicy.isRetryable(progress, history)).isFalse();
+    }
+
+    @Test
     @DisplayName("자원 결손 시한 만료 → 차단하지 않는다 : 굽지 않은 실패라 자원을 되살리면 재개할 수 있다(F-1)")
     void shortageTimeout_isRetryable() {
         ProvisioningProgress progress = failedAt(ProvisioningPhaseStep.BIOS_UPDATING);

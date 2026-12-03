@@ -799,7 +799,7 @@
                      th:open="${entry.expanded()}"
                      th:with="phaseName=${entry.phase.name()},
                               hasBody=${(phaseName == 'DIAGNOSE_LINUX' and server.inventory != null)
-                                        or (phaseName == 'FIRMWARE_UPDATING' and (server.firmwarePlan != null or server.firmwareFlash != null))
+                                        or (phaseName == 'FIRMWARE_UPDATING' and ((server.firmwarePlan != null and entry.runState.name() != 'DONE') or server.firmwareFlash != null))
                                         or (phaseName == 'FIRMWARE_SETTING' and server.firmwareSetting != null)
                                         or (phaseName == 'RAID_CONFIGURATION' and (server.raidPlan != null or !#lists.isEmpty(server.raidVolumes)))
                                         or (phaseName == 'OS_INSTALLING' and server.osInstall != null)
@@ -868,7 +868,8 @@
                         <!-- 펌웨어 업데이트 — 계획(E2-1-b) · 집행(E2-2 · E2-4) -->
                         <th:block th:case="'FIRMWARE_UPDATING'">
                             <!-- 저장된 값이 아니라 조회 시점의 판정이라, 자원이 되살아나면 새로고침만으로 내용이 바뀐다. -->
-                            <th:block th:if="${server.firmwarePlan != null}">
+                            <!-- 단계를 마친 뒤에는 그리지 않는다. 계획은 앞으로 구울 것이고, 구운 것은 아래 집행 줄이 말한다. -->
+                            <th:block th:if="${server.firmwarePlan != null and entry.runState.name() != 'DONE'}">
                                 <div class="n-section" th:text="#{provisioning.firmware.plan.title}">펌웨어 갱신 계획</div>
                                 <ul class="n-firmware-axes">
                                     <li th:classappend="${server.firmwarePlan.bios.selected} ? 'is-selected' : 'is-blocked-or-skipped'"

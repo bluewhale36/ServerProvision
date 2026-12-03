@@ -76,6 +76,19 @@ class FlashStepMatchingTest {
     }
 
     @Test
+    @DisplayName("3행 — BIOS 설정이 걸린 차단도 착수 전이면 진입하지 않는다(BMC 를 구울 수 있어도 전원을 끄지 않는다)")
+    void biosSettingBlockBeforeStartSkips() {
+        assertThat(matched(context(awaitingBoot(), List.of(), biosSettingBlocked()))).isInstanceOf(SkipUnreadyStep.class);
+    }
+
+    @Test
+    @DisplayName("5행 — 착수한 뒤 BIOS 설정이 걸린 차단을 만나면 굽기 행이 받는다(그 행이 건너뛰지 않고 실패로 닫는다)")
+    void biosSettingBlockAfterStartGoesToFlashAxisStep() {
+        assertThat(matched(context(flashing(FirmwareAxis.BIOS), List.of(), biosSettingBlocked())))
+                .isInstanceOf(FlashAxisStep.class);
+    }
+
+    @Test
     @DisplayName("3행 — 지원하는 provider 가 없으면 굽기 전에 막는다(D-6)")
     void unsupportedGuestSkips() {
         FlashContext ctx = new FlashContext(server(), awaitingBoot(), detail(), List.of(),
@@ -210,6 +223,14 @@ class FlashStepMatchingTest {
         return new FirmwareResolution(
                 AxisResolution.of(FirmwareAxisReason.SIGNATURE_INVALID),
                 AxisResolution.of(FirmwareAxisReason.NO_CANDIDATE));
+    }
+
+    /** BIOS 설정이 뒤따르는 할당에서 BIOS 를 구울 수 없다. BMC 는 구울 수 있다. */
+    private static FirmwareResolution biosSettingBlocked() {
+        return new FirmwareResolution(
+                AxisResolution.of(FirmwareAxisReason.BIOS_SETTING_BLOCKED,
+                        "BIOS 설정에 앞서 구울 BIOS 펌웨어를 쓸 수 없습니다. 펌웨어 파일을 찾을 수 없습니다."),
+                AxisResolution.selected(2L, "13.06.27", "/opt/fw/bmc/image.ima_enc"));
     }
 
     private static FirmwareUpdateProvider provider() {

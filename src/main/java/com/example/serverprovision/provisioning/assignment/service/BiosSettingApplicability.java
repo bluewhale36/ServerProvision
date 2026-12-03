@@ -28,7 +28,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * 정의서의 BIOS 설정을 그 서버에 적용할 수 있는지의 판정 한 곳. 할당 가드와 할당 창, 개시 버튼과 개시 가드가 함께 부른다.
+ * 정의서의 BIOS 설정을 그 서버에 적용할 수 있는지의 판정 한 곳. 할당 가드와 할당 창, 개시 버튼과 개시 가드, 굽기 해석이 함께 부른다.
  * 판정할 펌웨어는 굽기 해석이 고른 BIOS 펌웨어 하나다. 템플릿이 그 펌웨어를 기준이나 호환으로 두고, 적용할 값이 그 펌웨어에
  * 맞아야 한다. 템플릿과 펌웨어 사이의 사실은 {@link BiosTemplateFirmwarePolicy} 가 내고 여기서는 문장으로 바꾼다.
  */
@@ -56,7 +56,7 @@ public class BiosSettingApplicability {
             return Optional.empty();
         }
         return definitionRepository.findById(definitionId)
-                .flatMap(definition -> judge(Moment.ASSIGN, firmwareStepOf(definition), serverBoardModelId,
+                .flatMap(definition -> resolveAndJudge(Moment.ASSIGN, firmwareStepOf(definition), serverBoardModelId,
                         liveValuesOf(definition, serverBoardModelId)));
     }
 
@@ -74,24 +74,47 @@ public class BiosSettingApplicability {
         if (assignment.isEmpty() || boardModelId.isEmpty()) {
             return Optional.empty();
         }
-        return judge(Moment.START, assignment.get().processRequestOf(BasicUpdateRequest.class), boardModelId.get(),
+        return resolveAndJudge(Moment.START, assignment.get().processRequestOf(BasicUpdateRequest.class), boardModelId.get(),
                 frozenValuesOf(assignment.get(), boardModelId.get()));
     }
 
-    /** 펌웨어 업데이트 단계, 구울 수 있는가, 템플릿의 순서로 보고 처음 걸리는 사유 하나를 낸다. */
-    private Optional<String> judge(Moment moment, Optional<BasicUpdateRequest> firmwareStep, Long boardModelId,
-                                   List<AppliedValues> applied) {
+    /**
+     * 굽기 해석에 얹는 판정. 개시 전의 할당이면 개시 판정과 같은 문장을, 개시한 뒤면 굽기 직전의 문장을 낸다.
+     * 사유가 있으면 굽기 해석은 BIOS 굽기를 건너뛰지 않고 막는다.
+     *
+     * @param bios 굽기 해석이 방금 낸 BIOS 쪽 결과. 여기서 다시 해석하지 않는다
+     */
+    @Transactional(readOnly = true)
+    public Optional<String> flashBlockReason(SettingAssignmentSnapshot assignment, Long boardModelId, AxisResolution bios) {
+        Moment moment = assignment.isConsumed() ? Moment.FLASH : Moment.START;
+        return judge(moment, Optional.of(bios), frozenValuesOf(assignment, boardModelId));
+    }
+
+    /** 할당과 개시의 진입. 볼 값이 있을 때만 굽기 해석을 돌려 판정에 넘긴다. */
+    private Optional<String> resolveAndJudge(Moment moment, Optional<BasicUpdateRequest> firmwareStep, Long boardModelId,
+                                             List<AppliedValues> applied) {
         if (applied.isEmpty()) {
             return Optional.empty();
         }
-        if (firmwareStep.isEmpty()) {
-            return Optional.of(moment.noFirmwareStep());
+        return judge(moment, firmwareStep.map(step -> firmwareResolver.resolve(step, boardModelId).bios()), applied);
+    }
+
+    /**
+     * 펌웨어 업데이트 단계, 구울 수 있는가, 템플릿의 순서로 보고 처음 걸리는 사유 하나를 낸다.
+     *
+     * @param bios 굽기 해석의 BIOS 쪽 결과. 펌웨어 업데이트 단계가 없으면 비어 있다
+     */
+    private Optional<String> judge(Moment moment, Optional<AxisResolution> bios, List<AppliedValues> applied) {
+        if (applied.isEmpty()) {
+            return Optional.empty();
         }
-        AxisResolution bios = firmwareResolver.resolve(firmwareStep.get(), boardModelId).bios();
-        if (!bios.isSelected()) {
-            return moment.notFlashable(bios.reason());
+        if (bios.isEmpty()) {
+            return moment.noFirmwareStep();
         }
-        Optional<BoardBIOS> target = biosRepository.findById(bios.firmwareId());
+        if (!bios.get().isSelected()) {
+            return moment.notFlashable(bios.get().reason());
+        }
+        Optional<BoardBIOS> target = biosRepository.findById(bios.get().firmwareId());
         if (target.isEmpty()) {
             return moment.notFlashable(FirmwareAxisReason.REFERENCE_GONE);   // 고른 직후에 지워진 경합이다
         }
@@ -104,9 +127,14 @@ public class BiosSettingApplicability {
     private Optional<String> templateBlock(Moment moment, AppliedValues applied, BoardBIOS target) {
         Optional<BiosSettingTemplate> template = templateRepository.findById(applied.templateId());
         if (template.isEmpty()) {
-            return Optional.of(TEMPLATE_GONE);
+            return Optional.of(moment.templateGone());
         }
         return moment.templateBlock(policy, template.get(), applied.values(), target);
+    }
+
+    /** 구울 BIOS 펌웨어를 쓸 수 없다는 문장. 개시와 굽기 직전이 함께 쓴다. */
+    private static String cannotFlash(FirmwareAxisReason reason) {
+        return "BIOS 설정에 앞서 구울 BIOS 펌웨어를 쓸 수 없습니다. " + reason.getCause();
     }
 
     private static Optional<BasicUpdateRequest> firmwareStepOf(SettingDefinition definition) {
@@ -150,13 +178,18 @@ public class BiosSettingApplicability {
 
         ASSIGN {
             @Override
-            String noFirmwareStep() {
-                return SettingSaveRequest.BIOS_SETTING_NEEDS_FIRMWARE_UPDATE;
+            Optional<String> noFirmwareStep() {
+                return Optional.of(SettingSaveRequest.BIOS_SETTING_NEEDS_FIRMWARE_UPDATE);
             }
 
             @Override
             Optional<String> notFlashable(FirmwareAxisReason reason) {
                 return Optional.empty();
+            }
+
+            @Override
+            String templateGone() {
+                return TEMPLATE_GONE;
             }
 
             @Override
@@ -168,13 +201,18 @@ public class BiosSettingApplicability {
 
         START {
             @Override
-            String noFirmwareStep() {
-                return "할당된 정의서에 펌웨어 업데이트 단계가 없어 BIOS 설정을 적용할 수 없습니다. 펌웨어 업데이트 단계가 있는 정의서를 다시 할당해야 합니다.";
+            Optional<String> noFirmwareStep() {
+                return Optional.of("할당된 정의서에 펌웨어 업데이트 단계가 없어 BIOS 설정을 적용할 수 없습니다. 펌웨어 업데이트 단계가 있는 정의서를 다시 할당해야 합니다.");
             }
 
             @Override
             Optional<String> notFlashable(FirmwareAxisReason reason) {
-                return Optional.of("BIOS 설정에 앞서 구울 BIOS 펌웨어를 쓸 수 없습니다. " + reason.getCause());
+                return Optional.of(cannotFlash(reason));
+            }
+
+            @Override
+            String templateGone() {
+                return TEMPLATE_GONE;
             }
 
             @Override
@@ -183,14 +221,43 @@ public class BiosSettingApplicability {
                 return policy.blockReason(template, values, target, lines ->
                         "할당된 BIOS 설정 값이 구울 BIOS 펌웨어(" + target.getVersion() + ")와 맞지 않아 정의서를 다시 할당해야 합니다: " + lines);
             }
+        },
+
+        /** 개시한 뒤, 굽기 직전. 다시 할당할 수 없으므로 문장이 그 말을 하지 않는다. */
+        FLASH {
+            @Override
+            Optional<String> noFirmwareStep() {
+                return Optional.empty();   // 굽기 해석은 펌웨어 업데이트 단계가 있을 때만 돈다
+            }
+
+            @Override
+            Optional<String> notFlashable(FirmwareAxisReason reason) {
+                return Optional.of(cannotFlash(reason));
+            }
+
+            @Override
+            String templateGone() {
+                return "할당된 BIOS 세팅 템플릿이 삭제되어 호환을 확인할 수 없습니다.";
+            }
+
+            @Override
+            Optional<String> templateBlock(BiosTemplateFirmwarePolicy policy, BiosSettingTemplate template,
+                                           BiosSettingValues values, BoardBIOS target) {
+                return policy.blockReason(template, values, target, lines ->
+                        "할당된 BIOS 설정 값이 구울 BIOS 펌웨어(" + target.getVersion() + ")와 맞지 않습니다: " + lines);
+            }
         };
 
-        abstract String noFirmwareStep();
+        /** 펌웨어 업데이트 단계가 없을 때의 사유. */
+        abstract Optional<String> noFirmwareStep();
 
         /** 구울 BIOS 펌웨어를 쓸 수 없을 때의 사유. 할당은 막지 않으므로 비어 있다. */
         abstract Optional<String> notFlashable(FirmwareAxisReason reason);
 
-        /** 템플릿과 구울 펌웨어 사이의 사유. 할당은 템플릿의 지금 값을, 개시는 복사해 둔 값을 본다. */
+        /** 템플릿이 영구 삭제돼 선언을 읽을 수 없을 때의 사유. */
+        abstract String templateGone();
+
+        /** 템플릿과 구울 펌웨어 사이의 사유. 할당은 템플릿의 지금 값을, 개시와 굽기 직전은 복사해 둔 값을 본다. */
         abstract Optional<String> templateBlock(BiosTemplateFirmwarePolicy policy, BiosSettingTemplate template,
                                                 BiosSettingValues values, BoardBIOS target);
     }

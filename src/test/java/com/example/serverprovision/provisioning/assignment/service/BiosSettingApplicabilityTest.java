@@ -30,6 +30,7 @@ import com.example.serverprovision.provisioning.setting.enums.BoardModelSelectio
 import com.example.serverprovision.provisioning.setting.enums.FirmwareSelectionMode;
 import com.example.serverprovision.provisioning.setting.repository.SettingDefinitionRepository;
 import com.example.serverprovision.provisioning.setting.vo.ProcessPayload;
+import com.example.serverprovision.provisioning.exception.BiosResourceLoadException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -341,5 +342,135 @@ class BiosSettingApplicabilityTest {
         given(consumed.isConsumed()).willReturn(false);
         given(details.findByServerIdWithBoardModel(GUEST)).willReturn(Optional.empty());
         assertThat(applicability.startBlockReason(GUEST)).isEmpty();
+    }
+
+    // ---- 굽기 직전(개시한 뒤) ---------------------------------------------------
+
+    /** 개시한 할당. 굽기 해석이 넘기는 BIOS 쪽 결과로 판정하고 해석을 다시 돌리지 않는다. */
+    private SettingAssignmentSnapshot started(BiosSettingValues frozenValues) {
+        SettingAssignmentSnapshot snapshot = assigned(true, BOARD, frozenValues);
+        given(snapshot.isConsumed()).willReturn(true);
+        return snapshot;
+    }
+
+    private static AxisResolution selected(BoardBIOS target) {
+        return AxisResolution.selected(target.getId(), target.getVersion(), "/firmware/image.RBU");
+    }
+
+    @Test
+    @DisplayName("굽기 직전: 템플릿이 구울 펌웨어를 기준이나 호환으로 두고 복사해 둔 값이 맞으면 통과한다")
+    void flash_fits_passes() {
+        SettingAssignmentSnapshot snapshot = started(values("TER012", "ANSI"));
+        liveTemplate(template(TEMPLATE, "표준 BIOS", f46, values("TER012", "ANSI")));
+
+        assertThat(applicability.flashBlockReason(snapshot, BOARD, selected(f46))).isEmpty();
+        verify(firmwareResolver, never()).resolve(any(), any());   // 넘겨받은 결과를 쓰고 다시 해석하지 않는다
+    }
+
+    @ParameterizedTest
+    @EnumSource(FirmwareAxisReason.class)
+    @DisplayName("굽기 직전: 구울 BIOS 펌웨어를 쓸 수 없으면 건너뜀 사유든 차단 사유든 원인 문장과 함께 막는다")
+    void flash_notFlashable_blocks(FirmwareAxisReason reason) {
+        SettingAssignmentSnapshot snapshot = started(values("TER012", "ANSI"));
+        liveTemplate(template(TEMPLATE, "표준 BIOS", f46, values("TER012", "ANSI")));
+
+        assertThat(applicability.flashBlockReason(snapshot, BOARD, AxisResolution.of(reason)))
+                .contains("BIOS 설정에 앞서 구울 BIOS 펌웨어를 쓸 수 없습니다. " + reason.getCause());
+    }
+
+    @Test
+    @DisplayName("굽기 직전: 개시한 뒤 구울 펌웨어가 바뀌어 템플릿이 그 펌웨어를 두지 않으면 막고, 호환으로 추가하면 풀린다")
+    void flash_notDeclared_blocksUntilTemplateDeclares() {
+        SettingAssignmentSnapshot snapshot = started(values("TER012", "VT-UTF8"));
+        liveTemplate(template(TEMPLATE, "표준 BIOS", f46, values("TER012", "VT-UTF8")));
+
+        assertThat(applicability.flashBlockReason(snapshot, BOARD, selected(f47))).contains(NOT_DECLARED_F47);
+
+        liveTemplate(template(TEMPLATE, "표준 BIOS", f46, values("TER012", "VT-UTF8"), f47));
+        assertThat(applicability.flashBlockReason(snapshot, BOARD, selected(f47))).isEmpty();
+    }
+
+    @Test
+    @DisplayName("굽기 직전: 복사해 둔 값이 맞지 않으면 막는다. 개시한 뒤에는 다시 할당할 수 없으므로 그 말을 하지 않는다")
+    void flash_frozenValueMismatch_blocksWithoutReassignHint() {
+        SettingAssignmentSnapshot snapshot = started(values("TER012", "ANSI"));
+        liveTemplate(template(TEMPLATE, "표준 BIOS", f46, values("TER012", "VT-UTF8"), f47));
+
+        Optional<String> reason = applicability.flashBlockReason(snapshot, BOARD, selected(f47));
+
+        assertThat(reason).contains("할당된 BIOS 설정 값이 구울 BIOS 펌웨어(F47)와 맞지 않습니다: " + ANSI_LINE);
+        assertThat(reason.orElseThrow()).doesNotContain("다시 할당");
+    }
+
+    @Test
+    @DisplayName("굽기 직전: 템플릿이 영구 삭제되면 선언을 확인할 수 없어 막는다. 다시 할당하라는 말은 하지 않는다")
+    void flash_templateGone_blocks() {
+        SettingAssignmentSnapshot snapshot = started(values("TER012", "ANSI"));
+        given(templates.findById(TEMPLATE)).willReturn(Optional.empty());
+
+        assertThat(applicability.flashBlockReason(snapshot, BOARD, selected(f46)))
+                .contains("할당된 BIOS 세팅 템플릿이 삭제되어 호환을 확인할 수 없습니다.");
+    }
+
+    @Test
+    @DisplayName("굽기 직전: 구울 펌웨어의 BIOS 자료가 없거나 읽을 수 없으면 예외를 내지 않고 그 사실로 막는다")
+    void flash_materialsAbsentOrUnreadable_blocks() {
+        SettingAssignmentSnapshot snapshot = started(values("TER012", "VT-UTF8"));
+        liveTemplate(template(TEMPLATE, "표준 BIOS", f46, values("TER012", "VT-UTF8"), f47));
+
+        given(registryResolver.materialsOf(f47)).willReturn(Optional.empty());
+        assertThat(applicability.flashBlockReason(snapshot, BOARD, selected(f47)))
+                .contains("구울 BIOS 펌웨어(F47)의 BIOS 자료가 없어 값을 확인할 수 없습니다.");
+
+        given(registryResolver.materialsOf(f47)).willThrow(new BiosResourceLoadException("BIOS 자료 해석 실패"));
+        assertThat(applicability.flashBlockReason(snapshot, BOARD, selected(f47)))
+                .contains("구울 BIOS 펌웨어(F47)의 BIOS 자료를 읽을 수 없어 값을 확인할 수 없습니다.");
+    }
+
+    @Test
+    @DisplayName("굽기 직전: 굽기 해석이 고른 펌웨어가 그 사이 지워졌으면 지정한 펌웨어가 삭제된 것으로 막는다")
+    void flash_targetGoneAfterResolve_blocks() {
+        SettingAssignmentSnapshot snapshot = started(values("TER012", "ANSI"));
+        liveTemplate(template(TEMPLATE, "표준 BIOS", f46, values("TER012", "ANSI")));
+        given(firmwares.findById(3L)).willReturn(Optional.empty());
+
+        assertThat(applicability.flashBlockReason(snapshot, BOARD, selected(f46)))
+                .contains("BIOS 설정에 앞서 구울 BIOS 펌웨어를 쓸 수 없습니다. 정의서가 지정한 펌웨어가 삭제되었습니다.");
+    }
+
+    @Test
+    @DisplayName("굽기 직전: 그 메인보드 몫으로 복사해 둔 값이 없으면 BIOS 를 구울 수 없어도 판정하지 않는다")
+    void flash_noFrozenValuesForBoard_passes() {
+        SettingAssignmentSnapshot snapshot = assigned(true, 9L, values("TER012", "ANSI"));
+        given(snapshot.isConsumed()).willReturn(true);
+
+        assertThat(applicability.flashBlockReason(snapshot, BOARD, AxisResolution.of(FirmwareAxisReason.FILE_MISSING)))
+                .isEmpty();
+    }
+
+    @Test
+    @DisplayName("굽기 해석에 얹는 판정: 아직 개시하지 않은 할당이면 개시 판정과 같은 문장을 낸다")
+    void flash_unstartedAssignment_usesStartSentences() {
+        SettingAssignmentSnapshot snapshot = assigned(true, BOARD, values("TER012", "ANSI"));
+        liveTemplate(template(TEMPLATE, "표준 BIOS", f46, values("TER012", "VT-UTF8"), f47));
+        flashTarget(f47);
+
+        Optional<String> onPlan = applicability.flashBlockReason(snapshot, BOARD, selected(f47));
+
+        assertThat(onPlan).contains(
+                "할당된 BIOS 설정 값이 구울 BIOS 펌웨어(F47)와 맞지 않아 정의서를 다시 할당해야 합니다: " + ANSI_LINE);
+        assertThat(onPlan).isEqualTo(applicability.startBlockReason(GUEST));   // 계획 줄과 개시 버튼이 같은 문장이다
+    }
+
+    @Test
+    @DisplayName("개시: 구울 펌웨어의 BIOS 자료를 읽을 수 없으면 예외를 내지 않고 그 사실로 막는다")
+    void start_unreadableMaterials_blocks() {
+        assigned(true, BOARD, values("TER012", "VT-UTF8"));
+        liveTemplate(template(TEMPLATE, "표준 BIOS", f46, values("TER012", "VT-UTF8"), f47));
+        flashTarget(f47);
+        given(registryResolver.materialsOf(f47)).willThrow(new BiosResourceLoadException("BIOS 자료 해석 실패"));
+
+        assertThat(applicability.startBlockReason(GUEST))
+                .contains("구울 BIOS 펌웨어(F47)의 BIOS 자료를 읽을 수 없어 값을 확인할 수 없습니다.");
     }
 }

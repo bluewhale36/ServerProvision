@@ -62,6 +62,22 @@ class FirmwareUpdatingExecutorTest {
     }
 
     @Test
+    @DisplayName("readiness — BIOS 설정이 걸린 차단은 BMC 를 구울 수 있어도 단계 전체를 막고, 사유 문장이 근거로 실린다")
+    void readiness_biosSettingBlock_blocksWholePhase() {
+        String sentence = "BIOS 세팅 템플릿(표준 BIOS)이 구울 BIOS 펌웨어(F47)를 기준이나 호환으로 두지 않습니다. 템플릿에 호환 펌웨어로 추가해야 합니다.";
+        given(firmwareResolutionProvider.resolveFor(server.getId())).willReturn(Optional.of(
+                new FirmwareResolution(
+                        AxisResolution.of(FirmwareAxisReason.BIOS_SETTING_BLOCKED, sentence),
+                        AxisResolution.selected(2L, "13.06.27", "/tmp/fw/13.06.27.img"))));
+
+        PhaseReadiness readiness = executor.readiness(server, (ProvisioningProgress) null);
+
+        assertThat(readiness.isBlocked()).isTrue();
+        assertThat(readiness.notes()).containsExactly("BIOS: " + sentence);
+        assertThat(readiness.wire()).isEqualTo("BIOS=BIOS_SETTING_BLOCKED BMC=13.06.27");   // 게스트 콘솔에는 문장이 실리지 않는다
+    }
+
+    @Test
     @DisplayName("readiness — 할당 · 펌웨어 단계가 없으면 판정 대상이 아니다(준비됨)")
     void readiness_noAssignment_isReady() {
         given(firmwareResolutionProvider.resolveFor(any())).willReturn(Optional.empty());
