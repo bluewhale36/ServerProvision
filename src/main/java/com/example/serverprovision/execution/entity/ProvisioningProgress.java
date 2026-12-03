@@ -52,7 +52,7 @@ public class ProvisioningProgress extends BaseTimeEntity {
     @Column(name = "current_step", length = 25)
     private ProvisioningPhaseStep currentStep;
 
-    /** 운동 양태(D4) — 실행 창 밖 NULL 강제. HOLD 는 값만 선언(작성자 = E2-1 준비도 훅). */
+    /** 운동 양태(D4) — 실행 창 밖 NULL 강제. HOLD 는 진입 게이트가 넣고 푼다. */
     @Enumerated(EnumType.STRING)
     @Column(name = "motion", length = 16)
     private ProvisioningMotion motion;
@@ -121,6 +121,10 @@ public class ProvisioningProgress extends BaseTimeEntity {
         if (isFailed() || isCompleted()) {
             throw new IllegalStateException("실패·종단된 프로비저닝은 커서를 옮길 수 없습니다. id=" + id);
         }
+        // 결손 대기는 resumeFromHold 로만 풀린다. 여기서 풀리면 대기 시한의 기점이 밀리고 대기 중인 게스트가 착수된다.
+        if (isHolding()) {
+            throw new IllegalStateException("결손 대기 중에는 커서를 옮길 수 없습니다. id=" + id);
+        }
         if (reported == null || currentStep == null || reported.getPhaseType() != currentStep.getPhaseType()) {
             throw new IllegalStateException(
                     "phase 이탈 커서 이동: " + currentStep + " → " + reported + ", id=" + id);
@@ -155,7 +159,7 @@ public class ProvisioningProgress extends BaseTimeEntity {
      * 자원 결손 대기 진입(E2-1-b, 토론 D1 · D4) — <b>AWAITING_BOOT 에서만</b> 허용한다. 이미 step 을
      * 열어 작업 중(STEP_RUNNING)인 게스트가 결손을 만나는 것은 대기가 아니라 실패이므로(D1 사다리),
      * 그 전이를 표현 불가로 막는 것이 이 가드의 목적이다. 시한(TTL)의 기점은 여기서 찍는
-     * {@code lastTransitionAt} 이다 — HOLD 중에는 다른 전이가 없어 기점이 흔들리지 않는다.
+     * {@code lastTransitionAt} 이다 — HOLD 중에는 커서 이동을 거부하므로 기점이 흔들리지 않는다.
      */
     public void holdForShortage(LocalDateTime now) {
         if (motion != ProvisioningMotion.AWAITING_BOOT) {

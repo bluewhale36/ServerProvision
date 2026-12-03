@@ -265,4 +265,44 @@ class GuestServerQueryServiceExecutionViewTest {
                 .contains("BMC 신원을 확인하는 중")
                 .contains("보드 시리얼이 없어");   // detail 미적재 — F-2 의 재연 상태
     }
+
+    @Test
+    @DisplayName("결손 대기 중의 침묵 카드 — 신원 확인과 굽기 시한이 아니라 자원 대기를 말한다(시한은 경고판이 맡는다)")
+    void flashWaitingCardWhileHolding() {
+        ProvisioningProgress holding = progressAt(ProvisioningPhaseStep.BIOS_UPDATING, now.minusMinutes(2));
+        holding.holdForShortage(now.minusMinutes(1));
+
+        GuestServerDetailResponse detail = detailWith(holding, List.of());
+
+        assertThat(detail.firmwareFlash()).isNotNull();
+        assertThat(detail.firmwareFlash().stageText())
+                .isEqualTo("자원이 갖춰지기를 기다리는 중입니다.")
+                .doesNotContain("신원");                                   // 대기 중에는 워커가 BMC 를 부르지 않는다
+        assertThat(detail.firmwareFlash().stageRemainingMinutes()).isNull();
+    }
+
+    @Test
+    @DisplayName("꺼짐 경고 — 대기 시한 만료로 실패한 서버는 굽기를 시작하지 않았으므로 꺼져 있다고 하지 않는다")
+    void holdTtlFailureIsNotPoweredOff() {
+        ProvisioningProgress expired = progressAt(ProvisioningPhaseStep.BIOS_UPDATING, now.minusMinutes(2));
+        expired.holdForShortage(now.minusMinutes(1));
+        expired.markFailed(now);
+        ProvisioningHistory ttlRow = ProvisioningHistory.instant(server, ProvisioningPhaseStep.BIOS_UPDATING,
+                ProvisioningStatus.FAILED,
+                ProvisioningHistory.holdTtlMeta("BIOS=MARKER_MISSING BMC=13.06.27", java.time.Duration.ofHours(48)), now);
+
+        assertThat(detailWith(expired, List.of(ttlRow)).firmwareFlash().poweredOff()).isFalse();
+    }
+
+    @Test
+    @DisplayName("꺼짐 경고 — 굽다 멈춘 실패는 종전대로 꺼져 있다고 알린다")
+    void flashFailureIsPoweredOff() {
+        ProvisioningProgress failed = progressAt(ProvisioningPhaseStep.BIOS_UPDATING, now.minusMinutes(5));
+        failed.markFailed(now);
+        ProvisioningHistory mismatch = ProvisioningHistory.instant(server, ProvisioningPhaseStep.BIOS_UPDATING,
+                ProvisioningStatus.FAILED,
+                ProvisioningHistory.flashOutcomeMeta(FlashLedger.VERIFY_MISMATCH, "목표 F29 · 확인 F27"), now);
+
+        assertThat(detailWith(failed, List.of(mismatch)).firmwareFlash().poweredOff()).isTrue();
+    }
 }

@@ -12,6 +12,9 @@ import org.springframework.stereotype.Component;
  *
  * <p>지원하는 provider 가 없는 경우도 여기서 걸린다(D-6) — BMC 하드웨어가 없어 Redfish 를 쓸 수 없는
  * 게스트는 굽지도 확인하지도 못하므로 <b>굽기 전에 막는다.</b> 굽고 나서 확인하지 못하는 상태가 최악이다.</p>
+ *
+ * <p>진입 게이트가 결손 대기로 들여보낸 게스트도 여기서 받는다. 재료가 돌아와도 게이트가 대기를 풀기 전에는
+ * 착수하지 않는다. 이 행이 받지 않으면 아래의 굽기 행이 전원을 끄지 않은 채 굽기 시작한다.</p>
  */
 @Component
 public class SkipUnreadyStep implements FlashStep {
@@ -23,6 +26,9 @@ public class SkipUnreadyStep implements FlashStep {
 
     @Override
     public boolean matches(FlashContext context) {
+        if (context.holding()) {
+            return true;
+        }
         if (!context.beforeStart()) {
             return false;
         }

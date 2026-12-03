@@ -34,7 +34,7 @@ import java.util.function.Function;
  * 오진이 되므로 앞으로 뺐다.</p>
  *
  * <p>무결성은 <b>경량</b>으로만 본다 — 존재와 서명까지. 트리 전량 해시 재계산(TAMPERED 판정)은 수백
- * MB 를 30초 주기로 훑는 셈이라 진입 판정에 맞지 않고, 굽기 직전의 최후 방어(E2-2)가 담당한다.</p>
+ * MB 를 30초 주기로 훑는 셈이라 진입 판정에 맞지 않아 하지 않는다. 굽기 직전에도 다시 계산하지 않는다.</p>
  */
 @Component
 @RequiredArgsConstructor

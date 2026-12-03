@@ -47,6 +47,11 @@ public record FlashContext(
         return progress.getMotion() == ProvisioningMotion.AWAITING_BOOT;
     }
 
+    /** 진입 게이트가 결손 대기로 들여보낸 게스트인가. 대기를 풀고 시한을 재는 일은 게이트가 한다. */
+    public boolean holding() {
+        return progress.isHolding();
+    }
+
     /** 실행 창 안인가 — 회수 · 미개시 · 실패 · 종단은 집행 대상이 아니다. */
     public boolean inExecutionWindow() {
         return server.getDecommissionedAt() == null
