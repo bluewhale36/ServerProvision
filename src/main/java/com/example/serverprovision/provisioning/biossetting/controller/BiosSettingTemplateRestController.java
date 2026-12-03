@@ -2,8 +2,11 @@ package com.example.serverprovision.provisioning.biossetting.controller;
 
 import com.example.serverprovision.provisioning.biossetting.dto.request.BiosSettingTemplateCreateRequest;
 import com.example.serverprovision.provisioning.biossetting.dto.request.BiosSettingTemplateUpdateRequest;
+import com.example.serverprovision.provisioning.biossetting.dto.request.BiosTemplateCompatibilityRequest;
 import com.example.serverprovision.provisioning.biossetting.dto.response.BiosSettingTemplateSummaryResponse;
+import com.example.serverprovision.provisioning.biossetting.dto.response.BiosTemplateCompatibilityResponse;
 import com.example.serverprovision.provisioning.biossetting.service.BiosSettingTemplateCommandService;
+import com.example.serverprovision.provisioning.biossetting.service.BiosTemplateCompatibilityQueryService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -26,6 +29,7 @@ import java.net.URI;
 public class BiosSettingTemplateRestController {
 
     private final BiosSettingTemplateCommandService biosSettingTemplateCommandService;
+    private final BiosTemplateCompatibilityQueryService biosTemplateCompatibilityQueryService;
 
     @PostMapping
     public ResponseEntity<BiosSettingTemplateSummaryResponse> create(
@@ -41,6 +45,14 @@ public class BiosSettingTemplateRestController {
             @PathVariable("id") Long id,
             @Valid @RequestBody BiosSettingTemplateUpdateRequest request) {
         return ResponseEntity.ok(biosSettingTemplateCommandService.update(id, request));
+    }
+
+    /** 판정 미리 보기. 수정 화면의 값과 호환 목록으로 펌웨어마다의 불일치와 차이를 낸다. 저장하지 않는다. */
+    @PostMapping("/{id}/compatibility")
+    public ResponseEntity<BiosTemplateCompatibilityResponse> compatibility(
+            @PathVariable("id") Long id,
+            @Valid @RequestBody BiosTemplateCompatibilityRequest request) {
+        return ResponseEntity.ok(biosTemplateCompatibilityQueryService.preview(id, request));
     }
 
     @DeleteMapping("/{id}")

@@ -109,6 +109,7 @@
         function addStepWithRequired(type) {
             const required = requiredStepOf(type);
             if (required) addStepWithRequired(required);
+            if (type === requiredStepOf('BASIC_SETTING')) adoptBsBoardIntoFirmwareStep();
             addStep(type);
         }
 
@@ -221,12 +222,51 @@
             const wrap = select.closest('.n-btn-tooltip-wrap');
             if (wrap) wrap.setAttribute('data-tooltip-active', autoLocked ? 'true' : 'false');
             // SPECIFIED 보드에 등록 펌웨어 0개 — 저장은 막지 않는 인지용 경고(실행 시 해당 축 skip, 사용자 확정).
-            const emptyHint = document.getElementById(select === buBios ? 'buBiosEmptyHint' : 'buBmcEmptyHint');
+            // BIOS 쪽은 BIOS 설정 단계가 있으면 문장이 달라지므로 refreshBiosEmptyHint 가 맡는다.
+            if (select === buBios) {
+                refreshBiosEmptyHint();
+                return;
+            }
+            const emptyHint = document.getElementById('buBmcEmptyHint');
             if (emptyHint) {
                 const hasAny = !autoLocked && !!boardId
                     && !!select.querySelector('option[data-board-id="' + UiUtil.cssEscape(boardId) + '"]');
                 emptyHint.hidden = autoLocked || !boardId || hasAny;
             }
+        }
+
+        function stepOpen(type) {
+            const card = cardOf(type);
+            return !!card && !card.hidden;
+        }
+
+        /**
+         * 지정한 보드에 승인된 BIOS 펌웨어가 없을 때의 안내. BIOS 설정 단계가 없으면 실행 때 BIOS 업데이트를 생략한다는 문장,
+         * 있으면 생략할 수 없어 개시가 막힌다는 문장을 보인다. 둘째 문장은 정의서 상세의 경고와 같은 것을 서버가 내려 준다.
+         */
+        function refreshBiosEmptyHint() {
+            const skipHint = document.getElementById('buBiosEmptyHint');
+            const blocksHint = document.getElementById('buBiosEmptyBlocksHint');
+            if (!skipHint || !blocksHint || !buBios) return;
+            const boardId = isBoardAuto() ? null : buBoardModel.value;
+            const empty = !!boardId
+                && !buBios.querySelector('option[data-board-id="' + UiUtil.cssEscape(boardId) + '"]');
+            const blocksStart = empty && stepOpen('BASIC_SETTING');
+            skipHint.hidden = !empty || blocksStart;
+            blocksHint.hidden = !blocksStart;
+        }
+
+        /**
+         * 그 메인보드에서 이 정의서가 구울 BIOS 펌웨어. '최신 버전' 이면 서버가 표시한 굽기 목표(data-flash-target),
+         * 지정이면 고른 펌웨어다. 쓸 펌웨어가 없으면 null.
+         */
+        function biosTargetOf(boardId) {
+            if (!buBios || !boardId) return null;
+            const specified = !isBoardAuto() && buBoardModel.value === boardId && buBios.value !== FIRMWARE_LATEST;
+            const option = specified
+                ? selectedOption(buBios)
+                : buBios.querySelector('option[data-board-id="' + UiUtil.cssEscape(boardId) + '"][data-flash-target="true"]');
+            return option ? {id: option.value, version: option.textContent.trim()} : null;
         }
 
         // 저장된 지정 펌웨어의 id → 버전(수정 화면의 초기값이 싣는다). 선택지에서 사라진 지정의 이름을 안내에 싣는 데만 쓴다.
@@ -258,6 +298,8 @@
         [buBios, buBmc].forEach(select => {
             if (select) select.addEventListener('change', () => setStaleFirmwareHint(select, false));
         });
+        // 구울 BIOS 펌웨어가 바뀌면 고른 템플릿과의 관계를 다시 본다.
+        if (buBios) buBios.addEventListener('change', () => refreshBsFirmwareNotice());
 
         if (buBoardModel) {
             buBoardModel.addEventListener('change', onBoardModelChange);
@@ -1912,7 +1954,70 @@
             } else {
                 bsBoardModel.disabled = false;
             }
+            // 칸이 잠겼을 때만 그 사유를 보인다. 옛 정의서의 수정 화면에는 펌웨어 업데이트 단계가 없어 이 칸을 직접 고른다.
+            const followsHint = document.getElementById('bsBoardFollowsHint');
+            if (followsHint) followsHint.hidden = !both;
+            // 펌웨어 업데이트 단계 없이 저장됐던 옛 정의서의 수정 화면. 폼은 둘을 함께 넣고 제거를 잠그므로 새로 만들 때는 생기지 않는다.
+            const firmwareStepRequired = document.getElementById('bsFirmwareStepRequired');
+            if (firmwareStepRequired) firmwareStepRequired.hidden = !biosSettingLacksFirmwareStep();
+            refreshBiosEmptyHint();
             refreshBsTemplateRules();
+        }
+
+        /**
+         * 사용자가 펌웨어 업데이트 단계를 BIOS 설정보다 나중에 넣을 때(BIOS 설정만 저장돼 있던 옛 정의서의 수정 화면),
+         * BIOS 설정에 저장돼 있던 메인보드 선택을 새 단계가 이어받는다. 이어받지 않으면 새 단계의 기본값(자동 감지)이
+         * 그 선택을 덮어, 한 메인보드 전용이던 정의서가 말없이 모든 메인보드용으로 바뀐다.
+         * 값만 옮기고 change 이벤트는 내지 않는다. 저장돼 있던 선택이라 사용 중단 확인 창을 다시 띄울 일이 아니다.
+         */
+        function adoptBsBoardIntoFirmwareStep() {
+            if (!buBoardModel || !bsBoardModel) return;
+            if (!stepOpen('BASIC_SETTING') || stepOpen(requiredStepOf('BASIC_SETTING'))) return;
+            const saved = bsBoardModel.value;
+            if (buBoardModel.value === saved) return;
+            if (!Array.from(buBoardModel.options).some(option => option.value === saved)) return; // 선택지에서 사라진 메인보드
+            buBoardModel.value = saved;
+            onBoardModelChange();
+            [buBoardModel, buBios, buBmc].forEach(commitDeprecatedSelection);
+        }
+
+        /** BIOS 설정이 요구하는 단계(서버 enum 이 내려 준 선행 단계)가 열려 있지 않은가. 저장 가드와 같은 조건이다. */
+        function biosSettingLacksFirmwareStep() {
+            const required = requiredStepOf('BASIC_SETTING');
+            return stepOpen('BASIC_SETTING') && !!required && !stepOpen(required);
+        }
+
+        /**
+         * 고른 템플릿이 구울 BIOS 펌웨어를 기준이나 호환으로 두는지 알린다. 저장은 막지 않는다. 막는 것은 할당과 개시다.
+         * 굽기 목표(data-flash-target), 템플릿의 펌웨어 목록(data-firmware-ids), 문장의 틀은 서버가 내려 주고
+         * 여기서는 목록에 들어 있는지만 본다.
+         */
+        function refreshBsFirmwareNotice() {
+            const notice = document.getElementById('bsFirmwareNotice');
+            if (!notice) return;
+            const lines = [];
+            if (stepOpen('BASIC_SETTING') && stepOpen('BASIC_UPDATE')) {
+                bsTemplateChecks().filter(chk => chk.checked).forEach(chk => {
+                    const target = biosTargetOf(chk.dataset.boardModelId);
+                    if (!target) {
+                        // 보드를 지정한 정의서의 '승인된 펌웨어 없음' 은 펌웨어 업데이트 카드의 안내가 말한다.
+                        if (isBoardAuto()) {
+                            lines.push(notice.dataset.boardBiosNonePattern.split('{0}').join(chk.dataset.boardModelName));
+                        }
+                        return;
+                    }
+                    if (!(chk.dataset.firmwareIds || '').split(',').includes(target.id)) {
+                        lines.push(notice.dataset.notDeclaredPattern
+                            .split('{1}').join(target.version).split('{0}').join(chk.dataset.templateName));
+                    }
+                });
+            }
+            notice.replaceChildren(...lines.map(text => {
+                const line = document.createElement('div');
+                line.textContent = text;
+                return line;
+            }));
+            notice.hidden = lines.length === 0;
         }
 
         /**
@@ -1922,7 +2027,10 @@
          */
         function refreshBsTemplateRules() {
             const checks = bsTemplateChecks();
-            if (checks.length === 0) return;
+            if (checks.length === 0) {
+                refreshBsFirmwareNotice();
+                return;
+            }
             const specifiedBoardId = bsSpecifiedBoardId();
             if (specifiedBoardId !== null) {
                 // SPECIFIED — 대상 보드 외 항목 비활성 + 위반 체크 해제 (1개 제한은 change 라디오 의미론이 담당)
@@ -1948,6 +2056,7 @@
                 const label = chk.closest('label.n-checkbox');
                 if (label) label.classList.toggle('n-muted', chk.disabled);
             });
+            refreshBsFirmwareNotice(); // 체크가 정해진 뒤, 고른 템플릿과 구울 BIOS 펌웨어의 관계를 알린다
         }
 
         if (bsTemplatePanel) {
@@ -2256,6 +2365,18 @@
                     ok = false;
                 }
             });
+            // BIOS 설정은 펌웨어 업데이트와 함께만 저장된다(SettingSaveRequest.isBiosSettingWithFirmwareUpdate 의 1차 차단).
+            // 카드의 안내 줄(bsFirmwareStepRequired)이 이미 같은 문장을 보이므로 문장을 덧붙이지 않고 강조만 한다.
+            if (biosSettingLacksFirmwareStep()) {
+                const container = form.querySelector('[data-error-field="biosSettingWithFirmwareUpdate"]');
+                if (container) {
+                    container.hidden = false;
+                    container.classList.add('has-error');
+                    const card = container.closest('details[data-process-card]');
+                    if (card) card.open = true;
+                }
+                ok = false;
+            }
             if (stepTypeByIndex.includes('RAID_CONFIGURATION') && rcDiskGroupTbody) {
                 // 디스크 묶음(U4-1-1) — 진리표가 막지 못하는 두 상태만 사전 차단: pre-fill 로 카드가 소실된 채 RAID 묶음이 남은 경우 ·
                 // 개수 미달 / 미입력. 문구는 서버 @AssertTrue · DiskGroupRules 와 같다.

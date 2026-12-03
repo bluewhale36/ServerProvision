@@ -156,6 +156,7 @@
                                                             th:value="${fw.id}"
                                                             th:text="${fw.version}"
                                                             th:data-board-id="${board.boardModelId}"
+                                                            th:data-flash-target="${fw.id == board.biosFlashTargetId()} ? 'true'"
                                                             th:data-deprecated="${fw.deprecated}"
                                                             th:data-deprecated-at="${fw.deprecatedAtDisplay}"
                                                             th:data-description="${fw.description}"
@@ -167,6 +168,10 @@
                                         <!-- 지정한 보드에 승인된 BIOS 펌웨어 0 개 — 저장은 허용(실행 때 생략), deprecated 와 같은 노란 강조(사용자 지시) -->
                                         <span class="n-hint n-hint-warn-panel" id="buBiosEmptyHint" hidden>
                                             이 보드에 승인된 BIOS 펌웨어가 없습니다. 실행 전까지 승인하지 않으면 BIOS 업데이트를 생략합니다.</span>
+                                        <!--/* BIOS 설정 단계가 함께 있으면 BIOS 업데이트를 생략할 수 없어 개시가 막힌다. 위 문장 대신 이 문장을 보인다.
+                                               정의서 상세의 경고와 같은 문장을 서버가 내려 준다. */-->
+                                        <span class="n-hint n-hint-warn-panel" id="buBiosEmptyBlocksHint" hidden
+                                              th:text="${biosNoneBlocksStart}">이 보드에 승인되고 활성인 BIOS 펌웨어가 없습니다.</span>
                                         <!-- 수정 화면에서 저장된 지정 펌웨어를 더 고를 수 없을 때(삭제, 비활성, 승인 취소) 값을 '최신 버전' 으로 바꿔 보인다.
                                              정의서의 뜻이 말없이 바뀌지 않게 그 사실을 알린다. 사용자가 이 칸의 값을 직접 고르면 내린다.
                                              지정했던 버전을 알면 스크립트가 괄호 안에 채운다(문장은 여기 것을 쓴다). -->
@@ -215,9 +220,14 @@
                                     보드 AUTO / 펌웨어 단계 없음   ⇒ 전체 활성하되 보드당 1개.
                                   setting-form.js refreshBsTemplateRules() 가 활성/비활성 정렬 + 위반 체크 자동 해제를 구동한다.
                                 -->
-                                <!-- 자체 보드 selector (사용자 확정 2026-07-07) — BIOS 설정만 있는 정의서도 보드 의도를
-                                     명시한다. 펌웨어 업데이트 단계와 공존하면 그 쪽 선택을 미러링해 고정(JS syncBsBoardLock,
-                                     OS 설치↔후처리 동기화와 동일 패턴) — 서버 @AssertTrue(boardSelectionConsistent) 안전망. -->
+                                <!--/* 펌웨어 업데이트 단계 없이 저장됐던 옛 정의서의 수정 화면에서만 보인다. 저장 가드와 같은 문장으로
+                                       제출을 먼저 막는다. 저장본을 말없이 바꾸지 않으려고 펌웨어 업데이트를 자동으로 넣지는 않는다.
+                                       카드 머리 선 바로 아래 자리라 상자를 두르지 않는다(경계 하나에 선 하나). */-->
+                                <div class="n-form-group" id="bsFirmwareStepRequired" data-error-field="biosSettingWithFirmwareUpdate" hidden>
+                                    <div class="n-hint n-hint-warn" th:text="${biosSettingNeedsFirmwareUpdate}">BIOS 설정 단계는 펌웨어 업데이트 단계와 함께 있어야 합니다.</div>
+                                </div>
+                                <!-- 메인보드 선택. BIOS 설정은 펌웨어 업데이트와 함께만 들어가므로 그 단계의 선택을 따라 고정된다(JS syncBsBoardLock,
+                                     OS 설치와 후처리의 동기화와 같은 방식). 서버 @AssertTrue(boardSelectionConsistent) 가 안전망이다. -->
                                 <div class="n-form-group" data-error-field="boardModel">
                                     <label class="n-label strong" for="bsBoardModel">메인보드 모델</label>
                                     <select id="bsBoardModel" class="n-select">
@@ -231,7 +241,9 @@
                                                     th:data-description="${board.description}"></option>
                                         </optgroup>
                                     </select>
-                                    <div class="n-hint">펌웨어 업데이트 단계가 있으면 그 단계의 보드 선택을 따릅니다.</div>
+                                    <!--/* 펌웨어 업데이트 단계가 함께 있어 이 칸이 잠겼을 때만 보인다(JS syncBsBoardLock). 옛 정의서의 수정 화면에는
+                                           그 단계가 없고 이 칸을 직접 고를 수 있다. */-->
+                                    <div class="n-hint" id="bsBoardFollowsHint" hidden>펌웨어 업데이트 단계의 메인보드 선택을 따릅니다.</div>
                                 </div>
                                 <!-- 수정 pre-fill 시 저장본의 템플릿이 선택지에서 사라졌으면(삭제 레이스) 경고 — JS 가 표시 -->
                                 <div class="n-hint n-hint-warn" id="bsPrefillWarning" hidden>
@@ -243,11 +255,19 @@
                                         <span class="n-hint" th:if="${#lists.isEmpty(biosTemplateOptions)}">
                                             등록된 BIOS 세팅 템플릿이 없습니다. BIOS 세팅 템플릿을 먼저 작성해야 합니다.</span>
                                         <label class="n-checkbox" th:each="tpl : ${biosTemplateOptions}">
-                                            <input type="checkbox" th:value="${tpl.id}" th:data-board-model-id="${tpl.boardModelId}">
+                                            <input type="checkbox" th:value="${tpl.id}" th:data-board-model-id="${tpl.boardModelId}"
+                                                   th:data-board-model-name="${tpl.boardModelName}"
+                                                   th:data-template-name="${tpl.name}"
+                                                   th:data-firmware-ids="${#strings.listJoin(tpl.firmwareIds, ',')}">
                                             <span th:text="${tpl.name}">템플릿 명칭</span>
                                             <span class="n-badge n-badge-gray" th:text="${tpl.boardModelName}">MS74-HB0</span>
                                         </label>
                                     </div>
+                                    <!--/* 고른 템플릿이 구울 BIOS 펌웨어를 기준이나 호환으로 두지 않으면 알린다. 저장은 막지 않고 할당과 개시가 막는다.
+                                           문장의 틀은 서버가 내려 주고 스크립트는 이름과 버전만 채운다. */-->
+                                    <div class="n-hint n-hint-warn-panel" id="bsFirmwareNotice" hidden
+                                         th:data-not-declared-pattern="${biosTemplateNotDeclaredPattern}"
+                                         th:data-board-bios-none-pattern="${boardBiosNonePattern}"></div>
                                 </div>
                             </div>
                         </details>

@@ -35,7 +35,7 @@ public class AssignmentStartService {
     private final ProvisioningStartBlocks startBlocks;
 
     /**
-     * 미할당 · 보드 사유를 화면과 같은 {@link ProvisioningStartBlocks} 로 먼저 막고 개시한다. 최고 관리자는 미검증 보드를
+     * 미할당, 메인보드, BIOS 설정 사유를 화면과 같은 {@link ProvisioningStartBlocks} 로 먼저 막고 개시한다. 최고 관리자는 미검증 보드를
      * 검증 개시로 넘길 수 있으므로 권한을 함께 받는다(S23-2-3).
      */
     @Transactional

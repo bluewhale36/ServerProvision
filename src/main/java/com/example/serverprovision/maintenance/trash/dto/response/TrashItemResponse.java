@@ -92,7 +92,7 @@ public record TrashItemResponse(
 		return permissionBlocked() || purgeBlockReason != null;
 	}
 
-	/** 영구 삭제 버튼 곁에 보일 이 행만의 사유. 참조가 남은 메인보드가 여기에 든다. */
+	/** 영구 삭제와 유령 기록 정리 버튼 곁에 보일 이 행만의 사유. 참조가 남은 메인보드와 BIOS 펌웨어가 여기에 든다. */
 	public String purgeOwnReason() {
 		return permissionBlocked() ? null : purgeBlockReason;
 	}

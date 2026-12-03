@@ -177,15 +177,15 @@ class GuestServerControllerEligibilityTest {
                 .andExpect(jsonPath("$.message").value(RAID_CARD_MISMATCH));
     }
 
-    // ==== 409 — BIOS 템플릿 드리프트(E3-3 신규 예외 시나리오) ==========================
+    // ==== 409: BIOS 설정을 이 서버에 적용할 수 없음 ===================================
 
     @Test
-    @DisplayName("POST /assignment — 레지스트리와 어긋난 템플릿의 정의서를 직접 실어 보내면 409 + 어긋난 속성을 알린다")
-    void assign_templateStale_returns409() throws Exception {
+    @DisplayName("POST /assignment: 템플릿이 구울 BIOS 펌웨어를 기준이나 호환으로 두지 않는 정의서를 직접 보내면 409 와 사유")
+    void assign_biosSettingNotApplicable_returns409() throws Exception {
         UUID id = UUID.randomUUID();
-        String reason = "BIOS 템플릿 'MD72-HB3 공장 표준 세팅' 의 값이 보드 레지스트리(F44, 2026-08-27 채집, 192.168.1.130)와 어긋납니다: Whitley0000 = Disabled(허용 값: Disable, Enable)";
+        String reason = "BIOS 세팅 템플릿(MD72-HB3 공장 표준 세팅)이 구울 BIOS 펌웨어(F44)를 기준이나 호환으로 두지 않습니다. 템플릿에 호환 펌웨어로 추가해야 합니다.";
         given(assignmentCommandService.assign(eq(id), eq(DEF_ID)))
-                .willThrow(new com.example.serverprovision.provisioning.assignment.exception.BiosTemplateStaleException(id, reason));
+                .willThrow(new com.example.serverprovision.provisioning.assignment.exception.BiosSettingNotApplicableException(id, reason));
 
         mvc.perform(post("/provisioning/server/{id}/assignment", id)
                         .contentType(MediaType.APPLICATION_JSON)

@@ -1,6 +1,5 @@
 package com.example.serverprovision.provisioning.assignment.service;
 
-import com.example.serverprovision.provisioning.biossetting.service.BiosTemplateStaleInspector;
 import com.example.serverprovision.execution.dto.response.GuestServerSummaryResponse;
 import com.example.serverprovision.execution.engine.raid.RaidInventory;
 import com.example.serverprovision.execution.entity.GuestServer;
@@ -55,8 +54,7 @@ public class AssignmentQueryService {
     private final GuestServerRepository guestServerRepository;
     private final GuestServerDetailRepository guestServerDetailRepository;
     private final BoardModelRepository boardModelRepository;
-    private final BiosTemplateStaleInspector staleInspector;
-    private final ExpectedBiosFirmware expectedBiosFirmware;
+    private final BiosSettingApplicability biosSettingApplicability;
     private final RaidCardRequirementReader raidCardReader;
 
     /**
@@ -227,8 +225,8 @@ public class AssignmentQueryService {
                                                 SettingSummaryResponse summary,
                                                 Map<Long, RequiredRaidCard> requiredCards, RaidInventory inventory) {
         return new AssignmentEligibility(server, detail, requiredBoardOf(summary),
-                staleInspector.reasonFor(summary.id(), detail != null ? detail.getBoardModel().getId() : null,
-                        () -> expectedBiosFirmware.of(summary.id(), detail)),
+                biosSettingApplicability.assignBlockReason(summary.id(),
+                        detail != null ? detail.getBoardModel().getId() : null).orElse(null),
                 requiredCards.get(summary.id()), inventory);
     }
 

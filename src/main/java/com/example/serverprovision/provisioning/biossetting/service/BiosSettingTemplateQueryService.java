@@ -1,46 +1,46 @@
 package com.example.serverprovision.provisioning.biossetting.service;
 
-import com.example.serverprovision.provisioning.biossetting.enums.BiosStaleKind;
-import com.example.serverprovision.management.board.entity.BoardModel;
-import com.example.serverprovision.management.board.exception.BoardModelNotFoundException;
-import com.example.serverprovision.management.board.repository.BoardModelRepository;
+import com.example.serverprovision.management.bios.entity.BoardBIOS;
+import com.example.serverprovision.management.bios.repository.BiosRepository;
 import com.example.serverprovision.provisioning.biossetting.BiosSettingTemplateUsageChecker;
-import com.example.serverprovision.provisioning.biossetting.dto.response.BiosSettingBoardCardResponse;
 import com.example.serverprovision.provisioning.biossetting.dto.response.BiosSettingTemplateDetailResponse;
+import com.example.serverprovision.provisioning.biossetting.dto.response.BiosSettingTemplateDetailResponse.CompatibleFirmware;
+import com.example.serverprovision.provisioning.biossetting.dto.response.BiosSettingTemplateDetailResponse.Entry;
+import com.example.serverprovision.provisioning.biossetting.dto.response.BiosSettingTemplateDetailResponse.Group;
+import com.example.serverprovision.provisioning.biossetting.dto.response.BiosSettingTemplateDetailResponse.StaleEntry;
 import com.example.serverprovision.provisioning.biossetting.dto.response.BiosSettingTemplateEditViewResponse;
 import com.example.serverprovision.provisioning.biossetting.dto.response.BiosSettingTemplateSummaryResponse;
 import com.example.serverprovision.provisioning.biossetting.entity.BiosSettingTemplate;
+import com.example.serverprovision.provisioning.biossetting.enums.BiosTemplateFirmwareBlock;
 import com.example.serverprovision.provisioning.biossetting.exception.BiosCatalogNotFoundException;
 import com.example.serverprovision.provisioning.biossetting.exception.BiosSettingTemplateNotFoundException;
 import com.example.serverprovision.provisioning.biossetting.repository.BiosSettingTemplateRepository;
+import com.example.serverprovision.provisioning.biossetting.vo.BiosStaleValue;
+import com.example.serverprovision.provisioning.biossetting.vo.ResolvedBiosRegistry;
 import com.example.serverprovision.provisioning.domain.BiosAttribute;
-import com.example.serverprovision.provisioning.domain.BiosSetupMenu;
 import com.example.serverprovision.provisioning.domain.enums.BiosAttributeType;
 import com.example.serverprovision.provisioning.domain.vo.BiosAttributeName;
 import com.example.serverprovision.provisioning.domain.vo.BiosAttributeValue;
 import com.example.serverprovision.provisioning.domain.vo.BiosEnumOption;
 import com.example.serverprovision.provisioning.dto.response.BiosSetupPageResponse;
 import com.example.serverprovision.provisioning.service.BiosRedfishPayloadAssembler;
-import com.example.serverprovision.provisioning.biossetting.vo.BiosStaleValue;
-import com.example.serverprovision.provisioning.biossetting.vo.ResolvedBiosRegistry;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.ObjectMapper;
 
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-
-import tools.jackson.databind.ObjectMapper;
+import java.util.Optional;
 
 /**
- * BIOS 세팅 템플릿 조회 — 목록 + 상세(재조인 그룹 + Redfish 프리뷰) + 작성/수정 편집기 뷰모델.
- *
- * <p>보드는 management {@link BoardModel} 실데이터(FK 전환)이며, BIOS 카탈로그(registry/SetupData 파일)
- * 해석 키는 {@code modelName} 이다. 카탈로그 트리는 {@link BiosSetupLoader} 단일 seam,
- * Redfish 조립은 {@link BiosRedfishPayloadAssembler} 를 소비한다.</p>
+ * 이미 있는 BIOS 세팅 템플릿의 조회. 목록, 상세, 수정 편집 화면이다.
+ * 화면은 그 템플릿의 기준 펌웨어의 자료로 그리고, 기준 펌웨어를 쓸 수 없으면 상세는 저장한 값을 원래 값 그대로 보인다.
  */
 @Service
 @Transactional(readOnly = true)
@@ -49,126 +49,65 @@ public class BiosSettingTemplateQueryService {
 
     private final BiosSettingTemplateRepository repository;
     private final BiosSettingTemplateUsageChecker usageChecker;
-    private final BoardModelRepository boardModelRepository;
+    private final BiosRepository biosRepository;
     private final BiosRegistryResolver registryResolver;
+    private final BiosTemplateFirmwarePolicy policy;
     private final BiosRedfishPayloadAssembler assembler;
     private final ObjectMapper objectMapper;
 
     public List<BiosSettingTemplateSummaryResponse> findAll() {
         // 최근에 만든 템플릿이 맨 위(U9 CP7, 다른 조회 화면과 같은 기본 정렬).
-        return repository.findAll(Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by(Sort.Direction.DESC, "id"))).stream()
-                .map(t -> BiosSettingTemplateSummaryResponse.from(t, usageChecker.isInUse(t.getId())))
+        List<BiosSettingTemplate> templates =
+                repository.findAll(Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by(Sort.Direction.DESC, "id")));
+        Map<Long, BiosTemplateFirmwareLabeler> labelerByBoard = new HashMap<>();
+        return templates.stream()
+                .map(template -> BiosSettingTemplateSummaryResponse.from(template,
+                        labelerByBoard.computeIfAbsent(template.getBoardModel().getId(), this::labelerOf)
+                                .label(template.getBaseBios()),
+                        usageChecker.isInUse(template.getId())))
                 .toList();
     }
 
-    /**
-     * 작성 화면의 보드 카드. 휴지통 보드는 뺀다. 승인된 BIOS 펌웨어가 없는 보드는 {@code catalogAvailable=false} 로 내려
-     * 화면이 카드를 비활성으로 둔다. 판정은 편집 화면의 404 안전망과 같은 {@link BiosRegistryResolver#available} 이다.
-     */
-    public List<BiosSettingBoardCardResponse> findBoards() {
-        return boardModelRepository.findAllByIsDeletedFalseOrderByVendorAscCreatedAtDesc().stream()
-                .map(board -> new BiosSettingBoardCardResponse(
-                        board.getId(),
-                        board.getModelName(),
-                        board.getVendor().name(),
-                        registryResolver.available(board),
-                        board.isSupported()))
-                .toList();
-    }
-
-    /**
-     * 템플릿 작성 편집기 뷰모델 — PASSWORD 등 비-템플릿 타입은 {@code templatable()} 판정으로
-     * 뷰모델에서 제외한다(위젯 미출력 = 구조적 UI 차단, 서버 400 안전망과 단일 SSOT).
-     */
-    public BiosSetupPageResponse editorView(Long boardModelId) {
-        BoardModel board = boardModelRepository.findByIdAndIsDeletedFalse(boardModelId)
-                .orElseThrow(() -> new BoardModelNotFoundException(boardModelId));
-        requireCatalog(board);
-        return editorView(board, Map.of());
-    }
-
-    /**
-     * 편집기 진입 가드 — 보드 카드의 disabled 판정과 같은 {@link BiosRegistryResolver#available} 하나를 본다
-     * (UI 1차 차단의 서버 안전망 · SSOT 공유). 로더에 맡기면 IO 실패가 500 으로 새어 direct GET 이 서버 오류로 보였다.
-     */
-    private void requireCatalog(BoardModel board) {
-        if (!registryResolver.available(board)) {
-            throw new BiosCatalogNotFoundException(board.getModelName());
-        }
-    }
-
-    /** 수정 편집기 뷰모델 — 생성과 동일 화면에 저장값 overlay(위젯 선택값만, diff 기준선 불변)를 주입. */
+    /** 수정 편집 화면. 작성과 같은 화면에 저장한 값을 선택 칸에 채운다. 기준 펌웨어를 쓸 수 없으면 404 다. */
     public BiosSettingTemplateEditViewResponse editorViewFor(Long id) {
         BiosSettingTemplate template = findTemplate(id);
-        // 카탈로그 미보유 보드는 상세의 catalogMissing 판정이 수정 버튼을 disabled 하므로(UI 1차 차단),
-        // 이 가드의 404 는 direct GET 안전망으로만 발동한다.
-        requireCatalog(template.getBoardModel());
-        BiosSetupPageResponse bios = editorView(template.getBoardModel(), toFormValues(template));
+        BoardBIOS base = template.getBaseBios();
+        // 상세의 [수정] 이 같은 판정으로 먼저 막으므로 주소를 직접 넣었을 때만 닿는다
+        policy.eligibilityBlock(base).ifPresent(block -> {
+            throw BiosCatalogNotFoundException.baseUnusable(block);
+        });
+        ResolvedBiosRegistry resolved = registryResolver.resolve(base);
+        BiosSetupPageResponse bios = BiosSetupPageResponse.of(
+                resolved.menu(), attr -> attr.type().templatable(), toFormValues(template));
         return new BiosSettingTemplateEditViewResponse(
                 template.getId(), template.getName(), template.getDescription(),
-                template.getBoardModel().getId(), template.getBoardModel().getModelName(), bios);
+                template.getBoardModel().getId(), template.getBoardModel().getModelName(),
+                labelerOf(template.getBoardModel().getId()).label(base), resolved.registryOriginBadge(),
+                rankOrdered(template).stream().map(BoardBIOS::getId).toList(),
+                bios);
     }
 
-    /**
-     * 상세 뷰모델 — 저장 flat 값을 registry 와 재조인해 MenuPath 그룹으로 정리하고,
-     * 실행 시 전송될 Redfish Request Body 를 함께 조립한다(조회 시점 조립 — 저장 안 함).
-     */
+    /** 상세. 저장한 값을 기준 펌웨어의 속성 JSON 과 맞춰 메뉴 경로별로 묶고, 실행 때 보낼 Redfish 요청을 조립한다. */
     public BiosSettingTemplateDetailResponse findDetail(Long id) {
         BiosSettingTemplate template = findTemplate(id);
-        ResolvedBiosRegistry resolved = resolveOrNull(template.getBoardModel());
-        BiosSetupMenu menu = resolved == null ? null : resolved.menu();
+        BoardBIOS base = template.getBaseBios();
+        Optional<BiosTemplateFirmwareBlock> baseBlock = policy.eligibilityBlock(base);
+        // 기준 펌웨어를 쓸 수 없으면 그 자료로 그리지 않는다. 승인이 풀린 펌웨어의 자료는 바뀔 수 있다
+        ResolvedBiosRegistry resolved = baseBlock.isPresent() ? null : registryResolver.resolve(base);
+        Map<BiosAttributeName, BiosAttribute> registry = resolved == null ? Map.of() : resolved.registry();
 
-        // 어긋난 저장값은 도메인 판정 하나(staleAgainst)가 가른다 — 할당 차단 · 집행 전 검증과 같은 규칙.
-        List<BiosStaleValue> staleValues = menu == null
-                ? List.of()
-                : template.staleAgainst(menu.registry());
-        Map<BiosAttributeName, BiosStaleValue> staleByName = new LinkedHashMap<>();
-        staleValues.forEach(v -> staleByName.put(v.name(), v));
-
-        List<BiosSettingTemplateDetailResponse.StaleEntry> stale = new ArrayList<>();
-        // MenuPath → entries (첫 등장 순서 보존).
-        Map<String, List<BiosSettingTemplateDetailResponse.Entry>> groups = new LinkedHashMap<>();
-        boolean resetRequired = false;
-
-        for (Map.Entry<BiosAttributeName, BiosAttributeValue> e : template.getValues().entries().entrySet()) {
-            String raw = String.valueOf(e.getValue().jsonValue());
-            BiosAttribute attr = menu == null ? null : menu.registry().get(e.getKey());
-            BiosStaleValue staleValue = staleByName.get(e.getKey());
-            if (attr == null || staleValue != null) {
-                // 카탈로그 미보유(전건) · 사라진 속성 · 허용값 밖 — 경고 행으로 분리, raw 와 허용 목록 노출.
-                stale.add(staleValue == null
-                        ? new BiosSettingTemplateDetailResponse.StaleEntry(e.getKey().value(), raw,
-                                BiosStaleKind.MISSING_ATTRIBUTE.name(),
-                                List.of(), e.getKey().value() + "(BIOS 자료 미비)")
-                        : new BiosSettingTemplateDetailResponse.StaleEntry(e.getKey().value(), raw,
-                                staleValue.kind().name(), staleValue.allowed(), staleValue.message()));
-                continue;
-            }
-            groups.computeIfAbsent(groupPath(attr), k -> new ArrayList<>())
-                    .add(new BiosSettingTemplateDetailResponse.Entry(
-                            attr.name().value(),
-                            attr.trimmedDisplayName(),
-                            attr.type().widgetKind(),
-                            displayOf(attr, attr.defaultValue()),
-                            attr.defaultValue(),
-                            displayOf(attr, raw),
-                            raw,
-                            attr.resetRequired()));
-            resetRequired |= attr.resetRequired();
-        }
-
+        Rendered rendered = render(template, registry, resolved != null);
+        BiosTemplateFirmwareLabeler labeler = labelerOf(template.getBoardModel().getId());
         return new BiosSettingTemplateDetailResponse(
                 template.getId(), template.getName(), template.getDescription(),
                 template.getBoardModel().getId(), template.getBoardModel().getModelName(),
+                labeler.label(base), resolved == null ? null : resolved.registryOriginBadge(),
+                rankOrdered(template).stream().map(firmware -> compatibleOf(template, firmware, labeler)).toList(),
                 usageChecker.isInUse(template.getId()),
                 template.getCreatedAt(), template.getUpdatedAt(),
-                menu == null,
-                resolved == null ? null : resolved.label(),
-                groups.entrySet().stream()
-                        .map(g -> new BiosSettingTemplateDetailResponse.Group(g.getKey(), List.copyOf(g.getValue())))
-                        .toList(),
-                List.copyOf(stale),
-                buildRedfishPreview(template, resetRequired));
+                baseBlock.map(BiosTemplateFirmwareBlock::baseMessage).orElse(null),
+                rendered.groups(), rendered.stale(),
+                buildRedfishPreview(template, rendered.resetRequired()));
     }
 
     /* ─────────────────────────── 내부 조립 ─────────────────────────── */
@@ -177,21 +116,69 @@ public class BiosSettingTemplateQueryService {
         return repository.findById(id).orElseThrow(() -> new BiosSettingTemplateNotFoundException(id));
     }
 
-    private BiosSetupPageResponse editorView(BoardModel board, Map<BiosAttributeName, String> storedValues) {
-        ResolvedBiosRegistry resolved = registryResolver.resolve(board);
-        return BiosSetupPageResponse.of(
-                resolved.menu(),
-                attr -> attr.type().templatable(),
-                storedValues,
-                resolved.label());
+    private BiosTemplateFirmwareLabeler labelerOf(Long boardModelId) {
+        return BiosTemplateFirmwareLabeler.of(
+                biosRepository.findAllByBoardModel_IdAndIsDeletedFalseOrderByVersionRankAsc(boardModelId));
+    }
+
+    /** 호환 펌웨어를 순위 순으로. 집합은 읽는 순서가 정해져 있지 않다. */
+    private static List<BoardBIOS> rankOrdered(BiosSettingTemplate template) {
+        return template.getCompatibleFirmwares().stream()
+                .sorted(Comparator.comparingInt(BoardBIOS::getVersionRank))
+                .toList();
+    }
+
+    /** 호환 펌웨어 하나와 불일치 표지. 승인되지 않았거나 휴지통에 있는 펌웨어는 대 보지 않는다. */
+    private CompatibleFirmware compatibleOf(BiosSettingTemplate template, BoardBIOS firmware,
+                                           BiosTemplateFirmwareLabeler labeler) {
+        boolean mismatched = policy.eligibilityBlock(firmware).isEmpty()
+                && !policy.mismatches(template.getValues(), firmware).isEmpty();
+        return new CompatibleFirmware(labeler.label(firmware), mismatched);
     }
 
     /**
-     * 상세는 승인된 펌웨어가 없어도 저장값 전부를 경고 행으로 보여 준다. 판정은 편집 화면의 가드, 보드 카드와 같은
-     * {@link BiosRegistryResolver#available} 이다.
+     * 저장한 값을 메뉴 경로별 묶음과 어긋난 값으로 가른다. 어긋남은 할당 차단, BIOS 설정 직전 대조와 같은 규칙이 정한다.
+     *
+     * @param judged 기준 펌웨어의 자료로 대 볼 수 있는가. 아니면 값 전부를 사유 없이 원래 값 그대로 보인다
      */
-    private ResolvedBiosRegistry resolveOrNull(BoardModel board) {
-        return registryResolver.available(board) ? registryResolver.resolve(board) : null;
+    private Rendered render(BiosSettingTemplate template, Map<BiosAttributeName, BiosAttribute> registry, boolean judged) {
+        Map<BiosAttributeName, BiosStaleValue> staleByName = new LinkedHashMap<>();
+        if (judged) {
+            template.staleAgainst(registry).forEach(value -> staleByName.put(value.name(), value));
+        }
+        List<StaleEntry> stale = new ArrayList<>();
+        Map<String, List<Entry>> groups = new LinkedHashMap<>();   // 메뉴 경로별, 처음 나온 순서
+        boolean resetRequired = false;
+        for (Map.Entry<BiosAttributeName, BiosAttributeValue> e : template.getValues().entries().entrySet()) {
+            String raw = String.valueOf(e.getValue().jsonValue());
+            BiosAttribute attr = registry.get(e.getKey());
+            BiosStaleValue staleValue = staleByName.get(e.getKey());
+            if (attr == null || staleValue != null) {
+                stale.add(new StaleEntry(e.getKey().value(), raw, staleValue == null ? null : staleValue.detail()));
+                continue;
+            }
+            groups.computeIfAbsent(groupPath(attr), k -> new ArrayList<>()).add(entryOf(attr, raw));
+            resetRequired |= attr.resetRequired();
+        }
+        List<Group> grouped = groups.entrySet().stream()
+                .map(g -> new Group(g.getKey(), List.copyOf(g.getValue())))
+                .toList();
+        return new Rendered(grouped, List.copyOf(stale), resetRequired);
+    }
+
+    private record Rendered(List<Group> groups, List<StaleEntry> stale, boolean resetRequired) {
+    }
+
+    private Entry entryOf(BiosAttribute attr, String raw) {
+        return new Entry(
+                attr.name().value(),
+                attr.trimmedDisplayName(),
+                attr.type().widgetKind(),
+                displayOf(attr, attr.defaultValue()),
+                attr.defaultValue(),
+                displayOf(attr, raw),
+                raw,
+                attr.resetRequired());
     }
 
     private Map<BiosAttributeName, String> toFormValues(BiosSettingTemplate template) {

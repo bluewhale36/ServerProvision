@@ -140,7 +140,6 @@ J1	com/example/serverprovision/provisioning/assignment/service/GroupAssignmentSe
 J1	com/example/serverprovision/provisioning/controller/GuestServerController.java	GuestServerController#assignmentPicker(UUID,DefinitionPickerQuery,Model)
 J1	com/example/serverprovision/provisioning/controller/GuestServerController.java	GuestServerController#list(ServerListQuery,List,String,Pageable,ListLinks,Model)
 J1	com/example/serverprovision/provisioning/controller/GuestServerController.java	GuestServerController#populateGroupStandardModel(UUID,Model)
-J1	com/example/serverprovision/provisioning/dto/response/BiosSetupPageResponse.java	BiosSetupPageResponse#of(BiosSetupMenu,Predicate,Map,String)
 J1	com/example/serverprovision/provisioning/group/controller/GuestServerGroupController.java	GuestServerGroupController#assignBatch(Long,Long,boolean,RedirectAttributes)
 J1	com/example/serverprovision/provisioning/group/controller/GuestServerGroupController.java	GuestServerGroupController#assignmentPicker(Long,DefinitionPickerQuery,Model)
 J1	com/example/serverprovision/provisioning/group/controller/GuestServerGroupController.java	GuestServerGroupController#rename(Long,RenameGroupRequest,BindingResult,Model)
@@ -578,7 +577,6 @@ J3	com/example/serverprovision/management/bios/service/BiosGuards.java	BiosGuard
 J3	com/example/serverprovision/management/bios/service/BiosIntegrityService.java	BiosIntegrityService
 J3	com/example/serverprovision/management/bios/service/BiosLifecycleService.java	BiosLifecycleService
 J3	com/example/serverprovision/management/bios/service/BiosLifecycleService.java	BiosLifecycleService#deprecate(Long)
-J3	com/example/serverprovision/management/bios/service/BiosLifecycleService.java	BiosLifecycleService#purge(Long)
 J3	com/example/serverprovision/management/bios/service/BiosLifecycleService.java	BiosLifecycleService#restore(Long,boolean)
 J3	com/example/serverprovision/management/bios/service/BiosLifecycleService.java	BiosLifecycleService#softDelete(Long)
 J3	com/example/serverprovision/management/bios/service/BiosLifecycleService.java	BiosLifecycleService#toggleEnabled(Long)

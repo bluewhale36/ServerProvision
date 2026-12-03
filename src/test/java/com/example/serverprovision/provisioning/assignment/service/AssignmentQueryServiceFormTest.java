@@ -39,7 +39,7 @@ import static org.mockito.Mockito.mock;
 @ExtendWith(MockitoExtension.class)
 class AssignmentQueryServiceFormTest {
 
-    @Mock com.example.serverprovision.provisioning.biossetting.service.BiosTemplateStaleInspector staleInspector;   // E3-3 — 기본 mock = 정합(null)
+    @Mock BiosSettingApplicability biosSettingApplicability;   // 기본 mock 은 빈 값이라 BIOS 설정 사유가 없다
     @Mock RaidCardRequirementReader raidCardReader;   // R20 — 기본 mock = RAID 단계 없음 · 인벤토리 미수집
 
     @Mock SettingAssignmentSnapshotRepository assignmentRepository;
@@ -135,6 +135,41 @@ class AssignmentQueryServiceFormTest {
         assertThat(form.serverBlockReason()).isEqualTo(decommissioned.assignBlockReason());
         // 옵션도 전부 잠긴다 — 화면은 폼을 닫으므로 쓰이지 않지만 판정은 일관되어야 한다.
         assertThat(form.hasSelectable()).isFalse();
+    }
+
+    // ── BIOS 설정 ──────────────────────────────────────────────────
+
+    private static final String BIOS_BLOCKED =
+            "BIOS 세팅 템플릿(표준 BIOS)이 구울 BIOS 펌웨어(F47)를 기준이나 호환으로 두지 않습니다. 템플릿에 호환 펌웨어로 추가해야 합니다.";
+
+    @Test
+    @DisplayName("BIOS 설정을 적용할 수 없는 정의서만 잠기고 판정이 낸 문장이 그대로 사유다. 할당 가드와 같은 판정이다")
+    void form_biosSettingBlocked_locksOnlyThatOption() {
+        given(guestServerRepository.findById(GUEST)).willReturn(Optional.of(server(false)));
+        givenServerBoard(3L, "MS03-CE0");
+        given(biosSettingApplicability.assignBlockReason(1L, 3L)).willReturn(Optional.empty());
+        given(biosSettingApplicability.assignBlockReason(2L, 3L)).willReturn(Optional.of(BIOS_BLOCKED));
+
+        AssignmentFormResponse form = service.assignmentForm(GUEST, twoDefinitions());
+
+        assertThat(form.blocked()).isFalse();
+        assertThat(form.options().get(0).blocked()).isFalse();
+        DefinitionOptionResponse locked = form.options().get(1);
+        assertThat(locked.blocked()).isTrue();
+        assertThat(locked.blockReason()).isEqualTo(BIOS_BLOCKED);
+        assertThat(form.hasSelectable()).isTrue();
+    }
+
+    @Test
+    @DisplayName("하드웨어 수집 전이면 정의서마다 메인보드 없이 BIOS 설정 판정을 묻는다")
+    void form_unknownHardware_asksBiosSettingWithoutBoard() {
+        given(guestServerRepository.findById(GUEST)).willReturn(Optional.of(server(false)));
+        given(guestServerDetailRepository.findByServerIdWithBoardModel(GUEST)).willReturn(Optional.empty());
+
+        service.assignmentForm(GUEST, twoDefinitions());
+
+        org.mockito.Mockito.verify(biosSettingApplicability).assignBlockReason(1L, null);
+        org.mockito.Mockito.verify(biosSettingApplicability).assignBlockReason(2L, null);
     }
 
     // ── R20 — RAID 카드 축 ──────────────────────────────────────────────────

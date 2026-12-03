@@ -1,5 +1,8 @@
 package com.example.serverprovision.management.board.service.metadata;
 
+import com.example.serverprovision.global.lifecycle.PurgeBlocker;
+import com.example.serverprovision.global.lifecycle.PurgeBlockers;
+import com.example.serverprovision.global.marker.ResourceType;
 import com.example.serverprovision.global.exception.TypedNameMismatchException;
 import com.example.serverprovision.management.board.entity.BoardModel;
 import com.example.serverprovision.management.board.enums.Vendor;
@@ -58,7 +61,7 @@ class BoardModelLifecycleServiceTest {
         // HF26 — 영구 삭제 판정은 BoardModelPurgeGuard(자식 + 참조 SPI). 여기서는 참조 SPI 없이 자식 순회만 재현한다.
         List<BoardScopedChildLifecycle> children = List.of(biosChild, bmcChild, subprogramChild);
         boardModelService = new BoardModelLifecycleService(
-                boardModelRepository, children, new BoardModelPurgeGuard(children, List.of()));
+                boardModelRepository, children, new BoardModelPurgeGuard(children, new PurgeBlockers(List.of())));
     }
 
     // ==== helper =====================================================
@@ -333,11 +336,25 @@ class BoardModelLifecycleServiceTest {
         org.mockito.BDDMockito.given(boardModelRepository.findByIdAndIsDeletedTrue(7L)).willReturn(java.util.Optional.of(deleted));
         List<BoardScopedChildLifecycle> children = List.of(biosChild, bmcChild, subprogramChild);
         BoardModelLifecycleService service = new BoardModelLifecycleService(boardModelRepository, children,
-                new BoardModelPurgeGuard(children, List.of(id -> "등록된 서버 3 대")));
+                new BoardModelPurgeGuard(children, new PurgeBlockers(List.of(serverRecords("등록된 서버 3 대")))));
 
         assertThatThrownBy(() -> service.purge(7L))
                 .isInstanceOf(IllegalBoardModelStateException.class)
                 .hasMessageContaining("등록된 서버 3 대");
         org.mockito.Mockito.verify(boardModelRepository, org.mockito.Mockito.never()).delete(org.mockito.ArgumentMatchers.any());
+    }
+
+    private static PurgeBlocker serverRecords(String phrase) {
+        return new PurgeBlocker() {
+            @Override
+            public ResourceType guards() {
+                return ResourceType.BOARD_MODEL;
+            }
+
+            @Override
+            public String remainingReference(Long resourceId) {
+                return phrase;
+            }
+        };
     }
 }

@@ -29,6 +29,7 @@ import com.example.serverprovision.provisioning.setting.entity.SettingProcess;
 import com.example.serverprovision.provisioning.setting.enums.BoardModelSelectionMode;
 import com.example.serverprovision.provisioning.setting.enums.FirmwareSelectionMode;
 import com.example.serverprovision.provisioning.setting.enums.OSFamily;
+import com.example.serverprovision.provisioning.setting.dto.response.ExecutionWarningResponse;
 import com.example.serverprovision.provisioning.setting.enums.SettingProcessType;
 import com.example.serverprovision.provisioning.setting.exception.SettingNotFoundException;
 import com.example.serverprovision.provisioning.setting.repository.SettingDefinitionRepository;
@@ -75,6 +76,7 @@ class JpaSettingQueryServiceTest {
     @Mock com.example.serverprovision.management.os.repository.ISORepository isoRepository;
     @Mock WindowsImageCatalog windowsImageCatalog;
     @Mock OsInstallTargetPolicy osInstallTargetPolicy;   // E4-1-b-2 — 옵션 차단 사유는 계열 검사기로 가는 정책 빈
+    @Mock FirmwareStepWarnings firmwareStepWarnings;   // 기본 mock 은 빈 목록이라 펌웨어 쪽 경고가 없다
     @InjectMocks JpaSettingQueryService service;
 
     /** 저장 순서를 선언 순의 역(BASIC_SETTING → BASIC_UPDATE)으로 구성 — 재조립이 정렬함을 검증한다. */
@@ -286,8 +288,8 @@ class JpaSettingQueryServiceTest {
     }
 
     @Test
-    @DisplayName("findDetail — SPECIFIED 보드+최신 버전인데 등록 펌웨어 0개 → 실행 시 건너뜀 경고 (저장은 막지 않음)")
-    void findDetail_collectsExecutionWarnings() {
+    @DisplayName("findDetail: 펌웨어 업데이트와 BIOS 설정의 경고는 FirmwareStepWarnings 가 낸 것을 그대로 싣는다")
+    void findDetail_carriesFirmwareStepWarnings() {
         given(referenceInspectors.inspectorFor(org.mockito.ArgumentMatchers.any())).willReturn(inspector);
         given(inspector.describeDeprecatedReferences(org.mockito.ArgumentMatchers.any())).willReturn(List.of());
         // 인자 미고정 사유는 위 findDetail 테스트의 주석 참고(픽스처 엔티티는 id 를 갖지 못한다).
@@ -301,46 +303,14 @@ class JpaSettingQueryServiceTest {
                         new FirmwareSelectionRequest(FirmwareSelectionMode.LATEST, null))))))
                 .build();
         given(repository.findById(1L)).willReturn(Optional.of(definition));
-        // 보드 6 — BIOS 는 0개, BMC 는 enabled 1개 → BIOS 축만 경고.
-        given(biosRepository.findAllByBoardModel_IdAndIsDeletedFalse(6L)).willReturn(List.of());
-        BoardBMC bmc = Mockito.mock(BoardBMC.class);
-        given(bmc.isEnabled()).willReturn(true);
-        given(bmcRepository.findAllByBoardModel_IdAndIsDeletedFalse(6L)).willReturn(List.of(bmc));
+        ExecutionWarningResponse fromFirmware = new ExecutionWarningResponse(
+                SettingProcessType.BASIC_UPDATE, List.of("이 보드에 승인된 BIOS 펌웨어가 없어 실행 시 BIOS 업데이트를 생략합니다."), false);
+        given(firmwareStepWarnings.of(org.mockito.ArgumentMatchers.anyList())).willReturn(List.of(fromFirmware));
 
         SettingDetailResponse detail = service.findDetail(1L);
 
-        assertThat(detail.executionWarnings()).hasSize(1);
-        assertThat(detail.executionWarnings().get(0).warnings())
-                .singleElement().asString().contains("BIOS");
+        assertThat(detail.executionWarnings()).containsExactly(fromFirmware);
     }
-
-    @Test
-    @DisplayName("findDetail — 보드에 BIOS 펌웨어가 등록돼 있어도 승인된 것이 없으면 생략 경고가 난다. 승인된 것이 있으면 경고가 없다")
-    void findDetail_warnsWhenNoApprovedBios() {
-        given(referenceInspectors.inspectorFor(org.mockito.ArgumentMatchers.any())).willReturn(inspector);
-        given(inspector.describeDeprecatedReferences(org.mockito.ArgumentMatchers.any())).willReturn(List.of());
-        given(assignmentUsageInspector.countReferencing(org.mockito.ArgumentMatchers.any())).willReturn(0L);
-        SettingDefinition definition = SettingDefinition.builder()
-                .name("승인 경고 세팅")
-                .processes(List.of(new SettingProcess(new ProcessPayload(new BasicUpdateRequest(
-                        new BoardModelSelectionRequest(BoardModelSelectionMode.SPECIFIED, 6L),
-                        new FirmwareSelectionRequest(FirmwareSelectionMode.LATEST, null),
-                        new FirmwareSelectionRequest(FirmwareSelectionMode.LATEST, null))))))
-                .build();
-        given(repository.findById(1L)).willReturn(Optional.of(definition));
-        BoardBMC bmc = Mockito.mock(BoardBMC.class);
-        given(bmc.isEnabled()).willReturn(true);
-        given(bmcRepository.findAllByBoardModel_IdAndIsDeletedFalse(6L)).willReturn(List.of(bmc));
-        BoardBIOS unverified = BoardBIOS.builder().id(1L).name("b1").version("R25").isEnabled(true).isDeleted(false).build();
-        given(biosRepository.findAllByBoardModel_IdAndIsDeletedFalse(6L)).willReturn(List.of(unverified));
-
-        assertThat(service.findDetail(1L).executionWarnings().get(0).warnings())
-                .containsExactly("이 보드에 승인된 BIOS 펌웨어가 없어 실행 시 BIOS 업데이트를 생략합니다.");
-
-        unverified.approve("root", java.time.LocalDateTime.of(2026, 11, 30, 10, 0));
-        assertThat(service.findDetail(1L).executionWarnings()).isEmpty();
-    }
-
     @Test
     @DisplayName("findBoardOptions — BoardModel 실데이터 + 보드별 BIOS/BMC 버전 목록 (D5)")
     void findBoardOptions_mapsManagementData() {

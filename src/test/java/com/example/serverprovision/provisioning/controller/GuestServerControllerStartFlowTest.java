@@ -97,6 +97,8 @@ class GuestServerControllerStartFlowTest {
     }
 
     private static final LocalDateTime T = LocalDateTime.of(2026, 7, 12, 12, 0);
+    private static final String BIOS_SETTING_BLOCKED =
+            "BIOS 설정에 앞서 구울 BIOS 펌웨어를 쓸 수 없습니다. 펌웨어 파일을 찾을 수 없습니다.";
 
     /** 신호 상태만 다른 상세 fixture — progress 3분기(미개시 / 개시됨 / 회수됨)를 만든다. */
     private GuestServerDetailResponse detail(
@@ -328,6 +330,33 @@ class GuestServerControllerStartFlowTest {
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("class=\"n-btn-tooltip-wrap\" data-tooltip=\"" + reason + "\"")))
                 .andExpect(content().string(containsString("type=\"button\" class=\"n-btn n-btn-secondary\" disabled>프로비저닝 개시</button>")));
+    }
+
+    @Test
+    @DisplayName("상세 렌더: BIOS 설정 사유(구울 BIOS 펌웨어를 쓸 수 없음)가 비활성 개시 버튼의 감싸개에 선다")
+    void detail_biosSettingBlocked_blocksStart() throws Exception {
+        UUID id = UUID.randomUUID();
+        given(queryService.findDetail(id)).willReturn(detailWithNetworkReasons(id, List.of()));
+        given(provisioningStartBlocks.of(org.mockito.ArgumentMatchers.eq(id), org.mockito.ArgumentMatchers.any()))
+                .willReturn(new StartBlockVerdict(List.of(BIOS_SETTING_BLOCKED), false));
+
+        mvc.perform(get("/provisioning/server/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("class=\"n-btn-tooltip-wrap\" data-tooltip=\"" + BIOS_SETTING_BLOCKED + "\"")))
+                .andExpect(content().string(containsString("type=\"button\" class=\"n-btn n-btn-secondary\" disabled>프로비저닝 개시</button>")))
+                .andExpect(content().string(not(containsString(startActionUrl(id)))));
+    }
+
+    @Test
+    @DisplayName("POST /{id}/start: BIOS 설정 사유로 막힌 서버를 직접 개시하면 409 이고 본문이 화면의 사유와 같은 문장이다")
+    void start_biosSettingBlocked_returns409WithSameSentence() throws Exception {
+        UUID id = UUID.randomUUID();
+        willThrow(ProvisioningStartRejectedException.biosSettingBlocked(BIOS_SETTING_BLOCKED))
+                .given(assignmentStartService).startProvisioning(org.mockito.ArgumentMatchers.eq(id), org.mockito.ArgumentMatchers.any());
+
+        mvc.perform(post("/provisioning/server/{id}/start", id).accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isConflict())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.message").value(BIOS_SETTING_BLOCKED));
     }
 
     @Test

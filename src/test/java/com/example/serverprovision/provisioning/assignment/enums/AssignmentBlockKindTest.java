@@ -137,28 +137,28 @@ class AssignmentBlockKindTest {
         }
     }
 
-    // ---- E3-3 — BIOS 템플릿 드리프트 --------------------------------------------
+    // ---- BIOS 설정을 이 서버에 적용할 수 없음 ------------------------------------
 
     @Test
-    @DisplayName("TEMPLATE_STALE — 사유가 있으면 옵션을 잠그고 409 예외로 매핑된다, 보드 요구가 없어도 성립")
-    void templateStale_blocksWithOwnException() {
-        String reason = "BIOS 템플릿 'MD72-HB3 공장 표준 세팅' 의 값이 보드 레지스트리(F44 · 2026-08-27 채집 · 192.168.1.130)와 어긋납니다 — Whitley0000 = Disabled(허용 값: Disable, Enable)";
+    @DisplayName("BIOS_SETTING_BLOCKED: 사유가 있으면 정의서를 잠그고 409 예외로 매핑된다. 보드 요구가 없어도 성립한다")
+    void biosSettingBlocked_blocksWithOwnException() {
+        String reason = "BIOS 세팅 템플릿(MD72-HB3 공장 표준 세팅)이 구울 BIOS 펌웨어(F44)를 기준이나 호환으로 두지 않습니다. 템플릿에 호환 펌웨어로 추가해야 합니다.";
 
         AssignmentBlock block = AssignmentBlockKind.evaluate(
                 new com.example.serverprovision.provisioning.assignment.vo.AssignmentEligibility(server(false), null, null, reason));
 
         assertThat(block).isNotNull();
-        assertThat(block.kind()).isEqualTo(AssignmentBlockKind.TEMPLATE_STALE);
+        assertThat(block.kind()).isEqualTo(AssignmentBlockKind.BIOS_SETTING_BLOCKED);
         assertThat(block.reason()).isEqualTo(reason);
         assertThat(block.kind().hardwareIncompatible()).isFalse();
         assertThat(block.toException(GUEST))
-                .isInstanceOf(com.example.serverprovision.provisioning.assignment.exception.BiosTemplateStaleException.class)
+                .isInstanceOf(com.example.serverprovision.provisioning.assignment.exception.BiosSettingNotApplicableException.class)
                 .hasMessage(reason);
     }
 
     @Test
-    @DisplayName("TEMPLATE_STALE — 회수가 먼저다(회수된 서버엔 템플릿이 맞든 아니든 손댈 수 없다)")
-    void decommissioned_winsOverTemplateStale() {
+    @DisplayName("BIOS_SETTING_BLOCKED: 회수가 먼저다. 회수된 서버에는 BIOS 설정이 맞든 아니든 손댈 수 없다")
+    void decommissioned_winsOverBiosSettingBlock() {
         AssignmentBlock block = AssignmentBlockKind.evaluate(
                 new com.example.serverprovision.provisioning.assignment.vo.AssignmentEligibility(server(true), null, null, "stale"));
 

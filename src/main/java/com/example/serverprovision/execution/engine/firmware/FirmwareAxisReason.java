@@ -18,17 +18,31 @@ import lombok.RequiredArgsConstructor;
 public enum FirmwareAxisReason {
 
     /** 등록이 아예 없는 경우와 전부 비활성인 경우를 함께 덮는다 — 둘 다 "지금 쓸 수 있는 것이 없다" 이다. */
-    NO_CANDIDATE(AxisOutcome.SKIPPED, "이 보드에 쓸 수 있는 펌웨어가 없어 건너뜁니다"),
-    REFERENCE_GONE(AxisOutcome.SKIPPED, "정의서가 지정한 펌웨어가 삭제돼 건너뜁니다"),
-    DISABLED(AxisOutcome.SKIPPED, "정의서가 지정한 펌웨어가 비활성이라 건너뜁니다"),
+    NO_CANDIDATE(AxisOutcome.SKIPPED, "이 보드에 쓸 수 있는 펌웨어가 없어 건너뜁니다",
+            "이 메인보드에 승인되고 활성인 펌웨어가 없습니다."),
+    REFERENCE_GONE(AxisOutcome.SKIPPED, "정의서가 지정한 펌웨어가 삭제돼 건너뜁니다",
+            "정의서가 지정한 펌웨어가 삭제되었습니다."),
+    DISABLED(AxisOutcome.SKIPPED, "정의서가 지정한 펌웨어가 비활성이라 건너뜁니다",
+            "정의서가 지정한 펌웨어가 비활성 상태입니다."),
     /** 정의서가 지정한 BIOS 펌웨어의 승인이 취소됐거나 아직 승인 전이다. 최신을 고른 정의서에서는 후보에서 빠질 뿐이다. */
-    NOT_APPROVED(AxisOutcome.SKIPPED, "정의서가 지정한 펌웨어가 승인되지 않아 건너뜁니다"),
-    FILE_MISSING(AxisOutcome.SKIPPED, "펌웨어 파일을 찾을 수 없어 건너뜁니다"),
+    NOT_APPROVED(AxisOutcome.SKIPPED, "정의서가 지정한 펌웨어가 승인되지 않아 건너뜁니다",
+            "정의서가 지정한 펌웨어가 승인되지 않았습니다."),
+    FILE_MISSING(AxisOutcome.SKIPPED, "펌웨어 파일을 찾을 수 없어 건너뜁니다",
+            "펌웨어 파일을 찾을 수 없습니다."),
 
-    MARKER_MISSING(AxisOutcome.BLOCKED, "펌웨어 파일의 무결성 표식이 없어 쓸 수 없습니다"),
-    SIGNATURE_INVALID(AxisOutcome.BLOCKED, "펌웨어 파일이 변조됐거나 손상돼 쓸 수 없습니다(무결성 표식 불일치)"),
-    BOARD_MISMATCH(AxisOutcome.BLOCKED, "정의서가 지정한 메인보드가 이 서버의 보드와 다릅니다");
+    MARKER_MISSING(AxisOutcome.BLOCKED, "펌웨어 파일의 무결성 표식이 없어 쓸 수 없습니다",
+            "펌웨어 파일의 무결성 표식이 없습니다."),
+    SIGNATURE_INVALID(AxisOutcome.BLOCKED, "펌웨어 파일이 변조됐거나 손상돼 쓸 수 없습니다(무결성 표식 불일치)",
+            "펌웨어 파일이 변조됐거나 손상됐습니다."),
+    BOARD_MISMATCH(AxisOutcome.BLOCKED, "정의서가 지정한 메인보드가 이 서버의 보드와 다릅니다",
+            "정의서가 지정한 메인보드가 이 서버의 메인보드와 다릅니다.");
 
     private final AxisOutcome outcome;
     private final String userMessage;
+
+    /**
+     * 원인만 말하는 문장. 그 축을 건너뛸 수 없는 자리가 쓴다. BIOS 설정이 뒤따르는 할당의 개시 판정이 그렇다.
+     * {@link #userMessage} 는 결과(건너뜀, 쓸 수 없음)까지 말하므로 막는 자리의 문장과 부딪힌다.
+     */
+    private final String cause;
 }

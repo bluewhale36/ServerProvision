@@ -35,6 +35,7 @@ class BiosServiceTest {
 
     @Mock BiosRepository biosRepository;
     @Mock BoardModelRepository boardModelRepository;
+    @Mock BiosPurgeGuard purgeGuard;
     @InjectMocks BiosService biosService;
 
     private BoardModel activeBoard() {
@@ -63,6 +64,32 @@ class BiosServiceTest {
 
         assertThatThrownBy(() -> biosService.findBios(10L, 99L))
                 .isInstanceOf(BiosNotFoundException.class);
+    }
+
+    @Test
+    @DisplayName("findAllGrouped : 휴지통 펌웨어에만 영구 삭제 사유를 묻고, 살아 있는 펌웨어에는 묻지 않는다")
+    void findAllGrouped_purgeBlockReasonOnlyForDeleted() {
+        BoardModel b = activeBoard();
+        BoardBIOS live = buildActiveBios();
+        BoardBIOS trashed = BoardBIOS.builder()
+                .id(2L).boardModel(b).name("y").version("0.9")
+                .treeRootPath("/tmp/y").entrypointRelativePath("f.nsh")
+                .manifestHash("h").markerSignature("s")
+                .fileCount(2).totalBytes(100L).versionRank(2)
+                .isEnabled(true).isDeleted(true).build();
+        String reason = "이 BIOS 펌웨어를 참조하는 다음 항목이 남아 있어 영구 삭제할 수 없습니다: BIOS 세팅 템플릿 1 개.";
+        given(boardModelRepository.findAllByOrderByVendorAscCreatedAtDesc()).willReturn(List.of(b));
+        given(biosRepository.findAllByBoardModel_IdIn(List.of(10L))).willReturn(List.of(live, trashed));
+        given(purgeGuard.reasonFor(2L)).willReturn(reason);
+
+        var rows = biosService.findAllGrouped(ResourceListQuery.unfiltered(true)).get(0).biosList();
+
+        assertThat(rows).extracting("id").containsExactly(1L, 2L);
+        assertThat(rows.get(0).purgeBlockReason()).isNull();
+        assertThat(rows.get(0).purgeBlocked()).isFalse();
+        assertThat(rows.get(1).purgeBlockReason()).isEqualTo(reason);
+        assertThat(rows.get(1).purgeBlocked()).isTrue();
+        org.mockito.Mockito.verify(purgeGuard, org.mockito.Mockito.never()).reasonFor(1L);
     }
 
     @Test

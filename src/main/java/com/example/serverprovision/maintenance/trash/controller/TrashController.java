@@ -240,8 +240,8 @@ public class TrashController {
 				trashPolicy.getTtlDays(),
 				restoreBlock,
 				driftId,
-				// HF26 — 영구삭제 사전 차단. 서버 가드(scanner.purgeFromTrash → 도메인 purge)와 같은 판정을 SPI 로 공유
-				!ghost && scanner != null ? scanner.purgeBlockReason(m.getResourceId()) : null,
+				// 영구 삭제와 유령 기록 정리의 사전 차단. 서버 가드(도메인 purge, applyGhostClear)와 같은 판정을 SPI 로 공유한다
+				scanner != null ? scanner.purgeBlockReason(m.getResourceId()) : null,
 				trashActionGuards.blockReason(m.getResourceType(), CurrentActor.roles()).orElse(null)
 		);
 	}

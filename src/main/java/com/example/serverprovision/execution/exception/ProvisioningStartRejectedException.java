@@ -11,7 +11,7 @@ import java.util.stream.Collectors;
 /**
  * 개시할 수 없는 서버에 대한 개시 요청(E1-0a, DEC-26). 정상 흐름은 UI 가 버튼을 숨겨 차단하므로
  * direct POST · stale 화면에서만 도달하는 안전망이다. (advice 가 base {@link ConflictException} 으로 409 매핑)
- * 사유 5종은 메시지로 구분한다 — 사유별 클래스 분리는 소비 분기가 생기는 시점에(현재는 표시만).
+ * 사유는 메시지로 구분한다 — 사유별 클래스 분리는 소비 분기가 생기는 시점에(현재는 표시만).
  */
 public class ProvisioningStartRejectedException extends ConflictException {
 
@@ -46,6 +46,14 @@ public class ProvisioningStartRejectedException extends ConflictException {
      * ({@code ProvisioningStartBlocks}). 최고 관리자의 검증 개시는 여기까지 오지 않는다(S23-2-3).
      */
     public static ProvisioningStartRejectedException boardBlocked(String message) {
+        return new ProvisioningStartRejectedException(message);
+    }
+
+    /**
+     * 할당된 BIOS 설정을 이 서버에 적용할 수 없어 개시를 막을 때. 구울 BIOS 펌웨어를 쓸 수 없거나 템플릿이 그 펌웨어와 맞지 않는 경우다.
+     * 메시지는 화면 사유 문구 그대로다.
+     */
+    public static ProvisioningStartRejectedException biosSettingBlocked(String message) {
         return new ProvisioningStartRejectedException(message);
     }
 

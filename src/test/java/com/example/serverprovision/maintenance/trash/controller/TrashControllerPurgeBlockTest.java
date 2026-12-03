@@ -111,4 +111,61 @@ class TrashControllerPurgeBlockTest {
 				.andExpect(status().isConflict())
 				.andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.message").value(REASON));
 	}
+
+	private static final String BIOS_REASON =
+			"이 BIOS 펌웨어를 참조하는 다음 항목이 남아 있어 영구 삭제할 수 없습니다: BIOS 세팅 템플릿 2 개.";
+
+	/** 휴지통 표시만 있고 파일이 어디에도 없는 BIOS 행. 휴지통 화면은 [정리] 하나만 보인다. */
+	private com.example.serverprovision.management.bios.entity.BoardBIOS ghostBios() {
+		BoardModel board = BoardModel.builder().id(7L).vendor(Vendor.GIGABYTE).modelName("MS74-HB0")
+				.isEnabled(true).isDeprecated(false).isDeleted(false).build();
+		return com.example.serverprovision.management.bios.entity.BoardBIOS.builder().id(9L).boardModel(board)
+				.name("F31_MS74").version("F31").treeRootPath("/nonexistent/s25-2/ghost").entrypointRelativePath("f.nsh")
+				.manifestHash("h").isEnabled(true).isDeleted(true).build();
+	}
+
+	private void givenGhostBios(String reason) {
+		given(trashPolicy.getTtl()).willReturn(Duration.ofDays(30));
+		given(trashPolicy.getTtlDays()).willReturn(30);
+		given(pathReconciliationService.openDriftIdsOf(any())).willReturn(Map.of());
+		given(markableScanner.supportedType()).willReturn(ResourceType.BIOS_BUNDLE);
+		given(markableScanner.findTrashed()).willReturn(List.of());
+		given(markableScanner.findGhostMarkables()).willReturn(List.<Markable>of(ghostBios()));
+		given(markableScanner.purgeBlockReason(9L)).willReturn(reason);
+	}
+
+	@Test
+	@DisplayName("템플릿이 쓰는 BIOS 펌웨어의 유령 기록 — [정리] 가 비활성이고 사유가 곁에 실린다")
+	void referencedGhostBios_rendersDisabledClearWithReason() throws Exception {
+		givenGhostBios(BIOS_REASON);
+
+		mvc.perform(get("/maintenance/trash"))
+				.andExpect(status().isOk())
+				.andExpect(content().string(containsString("data-tooltip=\"" + BIOS_REASON + "\"")))
+				.andExpect(content().string(matchesPattern("(?s).*<button type=\"submit\" class=\"n-btn n-btn-sm n-btn-outline-danger\"\\s+disabled=\"disabled\">정리</button>.*")));
+	}
+
+	@Test
+	@DisplayName("참조가 없는 유령 기록은 [정리] 가 열려 있다")
+	void freeGhostBios_rendersEnabledClear() throws Exception {
+		givenGhostBios(null);
+
+		mvc.perform(get("/maintenance/trash"))
+				.andExpect(status().isOk())
+				.andExpect(content().string(matchesPattern("(?s).*<button type=\"submit\" class=\"n-btn n-btn-sm n-btn-outline-danger\"\\s*>정리</button>.*")));
+	}
+
+	@Test
+	@DisplayName("템플릿이 쓰는 BIOS 펌웨어의 유령 기록을 직접 정리하려 하면 409 이고 같은 사유가 본문에 실린다")
+	void clearGhost_referencedBios_returns409WithReason() throws Exception {
+		given(markableScanner.supportedType()).willReturn(ResourceType.BIOS_BUNDLE);
+		org.mockito.BDDMockito.willThrow(new com.example.serverprovision.management.bios.exception.IllegalBiosStateException(BIOS_REASON))
+				.given(markableScanner).applyGhostClear(9L);
+
+		mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+						.post("/maintenance/trash/BIOS_BUNDLE/9/clear-ghost")
+						.accept(org.springframework.http.MediaType.APPLICATION_JSON))
+				.andExpect(status().isConflict())
+				.andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.message").value(BIOS_REASON));
+	}
 }

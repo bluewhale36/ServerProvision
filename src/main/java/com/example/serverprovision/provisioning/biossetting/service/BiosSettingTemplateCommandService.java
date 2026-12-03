@@ -1,34 +1,33 @@
 package com.example.serverprovision.provisioning.biossetting.service;
 
-import com.example.serverprovision.management.board.entity.BoardModel;
-import com.example.serverprovision.management.board.exception.BoardModelNotFoundException;
-import com.example.serverprovision.management.board.repository.BoardModelRepository;
+import com.example.serverprovision.management.bios.entity.BoardBIOS;
+import com.example.serverprovision.management.bios.exception.BiosNotFoundException;
+import com.example.serverprovision.management.bios.repository.BiosRepository;
 import com.example.serverprovision.provisioning.biossetting.BiosSettingTemplateUsageChecker;
 import com.example.serverprovision.provisioning.biossetting.dto.request.BiosSettingTemplateCreateRequest;
 import com.example.serverprovision.provisioning.biossetting.dto.request.BiosSettingTemplateUpdateRequest;
 import com.example.serverprovision.provisioning.biossetting.dto.response.BiosSettingTemplateSummaryResponse;
+import com.example.serverprovision.provisioning.biossetting.dto.response.BiosTemplateFirmwareResponse;
 import com.example.serverprovision.provisioning.biossetting.entity.BiosSettingTemplate;
-import com.example.serverprovision.provisioning.biossetting.exception.BiosSettingTemplateNotFoundException;
+import com.example.serverprovision.provisioning.biossetting.enums.BiosTemplateFirmwareBlock;
+import com.example.serverprovision.provisioning.biossetting.exception.BiosCatalogNotFoundException;
 import com.example.serverprovision.provisioning.biossetting.exception.BiosSettingTemplateInUseException;
+import com.example.serverprovision.provisioning.biossetting.exception.BiosSettingTemplateNotFoundException;
+import com.example.serverprovision.provisioning.biossetting.exception.BiosTemplateFirmwareRejectedException;
 import com.example.serverprovision.provisioning.biossetting.exception.DuplicateBiosSettingTemplateNameException;
 import com.example.serverprovision.provisioning.biossetting.repository.BiosSettingTemplateRepository;
 import com.example.serverprovision.provisioning.biossetting.vo.BiosSettingValues;
-import com.example.serverprovision.provisioning.domain.BiosAttribute;
-import com.example.serverprovision.provisioning.domain.BiosSetupMenu;
-import com.example.serverprovision.provisioning.domain.vo.BiosAttributeName;
-import com.example.serverprovision.provisioning.domain.vo.BiosAttributeValue;
-import com.example.serverprovision.provisioning.exception.InvalidBiosValueException;
-import com.example.serverprovision.provisioning.exception.UnknownBiosAttributeException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.LinkedHashMap;
-import java.util.Map;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 
 /**
- * BIOS 세팅 템플릿 쓰기. 검증·coerce 루프는 구 무상태 PoC({@code BiosSetupService.save})에서
- * <b>이동</b>해 왔다 — PoC 저장 경로는 같은 슬라이스에서 폐지되어 소비자가 이곳 하나다(중복 0).
+ * BIOS 세팅 템플릿 쓰기. 값의 검증은 기준 펌웨어의 자료로 하고, 펌웨어에 관한 판정은 {@link BiosTemplateFirmwarePolicy} 에 묻는다.
  */
 @Service
 @Transactional
@@ -36,31 +35,35 @@ import java.util.Map;
 public class BiosSettingTemplateCommandService {
 
     private final BiosSettingTemplateRepository repository;
-    private final BoardModelRepository boardModelRepository;
+    private final BiosRepository biosRepository;
     private final BiosRegistryResolver registryResolver;
+    private final BiosTemplateFirmwarePolicy policy;
+    private final BiosTemplateValueCoercer coercer;
     private final BiosSettingTemplateUsageChecker usageChecker;
 
+    /** 작성. 고른 펌웨어가 기준이 되고 메인보드는 그 펌웨어의 메인보드로 정해진다. */
     public BiosSettingTemplateSummaryResponse create(BiosSettingTemplateCreateRequest request) {
-        if (repository.existsByName(request.name().trim())) {
-            throw new DuplicateBiosSettingTemplateNameException(request.name().trim());
+        String name = request.name().trim();
+        if (repository.existsByName(name)) {
+            throw new DuplicateBiosSettingTemplateNameException(name);
         }
-        // 보드는 management 실데이터(FK) — soft-delete 보드로는 생성 불가(404).
-        BoardModel board = boardModelRepository.findByIdAndIsDeletedFalse(request.boardModelId())
-                .orElseThrow(() -> new BoardModelNotFoundException(request.boardModelId()));
-        // 굽기 목표 펌웨어의 속성 JSON 으로 값을 모두 다시 검증한다. 승인된 펌웨어가 없는 보드는 BiosCatalogNotFoundException(404, UI 차단의 안전망).
-        BiosSetupMenu menu = registryResolver.resolve(board).menu();
-        BiosSettingValues values = validateAndCoerce(menu, request.attributes());
+        BoardBIOS base = biosRepository.findById(request.baseBiosId())
+                .orElseThrow(() -> new BiosNotFoundException(null, request.baseBiosId()));
+        policy.eligibilityBlock(base).ifPresent(block -> {
+            throw BiosTemplateFirmwareRejectedException.ineligible(base.getVersion(), block);
+        });
+        BiosSettingValues values = coercer.coerce(registryResolver.resolve(base).menu(), request.attributes());
 
         BiosSettingTemplate saved = repository.save(BiosSettingTemplate.builder()
-                .name(request.name().trim())
+                .name(name)
                 .description(request.description())
-                .boardModel(board)
+                .baseBios(base)
                 .values(values)
                 .build());
-        return BiosSettingTemplateSummaryResponse.from(saved, false); // 방금 생성 — 사용처 없음
+        return summaryOf(saved, false); // 방금 만든 템플릿은 쓰는 정의서가 없다
     }
 
-    /** 수정 — boardKey 불변, 검증·coerce 는 생성과 동일 루프 재사용, name 중복은 자기 제외. */
+    /** 수정. 값과 호환 펌웨어 목록을 함께 바꾼다. 기준 펌웨어를 쓸 수 없게 된 템플릿은 수정할 수 없다. */
     public BiosSettingTemplateSummaryResponse update(Long id, BiosSettingTemplateUpdateRequest request) {
         BiosSettingTemplate template = repository.findById(id)
                 .orElseThrow(() -> new BiosSettingTemplateNotFoundException(id));
@@ -68,16 +71,18 @@ public class BiosSettingTemplateCommandService {
         if (repository.existsByNameAndIdNot(name, id)) {
             throw new DuplicateBiosSettingTemplateNameException(name);
         }
-        BiosSetupMenu menu = registryResolver.resolve(template.getBoardModel()).menu();
-        BiosSettingValues values = validateAndCoerce(menu, request.attributes());
+        BoardBIOS base = template.getBaseBios();
+        policy.eligibilityBlock(base).ifPresent(block -> {
+            throw BiosCatalogNotFoundException.baseUnusable(block);
+        });
+        BiosSettingValues values = coercer.coerce(registryResolver.resolve(base).menu(), request.attributes());
 
-        template.update(name, request.description(), values);
-        return BiosSettingTemplateSummaryResponse.from(template, usageChecker.isInUse(template.getId()));
+        template.update(name, request.description(), values, compatibleOf(template, values, request.compatibleBiosIds()));
+        return summaryOf(template, usageChecker.isInUse(template.getId()));
     }
 
-    /** 삭제 — hard delete. 사용중(guest 정의서 참조) 차단 가드는 참조가 생기는 U2-2-3 에서 도입한다. */
+    /** 삭제. 세팅 정의서가 쓰는 템플릿은 409 로 거절한다. 화면이 버튼을 먼저 막는다. */
     public void delete(Long id) {
-        // 사용중 삭제 차단(U2-2-3 D4) — UI disabled 의 direct DELETE 안전망(DB RESTRICT 는 레이스 방어).
         if (usageChecker.isInUse(id)) {
             throw new BiosSettingTemplateInUseException(id);
         }
@@ -86,33 +91,39 @@ public class BiosSettingTemplateCommandService {
         repository.delete(template);
     }
 
-    /**
-     * 변경쌍 검증·coerce — 타입 판정은 전부 {@code BiosAttributeType} 상수별 다형에 위임한다.
-     * readOnly 는 스킵(UI 차단의 direct POST 안전망), 비-템플릿 타입(PASSWORD)은 400 거절.
-     */
-    private BiosSettingValues validateAndCoerce(BiosSetupMenu menu, Map<String, String> attributes) {
-        Map<BiosAttributeName, BiosAttributeValue> coerced = new LinkedHashMap<>();
-        for (Map.Entry<String, String> entry : attributes.entrySet()) {
-            String key = entry.getKey();
-            if (key == null || key.isBlank()) {
-                throw InvalidBiosValueException.blankKey();
-            }
-            BiosAttributeName name = BiosAttributeName.of(key);
-            BiosAttribute attr = menu.attribute(name)
-                    .orElseThrow(() -> new UnknownBiosAttributeException(name));
+    /** 요청의 호환 목록을 펌웨어로 바꾼다. 다른 메인보드의 펌웨어는 없는 것으로 본다. */
+    private Set<BoardBIOS> compatibleOf(BiosSettingTemplate template, BiosSettingValues values, List<Long> biosIds) {
+        Long boardId = template.getBoardModel().getId();
+        Set<BoardBIOS> compatible = new LinkedHashSet<>();
+        for (Long biosId : biosIds) {
+            BoardBIOS firmware = biosRepository.findByIdAndBoardModel_Id(biosId, boardId)
+                    .orElseThrow(() -> new BiosNotFoundException(boardId, biosId));
+            requireCompatible(template, values, firmware);
+            compatible.add(firmware);
+        }
+        return compatible;
+    }
 
-            if (attr.readOnly()) {
-                continue; // 안전망 — UI 가 수집하지 않지만 direct POST 대비.
-            }
-            if (!attr.type().templatable()) {
-                throw InvalidBiosValueException.notTemplatable(name);
-            }
-            attr.type().validate(attr, entry.getValue());
-            coerced.put(name, attr.type().coerce(attr, entry.getValue()));
+    private void requireCompatible(BiosSettingTemplate template, BiosSettingValues values, BoardBIOS firmware) {
+        if (template.isBase(firmware)) {
+            throw BiosTemplateFirmwareRejectedException.baseAsCompatible();
         }
-        if (coerced.isEmpty()) {
-            throw InvalidBiosValueException.emptyDiff();
+        Optional<BiosTemplateFirmwareBlock> block = policy.eligibilityBlock(firmware);
+        if (block.isPresent()) {
+            // 이미 호환이던 펌웨어는 승인이 취소되거나 휴지통에 가도 목록에 남는다. 새로 더하는 것만 막는다
+            if (!template.isCompatible(firmware)) {
+                throw BiosTemplateFirmwareRejectedException.ineligible(firmware.getVersion(), block.get());
+            }
+            return;
         }
-        return new BiosSettingValues(coerced);
+        if (!policy.mismatches(values, firmware).isEmpty()) {
+            throw BiosTemplateFirmwareRejectedException.mismatched(policy.mismatchReason(firmware));
+        }
+    }
+
+    /** 응답의 기준 펌웨어에는 굽기 목표 표지를 붙이지 않는다. 화면은 이 응답으로 이동만 한다. */
+    private static BiosSettingTemplateSummaryResponse summaryOf(BiosSettingTemplate template, boolean inUse) {
+        return BiosSettingTemplateSummaryResponse.from(template,
+                BiosTemplateFirmwareResponse.of(template.getBaseBios(), false), inUse);
     }
 }

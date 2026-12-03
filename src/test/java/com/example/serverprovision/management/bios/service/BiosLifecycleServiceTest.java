@@ -47,6 +47,7 @@ class BiosLifecycleServiceTest {
     @Mock TrashLifecycleService trashLifecycleService;
     @Mock SoftDeleteIntentService softDeleteIntentService;
     @Mock BundleTreeCleanupService bundleTreeCleanupService;
+    @Mock BiosPurgeGuard purgeGuard;
 
     @InjectMocks BiosLifecycleService biosLifecycleService;
 
@@ -202,6 +203,22 @@ class BiosLifecycleServiceTest {
         verify(biosRepository).delete(softDeleted);
         org.assertj.core.api.Assertions.assertThat(remainA.getVersionRank()).isEqualTo(1);
         org.assertj.core.api.Assertions.assertThat(remainB.getVersionRank()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("purge(fail) : BIOS 세팅 템플릿이 쓰는 BIOS 는 가드의 사유로 거절하고 트리와 행을 지우지 않는다")
+    void purge_whenReferencedByTemplate_throws() {
+        BoardModel parent = parent(2L, true, false, false);
+        BoardBIOS softDeleted = bios(5L, parent, true, false, true);
+        given(biosRepository.findById(5L)).willReturn(Optional.of(softDeleted));
+        String reason = "이 BIOS 펌웨어를 참조하는 다음 항목이 남아 있어 영구 삭제할 수 없습니다: BIOS 세팅 템플릿 2 개.";
+        org.mockito.BDDMockito.willThrow(new IllegalBiosStateException(reason)).given(purgeGuard).assertPurgeable(5L);
+
+        assertThatThrownBy(() -> biosLifecycleService.purge(5L))
+                .isInstanceOf(IllegalBiosStateException.class)
+                .hasMessage(reason);
+        org.mockito.Mockito.verifyNoInteractions(bundleTreeCleanupService);
+        verify(biosRepository, org.mockito.Mockito.never()).delete(org.mockito.ArgumentMatchers.any());
     }
 
     @Test

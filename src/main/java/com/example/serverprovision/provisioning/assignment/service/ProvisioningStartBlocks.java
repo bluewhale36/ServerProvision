@@ -18,7 +18,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * 프로비저닝 개시를 막는 사유를 한 곳에서 모은다(S23-2-3). 미할당(U3-6), 보드(S23-2-3), 네트워크(U7) 순이다.
+ * 프로비저닝 개시를 막는 사유를 한 곳에서 모은다. 미할당, 메인보드, BIOS 설정, 네트워크 순이다.
  * 게스트 서버 상세의 개시 버튼과 개시 요청 가드가 이 판정을 함께 쓴다. 네트워크는 실행 엔진의 개시도 따로 막는다(직접 호출의 안전망).
  */
 @Component
@@ -31,6 +31,7 @@ public class ProvisioningStartBlocks {
     private final SettingAssignmentSnapshotRepository assignmentRepository;
     private final GuestServerDetailRepository guestServerDetailRepository;
     private final StartNetworkPolicy startNetworkPolicy;
+    private final BiosSettingApplicability biosSettingApplicability;
 
     public StartBlockVerdict of(UUID guestId, Collection<Role> roles) {
         List<String> reasons = new ArrayList<>();
@@ -39,17 +40,21 @@ public class ProvisioningStartBlocks {
         }
         BoardVerdict board = boardVerdict(guestId, roles);
         board.reason().ifPresent(reasons::add);
+        biosSettingApplicability.startBlockReason(guestId).ifPresent(reasons::add);
         startNetworkPolicy.blocksOf(guestId).stream().map(StartNetworkBlock::message).forEach(reasons::add);
         return new StartBlockVerdict(List.copyOf(reasons), board.verificationStart());
     }
 
-    /** 개시 요청 가드. 미할당과 보드를 본다. 네트워크는 이어지는 실행 엔진 개시가 같은 판정으로 막는다. */
+    /** 개시 요청 가드. 미할당, 메인보드, BIOS 설정을 본다. 네트워크는 이어지는 실행 엔진 개시가 같은 판정으로 막는다. */
     public void assertStartable(UUID guestId, Collection<Role> roles) {
         if (!assigned(guestId)) {
             throw ProvisioningStartRejectedException.unassigned(guestId);
         }
         boardVerdict(guestId, roles).reason().ifPresent(reason -> {
             throw ProvisioningStartRejectedException.boardBlocked(reason);
+        });
+        biosSettingApplicability.startBlockReason(guestId).ifPresent(reason -> {
+            throw ProvisioningStartRejectedException.biosSettingBlocked(reason);
         });
     }
 

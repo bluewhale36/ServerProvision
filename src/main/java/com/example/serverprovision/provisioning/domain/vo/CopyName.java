@@ -1,21 +1,21 @@
-package com.example.serverprovision.provisioning.setting.vo;
+package com.example.serverprovision.provisioning.domain.vo;
 
 import java.util.Objects;
 
 /**
- * 복제한 정의서의 이름 규칙(U9). 첫 후보는 "원본 이름 복사본", 그다음은 "복사본 2" 부터 번호를 붙인다.
- * 정의서 이름 상한을 넘으면 원본 이름 쪽을 잘라 맞춘다. 상한은 저장 요청 검증(@Size)과 같은 문자열 길이로 센다.
+ * 복제한 것의 이름 규칙. 세팅 정의서와 BIOS 세팅 템플릿이 함께 쓴다. 첫 후보는 "원본 이름 복사본", 그다음은 "복사본 2" 부터 번호를 붙인다.
+ * 이름 상한을 넘으면 원본 이름 쪽을 잘라 맞춘다. 상한은 저장 요청 검증(@Size)과 같은 문자열 길이로 센다.
  *
- * @param sourceName 원본 정의서 이름
+ * @param sourceName 원본 이름
  */
-public record SettingCopyName(String sourceName) {
+public record CopyName(String sourceName) {
 
-    /** 정의서 이름 상한. {@code SettingDefinition.name} 컬럼 · {@code SettingSaveRequest.name} 검증과 같다. */
+    /** 이름 상한. 세팅 정의서와 BIOS 세팅 템플릿의 이름 컬럼, 저장 요청 검증이 모두 128 자다. */
     public static final int MAX_LENGTH = 128;
 
     private static final String SUFFIX = " 복사본";
 
-    public SettingCopyName {
+    public CopyName {
         Objects.requireNonNull(sourceName, "sourceName");
         sourceName = sourceName.strip();
     }

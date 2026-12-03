@@ -1,6 +1,5 @@
 package com.example.serverprovision.provisioning.assignment.service;
 
-import com.example.serverprovision.provisioning.biossetting.service.BiosTemplateStaleInspector;
 import com.example.serverprovision.execution.entity.GuestServer;
 import com.example.serverprovision.execution.entity.GuestServerDetail;
 import com.example.serverprovision.execution.exception.GuestServerNotFoundException;
@@ -76,8 +75,7 @@ public class AssignmentCommandService {
     // U3-5-a — 하드웨어 대조 입력. detail 은 서버가 보고한 하드웨어, boardModel 은 사유 문구의 보드명.
     private final GuestServerDetailRepository guestServerDetailRepository;
     private final BoardModelRepository boardModelRepository;
-    private final BiosTemplateStaleInspector staleInspector;
-    private final ExpectedBiosFirmware expectedBiosFirmware;
+    private final BiosSettingApplicability biosSettingApplicability;
     private final RaidCardRequirementReader raidCardReader;
 
     @Transactional
@@ -152,8 +150,8 @@ public class AssignmentCommandService {
                 guest,
                 detail,
                 requiredBoardOf(definition),
-                staleInspector.reasonFor(definition.getId(), detail != null ? detail.getBoardModel().getId() : null,
-                        () -> expectedBiosFirmware.of(definition.getId(), detail)),
+                biosSettingApplicability.assignBlockReason(definition.getId(),
+                        detail != null ? detail.getBoardModel().getId() : null).orElse(null),
                 raidCardReader.requiredOf(requestsOf(definition)),
                 raidCardReader.inventoryOf(detail));
         AssignmentBlock block = AssignmentBlockKind.evaluate(eligibility);

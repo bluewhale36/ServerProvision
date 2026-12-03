@@ -46,6 +46,7 @@ public class BiosService {
 
 	private final BiosRepository biosRepository;
 	private final BoardModelRepository boardModelRepository;
+	private final BiosPurgeGuard purgeGuard;
 
 	// ==== 조회 ========================================================
 
@@ -86,7 +87,7 @@ public class BiosService {
 							board.getModelName(),
 							board.isDeleted(),
 							latestOf(ofBoard),   // 거르기 전 목록 — F-1
-							shown.stream().map(BiosService::toResponse).toList()
+							shown.stream().map(this::toResponse).toList()
 					);
 				})
 				.filter(Objects::nonNull)
@@ -160,7 +161,7 @@ public class BiosService {
 
 	// ==== Response 변환 ===============================================
 
-	private static BiosResponse toResponse(BoardBIOS entity) {
+	private BiosResponse toResponse(BoardBIOS entity) {
 		return new BiosResponse(
 				entity.getId(),
 				entity.getBoardModel().getId(),
@@ -180,7 +181,9 @@ public class BiosService {
 				entity.getBoardModel().blocksChildEnable(),
 				entity.getBoardModel().blocksChildRestore(),
 				entity.getBoardModel().blocksChildUndeprecate(),
-				entity.isUsable()
+				entity.isUsable(),
+				// 메인보드 목록과 같은 방식: 영구 삭제 버튼이 서는 휴지통 행에만 묻는다
+				entity.isDeleted() ? purgeGuard.reasonFor(entity.getId()) : null
 		);
 	}
 }

@@ -1,15 +1,13 @@
 package com.example.serverprovision.provisioning.biossetting.entity;
 
 import com.example.serverprovision.global.entity.BaseTimeEntity;
+import com.example.serverprovision.management.bios.entity.BoardBIOS;
 import com.example.serverprovision.management.board.entity.BoardModel;
 import com.example.serverprovision.provisioning.biossetting.vo.BiosSettingValues;
 import com.example.serverprovision.provisioning.biossetting.vo.BiosSettingValuesConverter;
 import com.example.serverprovision.provisioning.biossetting.vo.BiosStaleValue;
 import com.example.serverprovision.provisioning.domain.BiosAttribute;
 import com.example.serverprovision.provisioning.domain.vo.BiosAttributeName;
-
-import java.util.List;
-import java.util.Map;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
@@ -18,6 +16,8 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
+import jakarta.persistence.JoinTable;
+import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import lombok.AccessLevel;
@@ -25,17 +25,23 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
+import java.util.Collection;
+import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
+
 /**
- * BIOS 세팅 정의서(템플릿) — 특정 보드({@link BoardModel} FK)의 BIOS 설정 변경분 스냅샷.
+ * BIOS 세팅 템플릿. 한 메인보드의 BIOS 설정 가운데 기본값에서 바꿀 값만 담는다.
  *
- * <p>보드 귀속은 varchar boardKey 에서 {@code board_model} FK 로 전환됐다(사용자 지시 2026-07-05,
- * BoardBIOS 선례와 동일 관계 성격 — ON DELETE CASCADE). BIOS 카탈로그(registry/SetupData 파일) 해석 키는
- * {@code boardModel.modelName} 이며(DB 실데이터가 카탈로그 키와 동일 표기), 이 통일로 guest 정의서의
- * 보드 selector(boardModelId)와 템플릿 보드가 같은 식별자 축이 되어 U2-2-3 의 정합 검증이 가능해진다.</p>
+ * <p>템플릿은 승인된 BIOS 펌웨어 하나를 기준으로 만든다. 편집 화면과 저장 검증이 그 펌웨어의 자료를 쓰고,
+ * 기준은 작성 뒤 바뀌지 않는다. 다른 펌웨어에도 쓸 수 있으면 호환 펌웨어로 더한다.</p>
  *
- * <p>LifecycleEntity/Markable 을 상속하지 않는다(U2-2 설계 report 확정): 디스크 파일이 없는 순수
- * 데이터 자원이라 marker/휴지통/reconciliation 이 지킬 대상이 없고, 오삭제는 사용중 참조 차단
- * 가드(U2-2-3)가 막는다. guest 세팅 정의서의 BASIC_SETTING 단계가 이 엔티티를 id 로 참조한다(REFERENCE).</p>
+ * <p>디스크 파일이 없는 데이터라 휴지통과 마커를 쓰지 않는다. 세팅 정의서의 BIOS 설정 단계가 id 로 참조하고,
+ * 참조가 남은 템플릿의 삭제는 {@code BiosSettingTemplateUsageChecker} 가 막는다.</p>
  */
 @Entity
 @Table(name = "bios_setting_template")
@@ -54,11 +60,23 @@ public class BiosSettingTemplate extends BaseTimeEntity {
     @Column(length = 1024)
     private String description;
 
-    /** 검증에 쓰인 보드 — 생성 후 불변(수정 계약에 미포함). 템플릿의 유효 도메인을 규정한다. */
+    /** 이 템플릿을 쓸 수 있는 메인보드. 기준 펌웨어의 메인보드이고 작성 뒤 바뀌지 않는다. */
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     // HF26 — 사용자가 작성한 템플릿이 보드 영구 삭제로 함께 지워지지 않게 DB 는 RESTRICT(ddl/HF26_board_integrity.sql)
     @JoinColumn(name = "board_model_id", nullable = false, updatable = false)
     private BoardModel boardModel;
+
+    /** 기준 펌웨어. 편집 화면과 저장 검증이 이 펌웨어의 자료를 쓴다. 작성 뒤에는 바뀌지 않는다. */
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "base_bios_id", nullable = false, updatable = false)
+    private BoardBIOS baseBios;
+
+    /** 호환 펌웨어. 기준은 들지 않는다. */
+    @ManyToMany(fetch = FetchType.LAZY)
+    @JoinTable(name = "bios_setting_template_compat",
+            joinColumns = @JoinColumn(name = "template_id"),
+            inverseJoinColumns = @JoinColumn(name = "board_bios_id"))
+    private Set<BoardBIOS> compatibleFirmwares = new LinkedHashSet<>();
 
     /** 변경분(diff) flat 값 집합 — coerce 후 타입 보존 JSON. */
     @Convert(converter = BiosSettingValuesConverter.class)
@@ -66,26 +84,64 @@ public class BiosSettingTemplate extends BaseTimeEntity {
     private BiosSettingValues values;
 
     @Builder
-    private BiosSettingTemplate(String name, String description, BoardModel boardModel, BiosSettingValues values) {
+    private BiosSettingTemplate(String name, String description, BoardBIOS baseBios, BiosSettingValues values) {
         this.name = name;
         this.description = description;
-        this.boardModel = boardModel;
+        this.baseBios = Objects.requireNonNull(baseBios, "baseBios");
+        this.boardModel = baseBios.getBoardModel();
         this.values = values;
     }
 
+    /** 호환 펌웨어의 읽기 전용 보기. 바꾸는 길은 {@link #update} 하나다. */
+    public Set<BoardBIOS> getCompatibleFirmwares() {
+        return Collections.unmodifiableSet(compatibleFirmwares);
+    }
+
+    public boolean isBase(BoardBIOS firmware) {
+        return baseBios.getId().equals(firmware.getId());
+    }
+
+    /** 이미 호환으로 둔 펌웨어인가. */
+    public boolean isCompatible(BoardBIOS firmware) {
+        return compatibleFirmwares.stream().anyMatch(kept -> kept.getId().equals(firmware.getId()));
+    }
+
     /**
-     * 저장값이 주어진 레지스트리와 어긋나는 것들(E3-3 R4) — 속성 부재 · 값 불허. 상세 경고 행 · 할당 차단
-     * ({@code AssignmentBlockKind.TEMPLATE_STALE}) · 집행 전 검증이 전부 이 메서드 하나를 부른다. 값 규칙은
-     * {@link BiosAttributeType#validate} 에 위임해 편집기 저장 검증과 같은 판정을 쓴다.
+     * 값이 주어진 속성 JSON 과 어긋나는 것들. 판정은 {@link BiosSettingValues#staleAgainst} 가 한다.
      */
     public List<BiosStaleValue> staleAgainst(Map<BiosAttributeName, BiosAttribute> registry) {
         return values.staleAgainst(registry);
     }
 
-    /** 수정 — boardKey 는 불변(유효 도메인), values 는 전체 교체 의미론. */
-    public void update(String name, String description, BiosSettingValues values) {
+    /**
+     * 수정. 값과 호환 펌웨어 목록을 통째로 바꾼다. 메인보드와 기준 펌웨어는 바뀌지 않는다.
+     * 호환 목록은 같은 메인보드의 펌웨어만 받고 기준 펌웨어는 받지 않는다.
+     */
+    public void update(String name, String description, BiosSettingValues values, Collection<BoardBIOS> compatible) {
+        compatible.forEach(this::requireCompatibleCandidate);
         this.name = name;
         this.description = description;
         this.values = values;
+        Set<Long> keptIds = compatible.stream().map(BoardBIOS::getId).collect(Collectors.toSet());
+        // 남는 행은 건드리지 않고 빠진 것만 지우고 새것만 더한다
+        boolean changed = compatibleFirmwares.removeIf(firmware -> !keptIds.contains(firmware.getId()));
+        for (BoardBIOS firmware : compatible) {
+            if (!isCompatible(firmware)) {
+                compatibleFirmwares.add(firmware);
+                changed = true;
+            }
+        }
+        if (changed) {
+            touch();   // 호환 목록은 조인 표라 이것만 바뀌면 템플릿 행이 갱신되지 않아 수정일시가 멈춘다
+        }
+    }
+
+    private void requireCompatibleCandidate(BoardBIOS firmware) {
+        if (isBase(firmware)) {
+            throw new IllegalArgumentException("기준 펌웨어는 호환 펌웨어로 둘 수 없습니다.");
+        }
+        if (!boardModel.getId().equals(firmware.getBoardModel().getId())) {
+            throw new IllegalArgumentException("다른 메인보드의 펌웨어는 호환 펌웨어로 둘 수 없습니다.");
+        }
     }
 }

@@ -1,35 +1,35 @@
 <!DOCTYPE html>
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <!--
-  BIOS 세팅 템플릿 작성/수정 편집기 (U2-2-1 작성 · U2-2-2 수정 모드 추가, 구 bios-setup.html 이관)
+  BIOS 세팅 템플릿 작성, 수정 편집 화면. 복제도 작성 화면을 쓴다.
   ─────────────────────────────────────────────────────────
   Model:
-    bios         : BiosSetupPageResponse (boardKey = 카탈로그 키 문자열, menuBar, pages, dependencies)
-                   · PASSWORD 위젯은 서버 뷰모델이 templatable() 필터로 제외해 내려오지 않는다
-                     (구조적 UI 차단 — 서버 400 안전망과 단일 SSOT).
-                   · 수정 모드에서는 위젯 행에 storedValue(저장값 overlay)가 실려 온다 — data-stored 로 렌더.
-    boardModelId : Long — management BoardModel FK (생성 payload 의 data-board-model-id 소스).
-    editTemplate : BiosSettingTemplateEditViewResponse — 수정 모드에서만 존재.
-                   id/name/description 메타 pre-fill + boardModelId/boardModelName(표시용)
-                   + 저장/이동 URL 분기를 구동한다.
+    bios         : BiosSetupPageResponse (menuBar, pages, dependencies). 기준 펌웨어의 자료로 만든 메뉴다.
+                   · PASSWORD 위젯은 서버가 templatable() 로 빼서 내려오지 않는다(서버 400 안전망과 같은 판정).
+                   · 위젯 행의 storedValue 는 선택 칸에 채울 값이다. 수정은 저장한 값, 복제는 원본에서 옮긴 값.
+    createView   : BiosSettingTemplateCreateViewResponse. 작성일 때만 있다.
+                   boardModelId, boardModelName, baseFirmware, baseOrigin, copy(복제일 때만: sourceName, name, description,
+                   carriedCount, notCarried[])
+    editTemplate : BiosSettingTemplateEditViewResponse. 수정일 때만 있다.
+                   id, name, description, boardModelName, baseFirmware, baseOrigin, compatibleBiosIds
 
   저장 계약(bios-setting-editor.js):
-    생성  POST /provisioning/bios-setting        body { name, description, boardModelId, attributes }
-          201 → 목록(/provisioning/bios-setting) 이동.
-    수정  PUT  /provisioning/bios-setting/{id}   body { name, description, attributes } — boardModelId 는 계약에 없다(생성 후 불변).
-          200 → 상세(/provisioning/bios-setting/{id}) 이동.
-    attributes 는 기준선(data-default = registry 기본값) 대비 변경분(diff) — 수정 모드도 기준선이 동일해
-    "전체 변경분 재수집" 이 PUT 의 전체 교체 의미론을 충족한다.
-    400/404/409 → 배너 + fieldErrors 위젯/메타 매핑.
+    작성  POST /provisioning/bios-setting        body { name, description, baseBiosId, attributes }
+          201 이면 목록으로 간다.
+    수정  PUT  /provisioning/bios-setting/{id}   body { name, description, attributes, compatibleBiosIds }
+          200 이면 상세로 간다. 값과 호환 펌웨어 목록을 한 번에 보낸다.
+    판정  POST /provisioning/bios-setting/{id}/compatibility  body { attributes, compatibleBiosIds }
+          수정 화면이 열릴 때와 값이나 호환 목록이 바뀔 때 묻는다. 저장하지 않는다. 응답으로 호환 펌웨어 표와 [저장] 의 비활성 사유를 그린다.
+    attributes 는 기준선(data-default, 속성 JSON 의 기본값)과 다른 것만 싣는다. 수정도 기준선이 같아 전체를 다시 모아 보낸다.
+    400/404/409 는 배너와 fieldErrors 로 보인다.
 
-  BIOS 트리 영역은 편집기 전용 구조(탭 · 브레드크럼 · 항목 행 · 도움말)라 bios-* 클래스를 두되, 색 · 글꼴은 포털 토큰만 쓴다(S17-3).
-  포털 흐름 편입으로 navbar + 메타 입력(n-* 폼)이 추가되었고, 공통 head 는 FormError(폼 에러 매핑)도 공급한다.
+  호환 펌웨어 표의 행은 스크립트가 아래 template 요소를 복제해 채운다. 글자와 클래스는 이 파일에 있고 스크립트는 값만 넣는다.
+  BIOS 트리 영역은 편집 화면 전용 구조(탭, 브레드크럼, 항목 행, 도움말)라 bios-* 클래스를 두되, 색과 글꼴은 포털 토큰만 쓴다(S17-3).
 -->
 <head>
-	<!-- 보드 표기 — 수정 모드는 editTemplate.boardModelName(BoardModel 표시명), 생성 모드는 bios.boardKey(카탈로그 키) -->
-	<th:block th:replace="~{fragments/layout :: commonHead(${editTemplate != null ? 'BIOS 세팅 템플릿 수정: ' + editTemplate.boardModelName : 'BIOS 세팅 템플릿 작성: ' + bios.boardKey})}"></th:block>
+	<th:block th:replace="~{fragments/layout :: commonHead(${editTemplate != null ? 'BIOS 세팅 템플릿 수정: ' + editTemplate.boardModelName : (createView.copy != null ? 'BIOS 세팅 템플릿 복제: ' : 'BIOS 세팅 템플릿 작성: ') + createView.boardModelName})}"></th:block>
 	<!-- v 쿼리 = 캐시버스터 (스타일 변경 시 증가) -->
-	<link rel="stylesheet" th:href="@{/provisioning/bios-setting.css(v=4)}">
+	<link rel="stylesheet" th:href="@{/provisioning/bios-setting.css(v=6)}">
 </head>
 <body>
 <nav th:replace="~{fragments/layout :: navbar('bios-setting')}"></nav>
@@ -38,23 +38,78 @@
      서버 fieldErrors(name/description)가 이 영역에 매핑된다. -->
 <!-- 사이드바 옆 본문 한 덩어리 — body 가 가로 flex 라 메타 입력과 BIOS 스크린을 세로로 묶어야 한다(S17-1 shell 적용). -->
 <div class="bios-console">
-<section class="bios-setting-meta">
+<section class="bios-setting-meta"
+         th:with="baseFirmware=${editTemplate != null ? editTemplate.baseFirmware : createView.baseFirmware},
+                  baseOrigin=${editTemplate != null ? editTemplate.baseOrigin : createView.baseOrigin},
+                  copy=${createView != null ? createView.copy : null}">
 	<div class="n-form-banner n-alert n-alert-danger" role="alert" hidden></div>
 	<div class="bios-setting-meta-fields">
 		<div class="n-form-group">
 			<label class="n-label strong" for="templateName">템플릿 명칭</label>
 			<input type="text" id="templateName" class="n-input" maxlength="128"
 			       data-error-field="name"
-			       th:value="${editTemplate != null ? editTemplate.name : null}"
+			       th:value="${editTemplate != null ? editTemplate.name : (copy != null ? copy.name : null)}"
 			       placeholder="예: MS74-HB0 가상화 서버 표준">
 		</div>
 		<div class="n-form-group">
 			<label class="n-label" for="templateDescription">설명 (선택)</label>
 			<textarea id="templateDescription" class="n-textarea" rows="2" maxlength="1024"
 			          data-error-field="description"
-			          th:text="${editTemplate != null ? editTemplate.description : null}"
+			          th:text="${editTemplate != null ? editTemplate.description : (copy != null ? copy.description : null)}"
 			          placeholder="템플릿 용도 메모 (1024자 이하)"></textarea>
 		</div>
+	</div>
+	<!--/* 복제: 원본에서 옮긴 값과 옮기지 못한 값. 저장해야 새 템플릿이 생긴다.
+	       입력 칸과 기준 펌웨어 사이에 둔다. 구획의 처음이나 끝에 두면 판의 테두리가 위아래 선과 맞닿는다(DESIGN.md 5절 구분선). */-->
+	<th:block th:if="${copy != null}">
+		<div class="n-alert n-alert-info" role="status"
+		     th:text="|'${copy.sourceName}' 템플릿의 값 ${copy.carriedCount} 개를 채웠습니다. 저장해야 새 템플릿이 만들어집니다.|">원본의 값을 채웠습니다.</div>
+		<div class="n-alert n-alert-warning" role="status" th:unless="${#lists.isEmpty(copy.notCarried)}">
+			<span th:text="|이 펌웨어에 맞지 않는 값 ${#lists.size(copy.notCarried)} 개는 옮기지 않았습니다.|">옮기지 않은 값</span>
+			<ul class="bios-compat-items">
+				<li th:each="value : ${copy.notCarried}">
+					<span th:if="${value.displayName != null}" th:text="${value.displayName}">SpeedStep</span>
+					<code th:text="${value.attributeName}">Whitley0012</code>
+					<span th:text="${value.reason}">Disabled(허용 값: Enable, Disable)</span>
+				</li>
+			</ul>
+		</div>
+	</th:block>
+	<!--/* 기준 펌웨어. 이 화면의 선택지와 저장 검증이 이 펌웨어의 자료를 쓴다. 작성 뒤에는 바뀌지 않는다. */-->
+	<div class="n-form-group">
+		<div class="n-label strong">기준 펌웨어</div>
+		<div class="n-actions">
+			<th:block th:replace="~{fragments/provisioning/bios-firmware :: label(${baseFirmware})}"></th:block>
+			<span class="n-note" th:if="${baseOrigin != null}" th:text="${baseOrigin}">2026-11-30 업로드</span>
+		</div>
+	</div>
+</section>
+<!--/* 호환 펌웨어. 수정 화면에만 선다. 행은 판정 미리 보기 응답으로 스크립트가 그린다.
+       메타 구획의 아래 선 다음에 따로 둔다. 메타 구획 안의 끝에 두면 판의 테두리와 그 선이 겹쳐 보인다(DESIGN.md 5절 구분선). */-->
+<section class="bios-setting-compat" th:if="${editTemplate != null}">
+	<div class="n-form-group" id="biosCompat"
+	     th:data-preview-url="@{/provisioning/bios-setting/{id}/compatibility(id=${editTemplate.id})}"
+	     th:data-initial-ids="${#strings.listJoin(editTemplate.compatibleBiosIds, ',')}"
+	     data-pending-reason="호환 펌웨어를 판정하는 중입니다.">
+		<div class="n-label strong">호환 펌웨어</div>
+		<div class="n-card">
+			<table class="n-table">
+				<thead>
+				<tr>
+					<th>펌웨어</th>
+					<th>판정</th>
+					<th>차이</th>
+					<th>액션</th>
+				</tr>
+				</thead>
+				<tbody data-compat-rows>
+				<tr data-compat-placeholder>
+					<td colspan="4" class="n-table-muted">판정 중</td>
+				</tr>
+				</tbody>
+			</table>
+		</div>
+		<p class="n-hint n-hint-warn" data-compat-error hidden>호환 펌웨어를 판정하지 못했습니다. 저장할 때 다시 판정합니다.</p>
 	</div>
 </section>
 
@@ -64,22 +119,20 @@
       th:data-save-url="${editTemplate != null} ? @{/provisioning/bios-setting/{id}(id=${editTemplate.id})} : @{/provisioning/bios-setting}"
       th:data-save-method="${editTemplate != null ? 'PUT' : 'POST'}"
       th:data-done-url="${editTemplate != null} ? @{/provisioning/bios-setting/{id}(id=${editTemplate.id})} : @{/provisioning/bios-setting}"
-      th:data-board-model-id="${boardModelId}">
+      th:data-base-bios-id="${createView != null} ? ${createView.baseFirmware.biosId}">
 
 	<!-- ① 헤더 + 탭바 -->
 	<header class="bios-header">
 		<div class="bios-brand">
-<!-- 뒤로가기 — 생성: 보드 선택 랜딩 / 수정: 해당 템플릿 상세 -->
+<!-- 되돌아가기: 수정은 그 템플릿의 상세, 작성과 복제는 기준 펌웨어 선택 화면 -->
 			<a class="bios-brand-back"
-			   th:href="${editTemplate != null} ? @{/provisioning/bios-setting/{id}(id=${editTemplate.id})} : @{/provisioning/bios-setting/new}"
-			   th:title="${editTemplate != null ? '템플릿 상세로' : '보드 선택으로'}"
-			   ><svg th:replace="~{fragments/icon :: icon('arrow-left')}"></svg><span th:text="${editTemplate != null ? '상세' : '보드 선택'}">보드 선택</span></a>
+			   th:href="${editTemplate != null} ? @{/provisioning/bios-setting/{id}(id=${editTemplate.id})}
+			            : (${createView.copy != null} ? @{/provisioning/bios-setting/{id}/copy(id=${createView.copy.sourceId})}
+			                                           : @{/provisioning/bios-setting/new/{b}(b=${createView.boardModelId})})"
+			   th:title="${editTemplate != null ? '템플릿 상세로' : '기준 펌웨어 선택으로'}"
+			   ><svg th:replace="~{fragments/icon :: icon('arrow-left')}"></svg><span th:text="${editTemplate != null ? '상세' : '펌웨어 선택'}">펌웨어 선택</span></a>
 			<span class="bios-brand-name">Aptio Setup Utility</span>
-			<!-- 벤더 하드코딩 제거 — FK 전환으로 보드 벤더가 데이터가 되었으므로 서버가 주는 보드 표기만 렌더 -->
-			<span class="bios-brand-sub" th:text="${editTemplate != null ? editTemplate.boardModelName : bios.boardKey}">MS74-HB0</span>
-			<!-- 편집 화면이 어느 BIOS 펌웨어의 자료로 선택지와 검증을 만드는가(그 보드의 굽기 목표 펌웨어) -->
-			<span th:if="${bios.registryLabel != null}" class="n-badge n-badge-gray"
-			      th:text="'BIOS ' + ${bios.registryLabel}">BIOS F31, 2026-11-30 업로드</span>
+			<span class="bios-brand-sub" th:text="${editTemplate != null ? editTemplate.boardModelName : createView.boardModelName}">MS74-HB0</span>
 		</div>
 		<nav class="bios-tabs">
 			<button type="button" class="bios-tab"
@@ -178,7 +231,7 @@
 		<div class="bios-actions">
 			<button type="button" class="n-btn n-btn-secondary" id="biosResetDefaults">F3 기본값 복원</button>
 			<!-- 저장 사전 차단(서버 판정과 동일 SSOT: name 비어있음 / 변경분 0건) — disabled + wrapper tooltip (S5-3-2 자산) -->
-			<span class="n-btn-tooltip-wrap" id="biosSaveWrap" data-tooltip-active="false">
+			<span class="n-btn-tooltip-wrap" id="biosSaveWrap" data-tooltip-align="right" data-tooltip-active="false">
 				<button type="submit" class="n-btn n-btn-primary" id="biosSave">F4 템플릿 저장</button>
 			</span>
 		</div>
@@ -192,6 +245,57 @@
 </form>
 </div>
 
-<script th:src="@{/provisioning/bios-setting-editor.js}"></script>
+<!--/* 호환 펌웨어 표의 행. 스크립트가 복제해 값을 넣고, 해당하지 않는 조각은 지운다(data-compat 이 조각의 이름). */-->
+<template id="biosCompatRowTemplate">
+	<tr>
+		<td>
+			<code data-compat="version">F31</code>
+			<span class="n-badge n-badge-teal" data-compat="listed">호환</span>
+		</td>
+		<td>
+			<span class="n-table-muted" data-compat="unjudged">-</span>
+			<span data-compat="matched">일치</span>
+			<div data-compat="mismatched">
+				<span class="n-badge n-badge-orange">불일치</span>
+				<ul class="bios-compat-items" data-compat="mismatches"></ul>
+			</div>
+		</td>
+		<td>
+			<span class="n-table-muted" data-compat="no-differences-unjudged">-</span>
+			<span data-compat="no-differences">0 건</span>
+			<details class="n-disclosure" data-compat="differences">
+				<summary><span>차이 <span data-compat="difference-count">0</span> 건</span></summary>
+				<div class="n-disclosure-body">
+					<ul class="bios-compat-items" data-compat="difference-items"></ul>
+					<p class="n-hint" data-compat="firmware-only-note">이 펌웨어에만 있는 항목은 이 화면에서 고를 수 없습니다. 넣으려면 이 펌웨어를 기준으로 복제해야 합니다.</p>
+				</div>
+			</details>
+		</td>
+		<td>
+			<div class="n-actions">
+				<button type="button" class="n-btn n-btn-sm n-btn-outline" data-compat="remove">제거</button>
+				<button type="button" class="n-btn n-btn-sm n-btn-outline" data-compat="add">추가</button>
+				<span class="n-btn-tooltip-wrap" data-tooltip-align="right" data-compat="add-blocked">
+					<button type="button" class="n-btn n-btn-sm n-btn-outline" disabled>추가</button>
+				</span>
+			</div>
+		</td>
+	</tr>
+</template>
+<template id="biosCompatBadgeTemplate"><span class="n-badge"></span></template>
+<template id="biosCompatMismatchTemplate">
+	<li><span data-item="name">SpeedStep</span> <code data-item="attribute">Whitley0012</code> <span data-item="detail">Disabled(허용 값: Enable, Disable)</span></li>
+</template>
+<template id="biosCompatDifferenceTemplate">
+	<li><span class="n-badge n-badge-gray" data-item="kind">기본값 차이</span> <span data-item="name">Quiet Boot</span> <code data-item="attribute">Whitley0030</code>
+		<span class="n-note" data-item="values">기준(<span data-item="base">Enabled</span>), 이 펌웨어(<span data-item="firmware">Disabled</span>)</span></li>
+</template>
+<template id="biosCompatEmptyTemplate">
+	<tr>
+		<td colspan="4" class="n-table-muted">이 메인보드에 다른 BIOS 펌웨어가 없습니다.</td>
+	</tr>
+</template>
+
+<script th:src="@{/provisioning/bios-setting-editor.js(v=2)}"></script>
 </body>
 </html>

@@ -305,7 +305,13 @@
                                   th:data-resource-id="${bios.id}"
                                   th:data-resource-label="|BIOS '${bios.name}'|"
                                   data-resource-extra="디스크의 펌웨어 파일도 함께 제거됩니다.">
-                                <button type="submit" class="n-btn n-btn-danger">영구 삭제</button>
+                                <!--/* BIOS 세팅 템플릿이 기준이나 호환으로 쓰는 펌웨어는 영구 삭제를 먼저 막는다. 사유는 서버 가드와 같은 문장이다(BiosPurgeGuard). */-->
+                                <span class="n-btn-tooltip-wrap"
+                                      data-tooltip-align="right"
+                                      th:attr="data-tooltip=${bios.purgeBlocked()} ? ${bios.purgeBlockReason} : null">
+                                <button type="submit" class="n-btn n-btn-danger"
+                                        th:disabled="${bios.purgeBlocked()}">영구 삭제</button>
+                                </span>
                             </form>
                         </th:block>
                     </div>

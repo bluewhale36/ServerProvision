@@ -35,6 +35,12 @@
     align-items: start;
 }
 
+/* 호환 펌웨어 구획(수정 화면). 메타 띠의 아래 선 다음에 서고 자기 선은 긋지 않는다. 표를 담은 판이 스스로 경계를 긋는다. */
+.bios-setting-compat {
+    background: var(--n-surface);
+    padding: 16px 28px 0;
+}
+
 .bios-screen {
     display: flex;
     flex-direction: column;
@@ -388,6 +394,22 @@ a.bios-board-card:hover {
 
 .bios-board-card.n-btn-disabled .bios-board-go {
     color: var(--n-text-muted);
+}
+
+/* ───────── 호환 펌웨어 표와 복제 안내의 항목 목록 ─────────
+   불일치, 차이, 옮기지 못한 값을 한 줄에 하나씩 보인다. 한 줄은 화면 이름, 속성 이름(code), 사유 순이다.
+   접이식 목록(n-disclosure-body)은 가로로 흐르는 flex 라, 그 안에서는 줄 전체를 차지하게 한다. */
+.bios-compat-items {
+    list-style: none;
+    margin: 4px 0 0;
+    padding: 0;
+    flex: 1 1 100%;
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+.bios-compat-items li + li {
+    margin-top: 2px;
 }
 
 /* ───────── 템플릿 상세 페이지 (bios-setting-detail.html) ─────────

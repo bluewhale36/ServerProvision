@@ -129,8 +129,13 @@
                               data-confirm-soft-delete=""
                               th:data-resource-label="|${item.resourceType.displayName} #${item.resourceId} 유령 기록|"
                               data-resource-extra="복구할 파일이 없는 기록만 지웁니다.">
+                            <!--/* 참조가 남은 기록(BIOS 세팅 템플릿이 쓰는 BIOS 펌웨어)은 정리도 먼저 막는다. 사유는 서버 가드와 같은 문장이다. */-->
+                            <span class="n-btn-tooltip-wrap"
+                                  data-tooltip-align="right"
+                                  th:attr="data-tooltip=${item.purgeOwnReason()}">
                             <button type="submit" class="n-btn n-btn-sm n-btn-outline-danger"
-                                    th:disabled="${item.permissionBlocked()}">정리</button>
+                                    th:disabled="${item.purgeDisabled()}">정리</button>
+                            </span>
                         </form>
 
                         <!--/* 정상 trash 자원 — 기존 3 액션 그대로. 부모 메타 자원 (OS_IMAGE/BOARD_MODEL) 은 cascade 라디오 노출. */-->
@@ -181,7 +186,7 @@
                                   th:data-resource-id="${item.resourceId}"
                                   th:data-resource-label="${item.displayName}"
                                   data-resource-extra="휴지통에서 제거되며 복구할 수 없습니다.">
-                                <!--/* HF26 — 참조가 남은 메인보드는 영구삭제를 먼저 막는다. 사유는 서버 가드와 같은 문자열(BoardModelPurgeGuard). */-->
+                                <!--/* 참조가 남은 메인보드와 BIOS 펌웨어는 영구 삭제를 먼저 막는다. 사유는 서버 가드와 같은 문장이다(BoardModelPurgeGuard, BiosPurgeGuard). */-->
                                 <span class="n-btn-tooltip-wrap"
                                       data-tooltip-align="right"
                                       th:attr="data-tooltip=${item.purgeOwnReason()}">

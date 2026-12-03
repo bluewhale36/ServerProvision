@@ -110,7 +110,7 @@ class BiosListQueryFlowTest {
                 10L, com.example.serverprovision.management.board.enums.Vendor.GIGABYTE, "Gigabyte", "MS03-CE0", false, 5L, List.of(new com.example.serverprovision.management.bios.dto.response.BiosResponse(
                 5L, 10L, "fw", "F10", "/fw/F10", "startup.nsh", "h", 1, 1L, null,
                 com.example.serverprovision.global.marker.IntegrityStatus.NOT_VERIFIED,
-                true, false, false, false, false, false, true)))));
+                true, false, false, false, false, false, true, null)))));
 
         mvc.perform(get("/management/bios?q=ab"))
                 .andExpect(status().isOk())

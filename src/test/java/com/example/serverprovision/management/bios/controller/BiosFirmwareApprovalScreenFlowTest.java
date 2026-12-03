@@ -64,7 +64,7 @@ class BiosFirmwareApprovalScreenFlowTest {
     /** @param usable 굽기 목표가 될 수 있는 펌웨어인가(서비스가 {@code BoardBIOS.isUsable()} 로 채운다) */
     private static BiosResponse bios(long id, String version, boolean deleted, boolean usable) {
         return new BiosResponse(id, 10L, "BIOS " + version, version, "/fw/" + version, "f.nsh", "h", 1, 1L, null,
-                IntegrityStatus.NOT_VERIFIED, true, deleted, false, false, false, false, usable);
+                IntegrityStatus.NOT_VERIFIED, true, deleted, false, false, false, false, usable, null);
     }
 
     private void board(Long latestId, BiosResponse... rows) {

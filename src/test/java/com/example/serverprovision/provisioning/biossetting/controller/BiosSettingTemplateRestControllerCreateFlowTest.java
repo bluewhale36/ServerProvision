@@ -1,12 +1,14 @@
 package com.example.serverprovision.provisioning.biossetting.controller;
 
+import com.example.serverprovision.management.bios.exception.BiosNotFoundException;
 import com.example.serverprovision.provisioning.biossetting.dto.response.BiosSettingTemplateSummaryResponse;
+import com.example.serverprovision.provisioning.biossetting.dto.response.BiosTemplateFirmwareResponse;
+import com.example.serverprovision.provisioning.biossetting.enums.BiosTemplateFirmwareBlock;
+import com.example.serverprovision.provisioning.biossetting.exception.BiosTemplateFirmwareRejectedException;
 import com.example.serverprovision.provisioning.biossetting.exception.BiosSettingTemplateNotFoundException;
 import com.example.serverprovision.provisioning.biossetting.exception.DuplicateBiosSettingTemplateNameException;
 import com.example.serverprovision.provisioning.biossetting.service.BiosSettingTemplateCommandService;
 import com.example.serverprovision.provisioning.domain.vo.BiosAttributeName;
-import com.example.serverprovision.management.board.exception.BoardModelNotFoundException;
-import com.example.serverprovision.provisioning.biossetting.exception.BiosCatalogNotFoundException;
 import com.example.serverprovision.provisioning.exception.InvalidBiosValueException;
 import com.example.serverprovision.provisioning.exception.UnknownBiosAttributeException;
 import org.junit.jupiter.api.DisplayName;
@@ -19,6 +21,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -42,10 +45,13 @@ class BiosSettingTemplateRestControllerCreateFlowTest {
     @Autowired MockMvc mvc;
 
     @MockitoBean BiosSettingTemplateCommandService commandService;
+    @MockitoBean com.example.serverprovision.provisioning.biossetting.service.BiosTemplateCompatibilityQueryService compatibilityQueryService;
     @MockitoBean JpaMetamodelMappingContext jpaMetamodelMappingContext;
 
+    private static final BiosTemplateFirmwareResponse F33 = new BiosTemplateFirmwareResponse(31L, "F33", List.of());
+
     private static final String VALID_BODY = """
-            {"name": "Rocky9 표준", "description": "웹서버용", "boardModelId": 2,
+            {"name": "Rocky9 표준", "description": "웹서버용", "baseBiosId": 31,
              "attributes": {"BirchStream0064_PowerPerformanceTuning": "OS Controls EPB"}}
             """;
 
@@ -53,7 +59,7 @@ class BiosSettingTemplateRestControllerCreateFlowTest {
     @DisplayName("POST — 생성 201 + Location + 바디 필드")
     void create_returns201() throws Exception {
         given(commandService.create(any())).willReturn(new BiosSettingTemplateSummaryResponse(
-                7L, "Rocky9 표준", "웹서버용", 2L, "MS74-HB0", 1, false, LocalDateTime.now()));
+                7L, "Rocky9 표준", "웹서버용", 2L, "MS74-HB0", F33, 1, false, LocalDateTime.now()));
 
         mvc.perform(post("/provisioning/bios-setting")
                         .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
@@ -62,7 +68,18 @@ class BiosSettingTemplateRestControllerCreateFlowTest {
                 .andExpect(header().string("Location", "/provisioning/bios-setting/7"))
                 .andExpect(jsonPath("$.id").value(7))
                 .andExpect(jsonPath("$.boardModelName").value("MS74-HB0"))
+                .andExpect(jsonPath("$.baseFirmware.version").value("F33"))
                 .andExpect(jsonPath("$.attributeCount").value(1));
+    }
+
+    @Test
+    @DisplayName("POST — 기준 펌웨어를 보내지 않으면 400 + fieldErrors[baseBiosId]")
+    void create_missingBaseBios_returns400() throws Exception {
+        mvc.perform(post("/provisioning/bios-setting")
+                        .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
+                        .content("{\"name\": \"Rocky9 표준\", \"attributes\": {\"A\": \"v\"}}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[?(@.field == 'baseBiosId')]").exists());
     }
 
     @Test
@@ -70,7 +87,7 @@ class BiosSettingTemplateRestControllerCreateFlowTest {
     void create_blankName_returns400() throws Exception {
         mvc.perform(post("/provisioning/bios-setting")
                         .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
-                        .content("{\"name\": \"\", \"boardModelId\": 2, \"attributes\": {\"A\": \"v\"}}"))
+                        .content("{\"name\": \"\", \"baseBiosId\": 31, \"attributes\": {\"A\": \"v\"}}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors[?(@.field == 'name')]").exists());
     }
@@ -82,7 +99,7 @@ class BiosSettingTemplateRestControllerCreateFlowTest {
 
         mvc.perform(post("/provisioning/bios-setting")
                         .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
-                        .content("{\"name\": \"Rocky9 표준\", \"boardModelId\": 2, \"attributes\": {}}"))
+                        .content("{\"name\": \"Rocky9 표준\", \"baseBiosId\": 31, \"attributes\": {}}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors[?(@.field == 'attributes')]").exists());
     }
@@ -114,22 +131,36 @@ class BiosSettingTemplateRestControllerCreateFlowTest {
     }
 
     @Test
-    @DisplayName("POST — 없는/삭제된 boardModelId → BoardModelNotFound 404 · 카탈로그 미보유 → BiosBoardNotFound 404")
-    void create_unknownBoard_returns404() throws Exception {
-        given(commandService.create(any())).willThrow(new BoardModelNotFoundException(99L));
+    @DisplayName("POST — 없는 펌웨어를 기준으로 보내면 404")
+    void create_unknownFirmware_returns404() throws Exception {
+        given(commandService.create(any())).willThrow(new BiosNotFoundException(null, 99L));
 
         mvc.perform(post("/provisioning/bios-setting")
                         .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
                         .content(VALID_BODY))
                 .andExpect(status().isNotFound());
+    }
 
-        // 자료 미보유 보드(UI disabled 의 direct POST 안전망) — 해석기의 404(S23-2-1).
+    @Test
+    @DisplayName("POST — 승인되지 않았거나 휴지통에 있는 펌웨어를 기준으로 보내면 409 이고 본문에 사유가 실린다")
+    void create_ineligibleBase_returns409() throws Exception {
+        given(commandService.create(any())).willThrow(
+                BiosTemplateFirmwareRejectedException.ineligible("F29", BiosTemplateFirmwareBlock.NOT_APPROVED));
+
+        mvc.perform(post("/provisioning/bios-setting")
+                        .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
+                        .content(VALID_BODY))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("BIOS 펌웨어 F29: 승인되지 않은 펌웨어는 고를 수 없습니다."));
+
         // 재스터빙: 이미 throw 로 스터빙된 mock 은 given(mock.call()) 호출 자체가 던지므로 will-먼저 형태를 쓴다.
-        willThrow(new BiosCatalogNotFoundException("RX1330M6")).given(commandService).create(any());
+        willThrow(BiosTemplateFirmwareRejectedException.ineligible("R25", BiosTemplateFirmwareBlock.IN_TRASH))
+                .given(commandService).create(any());
         mvc.perform(post("/provisioning/bios-setting")
                         .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
                         .content(VALID_BODY))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("BIOS 펌웨어 R25: 휴지통에 있는 펌웨어는 고를 수 없습니다."));
     }
 
     @Test
@@ -148,14 +179,14 @@ class BiosSettingTemplateRestControllerCreateFlowTest {
 
     private static final String VALID_UPDATE_BODY = """
             {"name": "Rocky9 표준 v2", "description": "개정",
-             "attributes": {"TCG003": "Enable"}}
+             "attributes": {"TCG003": "Enable"}, "compatibleBiosIds": []}
             """;
 
     @Test
     @DisplayName("PUT /{id} — 수정 200 + 바디 (boardKey 는 계약 미포함 — 불변)")
     void update_returns200() throws Exception {
         given(commandService.update(eq(1L), any())).willReturn(new BiosSettingTemplateSummaryResponse(
-                1L, "Rocky9 표준 v2", "개정", 6L, "MS73-HB1", 1, false, LocalDateTime.now()));
+                1L, "Rocky9 표준 v2", "개정", 6L, "MS73-HB1", F33, 1, false, LocalDateTime.now()));
 
         mvc.perform(put("/provisioning/bios-setting/{id}", 1L)
                         .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
@@ -169,7 +200,7 @@ class BiosSettingTemplateRestControllerCreateFlowTest {
     void update_blankName_returns400() throws Exception {
         mvc.perform(put("/provisioning/bios-setting/{id}", 1L)
                         .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
-                        .content("{\"name\": \"\", \"attributes\": {\"A\": \"v\"}}"))
+                        .content("{\"name\": \"\", \"attributes\": {\"A\": \"v\"}, \"compatibleBiosIds\": []}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors[?(@.field == 'name')]").exists());
     }

@@ -9,7 +9,10 @@ import com.example.serverprovision.provisioning.setting.enums.VdIoPolicy;
 import com.example.serverprovision.provisioning.setting.enums.VdReadPolicy;
 import com.example.serverprovision.provisioning.setting.enums.VdStripSize;
 import com.example.serverprovision.provisioning.setting.enums.VdWritePolicy;
+import com.example.serverprovision.provisioning.biossetting.service.BiosTemplateFirmwarePolicy;
 import com.example.serverprovision.provisioning.setting.dto.request.AbstractProcessRequest;
+import com.example.serverprovision.provisioning.setting.dto.request.SettingSaveRequest;
+import com.example.serverprovision.provisioning.setting.service.FirmwareStepWarnings;
 import com.example.serverprovision.provisioning.setting.dto.response.SettingDetailResponse;
 import com.example.serverprovision.management.raidcard.enums.RaidLevel;
 import com.example.serverprovision.management.raidcard.vo.DrivesPerSpan;
@@ -119,6 +122,14 @@ public class SettingController {
         model.addAttribute("scriptMaxBytes", OsSettingScriptRequest.MAX_BYTES);
     }
 
+    /** BIOS 설정 카드가 보이는 문장. 저장 가드, 할당 판정, 상세의 경고와 같은 문장을 내려 폼이 먼저 알린다. */
+    private void addBiosSettingNotices(Model model) {
+        model.addAttribute("biosSettingNeedsFirmwareUpdate", SettingSaveRequest.BIOS_SETTING_NEEDS_FIRMWARE_UPDATE);
+        model.addAttribute("biosNoneBlocksStart", FirmwareStepWarnings.BIOS_NONE_BLOCKS_START);
+        model.addAttribute("boardBiosNonePattern", FirmwareStepWarnings.BOARD_BIOS_NONE_PATTERN);
+        model.addAttribute("biosTemplateNotDeclaredPattern", BiosTemplateFirmwarePolicy.NOT_DECLARED_PATTERN);
+    }
+
     /** 작성/수정 폼 공용 선택지 — 단계 타입·보드/OS 옵션·파티션 입력 보조 enum. */
     private void addFormOptions(Model model) {
         // R11 D-R4 — 노출 여부의 SSOT 는 enum 속성. 컨트롤러는 필터만 한다.
@@ -130,6 +141,7 @@ public class SettingController {
         // E4-1-a-2 — Windows 설치 이미지 선택지(설치 소스 채집). 소스 미준비면 빈 목록 + Windows 옵션은 installBlockReason 으로 차단.
         model.addAttribute("windowsImageOptions", settingQueryService.findWindowsImageOptions());
         model.addAttribute("biosTemplateOptions", settingQueryService.findBiosTemplateOptions());
+        addBiosSettingNotices(model);
         model.addAttribute("timezoneOptions", settingQueryService.findTimezoneOptions());
         model.addAttribute("fileSystems", List.of(FileSystem.values()));
         model.addAttribute("sizeUnits", List.of(SizeUnit.values()));

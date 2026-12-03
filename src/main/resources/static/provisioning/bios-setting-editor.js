@@ -4,10 +4,12 @@
  * - 도움말 패널 (focus/hover)
  * - 의존성 엔진 (동적 Hidden/GrayOut — 실제 BIOS 처럼 종속 항목을 가림)
  * - 변경분 diff (기준선 data-default 에서 바뀐 (AttributeName→값) 만 전송)
- * - 수정 모드 pre-fill: data-stored(저장값)를 위젯 선택값으로만 적용 — 기준선 불변 (applyStoredValues 참고)
+ * - 선택 칸 채우기: data-stored(수정은 저장한 값, 복제는 원본에서 옮긴 값)를 선택값으로만 적용한다. 기준선은 그대로다 (applyStoredValues 참고)
  * - 템플릿 저장: data-save-method/data-save-url (생성 POST · 수정 PUT) → 성공 시 data-done-url 이동
  *   (생성 201 → 목록, 수정 200 → 상세) · 실패 → FormError 배너 + fieldErrors 메타/위젯 매핑
- * - 저장 사전 차단 (서버 판정과 동일 SSOT: name 비어있음 / 변경분 0건 — 수정도 emptyDiff 400 동일) — disabled + tooltip
+ * - 호환 펌웨어(수정 화면): 값이나 호환 목록이 바뀔 때마다 서버에 판정을 묻고 응답으로 표를 그린다.
+ *   판정 규칙은 서버 한 곳에 있고 이 스크립트는 그리기만 한다. 저장할 때 값과 호환 목록을 함께 보낸다.
+ * - 저장 사전 차단: name 비어있음 / 변경분 0건 / 호환 펌웨어와 맞지 않는 값(서버가 준 사유) — disabled + tooltip
  */
 (function () {
 	'use strict';
@@ -17,8 +19,8 @@
 	const saveUrl = form.dataset.saveUrl;
 	const saveMethod = (form.dataset.saveMethod || 'POST').toUpperCase();
 	const doneUrl = form.dataset.doneUrl;
-	// data-board-model-id = management BoardModel FK — 생성 계약은 숫자 타입이므로 여기서 변환한다.
-	const boardModelId = form.dataset.boardModelId ? Number(form.dataset.boardModelId) : null;
+	// data-base-bios-id = 작성 화면이 고른 기준 펌웨어. 작성 계약은 숫자 타입이므로 여기서 변환한다. 수정 화면에는 없다.
+	const baseBiosId = form.dataset.baseBiosId ? Number(form.dataset.baseBiosId) : null;
 	const items = document.getElementById('biosItems');
 	const tabs = Array.from(document.querySelectorAll('.bios-tab'));
 	const pages = Array.from(document.querySelectorAll('.bios-page'));
@@ -202,6 +204,7 @@
 		}
 		applyConditionals(); // controller 변경 시 조건부 orphan 활성/강제 갱신 (dep source 가 아닐 수 있어 항상 호출).
 		updateSaveGate();    // 값 변경 = diff 변동 → 저장 차단 판정 갱신.
+		requestCompatibility();
 	});
 
 	/* ───────── 변경분 diff ───────── */
@@ -241,7 +244,7 @@
 		const reasons = [];
 		if (!nameInput || !nameInput.value.trim()) reasons.push('템플릿 명칭을 입력해야 합니다.');
 		if (Object.keys(collectChanged()).length === 0) reasons.push('기본값에서 변경된 속성이 없습니다.');
-		return reasons;
+		return reasons.concat(compatibilityBlockReasons());
 	}
 
 	function updateSaveGate() {
@@ -255,7 +258,142 @@
 	}
 
 	if (nameInput) nameInput.addEventListener('input', updateSaveGate);
-	items.addEventListener('input', updateSaveGate); // number 입력 타이핑은 change 전에 diff 가 변한다.
+	// number 입력 타이핑은 change 전에 diff 가 변한다. 호환 판정도 그 값으로 다시 묻는다.
+	items.addEventListener('input', () => { updateSaveGate(); requestCompatibility(); });
+
+	/* ───────── 호환 펌웨어 (수정 화면) ─────────
+	   표의 행, 판정, 차이, [추가] 와 [저장] 의 비활성 사유는 모두 판정 미리 보기 응답이 정한다.
+	   행의 마크업과 글자는 편집 화면의 template 요소에 있고 여기서는 복제해 값만 넣는다. */
+	const compat = document.getElementById('biosCompat');
+	const compatRows = compat ? compat.querySelector('[data-compat-rows]') : null;
+	const compatError = compat ? compat.querySelector('[data-compat-error]') : null;
+	let compatibleIds = compat ? (compat.dataset.initialIds || '').split(',').filter(Boolean).map(Number) : [];
+	let compatSaveBlocks = [];  // 서버가 준 저장 차단 사유
+	let compatPending = false;  // 판정 응답을 기다리는 중에는 저장을 막는다
+	let compatSequence = 0;     // 늦게 도착한 응답은 버린다
+	let compatTimer = null;
+
+	function compatibilityBlockReasons() {
+		if (!compat) return [];
+		return compatPending ? [compat.dataset.pendingReason] : compatSaveBlocks;
+	}
+
+	function requestCompatibility() {
+		if (!compat) return;
+		compatPending = true;
+		updateSaveGate();
+		clearTimeout(compatTimer);
+		compatTimer = setTimeout(fetchCompatibility, 250);
+	}
+
+	async function fetchCompatibility() {
+		const sequence = ++compatSequence;
+		let body = null;
+		try {
+			const res = await fetch(compat.dataset.previewUrl, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+				body: JSON.stringify({ attributes: collectChanged(), compatibleBiosIds: compatibleIds })
+			});
+			if (res.ok) body = await res.json();
+		} catch (err) {
+			body = null;
+		}
+		if (sequence !== compatSequence) return;
+		// 판정하지 못하면 저장을 막지 않는다. 서버가 저장할 때 같은 규칙으로 다시 판정한다.
+		compatSaveBlocks = body ? (body.saveBlockReasons || []) : [];
+		compatError.hidden = !!body;
+		if (body) renderCompatibility(body.firmwares || []);
+		compatPending = false;
+		updateSaveGate();
+	}
+
+	function cloneTemplate(id) {
+		return document.getElementById(id).content.firstElementChild.cloneNode(true);
+	}
+
+	function renderCompatibility(firmwares) {
+		// 펼쳐 둔 차이 목록은 다시 그린 뒤에도 펼쳐 둔다.
+		const opened = Array.from(compatRows.querySelectorAll('details[open]'))
+			.map(details => details.closest('tr').dataset.biosId);
+		const rows = firmwares.length ? firmwares.map(compatibilityRow) : [cloneTemplate('biosCompatEmptyTemplate')];
+		compatRows.replaceChildren(...rows);
+		opened.forEach(id => {
+			const details = compatRows.querySelector('tr[data-bios-id="' + id + '"] details');
+			if (details) details.open = true;
+		});
+	}
+
+	function compatibilityRow(row) {
+		const tr = cloneTemplate('biosCompatRowTemplate');
+		tr.dataset.biosId = row.firmware.biosId;
+		// 해당하지 않는 조각은 지운다. 남긴 조각을 돌려준다.
+		const part = (name, shown) => {
+			const el = tr.querySelector('[data-compat="' + name + '"]');
+			if (shown === false) { el.remove(); return null; }
+			return el;
+		};
+		const version = part('version');
+		version.textContent = row.firmware.version;
+		part('listed', row.listed);
+		(row.firmware.badges || []).forEach(badge => {
+			const el = cloneTemplate('biosCompatBadgeTemplate');
+			el.classList.add(badge.cssClass);
+			el.textContent = badge.label;
+			version.parentElement.append(' ', el);
+		});
+
+		part('unjudged', !row.judged);
+		part('matched', row.judged && row.mismatches.length === 0);
+		if (part('mismatched', row.judged && row.mismatches.length > 0)) {
+			part('mismatches').replaceChildren(...row.mismatches.map(mismatchItem));
+		}
+
+		part('no-differences-unjudged', !row.judged);
+		part('no-differences', row.judged && row.differences.length === 0);
+		if (part('differences', row.judged && row.differences.length > 0)) {
+			part('difference-count').textContent = row.differences.length;
+			part('difference-items').replaceChildren(...row.differences.map(differenceItem));
+			part('firmware-only-note', row.firmwareOnlyItems);
+		}
+
+		const remove = part('remove', row.listed);
+		const add = part('add', !row.listed && !row.addBlockReason);
+		const blocked = part('add-blocked', !row.listed && !!row.addBlockReason);
+		if (remove) remove.addEventListener('click', () => changeCompatible(row.firmware.biosId, false));
+		if (add) add.addEventListener('click', () => changeCompatible(row.firmware.biosId, true));
+		if (blocked) blocked.dataset.tooltip = row.addBlockReason;
+		return tr;
+	}
+
+	function mismatchItem(mismatch) {
+		const li = cloneTemplate('biosCompatMismatchTemplate');
+		li.querySelector('[data-item="name"]').textContent = mismatch.displayName;
+		li.querySelector('[data-item="attribute"]').textContent = mismatch.attributeName;
+		li.querySelector('[data-item="detail"]').textContent = mismatch.detail;
+		return li;
+	}
+
+	function differenceItem(difference) {
+		const li = cloneTemplate('biosCompatDifferenceTemplate');
+		li.querySelector('[data-item="kind"]').textContent = difference.kindLabel;
+		li.querySelector('[data-item="name"]').textContent = difference.displayName;
+		li.querySelector('[data-item="attribute"]').textContent = difference.attributeName;
+		// 있고 없음만 보는 종류는 견줄 값이 없다.
+		if (difference.baseValue == null || difference.firmwareValue == null) {
+			li.querySelector('[data-item="values"]').remove();
+		} else {
+			li.querySelector('[data-item="base"]').textContent = difference.baseValue;
+			li.querySelector('[data-item="firmware"]').textContent = difference.firmwareValue;
+		}
+		return li;
+	}
+
+	function changeCompatible(biosId, listed) {
+		compatibleIds = compatibleIds.filter(id => id !== biosId);
+		if (listed) compatibleIds.push(biosId);
+		requestCompatibility();
+	}
 
 	/* ───────── 템플릿 저장 (XHR — 생성 POST / 수정 PUT) ───────── */
 	form.addEventListener('submit', async e => {
@@ -268,7 +406,9 @@
 			attributes: collectChanged()
 		};
 		if (saveMethod === 'POST') {
-			payload.boardModelId = boardModelId; // 생성 계약에만 존재 — 수정(PUT)은 보드 귀속(boardModelId) 불변(계약 밖).
+			payload.baseBiosId = baseBiosId; // 작성 계약에만 있다. 기준 펌웨어는 작성 뒤 바뀌지 않는다.
+		} else {
+			payload.compatibleBiosIds = compatibleIds; // 수정은 값과 호환 펌웨어 목록을 한 번에 보낸다.
 		}
 		if (saveButton) saveButton.disabled = true; // 이중 제출 방지.
 		try {
@@ -358,6 +498,7 @@
 		evalAll();
 		applyConditionals();
 		updateSaveGate();
+		requestCompatibility();
 	}
 	document.getElementById('biosResetDefaults').addEventListener('click', resetDefaults);
 
@@ -374,7 +515,7 @@
 		}
 	});
 
-	/* ───────── 저장값 pre-fill (수정 모드) ─────────
+	/* ───────── 선택 칸 채우기 (수정은 저장한 값, 복제는 원본에서 옮긴 값) ─────────
 	   data-stored 는 위젯의 "선택값"만 저장값으로 세팅하고 data-default(diff 기준선)는 생성 때와
 	   동일하게 둔다 → collectChanged() 가 기준선 대비 "전체 변경분"을 재수집해 PUT 의 전체 교체
 	   의미론을 충족하고, 사용자가 기본값으로 되돌린 속성은 diff 에서 자연 탈락한다(별도 삭제 연산 불필요).
@@ -395,4 +536,5 @@
 	evalAll();
 	applyConditionals();
 	updateSaveGate();
+	requestCompatibility();
 })();

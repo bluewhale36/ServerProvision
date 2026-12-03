@@ -93,6 +93,7 @@ public class JpaSettingQueryService implements SettingQueryService {
     private final OSEnvironmentRepository osEnvironmentRepository;
     private final OSPackageGroupRepository osPackageGroupRepository;
     private final BiosSettingTemplateRepository biosSettingTemplateRepository;
+    private final FirmwareStepWarnings firmwareStepWarnings;
     // U4-1-1 — RAID 카드 선택지 · 상세의 카드명 해석. setting → management.raidcard 단방향(boards 선례).
     private final RaidCardRepository raidCardRepository;
     // E4-1-a-2 — Windows 설치 이미지 선택지 · 옵션 차단 판정 · 상세의 소스 대조. setting → execution.wininstall 단방향(RaidPlanner 선례).
@@ -225,32 +226,10 @@ public class JpaSettingQueryService implements SettingQueryService {
     }
 
     /**
-     * 실행 때 펌웨어 업데이트를 생략하게 될 정의서의 경고. 보드를 지정하고 '최신 버전' 을 골랐는데 그 보드에 쓸 수 있는
-     * 펌웨어가 없는 경우다. BIOS 는 승인되고 활성인 펌웨어, BMC 는 활성인 펌웨어가 쓸 수 있는 것이다.
-     * 저장은 막지 않는다. 펌웨어를 등록하고 승인하면 풀린다. 자동 감지 보드는 설계 때 알 수 없어 판정하지 않는다.
+     * 정의서 상세의 실행 경고. 펌웨어 업데이트와 BIOS 설정 쪽은 {@link FirmwareStepWarnings} 가 낸다. 저장은 막지 않는다.
      */
     private List<ExecutionWarningResponse> collectExecutionWarnings(List<AbstractProcessRequest> processList) {
-        List<ExecutionWarningResponse> result = new ArrayList<>();
-        for (AbstractProcessRequest process : processList) {
-            if (!(process instanceof BasicUpdateRequest firmware) || firmware.getBoardModel().isAuto()) {
-                continue;
-            }
-            Long boardId = firmware.getBoardModel().boardModelId();
-            List<String> warnings = new ArrayList<>();
-            if (firmware.getBios().isLatest()
-                    && biosRepository.findAllByBoardModel_IdAndIsDeletedFalse(boardId).stream()
-                            .noneMatch(BoardBIOS::isUsable)) {
-                warnings.add("이 보드에 승인된 BIOS 펌웨어가 없어 실행 시 BIOS 업데이트를 생략합니다.");
-            }
-            if (firmware.getBmc().isLatest()
-                    && bmcRepository.findAllByBoardModel_IdAndIsDeletedFalse(boardId).stream()
-                            .noneMatch(LifecycleEntity::isEnabled)) {
-                warnings.add("이 보드에 등록된 BMC 펌웨어가 없어 실행 시 BMC 업데이트를 생략합니다.");
-            }
-            if (!warnings.isEmpty()) {
-                result.add(new ExecutionWarningResponse(process.processType(), List.copyOf(warnings), false));
-            }
-        }
+        List<ExecutionWarningResponse> result = new ArrayList<>(firmwareStepWarnings.of(processList));
         // ISO 소실/비활성 레이스(저장 시엔 유효했던 참조) — OS 설치는 건너뛸 수 없는 본체 단계라 blocking.
         for (AbstractProcessRequest process : processList) {
             if (process instanceof OSInstallationRequest install && install.getIsoId() != null) {
