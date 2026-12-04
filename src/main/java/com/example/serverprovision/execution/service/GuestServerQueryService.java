@@ -644,10 +644,12 @@ public class GuestServerQueryService {
         List<GuestServerDetailResponse.AxisFlash> axes = Arrays.stream(FirmwareAxis.values())
                 .map(axis -> axisFlashOf(axis, flashRows, server.getId()))
                 .toList();
-        boolean running = !progress.isFailed() && !progress.isCompleted();
-        // 전원을 켠 뒤의 실패(복귀 시한 만료)와 굽기 전의 실패(자원 대기 시한 만료)는 꺼져 있지 않다.
+        // 카드는 프로비저닝 전체가 아니라 이 단계의 상태를 묻는다. 뒤 단계의 진행과 실패를 이 단계의 것으로 읽으면
+        // 굽기를 마친 서버에 꺼짐 안내가 뜨고, 개요의 국면 한 줄이 뒤 단계의 문구 대신 이 카드의 문구를 쓴다.
+        boolean running = progress.isFirmwarePhaseInProgress();
+        // 이 단계의 실패 가운데 전원을 켠 뒤의 실패(복귀 시한 만료)와 굽기 전의 실패(자원 대기 시한 만료)는 꺼져 있지 않다.
         // 그 밖의 실패는 굽다 멈춘 것이라 꺼진 채다(D-10).
-        boolean poweredOff = progress.isFailed() && !failedByHoldTtl(progress, flashRows) && flashRows.stream()
+        boolean poweredOff = progress.isFirmwarePhaseFailure() && !failedByHoldTtl(progress, flashRows) && flashRows.stream()
                 .noneMatch(row -> FlashLedger.RETURN_TIMEOUT.equals(row.flashFailureReason()));
         StageView stage = flashStageOf(server, progress, steps, flashRows);
         return new GuestServerDetailResponse.FirmwareFlash(running, axes,
@@ -667,10 +669,10 @@ public class GuestServerQueryService {
     /** 착수 전 침묵(CP5 F-2) — 축 전부 대기 + 침묵 사유를 구간 문구 자리에 싣는다. */
     private GuestServerDetailResponse.FirmwareFlash flashWaitingCard(
             GuestServer server, GuestServerDetail detail, ProvisioningProgress progress) {
-        FirmwareAxis cursorAxis = FirmwareAxis.of(progress.getCurrentStep());
-        if (cursorAxis == null || !progress.isStarted() || progress.isFailed() || progress.isCompleted()) {
-            return null;   // 펌웨어 phase 밖 — 종전대로 카드 없음.
+        if (!progress.isFirmwarePhaseInProgress()) {
+            return null;   // 이 단계가 진행 중이 아니면 종전대로 카드가 없다.
         }
+        FirmwareAxis cursorAxis = FirmwareAxis.of(progress.getCurrentStep());
         List<GuestServerDetailResponse.AxisFlash> axes = Arrays.stream(FirmwareAxis.values())
                 .map(a -> new GuestServerDetailResponse.AxisFlash(a.label(), AxisFlashState.PENDING, null, null))
                 .toList();
@@ -701,13 +703,13 @@ public class GuestServerQueryService {
     private StageView flashStageOf(GuestServer server, ProvisioningProgress progress,
                                    List<ProvisioningHistory> steps, List<ProvisioningHistory> flashRows) {
         LocalDateTime now = LocalDateTime.now(clock);
-        if (progress.isFailed()) {
-            return new StageView(null, null);   // 6행 — 기존 실패 표시(배지 · 사유 행)가 맡는다.
+        if (progress.isFirmwarePhaseFailure()) {
+            return new StageView(null, null);   // 6행. 이 단계의 실패는 기존 실패 표시(배지와 사유 행)가 맡는다.
         }
-        FirmwareAxis cursorAxis = FirmwareAxis.of(progress.getCurrentStep());
-        if (cursorAxis == null) {
+        if (!progress.isFirmwarePhaseInProgress()) {
+            // 5행. 이 단계를 지났다. 커서가 뒤 단계에 있거나(그 단계의 실패도 여기 든다), 이 단계가 마지막이라 커서가 굽기 step 에 머문 채 완료됐다.
             // S22-3 — 다음 단계가 무엇인지는 레일과 패널 머리가 말하므로 이 줄은 사실만 남긴다(SD-213 · 215 · 216).
-            return new StageView("반영 확인 완료", null);   // 5행
+            return new StageView("반영 확인 완료", null);
         }
         Optional<ProvisioningHistory> openRow = flashRows.stream()
                 .filter(r -> r.getStatus() == ProvisioningStatus.RUNNING && r.getFinishedAt() == null)

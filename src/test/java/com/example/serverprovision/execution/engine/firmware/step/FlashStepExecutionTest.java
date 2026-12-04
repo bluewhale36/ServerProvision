@@ -265,6 +265,27 @@ class FlashStepExecutionTest {
     }
 
     @Test
+    @DisplayName("굽기: 이름에 큰따옴표가 든 펌웨어도 읽을 수 있는 시작 기록을 남긴다. 남기지 못하면 다음 주기가 같은 굽기 요청을 다시 보낸다")
+    void flash_quotedResourceNameLeavesReadableStartRow() {
+        given(provider.startFlash(any(), eq(FirmwareAxis.BIOS), any()))
+                .willReturn(Optional.of("/redfish/v1/TaskService/Tasks/2"));
+        FirmwareResolution quoted = new FirmwareResolution(
+                AxisResolution.selected(1L, "BIOS \"시험판\"", "F29", "/opt/fw/bios/image.RBU"),
+                AxisResolution.selected(2L, "13.06.27", "/opt/fw/bmc/image.ima_enc"));
+
+        new FlashAxisStep(guard, tokenRegistry, ledger)
+                .execute(context(flashing(FirmwareAxis.BIOS), List.of(), quoted));
+
+        ArgumentCaptor<String> meta = ArgumentCaptor.forClass(String.class);
+        verify(recorder).openRunning(any(), eq(ProvisioningPhaseStep.BIOS_UPDATING), any(), meta.capture());
+        // DB 의 그 칸은 JSON 만 받는다. 워커는 이 기록의 작업 경로를 읽어 굽는 중임을 안다.
+        assertThat(new tools.jackson.databind.ObjectMapper().readTree(meta.getValue()).isObject()).isTrue();
+        ProvisioningHistory opened = ProvisioningHistory.openRunning(server(), ProvisioningPhaseStep.BIOS_UPDATING, T, meta.getValue());
+        assertThat(opened.flashResourceName()).isEqualTo("BIOS \"시험판\"");
+        assertThat(opened.flashTaskPath()).isEqualTo("/redfish/v1/TaskService/Tasks/2");
+    }
+
+    @Test
     @DisplayName("굽기 — 요청이 받아들여지지 않으면 토큰을 회수하고 그 축을 실패로 닫는다")
     void flash_requestRejectedRevokesToken() {
         given(provider.readVersion(any(), any())).willReturn(Optional.of("F27"));

@@ -282,7 +282,15 @@ public class ProvisioningProgress extends BaseTimeEntity {
      * 전부 막는다(2026-08-25). UI 차단과 서버 가드가 함께 쓰는 SSOT. 결손 대기(HOLD)는 굽기 전이라 제외.
      */
     public boolean isDisruptionBlocked() {
-        return isStarted() && !isFailed() && !isCompleted() && !isHolding() && isFirmwareStep();
+        return isFirmwarePhaseInProgress() && !isHolding();
+    }
+
+    /**
+     * 펌웨어 업데이트 단계가 지금 진행 중인가. 결손 대기와 부팅 대기도 진행 중으로 본다.
+     * 뒤 단계의 진행과 실패, 이 단계에서의 실패, 프로비저닝의 완료는 이 단계의 진행이 아니다.
+     */
+    public boolean isFirmwarePhaseInProgress() {
+        return isStarted() && !isFailed() && !isCompleted() && isFirmwareStep();
     }
 
     private boolean isFirmwareStep() {

@@ -321,6 +321,39 @@ class ProvisioningProgressTest {
                 .startedAt(T0).build().isFirmwarePhaseFailure()).isFalse();
     }
 
+    @Test
+    @DisplayName("isFirmwarePhaseInProgress: 개시했고 실패도 완료도 아니며 커서가 굽기 step 일 때만 참이다. 결손 대기도 진행 중으로 본다")
+    void firmwarePhaseInProgress_truthTable() {
+        assertThat(ProvisioningProgress.builder()
+                .currentStep(ProvisioningPhaseStep.BIOS_UPDATING).lastTransitionAt(T0)
+                .startedAt(T0).build().isFirmwarePhaseInProgress()).isTrue();
+        assertThat(ProvisioningProgress.builder()
+                .currentStep(ProvisioningPhaseStep.BMC_UPDATING).lastTransitionAt(T0)
+                .startedAt(T0).build().isFirmwarePhaseInProgress()).isTrue();
+        ProvisioningProgress holding = started();
+        holding.advanceToEntry(ProvisioningPhaseStep.BIOS_UPDATING, T1);
+        holding.holdForShortage(T1);
+        assertThat(holding.isFirmwarePhaseInProgress()).isTrue();
+
+        // 이 단계에서 실패했거나, 굽기 step 에 머문 채 완료된 서버는 진행 중이 아니다.
+        assertThat(ProvisioningProgress.builder()
+                .currentStep(ProvisioningPhaseStep.BIOS_UPDATING).lastTransitionAt(T0)
+                .startedAt(T0).failedAt(T0).build().isFirmwarePhaseInProgress()).isFalse();
+        assertThat(ProvisioningProgress.builder()
+                .currentStep(ProvisioningPhaseStep.BMC_UPDATING).lastTransitionAt(T0)
+                .startedAt(T0).completedAt(T0).build().isFirmwarePhaseInProgress()).isFalse();
+        // 커서가 다른 단계에 있으면 그 단계의 진행이나 실패는 이 단계의 것이 아니다.
+        assertThat(ProvisioningProgress.builder()
+                .currentStep(ProvisioningPhaseStep.BIOS_SETTING).lastTransitionAt(T0)
+                .startedAt(T0).build().isFirmwarePhaseInProgress()).isFalse();
+        assertThat(started().isFirmwarePhaseInProgress()).isFalse();
+        assertThat(seed().isFirmwarePhaseInProgress()).isFalse();
+        // 개시하지 않았으면 커서가 굽기 step 이어도 진행 중이 아니다.
+        assertThat(ProvisioningProgress.builder()
+                .currentStep(ProvisioningPhaseStep.BIOS_UPDATING).lastTransitionAt(T0)
+                .build().isFirmwarePhaseInProgress()).isFalse();
+    }
+
     // ==== E2-1-b — 자원 결손 대기 전이 =========================================
 
     @Test

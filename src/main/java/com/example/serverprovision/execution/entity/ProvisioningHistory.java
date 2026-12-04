@@ -69,14 +69,13 @@ public class ProvisioningHistory extends BaseTimeEntity {
     public static final String HOLD_TTL_ORIGIN = "hold-ttl";
 
     /**
-     * 자원 결손 대기의 시한 만료로 실패 전환된 기록의 statusMeta(E2-1-b) — 사유(어느 축이 왜 막혔는지)와
-     * 시한은 나중에 파생할 수 없으므로 사건 시점에 적는다. 값은 ASCII 코드 요약이라 이스케이프가 필요 없다.
+     * 자원 결손 대기의 시한 만료로 실패 전환된 기록의 statusMeta(E2-1-b). 무엇이 왜 막혔는지와 시한은 나중에
+     * 되짚을 수 없어 사건 시점에 적는다. 요약에는 펌웨어 버전이 들어가므로 어떤 글자가 와도 JSON 이 되게 쓴다.
      */
     public static String holdTtlMeta(String wireSummary, java.time.Duration ttl) {
         // detail(S22-3) — 화면 사유 칸이 원인 코드("hold-ttl") 대신 읽을 문장. 코드 요약(shortage)은 원문 그대로 남긴다.
         String detail = "자원 대기 시한(" + ttl.toHours() + "시간)이 지나 실패했습니다. 자원을 되살린 뒤 재시도해야 합니다.";
-        return "{\"origin\":\"" + HOLD_TTL_ORIGIN + "\",\"ttl\":\"" + ttl + "\",\"shortage\":\"" + wireSummary
-                + "\",\"detail\":\"" + detail + "\"}";
+        return written(metaOf(HOLD_TTL_ORIGIN).put("ttl", ttl.toString()).put("shortage", wireSummary).put("detail", detail));
     }
 
     /** 이 행이 자원 결손 시한 만료의 기록인가(E2-1-b) — 재시도 차단 판정이 이 사실을 읽는다. */
@@ -85,23 +84,26 @@ public class ProvisioningHistory extends BaseTimeEntity {
     }
 
     /**
-     * 굽기를 시작하며 여는 행의 statusMeta(E2-2 D-4) — <b>무엇을 어느 Task 로 굽는지</b>를 사건 시점에 적는다.
-     *
-     * <p>적어 두는 이유가 셋이다. ① 굽는 동안 운영자가 자원을 바꿔도 확인 기준이 흔들리지 않는다.
-     * ② 워커가 다음 주기에 이 게스트를 다시 집을 때 <b>어디까지 갔는지를 원장에서 복원</b>한다 —
-     * 워커가 메모리에 상태를 들고 있으면 재기동에 취약하다. ③ 나중에 "이 서버에 무엇을 구웠나" 를
-     * 되짚을 유일한 근거다. 값은 버전 문자열과 서버 생성 경로뿐이라 이스케이프가 필요 없다.</p>
+     * 굽기를 시작하며 여는 행의 statusMeta(E2-2 D-4). 무엇을 어느 작업으로 굽는지를 사건 시점에 적는다.
+     * 굽는 동안 자원이 바뀌어도 확인 기준이 흔들리지 않고, 워커가 다음 주기에 어디까지 갔는지를 여기서 되찾으며,
+     * 나중에 이 서버에 무엇을 구웠는지 되짚을 유일한 근거가 된다.
      */
     public static String flashTargetMeta(String targetVersion, Long firmwareId, String taskPath) {
         return flashTargetMeta(null, targetVersion, firmwareId, taskPath);
     }
 
-    /** 자원 이름을 함께 싣는 변형(E2-4 R7) — 표시용이며, 대조 재료(target)는 버전 그대로 둔다. */
+    /**
+     * 자원 이름을 함께 싣는 변형(E2-4 R7). 이름은 표시용이고 대조 재료(target)는 버전 그대로 둔다.
+     * 이름과 버전은 운영자가 적는 글자라 큰따옴표가 들어올 수 있다. 이 기록이 저장되지 않으면 이미 보낸
+     * 굽기 요청을 다음 주기가 다시 보내므로, 어떤 글자가 와도 JSON 이 되게 쓴다.
+     */
     public static String flashTargetMeta(String resourceName, String targetVersion, Long firmwareId, String taskPath) {
-        return "{\"origin\":\"flash\""
-                + (resourceName == null ? "" : ",\"name\":\"" + resourceName + "\"")
-                + ",\"target\":\"" + targetVersion + "\",\"firmwareId\":" + firmwareId
-                + ",\"task\":\"" + (taskPath == null ? "" : taskPath) + "\"}";
+        tools.jackson.databind.node.ObjectNode meta = metaOf("flash");
+        if (resourceName != null) {
+            meta.put("name", resourceName);
+        }
+        return written(meta.put("target", targetVersion).put("firmwareId", firmwareId)
+                .put("task", taskPath == null ? "" : taskPath));
     }
 
     /**
@@ -110,9 +112,23 @@ public class ProvisioningHistory extends BaseTimeEntity {
      * 사유마다 갈린다. 뭉치면 원장을 읽고도 어디부터 봐야 할지 알 수 없다.
      */
     public static String flashOutcomeMeta(String reason, String detail) {
-        // 문장에는 템플릿 이름처럼 사용자가 지은 글자가 들어갈 수 있다. 그대로 이어 붙이면 큰따옴표 하나로 JSON 이 깨져
-        // status_meta 의 CHECK 에 걸리고 행이 적히지 않는다.
-        return "{\"origin\":\"" + reason + "\",\"detail\":" + META_READER.writeValueAsString(detail == null ? "" : detail) + "}";
+        return written(outcomeOf(reason, detail));
+    }
+
+    private static tools.jackson.databind.node.ObjectNode outcomeOf(String reason, String detail) {
+        return metaOf(reason).put("detail", detail == null ? "" : detail);
+    }
+
+    private static tools.jackson.databind.node.ObjectNode metaOf(String origin) {
+        return META_READER.createObjectNode().put("origin", origin);
+    }
+
+    /**
+     * 기록의 상세를 문자열로 쓴다. 읽는 쪽과 같은 도구로 써서 큰따옴표나 줄바꿈이 든 값도 JSON 이 되게 한다.
+     * status_meta 의 CHECK 는 JSON 이 아닌 행을 받지 않는다.
+     */
+    private static String written(tools.jackson.databind.node.ObjectNode meta) {
+        return META_READER.writeValueAsString(meta);
     }
 
     /**
@@ -127,12 +143,14 @@ public class ProvisioningHistory extends BaseTimeEntity {
         String target = flashTargetVersion();
         String task = flashTaskPath();
         String name = flashResourceName();
-        String preserved = target == null
-                ? flashOutcomeMeta(reason, detail)
-                : "{\"origin\":\"" + reason + "\",\"detail\":\"" + (detail == null ? "" : detail)
-                        + (name == null ? "" : "\",\"name\":\"" + name)
-                        + "\",\"target\":\"" + target + "\",\"task\":\"" + (task == null ? "" : task) + "\"}";
-        return close(result, preserved, at);
+        tools.jackson.databind.node.ObjectNode preserved = outcomeOf(reason, detail);
+        if (target != null) {
+            if (name != null) {
+                preserved.put("name", name);
+            }
+            preserved.put("target", target).put("task", task == null ? "" : task);
+        }
+        return close(result, written(preserved), at);
     }
 
     /**
