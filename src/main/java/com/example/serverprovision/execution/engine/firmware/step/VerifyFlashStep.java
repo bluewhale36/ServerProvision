@@ -75,11 +75,6 @@ public class VerifyFlashStep implements FlashStep {
 
     /** 그 축에 무엇을 구우라고 적었는가 — 확인 기준은 지금 판정이 아니라 <b>원장의 기록</b>이다(D-4). */
     private static String expectedVersionOf(FlashContext context, FirmwareAxis axis) {
-        return context.history().stream()
-                .filter(row -> row.getStepCode() == axis.getStep())
-                .map(ProvisioningHistory::flashTargetVersion)
-                .filter(java.util.Objects::nonNull)
-                .reduce((first, second) -> second)
-                .orElse(null);
+        return context.flashRowOf(axis).map(ProvisioningHistory::flashTargetVersion).orElse(null);
     }
 }

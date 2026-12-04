@@ -24,6 +24,8 @@ public class FlashLedger {
     /** 사유 어휘 — 작성과 판독이 이 상수들을 공유한다. */
     public static final String FLASH_COMPLETED = "flash-completed";
     public static final String FLASH_EXCEPTION = "flash-exception";
+    /** 굽기 요청을 보냈는지, 받아들여졌는지 기록이 없다. 굽는 중일 수 있어 다시 보내지 않고 실패로 닫은 사유다. */
+    public static final String FLASH_UNSETTLED = "flash-unsettled";
     public static final String FLASH_TIMEOUT = "flash-timeout";
     public static final String RETURN_TIMEOUT = "return-timeout";
     public static final String VERIFY_MISMATCH = "verify-mismatch";
@@ -53,12 +55,15 @@ public class FlashLedger {
 
     private final ProvisioningHistoryRecorder recorder;
 
-    /** 굽기 시작 — 무엇을 어느 Task 로 굽는지를 여는 시점에 함께 적는다(D-4). 이름은 표시용(E2-4 R7). */
-    public void openFlash(GuestServer server, FirmwareAxis axis, AxisResolution decided,
-                          String taskPath, LocalDateTime now) {
-        recorder.openRunning(server, axis.getStep(), now,
+    /**
+     * 굽기 시작 기록을 연다. 무엇을 굽는지를 적는다. 굽기 요청은 이 기록이 커밋된 뒤에 나간다.
+     * 작업 경로는 요청이 받아들여진 뒤 {@link ProvisioningHistory#assignFlashTask} 로 적는다.
+     */
+    public ProvisioningHistory openFlash(GuestServer server, FirmwareAxis axis, AxisResolution decided,
+                                         LocalDateTime now) {
+        return recorder.openRunning(server, axis.getStep(), now,
                 ProvisioningHistory.flashTargetMeta(decided.resourceName(), decided.display(),
-                        decided.firmwareId(), taskPath));
+                        decided.firmwareId(), null));
     }
 
     /**
@@ -84,6 +89,13 @@ public class FlashLedger {
     public void close(ProvisioningHistory row, ProvisioningStatus status, String reason,
                       String detail, LocalDateTime now) {
         row.closeFlash(status, reason, detail, now);
+    }
+
+    /** 열어 둔 굽기 기록을 실패로 닫고 프로비저닝을 실패로 돌린다. 무엇을 구우려 했는지는 기록에 남는다. */
+    public void failFlash(ProvisioningHistory row, ProvisioningProgress progress, String reason,
+                          String detail, LocalDateTime now) {
+        close(row, ProvisioningStatus.FAILED, reason, detail, now);
+        progress.markFailed(now);
     }
 
     /**

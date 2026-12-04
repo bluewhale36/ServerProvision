@@ -87,6 +87,12 @@
             <div class="n-block-gap-sm" th:if="${server.progress.retryBlock != null}" th:text="#{${server.progress.retryBlock.alertKey}}">재시도 차단 안내</div>
             <div class="n-block-gap-sm"><a href="#provisioning">실패한 단계 보기</a></div>
         </div>
+        <!--/* 진행 정지: 시스템이 이 서버의 처리를 연달아 끝내지 못하고 있다. 실패 상태가 아닌 채 멈춰 있어 따로 알린다. */-->
+        <div th:if="${server.stall != null}" class="n-alert n-alert-danger" role="alert">
+            <strong th:text="${server.progress != null and server.progress.currentPhase != null} ? |${server.progress.currentPhase.description} #{provisioning.stall.title}| : |프로비저닝 #{provisioning.stall.title}|">펌웨어 업데이트 진행 불가</strong>
+            <div class="n-block-gap-sm" th:text="#{provisioning.stall(${#temporals.format(server.stall.since, 'yyyy-MM-dd HH:mm:ss')})}">시스템 오류로 이 단계를 진행하지 못하고 있습니다.</div>
+            <div class="n-block-gap-sm"><a href="#provisioning">멈춘 단계 보기</a></div>
+        </div>
         <!-- 자원 결손 대기 — 사람이 자원을 되살려야 풀리고 시한이 지나면 실패한다(S22-3 SD-198 ~ 200 · 356). -->
         <div th:with="fwHold=${server.firmwarePlan != null and server.firmwarePlan.holding},
                       osHold=${server.osInstall != null and server.osInstall.holding}">

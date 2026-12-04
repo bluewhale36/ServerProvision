@@ -33,4 +33,22 @@ class ScreenNoteTest {
         assertThat(ScreenNote.of("BIOS F45 레지스트리 허용값 밖 : PCIS007 = Disabled — 허용 {Enabled}"))
                 .isEqualTo("BIOS 설정 템플릿이 이 보드의 BIOS(F45)와 맞지 않습니다: PCIS007 = Disabled(허용 값: Enabled)");
     }
+
+    @Test
+    @DisplayName("RAID 진단 보고를 해석하지 못한 사유에서 해석기의 예외 원문을 화면에 내지 않는다")
+    void hidesTheParserExceptionOfAnUnparsableRaidReport() {
+        String raw = "RAID 인벤토리 보고 해석 실패 : Unrecognized token 'Controller': was expecting (JSON String, Number)\n"
+                + " at [Source: REDACTED (`StreamReadFeature.INCLUDE_SOURCE_IN_LOCATION` disabled); byte offset: #UNKNOWN]";
+
+        // RAID 구성 단계의 실패 사유
+        assertThat(ScreenNote.of(raw)).isEqualTo("RAID 정보를 해석하지 못했습니다.");
+        // 진단 수집의 생략 목록. 그 항목만 줄이고 뒤의 항목은 남긴다(항목 사이의 가운뎃점은 화면에서 쉼표가 된다).
+        assertThat(ScreenNote.of("raid(unparsable)=" + raw)).isEqualTo("RAID 정보를 해석하지 못했습니다");
+        assertThat(ScreenNote.of("raid(unparsable)=" + raw + " · raid(TOOL_MISSING)=storcli64/storcli not found"))
+                .isEqualTo("RAID 정보를 해석하지 못했습니다, RAID 정보를 모으지 못했습니다: 진단 이미지에 RAID 관리 도구(storcli)가 없습니다");
+        // 해석기가 사람 말로 적은 사유는 종전대로 보인다.
+        assertThat(ScreenNote.of("raid(unparsable)=진단 보고에 PCI 장치 목록이 없습니다"))
+                .isEqualTo("RAID 정보를 해석하지 못했습니다: 진단 보고에 PCI 장치 목록이 없습니다");
+        assertThat(ScreenNote.of("진단 보고에 PCI 장치 목록이 없습니다")).isEqualTo("진단 보고에 PCI 장치 목록이 없습니다");
+    }
 }

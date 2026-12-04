@@ -7,6 +7,7 @@ import com.example.serverprovision.execution.engine.firmware.FlashTimeoutPolicy;
 import com.example.serverprovision.execution.entity.ProvisioningHistory;
 import com.example.serverprovision.execution.enums.ProvisioningStatus;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.util.Optional;
@@ -20,7 +21,10 @@ import java.util.Optional;
  *
  * <p>이것은 진행 관측이라 신원 확인을 앞세우지 않는다 — 잘못된 대상이면 그 Task 가 없거나 다른 것이
  * 나오고, 어느 쪽이든 다음 확인 지점이 잡는다.</p>
+ *
+ * <p>열린 굽기 기록에 작업 경로가 없으면 요청의 결과를 모르는 기록이다. 다시 보내지 않고, 굽기 시한이 지나면 실패로 닫는다.</p>
  */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class PollFlashTaskStep implements FlashStep {
@@ -38,15 +42,20 @@ public class PollFlashTaskStep implements FlashStep {
 
     @Override
     public boolean matches(FlashContext context) {
-        return runningAxis(context).isPresent();
+        return openAxis(context).isPresent();
     }
 
     @Override
     public void execute(FlashContext context) {
-        FirmwareAxis axis = runningAxis(context).orElseThrow();
+        FirmwareAxis axis = openAxis(context).orElseThrow();
         ProvisioningHistory row = context.openRowOf(axis).orElseThrow();
+        String taskPath = row.flashTaskPath();
+        if (taskPath == null || taskPath.isBlank()) {
+            awaitOrCloseUnsettled(context, axis, row);
+            return;
+        }
 
-        FlashTaskState state = context.provider().pollTask(context.target(), row.flashTaskPath());
+        FlashTaskState state = context.provider().pollTask(context.target(), taskPath);
         // 관측값은 저장하지 않는다(E2-4 Q2) — 마지막 관측만 인메모리에 남겨 화면이 "돌고 있음" 을 안다.
         // 굽는 중이면 AMI 확장의 진행률(FlashPercentage)을 같은 줄에 붙인다(2026-09-17) — 화면의 하트비트가 "BIOS 37%" 를 보인다.
         String note = "BMC Task 확인 — " + state.getUserDetail();
@@ -70,24 +79,41 @@ public class PollFlashTaskStep implements FlashStep {
             return;
         }
         // 아직 굽는 중이거나 BMC 가 재기동 중이다 — 시한이 그 창을 덮는다.
-        if (timeoutPolicy.isExpired(row.getStartedAt(), timeoutPolicy.limitFor(axis), context.now())) {
+        java.time.Duration limit = timeoutPolicy.limitFor(axis);
+        if (timeoutPolicy.isExpired(row.getStartedAt(), limit, context.now())) {
             tokenRegistry.revoke(context.server().getId(), axis);
-            ledger.close(row, ProvisioningStatus.FAILED, state.getReasonCode(),
-                    "펌웨어 업데이트가 실패했습니다.", context.now());   // S22-3 사용자 판정(SD-074) — 시한 값은 로그가 남긴다
-            context.progress().markFailed(context.now());
+            // 화면의 사유는 시한을 말하지 않는다(S22-3 사용자 판정, SD-074). 시한의 값은 이 로그가 남긴다.
+            log.warn("[flash] {} — {} 굽기 시한 만료 : 시한 {}분, 시작 {}", context.server().getId(), axis.label(),
+                    limit.toMinutes(), row.getStartedAt());
+            ledger.failFlash(row, context.progress(), state.getReasonCode(),
+                    "펌웨어 업데이트가 실패했습니다.", context.now());
         }
     }
 
-    private static Optional<FirmwareAxis> runningAxis(FlashContext context) {
-        for (FirmwareAxis axis : FirmwareAxis.values()) {
-            Optional<ProvisioningHistory> row = context.openRowOf(axis);
-            if (row.isPresent()) {
-                String taskPath = row.get().flashTaskPath();
-                if (taskPath != null && !taskPath.isBlank()) {
-                    return Optional.of(axis);
-                }
-            }
+    /**
+     * 시작 기록은 남았는데 요청의 결과가 적히지 않았다. 요청을 보내다 앱이 멈췄거나 결과를 적는 저장이 실패한 것이다.
+     * 요청이 BMC 에 닿았는지 알 수 없고, 닿았다면 BMC 는 굽는 중이다. 그래서 다시 보내지 않는다.
+     * 굽기 시한까지는 기록을 열어 둔다. 곧바로 실패로 닫으면 굽는 창의 잠금이 풀려 굽는 중일 수 있는 서버의 전원을
+     * 운영자가 켤 수 있다. 응답 없는 BMC 를 시한까지 기다리는 것과 같은 규칙이다.
+     */
+    private void awaitOrCloseUnsettled(FlashContext context, FirmwareAxis axis, ProvisioningHistory row) {
+        java.time.Duration limit = timeoutPolicy.limitFor(axis);
+        if (!timeoutPolicy.isExpired(row.getStartedAt(), limit, context.now())) {
+            log.debug("[flash] {} — {} 굽기 요청의 결과 없음, 굽기 시한까지 다시 보내지 않고 기다린다", context.server().getId(),
+                    axis.label());
+            return;
         }
-        return Optional.empty();
+        tokenRegistry.revoke(context.server().getId(), axis);
+        log.warn("[flash] {} — {} 굽기 요청의 결과 없음, 실패 전환 : 시한 {}분, 기록 시작 {}", context.server().getId(),
+                axis.label(), limit.toMinutes(), row.getStartedAt());
+        ledger.failFlash(row, context.progress(), FlashLedger.FLASH_UNSETTLED,
+                "굽기 요청이 BMC 에 전달됐는지 확인하지 못했습니다. BMC 가 아직 굽는 중일 수 있으므로 BMC 에서 굽기가 끝났는지 먼저 확인해야 합니다.", context.now());
+    }
+
+    /** 굽기 기록이 열려 있는 펌웨어. 한 번에 하나만 굽는다. */
+    private static Optional<FirmwareAxis> openAxis(FlashContext context) {
+        return java.util.Arrays.stream(FirmwareAxis.values())
+                .filter(axis -> context.openRowOf(axis).isPresent())
+                .findFirst();
     }
 }

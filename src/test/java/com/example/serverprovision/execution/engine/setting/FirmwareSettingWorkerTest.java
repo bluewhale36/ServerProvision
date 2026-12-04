@@ -26,21 +26,27 @@ class FirmwareSettingWorkerTest {
 
     @Mock ProvisioningProgressRepository repository;
     @Mock FirmwareSettingCycle cycle;
+    @Mock com.example.serverprovision.execution.engine.WorkerStallBoard stalls;
 
     @Test
     @DisplayName("sweep — BIOS_SETTING · BMC_SETTING 커서를 한 번에 집고 게스트마다 advance 를 부른다")
     void sweepsBothAxes() {
         UUID a = UUID.randomUUID(), b = UUID.randomUUID();
+        ProvisioningProgress failing = progressOf(a);
         given(repository.findAllByCurrentStepInAndFailedAtIsNullAndCompletedAtIsNull(
                 eq(List.of(ProvisioningPhaseStep.BIOS_SETTING, ProvisioningPhaseStep.BMC_SETTING))))
-                .willReturn(List.of(progressOf(a), progressOf(b)));
+                .willReturn(List.of(failing, progressOf(b)));
         willThrow(new IllegalStateException("boom")).given(cycle).advance(eq(a), any());
 
-        new FirmwareSettingWorker(repository, cycle).sweep();
+        new FirmwareSettingWorker(repository, cycle, stalls).sweep();
 
         verify(cycle).advance(eq(a), any());
         verify(cycle).advance(eq(b), any());   // a 의 예외가 b 를 막지 않는다
-        assertThat(true).isTrue();
+        // 실패한 주기는 그 진행과 함께 게시판에 적고, 끝까지 간 주기는 적어 둔 실패를 지운다.
+        verify(stalls).failed(org.mockito.ArgumentMatchers.same(failing), any());
+        verify(stalls).recovered(b);
+        verify(stalls, org.mockito.Mockito.never()).recovered(a);
+        verify(stalls, org.mockito.Mockito.times(1)).failed(any(), any());
     }
 
     private static ProvisioningProgress progressOf(UUID guestId) {

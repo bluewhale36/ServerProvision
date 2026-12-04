@@ -68,6 +68,8 @@ class GuestServerQueryServiceTest {
     @Mock com.example.serverprovision.execution.engine.osinstall.OsInstallingExecutor osInstallingExecutor;
     @Mock com.example.serverprovision.execution.engine.osinstall.OsFamilyNameProvider osFamilyNames;
     @Mock OsInstallCardAssemblers osInstallCardAssemblers;
+    // 진행 정지는 이 파일의 시나리오와 무관하다. 적어 둔 실패가 없는 게시판(빈 값)으로 둔다.
+    @Mock com.example.serverprovision.execution.engine.WorkerStallBoard workerStallBoard;
 
     @org.mockito.Spy tools.jackson.databind.ObjectMapper objectMapper = new tools.jackson.databind.ObjectMapper();
 
