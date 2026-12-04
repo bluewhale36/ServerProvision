@@ -134,6 +134,9 @@ class GuestServerQueryServiceExecutionViewTest {
         assertThat(detail.firmwareFlash().stageRemainingMinutes()).isBetween(9L, 10L);
         assertThat(detail.firmwareFlash().axes())
                 .anySatisfy(axis -> assertThat(axis.targetVersion()).isEqualTo("BIOS 표준 (F29)"));   // R7
+        // 이 단계가 진행 중일 때는 개요의 국면 한 줄이 이 카드의 문구를 쓴다. 진행 중 판정을 지나치게 좁히면 여기서 걸린다.
+        assertThat(detail.firmwareFlash().running()).isTrue();
+        assertThat(detail.currentStageText()).startsWith("BIOS 굽는 중");
     }
 
     @Test
@@ -303,6 +306,74 @@ class GuestServerQueryServiceExecutionViewTest {
                 ProvisioningStatus.FAILED,
                 ProvisioningHistory.flashOutcomeMeta(FlashLedger.VERIFY_MISMATCH, "목표 F29 · 확인 F27"), now);
 
-        assertThat(detailWith(failed, List.of(mismatch)).firmwareFlash().poweredOff()).isTrue();
+        GuestServerDetailResponse.FirmwareFlash flash = detailWith(failed, List.of(mismatch)).firmwareFlash();
+
+        assertThat(flash.poweredOff()).isTrue();
+        // 이 단계에서 실패한 서버는 진행 중도 아니고 지나간 것도 아니다. 구간 문구는 비우고 실패 표시에 맡긴다.
+        assertThat(flash.stageText()).isNull();
+        assertThat(flash.running()).isFalse();
+    }
+
+    /** 굽기를 마친 서버의 원장: 전원 차단, 두 펌웨어의 굽기 완료, 전원 투입. */
+    private List<ProvisioningHistory> flashedAndPoweredOn() {
+        return List.of(
+                powerEvent(ProvisioningPhaseStep.BIOS_UPDATING, FlashLedger.POWER_OFF, "전원 차단", now.minusMinutes(25)),
+                closedAxis(ProvisioningPhaseStep.BIOS_UPDATING, "BIOS 표준", "F29", now.minusMinutes(20)),
+                closedAxis(ProvisioningPhaseStep.BMC_UPDATING, "BMC 표준", "13.06.27", now.minusMinutes(18)),
+                powerEvent(ProvisioningPhaseStep.BMC_UPDATING, FlashLedger.POWER_ON, "전원 투입", now.minusMinutes(15)));
+    }
+
+    @Test
+    @DisplayName("뒤 단계에서 실패한 서버: 굽기는 끝났으므로 꺼져 있다고 하지 않고 구간 문구는 '반영 확인 완료' 다")
+    void laterPhaseFailureIsNotAFlashFailure() {
+        ProvisioningProgress failedLater = progressAt(ProvisioningPhaseStep.BIOS_SETTING, now.minusMinutes(30));
+        failedLater.markFailed(now);
+
+        GuestServerDetailResponse.FirmwareFlash flash = detailWith(failedLater, flashedAndPoweredOn()).firmwareFlash();
+
+        assertThat(flash.poweredOff()).isFalse();
+        assertThat(flash.stageText()).isEqualTo("반영 확인 완료");
+        assertThat(flash.running()).isFalse();
+    }
+
+    @Test
+    @DisplayName("굽기 step 에 머문 채 완주한 서버: 확인을 기다린다고 하지 않고 '반영 확인 완료' 다")
+    void completedRunRestingOnFlashStepIsVerified() {
+        ProvisioningProgress completed = progressAt(ProvisioningPhaseStep.BMC_UPDATING, now.minusMinutes(30));
+        server.touchSeen(now.minusMinutes(10));
+        completed.markCompleted(now.minusMinutes(9));
+
+        GuestServerDetailResponse.FirmwareFlash flash = detailWith(completed, flashedAndPoweredOn()).firmwareFlash();
+
+        assertThat(flash.stageText()).isEqualTo("반영 확인 완료");
+        assertThat(flash.running()).isFalse();
+        assertThat(flash.poweredOff()).isFalse();
+    }
+
+    @Test
+    @DisplayName("뒤 단계가 진행 중인 서버: 굽기 카드는 진행 중이 아니고 국면 한 줄이 굽기 카드의 문구를 쓰지 않는다")
+    void laterPhaseRunningDoesNotBorrowTheFlashStage() {
+        GuestServerDetailResponse detail = detailWith(
+                progressAt(ProvisioningPhaseStep.BIOS_SETTING, now.minusMinutes(30)), flashedAndPoweredOn());
+
+        assertThat(detail.firmwareFlash().running()).isFalse();
+        assertThat(detail.firmwareFlash().stageText()).isEqualTo("반영 확인 완료");
+        assertThat(detail.currentStageText()).isNull();
+    }
+
+    @Test
+    @DisplayName("뒤 단계가 일하는 중인 서버: 국면 한 줄은 그 단계의 문구다")
+    void laterPhaseWorkingSpeaksForItself() {
+        ProvisioningHistory settingRow = settingLedger.open(server, new BiosSettingTarget(Map.of("A", "B")), now.minusMinutes(3));
+        settingLedger.markRebooted(settingRow, now.minusMinutes(2));
+        server.touchSeen(now.minusMinutes(1));
+        List<ProvisioningHistory> rows = new java.util.ArrayList<>(flashedAndPoweredOn());
+        rows.add(settingRow);
+
+        GuestServerDetailResponse detail = detailWith(
+                progressAt(ProvisioningPhaseStep.BIOS_SETTING, now.minusMinutes(30)), rows);
+
+        assertThat(detail.firmwareFlash().running()).isFalse();
+        assertThat(detail.currentStageText()).isEqualTo("BIOS 재부팅 뒤 설정 값을 확인하는 중");
     }
 }

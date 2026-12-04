@@ -282,6 +282,7 @@ public record GuestServerDetailResponse(
      * @param poweredOff       집행이 멈춘 채 전원이 꺼져 있는가 — 실패했을 때 운영자가 알아야 한다(D-10)
      */
     public record FirmwareFlash(
+            /** 펌웨어 업데이트 단계가 지금 진행 중인가. 참일 때만 개요의 국면 한 줄이 이 카드의 구간 문구를 쓴다. */
             boolean running,
             java.util.List<AxisFlash> axes,
             /** 구간 문구(E2-4 §3 진리표) — 축 상태 너머 "지금 어디쯤인가". null 이면 표시 생략. */
