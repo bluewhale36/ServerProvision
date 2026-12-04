@@ -8,18 +8,22 @@ import com.example.serverprovision.execution.enums.ProvisioningPhaseStep;
 import com.example.serverprovision.execution.enums.ProvisioningStatus;
 import com.example.serverprovision.execution.repository.ProvisioningHistoryRepository;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
+import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
@@ -38,9 +42,18 @@ class RaidLedgerTest {
     private static final UUID GUEST_ID = UUID.randomUUID();
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 8, 31, 17, 0);
 
+    /** 큰따옴표, 역슬래시, 탭, 줄바꿈이 함께 든 사유. 글자를 이어 붙여 만든 JSON 을 깨는 글자들이다. */
+    private static final String TRICKY = "storcli \"Controller\" C:\\tmp\t줄\n바꿈";
+
     @Mock ProvisioningHistoryRecorder recorder;
     @Mock ProvisioningHistoryRepository historyRepository;
-    @InjectMocks RaidLedger ledger;
+    private final tools.jackson.databind.ObjectMapper objectMapper = new tools.jackson.databind.ObjectMapper();
+    private RaidLedger ledger;
+
+    @BeforeEach
+    void setUp() {
+        ledger = new RaidLedger(recorder, historyRepository, objectMapper);
+    }
 
     private GuestServer guest() {
         return GuestServer.builder().id(GUEST_ID).systemUUID(UUID.randomUUID()).build();
@@ -174,5 +187,70 @@ class RaidLedgerTest {
         given(historyRepository.findFirstByGuestServer_IdAndStepCodeOrderByCreatedAtDesc(GUEST_ID, ProvisioningPhaseStep.RAID_APPLYING))
                 .willReturn(Optional.of(failedApply));
         assertThat(ledger.awaitingVerification(GUEST_ID)).isFalse();
+    }
+
+    @Test
+    @DisplayName("failInstant: 사유에 큰따옴표, 역슬래시, 탭, 줄바꿈이 있어도 JSON 으로 읽히고 같은 문장이 나온다")
+    void failInstant_survivesTrickyDetail() {
+        ledger.failInstant(guest(), mock(ProvisioningProgress.class), ProvisioningPhaseStep.RAID_VERIFYING,
+                RaidLedger.RESULT_MISMATCH, TRICKY, NOW);
+
+        tools.jackson.databind.JsonNode meta = recordedMeta(ProvisioningPhaseStep.RAID_VERIFYING, ProvisioningStatus.FAILED);
+        assertThat(meta.path("reason").asString()).isEqualTo(RaidLedger.RESULT_MISMATCH);
+        assertThat(meta.path("detail").asString()).isEqualTo(TRICKY);
+    }
+
+    @Test
+    @DisplayName("holdInstant: 사유에 큰따옴표, 역슬래시, 탭, 줄바꿈이 있어도 JSON 으로 읽히고 같은 문장이 나온다")
+    void holdInstant_survivesTrickyDetail() {
+        given(historyRepository.findFirstByGuestServer_IdAndStepCodeOrderByCreatedAtDesc(
+                GUEST_ID, ProvisioningPhaseStep.RAID_APPLYING)).willReturn(Optional.empty());
+
+        ledger.holdInstant(guest(), ProvisioningPhaseStep.RAID_APPLYING, RaidLedger.PLAN_REJECTED, TRICKY, NOW);
+
+        tools.jackson.databind.JsonNode meta = recordedMeta(ProvisioningPhaseStep.RAID_APPLYING, ProvisioningStatus.PENDING);
+        assertThat(meta.path("reason").asString()).isEqualTo(RaidLedger.PLAN_REJECTED);
+        assertThat(meta.path("detail").asString()).isEqualTo(TRICKY);
+    }
+
+    @Test
+    @DisplayName("해석하지 못한 진단 보고의 사유는 해석기의 예외 문장이고 줄바꿈이 든다. 그 사유도 기록으로 저장할 수 있다")
+    void failInstant_acceptsUnparsableReportMessage() {
+        // storcli 가 JSON 대신 글자로 답한 경우다. 해석기는 JSON 도구의 예외 문장을 사유에 그대로 싣는다.
+        String notJson = Base64.getEncoder().encodeToString("Controller = 0\nStatus = Failure".getBytes(StandardCharsets.UTF_8));
+        String lspci = Base64.getEncoder().encodeToString(
+                "c6:00.0 RAID bus controller [0104]: Broadcom [1000:0017]\n\tSubsystem: Broadcom [1000:9361]".getBytes(StandardCharsets.UTF_8));
+        String envelope = "{\"tool\":\"storcli64\",\"lspci_b64\":\"" + lspci + "\",\"pd_b64\":\"" + notJson
+                + "\",\"vd_b64\":\"" + notJson + "\",\"c0_b64\":\"" + notJson + "\"}";
+        RaidInventoryParser.ReportUnparsableException unparsable = catchThrowableOfType(
+                RaidInventoryParser.ReportUnparsableException.class, () -> new RaidInventoryParser(objectMapper).parse(envelope));
+        assertThat(unparsable.getMessage()).contains("\n");
+
+        ledger.failInstant(guest(), mock(ProvisioningProgress.class), ProvisioningPhaseStep.RAID_INVENTORY_COLLECTING,
+                RaidLedger.REPORT_UNPARSABLE, unparsable.getMessage(), NOW);
+
+        assertThat(recordedMeta(ProvisioningPhaseStep.RAID_INVENTORY_COLLECTING, ProvisioningStatus.FAILED)
+                .path("detail").asString()).isEqualTo(unparsable.getMessage());
+    }
+
+    @Test
+    @DisplayName("평범한 사유의 기록은 종전과 글자까지 같다. 사유가 없으면 빈 글자를 적는다")
+    void plainDetailKeepsTheLegacyShape() {
+        ProvisioningProgress progress = mock(ProvisioningProgress.class);
+        ledger.failInstant(guest(), progress, ProvisioningPhaseStep.RAID_VERIFYING, RaidLedger.RESULT_MISMATCH, "볼륨 수 불일치", NOW);
+        ledger.failInstant(guest(), progress, ProvisioningPhaseStep.RAID_VERIFYING, RaidLedger.RESULT_MISMATCH, null, NOW);
+
+        ArgumentCaptor<String> meta = ArgumentCaptor.forClass(String.class);
+        verify(recorder, org.mockito.Mockito.times(2)).recordInstant(any(), any(), any(), meta.capture(), any());
+        assertThat(meta.getAllValues()).containsExactly(
+                "{\"reason\":\"RESULT_MISMATCH\",\"detail\":\"볼륨 수 불일치\"}",
+                "{\"reason\":\"RESULT_MISMATCH\",\"detail\":\"\"}");
+    }
+
+    /** 원장이 남긴 기록의 상세를 JSON 으로 읽는다. JSON 이 아니면 여기서 실패한다. */
+    private tools.jackson.databind.JsonNode recordedMeta(ProvisioningPhaseStep step, ProvisioningStatus status) {
+        ArgumentCaptor<String> meta = ArgumentCaptor.forClass(String.class);
+        verify(recorder).recordInstant(any(), eq(step), eq(status), meta.capture(), eq(NOW));
+        return objectMapper.readTree(meta.getValue());
     }
 }

@@ -53,8 +53,8 @@ public class GuestServerStreamService {
     }
 
     /**
-     * 커밋 확정된 변화만 전 구독자에게 신호한다. {@code fallbackExecution = true} — 트랜잭션 밖 발행
-     * (테스트 등)도 수신하도록 명시.
+     * 커밋 확정된 변화만 전 구독자에게 신호한다. {@code fallbackExecution = true} 는 트랜잭션 밖 발행도 받게 한다.
+     * 진행 정지 신호({@code WorkerStallBoard})가 트랜잭션 밖에서 나오므로 이 값을 지우면 그 경보가 열어 둔 화면에 닿지 않는다.
      */
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onChanged(GuestServerChangedEvent event) {

@@ -58,8 +58,31 @@ public record GuestServerDetailResponse(
         RaidPlanPreview raidPlan,
         /** 검증 통과 실물(E3.5-4 — raid_volume). 통과 전이면 빈 목록. */
         List<RaidVolumeView> raidVolumes,
-        List<Step> steps
+        List<Step> steps,
+        /** 시스템이 이 서버의 처리를 연달아 끝내지 못하고 있으면 그 사실이다. 아니면 null 이고 경보 띠가 읽는다. */
+        Stall stall
 ) {
+
+    /** 진행 정지 없이 만든다. 정지는 워커가 같은 서버를 연달아 처리하지 못할 때만 있다. */
+    public GuestServerDetailResponse(
+            UUID id, String name, String modelName, String serialNumber, UUID systemUuid, String systemUuidSuffix,
+            String powerBlockReason, String memo, GuestServerStatus status, LocalDateTime decommissionedAt,
+            LocalDateTime createdAt, LocalDateTime updatedAt, Contact contact, Inventory inventory, List<Nic> nics,
+            Progress progress, FirmwarePlan firmwarePlan, FirmwareFlash firmwareFlash, FirmwareSetting firmwareSetting,
+            OsInstall osInstall, RaidPlanPreview raidPlan, List<RaidVolumeView> raidVolumes, List<Step> steps) {
+        this(id, name, modelName, serialNumber, systemUuid, systemUuidSuffix, powerBlockReason, memo, status,
+                decommissionedAt, createdAt, updatedAt, contact, inventory, nics, progress, firmwarePlan, firmwareFlash,
+                firmwareSetting, osInstall, raidPlan, raidVolumes, steps, null);
+    }
+
+    /**
+     * 진행 정지. 시스템이 이 서버의 한 주기를 연달아 끝내지 못하고 있다. 프로비저닝은 실패 상태가 아니고,
+     * 굽는 창이면 조작이 잠긴 채 멈춰 있다. 운영자가 화면에서 풀 수 없어 관리자가 원인을 봐야 한다.
+     *
+     * @param since 처음 끝내지 못한 때
+     */
+    public record Stall(LocalDateTime since) {
+    }
 
     /**
      * 스테퍼의 국면 한 줄(S21-1) — 지금 도는 축이 무엇이고 어디쯤인지. 굽기 → 설정 적용 → Windows 설치 순으로

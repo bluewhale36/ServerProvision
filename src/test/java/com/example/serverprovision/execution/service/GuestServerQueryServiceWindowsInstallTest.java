@@ -93,7 +93,8 @@ class GuestServerQueryServiceWindowsInstallTest {
                 new OsInstallCardAssemblers(List.of(new WindowsInstallCardAssembler(resolver, ledger))),
                 org.mockito.Mockito.mock(com.example.serverprovision.execution.engine.rhel.ossetting.OsSettingLedger.class),
                 java.time.Clock.systemDefaultZone(),
-                new com.example.serverprovision.execution.engine.firmware.FlashProgressBoard());
+                new com.example.serverprovision.execution.engine.firmware.FlashProgressBoard(),
+                new com.example.serverprovision.execution.engine.WorkerStallBoard(event -> { }));
         given(guestServerRepository.findById(server.getId())).willReturn(Optional.of(server));
         given(detailRepository.findByServerIdWithBoardModel(server.getId())).willReturn(Optional.empty());
         given(nicRepository.findAllByServerIdOrderByPrimary(server.getId())).willReturn(List.of());

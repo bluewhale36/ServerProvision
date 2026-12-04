@@ -1,5 +1,7 @@
 package com.example.serverprovision.execution.engine.setting;
 
+import com.example.serverprovision.execution.engine.WorkerStallBoard;
+import com.example.serverprovision.execution.entity.ProvisioningProgress;
 import com.example.serverprovision.execution.enums.ProvisioningPhaseStep;
 import com.example.serverprovision.execution.repository.ProvisioningProgressRepository;
 import lombok.RequiredArgsConstructor;
@@ -26,17 +28,21 @@ public class FirmwareSettingWorker {
 
     private final ProvisioningProgressRepository progressRepository;
     private final FirmwareSettingCycle cycle;
+    private final WorkerStallBoard stalls;
 
     @Scheduled(fixedDelayString = "${provision.execution.setting-worker.interval:30s}")
     public void sweep() {
-        List<UUID> targets = progressRepository
-                .findAllByCurrentStepInAndFailedAtIsNullAndCompletedAtIsNull(STEPS)
-                .stream().map(progress -> progress.getGuestServer().getId()).toList();
-        for (UUID guestServerId : targets) {
+        List<ProvisioningProgress> targets = progressRepository
+                .findAllByCurrentStepInAndFailedAtIsNullAndCompletedAtIsNull(STEPS);
+        for (ProvisioningProgress target : targets) {
+            UUID guestServerId = target.getGuestServer().getId();
             try {
                 cycle.advance(guestServerId, LocalDateTime.now());
+                stalls.recovered(guestServerId);
             } catch (Exception e) {
                 log.error("[setting] {} — 적용 주기 실패", guestServerId, e);
+                // 실패한 주기는 통째로 되돌려져 화면에 닿지 않는다. 연달아 실패하면 화면이 알리게 적어 둔다.
+                stalls.failed(target, LocalDateTime.now());
             }
         }
     }

@@ -466,6 +466,46 @@ class GuestServerControllerTest {
     }
 
     @Test
+    @DisplayName("상세: 시스템이 이 서버의 처리를 연달아 끝내지 못하면 경보 띠가 단계 이름, 처음 멈춘 때, 다음 행동을 알린다")
+    void detail_stalled_showsTheStallAlert() throws Exception {
+        UUID id = UUID.randomUUID();
+        LocalDateTime startedAt = LocalDateTime.of(2026, 12, 4, 16, 10, 0);
+        LocalDateTime since = LocalDateTime.of(2026, 12, 4, 16, 20, 31);
+        given(queryService.findDetail(id)).willReturn(new GuestServerDetailResponse(
+                id, "web-01", "RE2108", "RE2108X", UUID.randomUUID(), "464331aabbcc", null, "memo",
+                GuestServerStatus.PROVISIONING, null, LocalDateTime.now(), LocalDateTime.now(),
+                null,
+                new GuestServerDetailResponse.Inventory(Vendor.GIGABYTE, 3L, "MS73-HB1-000", "GB-001",
+                        DiscoveryStage.DIAGNOSTIC_ENRICHED, null, null, null, null, null, null),
+                List.of(),
+                new GuestServerDetailResponse.Progress(ProvisioningPhase.FIRMWARE_UPDATING, startedAt, startedAt,
+                        null, null, null, false, false, false, false, true),
+                null, null, null, null, null, List.of(), List.of(),
+                new GuestServerDetailResponse.Stall(since)));
+
+        String html = normalized(mvc.perform(get("/provisioning/server/{id}", id))
+                .andExpect(status().isOk())
+                .andReturn());
+        org.assertj.core.api.Assertions.assertThat(html)
+                .contains("<strong>펌웨어 업데이트 진행 불가</strong>")
+                .contains("2026-12-04 16:20:31 부터 시스템 오류로 이 단계를 진행하지 못하고 있습니다. 관리자가 시스템 로그를 확인해야 합니다.")
+                .contains("<a href=\"#provisioning\">멈춘 단계 보기</a>")
+                .doesNotContain("실패한 단계 보기");   // 실패 상태가 아니다
+    }
+
+    @Test
+    @DisplayName("상세: 진행이 멈추지 않은 서버에는 그 경보가 없다")
+    void detail_notStalled_hasNoStallAlert() throws Exception {
+        UUID id = UUID.randomUUID();
+        given(queryService.findDetail(id)).willReturn(detail(id));
+
+        mvc.perform(get("/provisioning/server/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(content().string(not(containsString("진행 불가"))))
+                .andExpect(content().string(not(containsString("멈춘 단계 보기"))));
+    }
+
+    @Test
     @DisplayName("HF24 · 상세 — 실패 + BMC 있음: [재시도 후 전원 켜기] 가 보이고 옛 '네트워크 부팅' 문구는 없다")
     void detail_failedWithBmc_showsRetryPowerOnButton() throws Exception {
         UUID id = UUID.randomUUID();

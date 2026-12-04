@@ -67,7 +67,7 @@ public record FlashContext(
         return resolution == null ? null : axis.resolutionOf(resolution);
     }
 
-    /** 그 축의 열린 행(닫히지 않은 RUNNING) — 있으면 굽는 중이다. */
+    /** 그 펌웨어의 열린 굽기 기록. 작업 경로가 적혀 있으면 굽는 중이고, 없으면 굽기 요청의 결과를 아직 모른다. */
     public Optional<ProvisioningHistory> openRowOf(FirmwareAxis axis) {
         return history.stream()
                 .filter(row -> row.getStepCode() == axis.getStep())
@@ -99,6 +99,28 @@ public record FlashContext(
             }
         }
         return Optional.empty();
+    }
+
+    /**
+     * 다음에 실제로 구울 펌웨어. 손대지 않았고 굽기로 정해진 첫 펌웨어다. 굽기 행이 건너뛸 것은 지나친다.
+     * 없으면 남은 것을 모두 건너뛰고 전원 투입으로 간다. 화면이 다음 할 일을 말할 때 쓴다.
+     */
+    public Optional<FirmwareAxis> nextAxisToFlash() {
+        return java.util.Arrays.stream(FirmwareAxis.values())
+                .filter(axis -> closedRowOf(axis).isEmpty())
+                .filter(axis -> {
+                    AxisResolution decided = resolutionOf(axis);
+                    return decided != null && decided.isSelected();
+                })
+                .findFirst();
+    }
+
+    /** 그 펌웨어의 굽기 기록. 목표 버전이 적힌 마지막 기록이다. 반영 확인의 대조 기준과 화면의 이름이 여기서 나온다. */
+    public Optional<ProvisioningHistory> flashRowOf(FirmwareAxis axis) {
+        return history.stream()
+                .filter(row -> row.getStepCode() == axis.getStep())
+                .filter(row -> row.flashTargetVersion() != null)
+                .reduce((earlier, later) -> later);
     }
 
     /**
