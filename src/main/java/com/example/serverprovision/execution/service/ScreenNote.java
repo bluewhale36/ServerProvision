@@ -27,6 +27,10 @@ final class ScreenNote {
      * 옛 문장과 지금 문장을 함께 받는다. 위에서부터 차례로 적용한다(구체적인 것이 먼저).
      */
     private static final List<Rewrite> REWRITES = List.of(
+            // RAID 진단 보고를 해석하지 못했다. 뒤에 붙는 것은 해석기의 예외 원문이라 화면에 내지 않는다(원문은 원장과 로그에 있다).
+            // 진단 수집의 생략 목록에 든 것은 그 항목의 끝(다음 항목 앞)까지만 지운다.
+            new Rewrite("raid\\(unparsable\\)=RAID 인벤토리 보고 해석 실패 : (?s:.*?)(?= · |$)", "RAID 정보를 해석하지 못했습니다"),
+            new Rewrite("(?s)^RAID 인벤토리 보고 해석 실패 : .*$", "RAID 정보를 해석하지 못했습니다."),
             // 에이전트(진단 리눅스) 영어 원문 — RAID 카드 탐지 · 관리 도구
             new Rewrite("no raid-class pci device", "RAID 카드(PCI)를 찾지 못했습니다"),
             new Rewrite("no family driver bound \\(server hint: ([^)]*)\\)", "RAID 카드 드라이버가 올라오지 않았습니다(기대한 드라이버: $1)"),

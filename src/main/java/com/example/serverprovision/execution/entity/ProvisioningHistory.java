@@ -84,7 +84,7 @@ public class ProvisioningHistory extends BaseTimeEntity {
     }
 
     /**
-     * 굽기를 시작하며 여는 행의 statusMeta(E2-2 D-4). 무엇을 어느 작업으로 굽는지를 사건 시점에 적는다.
+     * 굽기 시작 기록의 statusMeta(E2-2 D-4). 무엇을 굽는지를 여는 때에 적고, 작업 경로는 요청이 받아들여진 뒤에 적는다.
      * 굽는 동안 자원이 바뀌어도 확인 기준이 흔들리지 않고, 워커가 다음 주기에 어디까지 갔는지를 여기서 되찾으며,
      * 나중에 이 서버에 무엇을 구웠는지 되짚을 유일한 근거가 된다.
      */
@@ -94,8 +94,8 @@ public class ProvisioningHistory extends BaseTimeEntity {
 
     /**
      * 자원 이름을 함께 싣는 변형(E2-4 R7). 이름은 표시용이고 대조 재료(target)는 버전 그대로 둔다.
-     * 이름과 버전은 운영자가 적는 글자라 큰따옴표가 들어올 수 있다. 이 기록이 저장되지 않으면 이미 보낸
-     * 굽기 요청을 다음 주기가 다시 보내므로, 어떤 글자가 와도 JSON 이 되게 쓴다.
+     * 이름과 버전은 운영자가 적는 글자라 큰따옴표가 들어올 수 있다. 이 기록이 저장되지 않으면 굽기를
+     * 시작하지 못하므로, 어떤 글자가 와도 JSON 이 되게 쓴다.
      */
     public static String flashTargetMeta(String resourceName, String targetVersion, Long firmwareId, String taskPath) {
         tools.jackson.databind.node.ObjectNode meta = metaOf("flash");
@@ -132,12 +132,9 @@ public class ProvisioningHistory extends BaseTimeEntity {
     }
 
     /**
-     * 굽기 행을 결과로 닫는다(E2-2) — <b>무엇을 구웠는지는 지우지 않는다.</b>
-     *
-     * <p>{@link #close}는 statusMeta 를 통째로 갈아 끼운다. 그 계약을 그대로 쓰면 열림 시점에 적어 둔
-     * 목표 · 자원 id · Task 경로가 닫는 순간 사라지고, 그러면 재부팅 뒤 <b>무엇과 대조해야 하는지를
-     * 잃는다</b> — 반영 확인이 대조 대상 없이 통과해 버린다(CP5 F-1 실측). 굽기는 "무엇을 했는가" 와
-     * "어떻게 끝났는가" 가 <b>둘 다 사건 사실</b>이라 한쪽이 다른 쪽을 덮으면 안 된다.</p>
+     * 굽기 기록을 결과로 닫는다. 무엇을 구웠는지는 지우지 않는다. 이름, 목표 버전, 작업 경로를 결과와 함께 남긴다.
+     * {@link #close} 는 statusMeta 를 통째로 갈아 끼운다. 그대로 쓰면 목표 버전이 닫는 순간 사라져
+     * 반영 확인이 대조할 것 없이 통과한다.
      */
     public boolean closeFlash(ProvisioningStatus result, String reason, String detail, LocalDateTime at) {
         String target = flashTargetVersion();
@@ -151,6 +148,19 @@ public class ProvisioningHistory extends BaseTimeEntity {
             preserved.put("target", target).put("task", task == null ? "" : task);
         }
         return close(result, written(preserved), at);
+    }
+
+    /**
+     * 열어 둔 굽기 시작 기록에 작업 경로를 적는다. 굽기 요청이 받아들여진 뒤에 부른다.
+     * 워커가 다음 주기에 이 경로로 진행을 읽는다. 굽기 시작 기록이 아니거나 이미 닫힌 기록이면 바꾸지 않는다.
+     */
+    public boolean assignFlashTask(String taskPath) {
+        tools.jackson.databind.JsonNode root = metaRoot();
+        if (status != ProvisioningStatus.RUNNING || root == null || !"flash".equals(flashFailureReason())) {
+            return false;
+        }
+        this.statusMeta = written(((tools.jackson.databind.node.ObjectNode) root).put("task", taskPath));
+        return true;
     }
 
     /**
@@ -288,9 +298,9 @@ public class ProvisioningHistory extends BaseTimeEntity {
     }
 
     /**
-     * 여는 시점에 이미 알고 있는 사실을 함께 싣는 변형(E2-2) — 무엇을 어느 Task 로 굽는지가 그렇다.
-     * 나중에 채우려면 열림과 기록 사이에 그 사실이 없는 창이 생기고, 그 사이에 워커가 재기동되면
-     * 진행 중인 굽기를 원장에서 복원하지 못한다.
+     * 여는 시점에 이미 알고 있는 사실을 함께 싣는 변형. 굽기는 무엇을 굽는지가 그때 정해진다.
+     * 굽기의 작업 경로는 이 기록이 커밋되고 요청이 받아들여진 뒤에 {@link #assignFlashTask} 가 다른 트랜잭션에서 적는다.
+     * 그 사이에는 작업 경로가 빈 열린 기록이 있다. 결과를 적지 못하면 그대로 남고, 굽기 시한이 지난 뒤 실패로 닫힌다.
      */
     public static ProvisioningHistory openRunning(GuestServer guestServer, ProvisioningPhaseStep stepCode,
                                                   LocalDateTime at, String statusMeta) {

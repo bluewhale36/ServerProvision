@@ -33,6 +33,7 @@ import com.example.serverprovision.execution.engine.firmware.FirmwareAxis;
 import com.example.serverprovision.execution.engine.firmware.FlashLedger;
 import com.example.serverprovision.execution.engine.firmware.AxisResolution;
 import com.example.serverprovision.execution.engine.phase.HoldTtlPolicy;
+import com.example.serverprovision.execution.engine.firmware.FirmwareResolution;
 import com.example.serverprovision.execution.engine.firmware.FirmwareResolutionProvider;
 import com.example.serverprovision.execution.entity.GuestServer;
 import com.example.serverprovision.execution.entity.GuestServerDetail;
@@ -108,6 +109,7 @@ public class GuestServerQueryService {
     private final OsSettingLedger osSettingLedger;                                   // E4-1-b-7 — OS 설정 패널(첫 부팅 판정)
     private final Clock clock;   // HF13 — 이 클래스의 모든 "지금" 은 이 시계 하나(그룹 눈금 · 잔여 분 · 접촉 판정)
     private final com.example.serverprovision.execution.engine.firmware.FlashProgressBoard flashProgressBoard;   // 굽기 진행률(2026-09-17)
+    private final com.example.serverprovision.execution.engine.WorkerStallBoard workerStallBoard;
 
     private static final DateTimeFormatter OBSERVATION_TIME = DateTimeFormatter.ofPattern("HH:mm:ss");
 
@@ -116,6 +118,9 @@ public class GuestServerQueryService {
 
     /** 결손 대기 중인 서버의 굽기 구간 문구. 경고판의 첫 문장과 같은 말이다. 사유와 남은 시간은 경고판과 갱신 계획이 보인다. */
     private static final String RESOURCE_WAITING = "자원이 갖춰지기를 기다리는 중입니다.";
+
+    /** 구울 것을 다 마쳤거나 남은 것이 모두 건너뛸 것일 때의 굽기 구간 문구. 다음 일이 전원 투입이다. */
+    private static final String POWER_ON_SOON = "전원을 곧 켭니다";
 
     @Transactional(readOnly = true)
     public List<GuestServerSummaryResponse> findAll() {
@@ -432,6 +437,9 @@ public class GuestServerQueryService {
                         ScreenNote.of(s.displayNote())))           // E2-4 R5 — detail 우선 · origin 폴백 · S22-3 화면용 다듬기
                 .toList();
 
+        // 굽기 계획은 한 번만 푼다. 갱신 계획과 굽기 구간 문구가 같은 판정을 본다.
+        Optional<FirmwareResolution> firmware = firmwareResolutionProvider.resolveFor(server.getId());
+
         return new GuestServerDetailResponse(
                 server.getId(),
                 server.getName(),
@@ -449,14 +457,30 @@ public class GuestServerQueryService {
                 inventory,
                 nicResponses,
                 progressResponse,
-                firmwarePlanOf(server, progress),
-                firmwareFlashOf(server, detail, progress, steps),
+                firmwarePlanOf(firmware, progress),
+                firmwareFlashOf(server, detail, progress, steps, firmware.orElse(null)),
                 firmwareSettingOf(server, detail, progress, steps),
                 osInstallOf(server, progress, steps),
                 raidPlan,
                 raidVolumes,
-                stepResponses
+                stepResponses,
+                stallOf(server, progress)
         );
+    }
+
+    /**
+     * 워커가 이 서버를 연달아 처리하지 못하고 있으면 그 사실을 싣는다. 알릴 만큼 이어졌고 운영 상태가 프로비저닝 중일 때만이다.
+     * 마지막 전이 앞에 쌓인 실패는 싣지 않는다. 재시도로 다시 시작한 서버에 그 전의 실패가 남아 있을 수 있다.
+     */
+    private GuestServerDetailResponse.Stall stallOf(GuestServer server, ProvisioningProgress progress) {
+        if (deriveStatus(server, progress) != GuestServerStatus.PROVISIONING) {
+            return null;
+        }
+        return workerStallBoard.of(server.getId())
+                .filter(com.example.serverprovision.execution.engine.WorkerStallBoard.Stall::persistent)
+                .filter(stall -> stall.sinceLastTransitionOf(progress))
+                .map(stall -> new GuestServerDetailResponse.Stall(stall.since()))
+                .orElse(null);
     }
 
     /**
@@ -629,7 +653,7 @@ public class GuestServerQueryService {
      */
     private GuestServerDetailResponse.FirmwareFlash firmwareFlashOf(
             GuestServer server, GuestServerDetail detail, ProvisioningProgress progress,
-            List<ProvisioningHistory> steps) {
+            List<ProvisioningHistory> steps, FirmwareResolution resolution) {
         if (progress == null) {
             return null;
         }
@@ -641,25 +665,53 @@ public class GuestServerQueryService {
             // 게스트가 카드 · 하트비트 · 사유 없이 통째로 어두워진다. 설정 phase 의 침묵 배너와 동형.
             return flashWaitingCard(server, detail, progress);
         }
+        // 화면이 엔진과 같은 사실로 판정하게, 굽기 행이 쓰는 것과 같은 묶음을 만든다(BMC 는 부르지 않는다).
+        FlashContext context = new FlashContext(server, progress, detail, steps, resolution, null, LocalDateTime.now(clock));
         List<GuestServerDetailResponse.AxisFlash> axes = Arrays.stream(FirmwareAxis.values())
-                .map(axis -> axisFlashOf(axis, flashRows, server.getId()))
+                .map(axis -> axisFlashOf(axis, flashRows, context))
                 .toList();
         // 카드는 프로비저닝 전체가 아니라 이 단계의 상태를 묻는다. 뒤 단계의 진행과 실패를 이 단계의 것으로 읽으면
         // 굽기를 마친 서버에 꺼짐 안내가 뜨고, 개요의 국면 한 줄이 뒤 단계의 문구 대신 이 카드의 문구를 쓴다.
         boolean running = progress.isFirmwarePhaseInProgress();
-        // 이 단계의 실패 가운데 전원을 켠 뒤의 실패(복귀 시한 만료)와 굽기 전의 실패(자원 대기 시한 만료)는 꺼져 있지 않다.
-        // 그 밖의 실패는 굽다 멈춘 것이라 꺼진 채다(D-10).
-        boolean poweredOff = progress.isFirmwarePhaseFailure() && !failedByHoldTtl(progress, flashRows) && flashRows.stream()
-                .noneMatch(row -> FlashLedger.RETURN_TIMEOUT.equals(row.flashFailureReason()));
-        StageView stage = flashStageOf(server, progress, steps, flashRows);
+        // 꺼져 있다고 안내하는 것은 전원 기록이 그렇게 말할 때뿐이다. 실패의 사유로 미루어 짐작하면 켜져 있는 서버에도 안내가 뜬다.
+        // 복귀 시한 만료는 뺀다. 전원을 켜려 한 뒤의 실패라 기록만으로 전원 상태를 말할 수 없다.
+        boolean poweredOff = progress.isFirmwarePhaseFailure()
+                && !failedBy(progress, flashRows, FlashLedger.RETURN_TIMEOUT)
+                && powerLeftOff(server, flashRows);
+        StageView stage = flashStageOf(context, flashRows);
         return new GuestServerDetailResponse.FirmwareFlash(running, axes,
                 stage.text(), stage.remainingMinutes(), observationTextOf(server.getId()), poweredOff);
     }
 
-    /** 이번 실패가 자원 대기 시한 만료인가. 굽기를 시작하지 않았으므로 전원을 끈 적이 없다. */
-    private static boolean failedByHoldTtl(ProvisioningProgress progress, List<ProvisioningHistory> rows) {
-        return rows.stream()
-                .anyMatch(row -> row.isHoldTtlOrigin() && progress.getFailedAt().equals(row.getFinishedAt()));
+    /** 이번 실패의 사유가 이것인가. 실패 시각에 닫힌 기록만 본다. 재시도한 서버의 앞 시도 기록과 가른다. */
+    private static boolean failedBy(ProvisioningProgress progress, List<ProvisioningHistory> rows, String reason) {
+        return rows.stream().anyMatch(row -> reason.equals(row.flashFailureReason())
+                && progress.getFailedAt().equals(row.getFinishedAt()));
+    }
+
+    /**
+     * 전원을 끈 채로 남았는가. 굽기 단계의 전원 기록 가운데 마지막이 전원 차단이고, 그 뒤로 서버가 부팅해 온 적이 없을 때다.
+     * 복귀의 증거는 부팅 요청의 도착이다. 진단 환경의 주기 접촉은 전원을 끄기 직전에도 오므로 증거가 못 된다.
+     * 부팅 도착은 기록을 넣은 시각과 견준다. 기록의 시작 시각은 워커 주기가 시작한 때라 실제로 끈 때보다 이르다.
+     */
+    private static boolean powerLeftOff(GuestServer server, List<ProvisioningHistory> flashRows) {
+        return lastPowerRecord(flashRows)
+                .filter(row -> FlashLedger.POWER_OFF.equals(row.flashFailureReason()))
+                .filter(off -> server.getLastBootAt() == null || !server.getLastBootAt().isAfter(writtenAt(off)))
+                .isPresent();
+    }
+
+    /** 굽기 단계의 마지막 전원 기록. 전원 차단이나 전원 투입이다. 재시도한 서버는 이번 시도의 것이 마지막이다. */
+    private static Optional<ProvisioningHistory> lastPowerRecord(List<ProvisioningHistory> flashRows) {
+        return flashRows.stream()
+                .filter(row -> FlashLedger.POWER_OFF.equals(row.flashFailureReason())
+                        || FlashLedger.POWER_ON.equals(row.flashFailureReason()))
+                .reduce((earlier, later) -> later);
+    }
+
+    /** 기록을 넣은 시각. 비어 있으면 시작 시각으로 본다. */
+    private static LocalDateTime writtenAt(ProvisioningHistory row) {
+        return row.getCreatedAt() != null ? row.getCreatedAt() : row.getStartedAt();
     }
 
     /** 구간 표시 한 벌 — 문구와 잔여 분(시한 있는 구간만). */
@@ -672,15 +724,21 @@ public class GuestServerQueryService {
         if (!progress.isFirmwarePhaseInProgress()) {
             return null;   // 이 단계가 진행 중이 아니면 종전대로 카드가 없다.
         }
-        FirmwareAxis cursorAxis = FirmwareAxis.of(progress.getCurrentStep());
         List<GuestServerDetailResponse.AxisFlash> axes = Arrays.stream(FirmwareAxis.values())
                 .map(a -> new GuestServerDetailResponse.AxisFlash(a.label(), AxisFlashState.PENDING, null, null))
                 .toList();
-        // 결손 대기 중에는 워커가 BMC 를 부르지 않고 굽기 시한도 흐르지 않는다. 신원 확인 문구를 내면 곧 실패한다고 잘못 알린다.
-        String waiting = progress.isHolding() ? RESOURCE_WAITING
-                : identityWaitingReason(detail, progress.getLastTransitionAt(), flashTimeoutPolicy.limitFor(cursorAxis));
-        return new GuestServerDetailResponse.FirmwareFlash(true, axes, waiting, null,
+        return new GuestServerDetailResponse.FirmwareFlash(true, axes, beforeStartText(detail, progress), null,
                 observationTextOf(server.getId()), false);
+    }
+
+    /**
+     * 착수 전의 구간 문구. 자원 대기 중이면 대기를 말하고, 아니면 워커가 전원을 끄기 전에 하는 신원 확인을 말한다.
+     * 자원 대기 중에는 워커가 BMC 를 부르지 않고 굽기 시한도 흐르지 않는다. 신원 확인 문구를 내면 곧 실패한다고 잘못 알린다.
+     */
+    private String beforeStartText(GuestServerDetail detail, ProvisioningProgress progress) {
+        FirmwareAxis cursorAxis = FirmwareAxis.of(progress.getCurrentStep());
+        return progress.isHolding() ? RESOURCE_WAITING
+                : identityWaitingReason(detail, progress.getLastTransitionAt(), flashTimeoutPolicy.limitFor(cursorAxis));
     }
 
     /**
@@ -697,12 +755,12 @@ public class GuestServerQueryService {
     }
 
     /**
-     * 집행 구간 파생(E2-4 §3 진리표) — 판정 재료는 전부 원장 · progress 이고, 복귀 대기의 기점 · 시한은
-     * 엔진({@code FlashContext.returnWaitSince} · {@code PowerOnStep})과 같은 식이다(D-3 — 표시와 판정이 같은 시계).
+     * 굽기 구간의 문구. 판정 재료는 원장, 진행 상태, 굽기 계획이고 엔진과 같은 묶음({@code FlashContext})으로 읽는다.
+     * 복귀 대기의 기점과 시한도 엔진({@code FlashContext.returnWaitSince}, {@code PowerOnStep})과 같은 식이다.
      */
-    private StageView flashStageOf(GuestServer server, ProvisioningProgress progress,
-                                   List<ProvisioningHistory> steps, List<ProvisioningHistory> flashRows) {
-        LocalDateTime now = LocalDateTime.now(clock);
+    private StageView flashStageOf(FlashContext context, List<ProvisioningHistory> flashRows) {
+        ProvisioningProgress progress = context.progress();
+        LocalDateTime now = context.now();
         if (progress.isFirmwarePhaseFailure()) {
             return new StageView(null, null);   // 6행. 이 단계의 실패는 기존 실패 표시(배지와 사유 행)가 맡는다.
         }
@@ -710,6 +768,10 @@ public class GuestServerQueryService {
             // 5행. 이 단계를 지났다. 커서가 뒤 단계에 있거나(그 단계의 실패도 여기 든다), 이 단계가 마지막이라 커서가 굽기 step 에 머문 채 완료됐다.
             // S22-3 — 다음 단계가 무엇인지는 레일과 패널 머리가 말하므로 이 줄은 사실만 남긴다(SD-213 · 215 · 216).
             return new StageView("반영 확인 완료", null);
+        }
+        if (context.holding() || context.beforeStart()) {
+            // 착수 전이다. 재시도한 서버는 앞 시도의 기록이 남아 있지만 워커가 다음에 하는 일은 기록이 없는 서버와 같다.
+            return new StageView(beforeStartText(context.detail(), progress), null);
         }
         Optional<ProvisioningHistory> openRow = flashRows.stream()
                 .filter(r -> r.getStatus() == ProvisioningStatus.RUNNING && r.getFinishedAt() == null)
@@ -719,15 +781,17 @@ public class GuestServerQueryService {
             return new StageView(axis.label() + " 굽는 중", flashTimeoutPolicy.remainingMinutes(
                     openRow.get().getStartedAt(), flashTimeoutPolicy.limitFor(axis), now));
         }
-        FlashContext context = new FlashContext(server, progress, null, steps, null, null, now);
         if (context.nextUntouchedAxis().isPresent()) {
-            return new StageView("BMC 굽기를 곧 시작합니다", null);   // 1b행 — 축 사이 간극
+            // 1b행. 굽기 사이의 간극이다. 다음에 실제로 구울 펌웨어의 이름을 쓴다. 남은 것이 모두 건너뛸 것이면 다음 일은 전원 투입이다.
+            return new StageView(context.nextAxisToFlash().map(axis -> axis.label() + " 굽기를 곧 시작합니다")
+                    .orElse(POWER_ON_SOON), null);
         }
         if (!context.guestReturned()) {
-            boolean powerOnIssued = flashRows.stream()
-                    .anyMatch(r -> FlashLedger.POWER_ON.equals(r.flashFailureReason()));
+            // 마지막 전원 기록으로 본다. 재시도한 서버는 앞 시도의 전원 투입 기록이 남아 있다.
+            boolean powerOnIssued = lastPowerRecord(flashRows)
+                    .filter(row -> FlashLedger.POWER_ON.equals(row.flashFailureReason())).isPresent();
             if (!powerOnIssued) {
-                return new StageView("전원을 곧 켭니다", null);   // 2행
+                return new StageView(POWER_ON_SOON, null);   // 2행
             }
             return new StageView("전원을 켰습니다. 서버 복귀를 기다리는 중", flashTimeoutPolicy.remainingMinutes(
                     context.returnWaitSince(), flashTimeoutPolicy.returnLimit(), now));   // 3행
@@ -750,7 +814,7 @@ public class GuestServerQueryService {
      * 함께 세면 이미 성공한 축이 실패로 뒤집혀 보인다(CP5 F-2).</p>
      */
     private GuestServerDetailResponse.AxisFlash axisFlashOf(FirmwareAxis axis, List<ProvisioningHistory> flashRows,
-                                                            UUID guestId) {
+                                                            FlashContext context) {
         ProvisioningHistory last = flashRows.stream()
                 .filter(row -> row.getStepCode() == axis.getStep())
                 .filter(row -> !FlashLedger.isPhaseLevel(row.flashFailureReason()))
@@ -759,13 +823,15 @@ public class GuestServerQueryService {
         if (last == null) {
             return new GuestServerDetailResponse.AxisFlash(axis.label(), AxisFlashState.PENDING, null, null);
         }
-        String version = last.flashTargetVersion();
-        String name = last.flashResourceName();
+        // 이름과 버전은 굽기 기록에서 읽는다. 반영 확인 실패처럼 그 뒤에 붙는 기록에는 무엇을 구웠는지가 없다.
+        ProvisioningHistory flashed = context.flashRowOf(axis).orElse(last);
+        String version = flashed.flashTargetVersion();
+        String name = flashed.flashResourceName();
         String display = (name == null || version == null) ? version : name + " (" + version + ")";   // E2-4 R7
         AxisFlashState state = AxisFlashState.of(last.getStatus());
         // 굽는 중인 축에만 BMC 진행률(인메모리 게시판 · 2026-09-17)을 얹는다 — 축은 한 번에 하나만 굽는다.
         Integer percent = state == AxisFlashState.RUNNING
-                ? flashProgressBoard.latestOf(guestId).map(p -> p.percent()).orElse(null) : null;
+                ? flashProgressBoard.latestOf(context.server().getId()).map(p -> p.percent()).orElse(null) : null;
         return new GuestServerDetailResponse.AxisFlash(axis.label(), state, display, ScreenNote.of(last.flashDetail()), percent);
     }
 
@@ -859,8 +925,9 @@ public class GuestServerQueryService {
      * 조회 시점의 재계산이므로 자원이 되살아나면 새로고침만으로 카드가 바뀐다. 대기 중이면 시한까지
      * 남은 시간을 함께 준다(기점 = 대기 진입이 찍은 lastTransitionAt).
      */
-    private GuestServerDetailResponse.FirmwarePlan firmwarePlanOf(GuestServer server, ProvisioningProgress progress) {
-        return firmwareResolutionProvider.resolveFor(server.getId())
+    private GuestServerDetailResponse.FirmwarePlan firmwarePlanOf(Optional<FirmwareResolution> firmware,
+                                                                   ProvisioningProgress progress) {
+        return firmware
                 .map(resolution -> new GuestServerDetailResponse.FirmwarePlan(
                         resolution.grade(),
                         axisOf(resolution.bios(), "BIOS"),

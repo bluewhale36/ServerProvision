@@ -61,12 +61,12 @@ class FlashStepMatchingTest {
     }
 
     @Test
-    @DisplayName("2행 — Task 경로가 없는 열린 행은 폴링 대상이 아니다(추적할 수단이 없다)")
-    void openRowWithoutTaskIsNotPolled() {
+    @DisplayName("2행: 작업 경로가 없는 열린 기록도 2행이 잡는다. 굽기 요청을 내는 5행으로 내려가면 같은 요청이 다시 나간다")
+    void openRowWithoutTaskIsCaughtBeforeAnyResend() {
         ProvisioningProgress progress = flashing(FirmwareAxis.BIOS);
         List<ProvisioningHistory> history = List.of(openFlashRow(FirmwareAxis.BIOS, null));
 
-        assertThat(matched(context(progress, history, ready()))).isNotInstanceOf(PollFlashTaskStep.class);
+        assertThat(matched(context(progress, history, ready()))).isInstanceOf(PollFlashTaskStep.class);
     }
 
     @Test
@@ -167,6 +167,44 @@ class FlashStepMatchingTest {
     }
 
     // ---- 픽스처 --------------------------------------------------------------
+
+    // ---- 화면과 반영 확인이 함께 부르는 판정 --------------------------------------
+
+    @Test
+    @DisplayName("다음에 구울 펌웨어: 손대지 않았고 굽기로 정해진 첫 펌웨어다. 건너뛸 것과 이미 닫힌 것은 지나친다")
+    void nextAxisToFlash_isTheFirstUntouchedSelectedFirmware() {
+        FirmwareResolution biosSkipped = new FirmwareResolution(
+                AxisResolution.of(FirmwareAxisReason.NO_CANDIDATE),
+                AxisResolution.selected(2L, "13.06.27", "/opt/fw/bmc/image.ima_enc"));
+        ProvisioningProgress flashing = flashing(FirmwareAxis.BIOS);
+        List<ProvisioningHistory> biosClosed = List.of(closedRow(FirmwareAxis.BIOS, ProvisioningStatus.SUCCEEDED));
+
+        assertThat(context(flashing, List.of(), ready()).nextAxisToFlash()).contains(FirmwareAxis.BIOS);
+        assertThat(context(flashing, List.of(), biosSkipped).nextAxisToFlash()).contains(FirmwareAxis.BMC);
+        assertThat(context(flashing, biosClosed, ready()).nextAxisToFlash()).contains(FirmwareAxis.BMC);
+        assertThat(context(flashing, closedBoth(), ready()).nextAxisToFlash()).isEmpty();
+        // 굽기 계획이 없거나 둘 다 굽지 않기로 했으면 남은 것을 모두 건너뛴다.
+        assertThat(context(flashing, List.of(), null).nextAxisToFlash()).isEmpty();
+        assertThat(context(flashing, List.of(), blocked()).nextAxisToFlash()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("굽기 기록: 목표 버전이 적힌 마지막 기록이다. 그 뒤에 붙은 실패 기록과 전원 기록은 아니다")
+    void flashRowOf_isTheLastRowCarryingATarget() {
+        ProvisioningHistory earlier = openFlashRow(FirmwareAxis.BIOS, "/task/1");
+        earlier.closeFlash(ProvisioningStatus.SUCCEEDED, "flash-completed", "굽기 완료", T.plusMinutes(1));
+        ProvisioningHistory flashed = openFlashRow(FirmwareAxis.BIOS, "/task/2");
+        flashed.closeFlash(ProvisioningStatus.SUCCEEDED, "flash-completed", "굽기 완료", T.plusMinutes(3));
+        ProvisioningHistory mismatch = ProvisioningHistory.instant(server(), ProvisioningPhaseStep.BIOS_UPDATING,
+                ProvisioningStatus.FAILED, ProvisioningHistory.flashOutcomeMeta("verify-mismatch", "버전이 다릅니다"), T.plusMinutes(9));
+        ProvisioningHistory powerOn = ProvisioningHistory.instant(server(), ProvisioningPhaseStep.BIOS_UPDATING,
+                ProvisioningStatus.SUCCEEDED, ProvisioningHistory.flashOutcomeMeta("power-on", "전원을 켰습니다."), T.plusMinutes(5));
+
+        FlashContext ctx = context(flashing(FirmwareAxis.BIOS), List.of(earlier, flashed, powerOn, mismatch), ready());
+
+        assertThat(ctx.flashRowOf(FirmwareAxis.BIOS)).containsSame(flashed);
+        assertThat(ctx.flashRowOf(FirmwareAxis.BMC)).isEmpty();
+    }
 
     private FlashStep matched(FlashContext ctx) {
         return registry.firstMatching(ctx).orElse(null);

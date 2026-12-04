@@ -4,14 +4,14 @@ import com.example.serverprovision.execution.engine.firmware.AxisResolution;
 import com.example.serverprovision.execution.engine.firmware.BmcIdentityGuard;
 import com.example.serverprovision.execution.engine.firmware.FirmwareAxis;
 import com.example.serverprovision.execution.engine.firmware.FlashLedger;
-import com.example.serverprovision.execution.service.FirmwareImageTokenRegistry;
+import com.example.serverprovision.execution.engine.firmware.FlashStartRecordedEvent;
+import com.example.serverprovision.execution.entity.ProvisioningHistory;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
 import java.nio.file.Path;
-import java.util.Optional;
-import java.util.UUID;
 
 /**
  * 5행 — 아직 손대지 않은 축을 굽는다(E2-2 §5). 축은 <b>한 번에 하나씩</b> 굽는다.
@@ -27,8 +27,8 @@ import java.util.UUID;
 public class FlashAxisStep implements FlashStep {
 
     private final BmcIdentityGuard identityGuard;
-    private final FirmwareImageTokenRegistry tokenRegistry;
     private final FlashLedger ledger;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Override
     public int order() {
@@ -58,16 +58,11 @@ public class FlashAxisStep implements FlashStep {
         context.progress().positionAt(axis.getStep(), context.now());
         // 버전이 같아도 굽는다(2026-08-25 사용자 결정) — 커스텀 이미지(로고 변경본 등)는 버전이 같아도
         // 내용이 다르므로, 버전 비교 스킵은 할당된 자원을 조용히 무시하는 결함이었다.
-        UUID token = tokenRegistry.issue(context.server().getId(), axis, Path.of(decided.imagePath()));
-        Optional<String> taskPath = context.provider()
-                .startFlash(context.target(), axis, tokenRegistry.urlFor(token));
-        if (taskPath.isEmpty()) {
-            tokenRegistry.revoke(context.server().getId(), axis);
-            ledger.failAxis(context.server(), context.progress(), axis, FlashLedger.FLASH_EXCEPTION,
-                    "굽기 요청이 받아들여지지 않았습니다", context.now());
-            return;
-        }
-        ledger.openFlash(context.server(), axis, decided, taskPath.get(), context.now());
+        // 요청은 여기서 보내지 않는다. 이 주기가 커밋돼 시작 기록이 확정된 뒤에 나간다.
+        // 기록이 남지 않았는데 요청만 나가면 다음 주기가 같은 요청을 굽는 중인 BMC 에 다시 보낸다.
+        ProvisioningHistory row = ledger.openFlash(context.server(), axis, decided, context.now());
+        eventPublisher.publishEvent(new FlashStartRecordedEvent(row.getId(), context.server().getId(), axis,
+                context.provider(), context.target(), Path.of(decided.imagePath()), decided.display()));
         log.info("[flash] {} — {} 굽기 시작 : {}", context.server().getId(), axis.label(), decided.display());
     }
 

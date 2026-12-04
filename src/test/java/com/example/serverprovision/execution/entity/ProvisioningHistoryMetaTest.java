@@ -250,4 +250,56 @@ class ProvisioningHistoryMetaTest {
         assertThat(bare.getStatusMeta())
                 .isEqualTo("{\"origin\":\"flash-exception\",\"detail\":\"굽기 요청이 받아들여지지 않았습니다\"}");
     }
+
+    @Test
+    @DisplayName("작업 경로: 열어 둔 굽기 시작 기록에 적으면, 요청 뒤에 기록하던 때의 시작 기록과 글자까지 같다")
+    void assignFlashTask_matchesTheLegacyStartRow() {
+        ProvisioningHistory named = ProvisioningHistory.openRunning(server(), ProvisioningPhaseStep.BIOS_UPDATING, T,
+                ProvisioningHistory.flashTargetMeta("MS73-HB1 BIOS", "F46", 3L, null));
+        ProvisioningHistory unnamed = ProvisioningHistory.openRunning(server(), ProvisioningPhaseStep.BMC_UPDATING, T,
+                ProvisioningHistory.flashTargetMeta("13.06.27", 1L, null));
+
+        assertThat(named.assignFlashTask("/redfish/v1/TaskService/TaskMonitors/14")).isTrue();
+        assertThat(unnamed.assignFlashTask("/redfish/v1/TaskService/TaskMonitors/15")).isTrue();
+
+        assertThat(named.getStatusMeta()).isEqualTo(
+                "{\"origin\":\"flash\",\"name\":\"MS73-HB1 BIOS\",\"target\":\"F46\",\"firmwareId\":3,\"task\":\"/redfish/v1/TaskService/TaskMonitors/14\"}");
+        assertThat(unnamed.getStatusMeta()).isEqualTo(
+                "{\"origin\":\"flash\",\"target\":\"13.06.27\",\"firmwareId\":1,\"task\":\"/redfish/v1/TaskService/TaskMonitors/15\"}");
+        assertThat(named.flashTaskPath()).isEqualTo("/redfish/v1/TaskService/TaskMonitors/14");
+    }
+
+    @Test
+    @DisplayName("작업 경로: 이름과 경로에 큰따옴표나 줄바꿈이 있어도 JSON 이 되고 같은 값이 나온다")
+    void assignFlashTask_survivesTrickyCharacters() {
+        ProvisioningHistory row = ProvisioningHistory.openRunning(server(), ProvisioningPhaseStep.BIOS_UPDATING, T,
+                ProvisioningHistory.flashTargetMeta(TRICKY, "F46 \"rc\"", 3L, null));
+
+        row.assignFlashTask("/task/\"9\"\n");
+
+        assertThat(json(row.getStatusMeta()).isObject()).isTrue();
+        assertThat(row.flashResourceName()).isEqualTo(TRICKY);
+        assertThat(row.flashTargetVersion()).isEqualTo("F46 \"rc\"");
+        assertThat(row.flashTaskPath()).isEqualTo("/task/\"9\"\n");
+    }
+
+    @Test
+    @DisplayName("작업 경로: 닫힌 굽기 기록과 굽기 시작 기록이 아닌 기록에는 적지 않는다")
+    void assignFlashTask_leavesOtherRowsUntouched() {
+        ProvisioningHistory closed = ProvisioningHistory.openRunning(server(), ProvisioningPhaseStep.BIOS_UPDATING, T,
+                ProvisioningHistory.flashTargetMeta("F46", 3L, "/task/1"));
+        closed.closeFlash(ProvisioningStatus.SUCCEEDED, "flash-completed", "굽기 완료", T.plusMinutes(1));
+        String closedMeta = closed.getStatusMeta();
+        ProvisioningHistory setting = ProvisioningHistory.openRunning(server(), ProvisioningPhaseStep.BIOS_SETTING, T,
+                "{\"origin\":\"setting\"}");
+        ProvisioningHistory bare = ProvisioningHistory.openRunning(server(), ProvisioningPhaseStep.BIOS_UPDATING, T);
+
+        assertThat(closed.assignFlashTask("/task/2")).isFalse();
+        assertThat(setting.assignFlashTask("/task/2")).isFalse();
+        assertThat(bare.assignFlashTask("/task/2")).isFalse();
+
+        assertThat(closed.getStatusMeta()).isEqualTo(closedMeta);
+        assertThat(setting.getStatusMeta()).isEqualTo("{\"origin\":\"setting\"}");
+        assertThat(bare.getStatusMeta()).isNull();
+    }
 }

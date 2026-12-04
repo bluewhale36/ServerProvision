@@ -9,6 +9,7 @@ import com.example.serverprovision.execution.enums.ProvisioningStatus;
 import com.example.serverprovision.execution.repository.ProvisioningHistoryRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.ObjectMapper;
 
 import java.time.LocalDateTime;
 import java.util.Optional;
@@ -45,6 +46,7 @@ public class RaidLedger {
 
     private final ProvisioningHistoryRecorder recorder;
     private final ProvisioningHistoryRepository historyRepository;
+    private final ObjectMapper objectMapper;
 
     /**
      * 서버 판정 실패의 단발 기록 + 실패 신호 — 에이전트의 close(SUCCEEDED)와 별개 행이다
@@ -124,11 +126,12 @@ public class RaidLedger {
                 .isEmpty();
     }
 
+    /**
+     * 사유 기록의 상세. 사유 문장에는 해석기의 예외 문장이나 운영자가 적은 이름이 들어가 줄바꿈과 큰따옴표가 올 수 있다.
+     * JSON 도구로 만들어 어떤 글자가 와도 JSON 이 되게 한다. 상세 칸의 제약은 JSON 이 아닌 행을 받지 않는다.
+     */
     private String reasonJson(String reason, String detail) {
-        return "{\"reason\":\"" + reason + "\",\"detail\":\"" + escape(detail) + "\"}";
-    }
-
-    private String escape(String value) {
-        return value == null ? "" : value.replace("\\", "\\\\").replace("\"", "\\\"");
+        return objectMapper.writeValueAsString(
+                objectMapper.createObjectNode().put("reason", reason).put("detail", detail == null ? "" : detail));
     }
 }

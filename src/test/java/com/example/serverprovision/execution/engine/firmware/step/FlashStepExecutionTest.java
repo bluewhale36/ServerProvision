@@ -9,6 +9,7 @@ import com.example.serverprovision.execution.engine.firmware.FirmwareAxisReason;
 import com.example.serverprovision.execution.engine.firmware.FirmwareResolution;
 import com.example.serverprovision.execution.engine.firmware.FirmwareUpdateProvider;
 import com.example.serverprovision.execution.engine.firmware.FlashLedger;
+import com.example.serverprovision.execution.engine.firmware.FlashStartRecordedEvent;
 import com.example.serverprovision.execution.engine.firmware.FlashTaskState;
 import com.example.serverprovision.execution.engine.firmware.FlashTimeoutPolicy;
 import com.example.serverprovision.execution.engine.phase.PhaseCursorAdvancer;
@@ -45,9 +46,11 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
@@ -68,16 +71,26 @@ class FlashStepExecutionTest {
     @Mock BmcAddressRediscovery rediscovery;
     @Mock FirmwareImageTokenRegistry tokenRegistry;
     @Mock PhaseCursorAdvancer cursorAdvancer;
+    @Mock org.springframework.context.ApplicationEventPublisher events;
 
     private FlashLedger ledger;
     private FlashTimeoutPolicy timeoutPolicy;
     private final com.example.serverprovision.execution.engine.WorkerObservations observations = new com.example.serverprovision.execution.engine.WorkerObservations();
     private final com.example.serverprovision.execution.engine.firmware.FlashProgressBoard progressBoard = new com.example.serverprovision.execution.engine.firmware.FlashProgressBoard();
     private BmcIdentityGuard guard;
+    /** 굽기 행이 연 시작 기록. 작업 경로는 요청이 받아들여진 뒤에 다른 자리에서 적힌다. */
+    private ProvisioningHistory opened;
+    /** 그 기록을 열 때의 상세. */
+    private String openedMeta;
 
     @BeforeEach
     void setUp() {
         ledger = new FlashLedger(recorder);
+        given(recorder.openRunning(any(), any(), any(), any())).willAnswer(call -> {
+            openedMeta = call.getArgument(3);
+            opened = ProvisioningHistory.openRunning(call.getArgument(0), call.getArgument(1), call.getArgument(2), openedMeta);
+            return opened;
+        });
         timeoutPolicy = new FlashTimeoutPolicy(new MockEnvironment());
         // E3-1 — 판정 · 주소 재발견은 Probe 로 옮겨졌다. mock 재발견을 실물 Probe 로 감싸면 행동은 종전과 같다.
         guard = new BmcIdentityGuard(new BmcIdentityProbe(rediscovery), timeoutPolicy, ledger);
@@ -153,9 +166,11 @@ class FlashStepExecutionTest {
                 AxisResolution.of(FirmwareAxisReason.NO_CANDIDATE),
                 AxisResolution.selected(2L, "13.06.27", "/opt/fw/bmc.ima_enc"));
 
-        new FlashAxisStep(guard, tokenRegistry, ledger).execute(context(progress, List.of(), resolution));
+        new FlashAxisStep(guard, ledger, events).execute(context(progress, List.of(), resolution));
 
-        verify(provider, never()).startFlash(any(), any(), any());
+        // 굽지 않는다는 것은 시작 기록을 열지 않고 굽기 요청도 넘기지 않는다는 뜻이다.
+        verify(recorder, never()).openRunning(any(), any(), any(), any());
+        verify(events, never()).publishEvent(any(Object.class));
         verify(recorder).recordInstant(any(), eq(ProvisioningPhaseStep.BIOS_UPDATING),
                 eq(ProvisioningStatus.SKIPPED), any(), any());
     }
@@ -166,10 +181,12 @@ class FlashStepExecutionTest {
         ProvisioningProgress progress = flashing(FirmwareAxis.BIOS);
         String sentence = "BIOS 설정에 앞서 구울 BIOS 펌웨어를 쓸 수 없습니다. 정의서가 지정한 펌웨어가 승인되지 않았습니다.";
 
-        new FlashAxisStep(guard, tokenRegistry, ledger).execute(context(progress, List.of(), biosSettingBlocked(sentence)));
+        new FlashAxisStep(guard, ledger, events).execute(context(progress, List.of(), biosSettingBlocked(sentence)));
 
         assertThat(progress.isFailed()).isTrue();
-        verify(provider, never()).startFlash(any(), any(), any());
+        // 굽지 않는다는 것은 시작 기록을 열지 않고 굽기 요청도 넘기지 않는다는 뜻이다.
+        verify(recorder, never()).openRunning(any(), any(), any(), any());
+        verify(events, never()).publishEvent(any(Object.class));
         verify(recorder, never()).recordInstant(any(), any(), eq(ProvisioningStatus.SKIPPED), any(), any());
         verify(recorder).recordInstant(any(), eq(ProvisioningPhaseStep.BIOS_UPDATING),
                 eq(ProvisioningStatus.FAILED), any(), any());
@@ -181,7 +198,7 @@ class FlashStepExecutionTest {
     void flash_biosSettingBlockMetaSurvivesQuotedTemplateName() {
         String sentence = "BIOS 세팅 템플릿(표준 \"BIOS\")이 구울 BIOS 펌웨어(F47)를 기준이나 호환으로 두지 않습니다. 템플릿에 호환 펌웨어로 추가해야 합니다.";
 
-        new FlashAxisStep(guard, tokenRegistry, ledger)
+        new FlashAxisStep(guard, ledger, events)
                 .execute(context(flashing(FirmwareAxis.BIOS), List.of(), biosSettingBlocked(sentence)));
 
         ProvisioningHistory row = ProvisioningHistory.instant(server(), ProvisioningPhaseStep.BIOS_UPDATING,
@@ -198,7 +215,7 @@ class FlashStepExecutionTest {
                 AxisResolution.of(FirmwareAxisReason.SIGNATURE_INVALID),
                 AxisResolution.selected(2L, "13.06.27", "/opt/fw/bmc.ima_enc"));
 
-        new FlashAxisStep(guard, tokenRegistry, ledger).execute(context(progress, List.of(), resolution));
+        new FlashAxisStep(guard, ledger, events).execute(context(progress, List.of(), resolution));
 
         assertThat(progress.isFailed()).isFalse();
         verify(recorder).recordInstant(any(), eq(ProvisioningPhaseStep.BIOS_UPDATING),
@@ -215,14 +232,14 @@ class FlashStepExecutionTest {
         runCycle(ctx);   // 실패한 서버는 실행 창 밖이다
 
         assertThat(progress.isFailed()).isTrue();
-        verify(provider, never()).startFlash(any(), any(), any());
+        // 굽지 않는다는 것은 시작 기록을 열지 않고 굽기 요청도 넘기지 않는다는 뜻이다.
+        verify(recorder, never()).openRunning(any(), any(), any(), any());
+        verify(events, never()).publishEvent(any(Object.class));
     }
 
     @Test
     @DisplayName("굽기 — 자원 대기 시한 만료로 실패했다가 재시도한 서버는 BIOS 부터 굽는다(시한 만료 행은 BIOS 굽기의 결과가 아니다)")
     void flash_afterHoldTtlRetry_flashesBiosFirst() {
-        given(provider.startFlash(any(), eq(FirmwareAxis.BIOS), any()))
-                .willReturn(Optional.of("/redfish/v1/TaskService/Tasks/2"));
         ProvisioningHistory expired = ProvisioningHistory.instant(server(), ProvisioningPhaseStep.BIOS_UPDATING,
                 ProvisioningStatus.FAILED,
                 ProvisioningHistory.holdTtlMeta("BIOS=BIOS_SETTING_BLOCKED BMC=13.06.27", java.time.Duration.ofHours(48)),
@@ -230,76 +247,116 @@ class FlashStepExecutionTest {
         FlashContext ctx = context(flashing(FirmwareAxis.BIOS), List.of(expired), ready());
 
         assertThat(ctx.nextUntouchedAxis()).contains(FirmwareAxis.BIOS);
-        new FlashAxisStep(guard, tokenRegistry, ledger).execute(ctx);
+        new FlashAxisStep(guard, ledger, events).execute(ctx);
 
-        verify(provider).startFlash(any(), eq(FirmwareAxis.BIOS), any());
-        verify(provider, never()).startFlash(any(), eq(FirmwareAxis.BMC), any());
+        // 굽기 요청을 넘긴 것이 한 번이고 그것이 BIOS 다. BMC 는 넘기지 않았다.
+        assertThat(recordedStart().axis()).isEqualTo(FirmwareAxis.BIOS);
     }
 
     @Test
     @DisplayName("굽기 — 버전이 같아도 굽는다(2026-08-25 결정: 커스텀 이미지는 버전이 같아도 내용이 다르다)")
     void flash_burnsEvenWhenVersionMatches() {
         given(provider.readVersion(any(), eq(FirmwareAxis.BIOS))).willReturn(Optional.of("F29"));
-        given(provider.startFlash(any(), eq(FirmwareAxis.BIOS), any()))
-                .willReturn(Optional.of("/redfish/v1/TaskService/Tasks/2"));
 
-        new FlashAxisStep(guard, tokenRegistry, ledger)
+        new FlashAxisStep(guard, ledger, events)
                 .execute(context(flashing(FirmwareAxis.BIOS), List.of(), ready()));
 
-        verify(provider).startFlash(any(), eq(FirmwareAxis.BIOS), any());
+        assertThat(recordedStart().axis()).isEqualTo(FirmwareAxis.BIOS);
     }
 
     @Test
-    @DisplayName("굽기 — 목표와 다르면 굽고, 무엇을 어느 Task 로 굽는지 여는 시점에 적는다")
-    void flash_startsAndRecordsTarget() {
+    @DisplayName("굽기: 시작 기록에 목표를 적고 그 기록의 굽기 요청을 커밋 뒤로 넘긴다. 이 행은 요청을 보내지 않는다")
+    void flash_recordsTheStartAndDefersTheRequest() {
         given(provider.readVersion(any(), eq(FirmwareAxis.BIOS))).willReturn(Optional.of("F27"));
-        given(provider.startFlash(any(), eq(FirmwareAxis.BIOS), any()))
-                .willReturn(Optional.of("/redfish/v1/TaskService/Tasks/2"));
+        FlashContext ctx = context(flashing(FirmwareAxis.BIOS), List.of(), ready());
 
-        new FlashAxisStep(guard, tokenRegistry, ledger)
-                .execute(context(flashing(FirmwareAxis.BIOS), List.of(), ready()));
+        new FlashAxisStep(guard, ledger, events).execute(ctx);
 
-        ArgumentCaptor<String> meta = ArgumentCaptor.forClass(String.class);
-        verify(recorder).openRunning(any(), eq(ProvisioningPhaseStep.BIOS_UPDATING), any(), meta.capture());
-        assertThat(meta.getValue()).contains("F29").contains("/redfish/v1/TaskService/Tasks/2");
+        org.mockito.InOrder order = inOrder(recorder, events);
+        order.verify(recorder).openRunning(any(), eq(ProvisioningPhaseStep.BIOS_UPDATING), any(), any());
+        order.verify(events).publishEvent(any(Object.class));
+        assertThat(opened.flashTargetVersion()).isEqualTo("F29");
+        // 작업 경로는 요청이 받아들여진 뒤에 적힌다. 여는 때에는 비어 있다.
+        assertThat(opened.flashTaskPath()).isEmpty();
+        FlashStartRecordedEvent recorded = recordedStart();
+        assertThat(recorded.historyId()).isEqualTo(opened.getId());
+        assertThat(recorded.guestServerId()).isEqualTo(ctx.server().getId());
+        assertThat(recorded.provider()).isSameAs(provider);
+        assertThat(recorded.target()).isEqualTo(ctx.target());
+        assertThat(recorded.imagePath()).isEqualTo(java.nio.file.Path.of("/opt/fw/bios/image.RBU"));
+        // 요청과 토큰은 시작 기록이 커밋된 뒤의 몫이다. 이 행은 손대지 않는다.
+        verify(provider, never()).startFlash(any(), any(), any());
+        verify(tokenRegistry, never()).issue(any(), any(), any());
     }
 
     @Test
-    @DisplayName("굽기: 이름에 큰따옴표가 든 펌웨어도 읽을 수 있는 시작 기록을 남긴다. 남기지 못하면 다음 주기가 같은 굽기 요청을 다시 보낸다")
+    @DisplayName("굽기: 이름에 큰따옴표가 든 펌웨어도 읽을 수 있는 시작 기록을 남긴다")
     void flash_quotedResourceNameLeavesReadableStartRow() {
-        given(provider.startFlash(any(), eq(FirmwareAxis.BIOS), any()))
-                .willReturn(Optional.of("/redfish/v1/TaskService/Tasks/2"));
         FirmwareResolution quoted = new FirmwareResolution(
                 AxisResolution.selected(1L, "BIOS \"시험판\"", "F29", "/opt/fw/bios/image.RBU"),
                 AxisResolution.selected(2L, "13.06.27", "/opt/fw/bmc/image.ima_enc"));
 
-        new FlashAxisStep(guard, tokenRegistry, ledger)
+        new FlashAxisStep(guard, ledger, events)
                 .execute(context(flashing(FirmwareAxis.BIOS), List.of(), quoted));
 
-        ArgumentCaptor<String> meta = ArgumentCaptor.forClass(String.class);
-        verify(recorder).openRunning(any(), eq(ProvisioningPhaseStep.BIOS_UPDATING), any(), meta.capture());
-        // DB 의 그 칸은 JSON 만 받는다. 워커는 이 기록의 작업 경로를 읽어 굽는 중임을 안다.
-        assertThat(new tools.jackson.databind.ObjectMapper().readTree(meta.getValue()).isObject()).isTrue();
-        ProvisioningHistory opened = ProvisioningHistory.openRunning(server(), ProvisioningPhaseStep.BIOS_UPDATING, T, meta.getValue());
+        // DB 의 그 칸은 JSON 만 받는다.
+        assertThat(new tools.jackson.databind.ObjectMapper().readTree(openedMeta).isObject()).isTrue();
         assertThat(opened.flashResourceName()).isEqualTo("BIOS \"시험판\"");
-        assertThat(opened.flashTaskPath()).isEqualTo("/redfish/v1/TaskService/Tasks/2");
     }
 
     @Test
-    @DisplayName("굽기 — 요청이 받아들여지지 않으면 토큰을 회수하고 그 축을 실패로 닫는다")
-    void flash_requestRejectedRevokesToken() {
-        given(provider.readVersion(any(), any())).willReturn(Optional.of("F27"));
-        given(provider.startFlash(any(), any(), any())).willReturn(Optional.empty());
-        ProvisioningProgress progress = flashing(FirmwareAxis.BIOS);
+    @DisplayName("굽기: 시작 기록을 열지 못하면 굽기 요청을 넘기지 않는다")
+    void flash_unsavedRecordDefersNoRequest() {
+        given(recorder.openRunning(any(), any(), any(), any()))
+                .willThrow(new org.springframework.dao.DataIntegrityViolationException("CONSTRAINT `provisioning_history.status_meta` failed"));
 
-        new FlashAxisStep(guard, tokenRegistry, ledger).execute(context(progress, List.of(), ready()));
+        assertThatThrownBy(() -> new FlashAxisStep(guard, ledger, events)
+                .execute(context(flashing(FirmwareAxis.BIOS), List.of(), ready())))
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
 
-        verify(tokenRegistry).revoke(any(), eq(FirmwareAxis.BIOS));
-        assertThat(progress.isFailed()).isTrue();
-        assertThat(metaOf(ProvisioningStatus.FAILED)).contains(FlashLedger.FLASH_EXCEPTION);
+        verify(events, never()).publishEvent(any(Object.class));
     }
 
     // ---- 2행 폴링 ------------------------------------------------------------
+
+    @Test
+    @DisplayName("폴링: 작업 경로가 없는 열린 기록은 요청의 결과를 모르는 기록이다. 굽기 시한 안에서는 열어 둔 채 아무것도 보내지 않는다")
+    void poll_unsettledStartRowWaitsWithinTheLimit() {
+        ProvisioningProgress progress = flashing(FirmwareAxis.BIOS);
+        ProvisioningHistory unsettled = unsettledStartRow();
+
+        // 시작한 지 14 분이다. BIOS 의 굽기 시한은 15 분이다.
+        runCycle(new FlashContext(server(), progress, detail(), List.of(unsettled), ready(), provider, T.plusMinutes(14)));
+
+        // 굽는 중일 수 있다. 기록을 열어 두면 서버가 굽는 창에 머물러 전원과 회수의 잠금이 이어진다.
+        assertThat(unsettled.getStatus()).isEqualTo(ProvisioningStatus.RUNNING);
+        assertThat(progress.isFailed()).isFalse();
+        assertThat(progress.isDisruptionBlocked()).isTrue();
+        verify(tokenRegistry, never()).revoke(any(), any());
+        verify(events, never()).publishEvent(any(Object.class));
+        verify(recorder, never()).openRunning(any(), any(), any(), any());
+        verify(provider, never()).pollTask(any(), any());
+    }
+
+    @Test
+    @DisplayName("폴링: 결과를 모르는 기록은 굽기 시한이 지나면 실패로 닫는다. 다시 보내지 않는다")
+    void poll_unsettledStartRowIsClosedAfterTheLimit() {
+        ProvisioningProgress progress = flashing(FirmwareAxis.BIOS);
+        ProvisioningHistory unsettled = unsettledStartRow();
+
+        runCycle(new FlashContext(server(), progress, detail(), List.of(unsettled), ready(), provider, T.plusMinutes(16)));
+
+        assertThat(unsettled.getStatus()).isEqualTo(ProvisioningStatus.FAILED);
+        assertThat(unsettled.flashFailureReason()).isEqualTo(FlashLedger.FLASH_UNSETTLED);
+        assertThat(unsettled.flashDetail()).isEqualTo("굽기 요청이 BMC 에 전달됐는지 확인하지 못했습니다. BMC 가 아직 굽는 중일 수 있으므로 BMC 에서 굽기가 끝났는지 먼저 확인해야 합니다.");
+        assertThat(unsettled.flashResourceName()).isEqualTo("MS73-HB1 BIOS");
+        assertThat(progress.isFailed()).isTrue();
+        verify(tokenRegistry).revoke(any(), eq(FirmwareAxis.BIOS));
+        // 굽는 중일 수 있는 BMC 에 같은 요청을 다시 넘기지 않는다. 작업 경로가 없으니 진행도 읽지 않는다.
+        verify(events, never()).publishEvent(any(Object.class));
+        verify(recorder, never()).openRunning(any(), any(), any(), any());
+        verify(provider, never()).pollTask(any(), any());
+    }
 
     @Test
     @DisplayName("폴링 — Completed 면 그 축만 닫고 phase 는 계속된다(축은 따로 성패한다)")
@@ -468,7 +525,8 @@ class FlashStepExecutionTest {
         assertThat(progress.getLastTransitionAt()).isEqualTo(T);   // 대기 시한의 기점은 대기에 들어간 시각 그대로다
         verify(recorder, never()).recordInstant(any(), any(), any(), any(), any());
         verify(powerService, never()).reset(any(), any());
-        verify(provider, never()).startFlash(any(), any(), any());
+        verify(recorder, never()).openRunning(any(), any(), any(), any());
+        verify(events, never()).publishEvent(any(Object.class));
     }
 
     @Test
@@ -483,7 +541,20 @@ class FlashStepExecutionTest {
         runCycle(ctx);
 
         verify(powerService).reset(any(), eq(RedfishResetType.FORCE_OFF));
-        verify(provider, never()).startFlash(any(), any(), any());   // 굽기 요청은 다음 주기의 5행이 낸다
+        verify(events, never()).publishEvent(any(Object.class));   // 굽기 요청은 다음 주기의 5행이 넘긴다
+    }
+
+    /** 굽기 시작 기록은 남았는데 작업 경로가 적히지 않은 기록. 요청의 결과를 모른다. */
+    private static ProvisioningHistory unsettledStartRow() {
+        return ProvisioningHistory.openRunning(server(), ProvisioningPhaseStep.BIOS_UPDATING, T,
+                ProvisioningHistory.flashTargetMeta("MS73-HB1 BIOS", "F29", 1L, null));
+    }
+
+    /** 굽기 행이 커밋 뒤로 넘긴 굽기 요청. 한 번만 넘겼어야 한다. */
+    private FlashStartRecordedEvent recordedStart() {
+        ArgumentCaptor<Object> event = ArgumentCaptor.forClass(Object.class);
+        verify(events).publishEvent(event.capture());
+        return (FlashStartRecordedEvent) event.getValue();
     }
 
     /** 워커의 한 주기 — 실제 행 일곱 개를 순서대로 물어 처음 맞는 행을 실행한다. */
@@ -493,7 +564,7 @@ class FlashStepExecutionTest {
                 new PollFlashTaskStep(timeoutPolicy, ledger, tokenRegistry, observations, progressBoard),
                 new SkipUnreadyStep(),
                 new BeginFlashStep(guard, powerService, ledger),
-                new FlashAxisStep(guard, tokenRegistry, ledger),
+                new FlashAxisStep(guard, ledger, events),
                 new PowerOnStep(guard, powerService, timeoutPolicy, ledger),
                 new VerifyFlashStep(guard, cursorAdvancer, ledger)))
                 .firstMatching(ctx).ifPresent(step -> step.execute(ctx));
@@ -711,7 +782,7 @@ class FlashStepExecutionTest {
         FlashContext ctx = new FlashContext(server(), progress, detail(),
                 List.of(closed(FirmwareAxis.BIOS, "F29")), ready(), provider, T.plusMinutes(3));
 
-        new FlashAxisStep(guard, tokenRegistry, ledger).execute(ctx);
+        new FlashAxisStep(guard, ledger, events).execute(ctx);
 
         assertThat(progress.getCurrentStep()).isEqualTo(FirmwareAxis.BIOS.getStep());   // BMC 로 전진 안 함
         assertThat(progress.getLastTransitionAt()).isEqualTo(T);                        // 시한 기점 불변
@@ -725,7 +796,7 @@ class FlashStepExecutionTest {
         FlashContext ctx = new FlashContext(server(), progress, detail(),
                 List.of(closed(FirmwareAxis.BIOS, "F29")), null, provider, T.plusMinutes(3));   // 해석 없음 → skip
 
-        new FlashAxisStep(guard, tokenRegistry, ledger).execute(ctx);
+        new FlashAxisStep(guard, ledger, events).execute(ctx);
 
         assertThat(progress.getCurrentStep()).isEqualTo(FirmwareAxis.BMC.getStep());
         verify(recorder).recordInstant(any(), eq(FirmwareAxis.BMC.getStep()),
