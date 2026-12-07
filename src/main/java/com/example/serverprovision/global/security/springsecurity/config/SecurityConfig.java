@@ -1,5 +1,7 @@
 package com.example.serverprovision.global.security.springsecurity.config;
 
+import java.util.Set;
+import com.example.serverprovision.global.exception.DocumentNavigationAcceptFilter;
 import com.example.serverprovision.global.security.springsecurity.authorization.MustChangePasswordSuccessHandler;
 import com.example.serverprovision.global.security.springsecurity.authorization.ReasonedAccessDeniedHandler;
 import com.example.serverprovision.global.security.springsecurity.authorization.SuperAdminOnlyPolicy;
@@ -12,15 +14,24 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.security.authentication.AuthenticationManager;
-import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
+import org.springframework.security.web.savedrequest.HttpSessionRequestCache;
+import org.springframework.security.web.util.matcher.AndRequestMatcher;
+import org.springframework.security.web.util.matcher.AnyRequestMatcher;
+import org.springframework.security.web.util.matcher.MediaTypeRequestMatcher;
+import org.springframework.security.web.util.matcher.NegatedRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestHeaderRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 
 @Configuration
 @EnableWebSecurity
@@ -40,7 +51,8 @@ public class SecurityConfig {
 	public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
 		http
 				.csrf(AbstractHttpConfigurer::disable)
-				.httpBasic(Customizer.withDefaults())
+				// HF43: 웹 화면은 세션으로만 인증한다. Basic 을 받으면 브라우저가 기억한 자격 증명이 요청마다 세션의 사용자를 덮고,
+				// 로그아웃해도 그 사용자로 남는다. 게스트 채널의 Basic 은 GuestSecurityConfig 의 체인이 따로 받는다.
 
 				.authorizeHttpRequests( req -> req
 						// S18 D-8 — 비인증 화면(로그인 · 최초 관리자 등록)이 디자인 시스템 자산을 받아야 한다. 페이지 스크립트 디렉토리
@@ -57,13 +69,22 @@ public class SecurityConfig {
 						.anyRequest().authenticated()
 				)
 
-				// S18 CP5 C3 — 세션이 끊긴 뒤의 XHR 폼 제출(form-submit.js · X-Requested-With)은 httpBasic 의 401 이 아니라 로그인 화면으로
-				// 보낸다. 302 는 XhrRedirectFilter 가 200 + X-Redirect-Location 으로 바꾸고 form-submit.js 가 브라우저 이동으로 받는다(HF9 경로).
-				// httpBasic 의 entry point 은 X-Requested-With 요청도 자기 것으로 잡으므로 이 매핑을 먼저 둔다.
-				.exceptionHandling(ex -> ex.defaultAuthenticationEntryPointFor(
-								new LoginUrlAuthenticationEntryPoint("/login"),
-								new RequestHeaderRequestMatcher("X-Requested-With", "XMLHttpRequest"))
+				// 세션 없는 요청에 답하는 방식이다. 위에서부터 먼저 맞는 것을 쓴다.
+				// XHR 폼 제출(form-submit.js)과 브라우저의 문서 이동은 로그인 화면으로 보낸다. XHR 의 302 는 XhrRedirectFilter 가
+				// 200 + X-Redirect-Location 으로 바꾸고 form-submit.js 가 브라우저 이동으로 받는다(HF9 경로).
+				// 그 밖의 요청(화면 스크립트의 fetch, 비브라우저)은 401 로 답한다. Basic 을 요구하지 않는다(HF43).
+				// 요구하면 브라우저가 자체 로그인 창을 띄우고, 거기 넣은 자격 증명을 끌 때까지 기억한다.
+				// HTML 조각을 받는 fetch 에도 로그인 화면을 주지 않는다. 주면 스크립트가 그것을 화면 안에 끼워 넣고,
+				// 거기서 누른 로그인이 바깥 폼을 제출해 비밀번호가 주소에 실린다.
+				.exceptionHandling(ex -> ex
+						.defaultAuthenticationEntryPointFor(toLogin(), xhr())
+						.defaultAuthenticationEntryPointFor(toLogin(), DocumentNavigationAcceptFilter::isDocumentNavigation)
+						.defaultAuthenticationEntryPointFor(toLogin(), htmlWithoutFetchMetadata())
+						.defaultAuthenticationEntryPointFor(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED),
+								AnyRequestMatcher.INSTANCE)
 						.accessDeniedHandler(reasonedAccessDeniedHandler))
+
+				.requestCache(cache -> cache.requestCache(navigationRequestCache()))
 
 				.formLogin( form -> form
 						.loginPage("/login")
@@ -87,6 +108,38 @@ public class SecurityConfig {
 				);
 
 		return http.build();
+	}
+
+	private static LoginUrlAuthenticationEntryPoint toLogin() {
+		return new LoginUrlAuthenticationEntryPoint("/login");
+	}
+
+	private static RequestMatcher xhr() {
+		return new RequestHeaderRequestMatcher("X-Requested-With", "XMLHttpRequest");
+	}
+
+	/**
+	 * 로그인 뒤 돌아갈 자리로 브라우저가 문서 이동으로 표시한 GET 만 기억한다. 기본 규칙은 스크립트의 요청과 POST 도
+	 * 기억해서, 세션 없이 그 요청이 지나간 뒤 로그인하면 JSON 이나 HTML 조각이 화면에 떴다.
+	 * 조각을 받는 요청은 Accept 가 화면 이동과 같아 Accept 로는 가르지 못한다.
+	 */
+	private static HttpSessionRequestCache navigationRequestCache() {
+		HttpSessionRequestCache cache = new HttpSessionRequestCache();
+		cache.setRequestMatcher(new AndRequestMatcher(
+				request -> HttpMethod.GET.matches(request.getMethod()),
+				DocumentNavigationAcceptFilter::isDocumentNavigation));
+		return cache;
+	}
+
+	/**
+	 * 문서 이동인지 표시하지 않는 클라이언트(옛 브라우저, curl)가 HTML 을 받겠다고 밝힌 요청. 이때만 Accept 로 판정한다.
+	 * 모든 형식을 받는다는 표시만으로는 화면 이동으로 보지 않는다(fetch 와 curl 의 기본값이다).
+	 */
+	private static RequestMatcher htmlWithoutFetchMetadata() {
+		MediaTypeRequestMatcher acceptsHtml = new MediaTypeRequestMatcher(MediaType.TEXT_HTML);
+		acceptsHtml.setIgnoredMediaTypes(Set.of(MediaType.ALL));
+		return new AndRequestMatcher(
+				new NegatedRequestMatcher(new RequestHeaderRequestMatcher("Sec-Fetch-Dest")), acceptsHtml);
 	}
 
 	@Bean
