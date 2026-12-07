@@ -21,6 +21,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.jpa.mapping.JpaMetamodelMappingContext;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.test.context.support.WithMockUser;
@@ -33,12 +34,20 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
+import static org.springframework.security.test.web.servlet.response.SecurityMockMvcResultMatchers.authenticated;
+import static org.springframework.security.test.web.servlet.response.SecurityMockMvcResultMatchers.unauthenticated;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrlPattern;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -91,15 +100,112 @@ class LoginPageSecurityTest {
 	}
 
 	@Test
-	@DisplayName("세션 없는 XHR(X-Requested-With) 은 httpBasic 401 이 아니라 302 /login — XhrRedirectFilter 가 브라우저 이동으로 바꾼다(CP5 C3)")
+	@DisplayName("세션 없는 XHR(X-Requested-With) 은 302 /login 이다. XhrRedirectFilter 가 브라우저 이동으로 바꾼다(CP5 C3)")
 	void anonymous_xhr_redirectsToLogin() throws Exception {
 		mvc.perform(post("/system/windows-install/oem-sync")
 						.header("X-Requested-With", "XMLHttpRequest")
 						.accept("application/json,text/html;q=0.9,*/*;q=0.5"))
 				.andExpect(status().is3xxRedirection())
 				.andExpect(redirectedUrl("/login"));
-		mvc.perform(get("/management/os").accept(MediaType.ALL))   // 비브라우저(curl 류)는 종전대로 Basic 401
+	}
+
+	@Test
+	@DisplayName("HF43 세션 없는 fetch 와 비브라우저 요청은 401 이고 Basic 을 요구하지 않는다")
+	void anonymous_nonHtml_is401WithoutBasicChallenge() throws Exception {
+		for (String accept : List.of("*/*", "application/json", "text/event-stream")) {
+			mvc.perform(get("/management/os").header("Accept", accept))
+					.andExpect(status().isUnauthorized())
+					.andExpect(header().doesNotExist("WWW-Authenticate"));
+		}
+		mvc.perform(get("/management/os"))
+				.andExpect(status().isUnauthorized())
+				.andExpect(header().doesNotExist("WWW-Authenticate"));
+		mvc.perform(get("/management/os").header("Accept", "image/avif,image/webp,*/*;q=0.8"))
 				.andExpect(status().isUnauthorized());
+	}
+
+	@Test
+	@DisplayName("HF43 브라우저가 화면 이동에 보내는 Accept 그대로면 로그인 화면으로 간다")
+	void anonymous_browserNavigationAccept_redirectsToLogin() throws Exception {
+		mvc.perform(get("/management/os").header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"))
+				.andExpect(status().is3xxRedirection())
+				.andExpect(redirectedUrl("/login"));
+	}
+
+	@Test
+	@DisplayName("HF43 스크립트의 요청은 로그인 뒤 돌아갈 자리로 기억하지 않는다. JSON 도 HTML 조각도 같다. 로그인하면 첫 화면으로 간다")
+	void scriptRequest_isNotRememberedForAfterLogin() throws Exception {
+		given(userDetailsService.loadUserByUsername("hong.gildong")).willReturn(user("NewPass99!", false, Role.USER));
+		MockHttpSession session = new MockHttpSession();
+
+		var result = mvc.perform(get("/provisioning/server/1/power").session(session).accept(MediaType.ALL))
+				.andExpect(status().isUnauthorized()).andReturn();
+		assertThat(mvc.perform(get("/provisioning/server/1/power").accept(MediaType.ALL)).andReturn()
+				.getRequest().getSession(false)).isNull();
+		assertThat(result.getRequest().getSession().getAttributeNames().hasMoreElements()).isFalse();
+		mvc.perform(post("/management/os").session(session).accept(MediaType.TEXT_HTML))   // 화면에서 낸 POST 도 기억하지 않는다
+				.andExpect(redirectedUrl("/login"));
+		mvc.perform(get("/provisioning/server/lookup/boards").session(session)   // HTML 조각을 받는 스크립트의 요청
+						.accept(MediaType.TEXT_HTML).header("Sec-Fetch-Dest", "empty"))
+				.andExpect(status().isUnauthorized());
+
+		mvc.perform(post("/login").session(session).param("username", "hong.gildong").param("password", "NewPass99!"))
+				.andExpect(redirectedUrl("/"));
+	}
+
+	@Test
+	@DisplayName("HF43 HTML 조각을 받는 스크립트의 요청은 로그인 화면을 받지 않는다. 문서 이동만 로그인 화면으로 간다")
+	void fragmentFetch_doesNotReceiveLoginPage() throws Exception {
+		mvc.perform(get("/provisioning/server/lookup/boards").accept(MediaType.TEXT_HTML).header("Sec-Fetch-Dest", "empty"))
+				.andExpect(status().isUnauthorized())
+				.andExpect(header().doesNotExist("WWW-Authenticate"))
+				.andExpect(header().doesNotExist("Location"));
+		mvc.perform(get("/provisioning/server").accept(MediaType.TEXT_HTML).header("Sec-Fetch-Dest", "document"))
+				.andExpect(redirectedUrl("/login"));
+		mvc.perform(post("/provisioning/server/1/edit").accept(MediaType.TEXT_HTML).header("Sec-Fetch-Dest", "document"))
+				.andExpect(redirectedUrl("/login"));
+		mvc.perform(get("/provisioning/server").accept(MediaType.TEXT_HTML).header("Sec-Fetch-Dest", "iframe"))
+				.andExpect(status().isUnauthorized());
+	}
+
+	@Test
+	@DisplayName("HF43 브라우저의 문서 이동은 기억한다. 로그인하면 가려던 화면으로 간다")
+	void navigation_isRememberedForAfterLogin() throws Exception {
+		given(userDetailsService.loadUserByUsername("hong.gildong")).willReturn(user("NewPass99!", false, Role.USER));
+		MockHttpSession session = new MockHttpSession();
+
+		mvc.perform(get("/management/os").session(session).accept(MediaType.TEXT_HTML).header("Sec-Fetch-Dest", "document"))
+				.andExpect(redirectedUrl("/login"));
+
+		mvc.perform(post("/login").session(session).param("username", "hong.gildong").param("password", "NewPass99!"))
+				.andExpect(redirectedUrlPattern("**/management/os?continue"));
+	}
+
+	@Test
+	@DisplayName("HF43 Basic 헤더로는 웹 화면에 인증되지 않는다. 맞는 비밀번호여도 세션 없는 요청으로 답한다")
+	void basicHeader_doesNotAuthenticate() throws Exception {
+		given(userDetailsService.loadUserByUsername("hong.gildong")).willReturn(user("NewPass99!", false, Role.ADMIN));
+
+		mvc.perform(get("/management/os").with(httpBasic("hong.gildong", "NewPass99!")).accept(MediaType.ALL))
+				.andExpect(status().isUnauthorized())
+				.andExpect(unauthenticated());
+		mvc.perform(get("/management/os").with(httpBasic("hong.gildong", "NewPass99!")).accept(MediaType.TEXT_HTML))
+				.andExpect(redirectedUrl("/login"));
+
+		verify(userDetailsService, never()).loadUserByUsername(anyString());
+	}
+
+	@Test
+	@DisplayName("HF43 로그인한 세션에 다른 사람의 Basic 헤더가 실려 와도 세션의 사용자로 처리한다")
+	void basicHeader_doesNotReplaceSessionUser() throws Exception {
+		given(userDetailsService.loadUserByUsername("hong.gildong")).willReturn(user("NewPass99!", false, Role.ADMIN));
+
+		mvc.perform(get("/management/os").accept(MediaType.TEXT_HTML)
+						.with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user("kim.user"))
+						.with(httpBasic("hong.gildong", "NewPass99!")))
+				.andExpect(authenticated().withUsername("kim.user"));
+
+		verify(userDetailsService, never()).loadUserByUsername(anyString());
 	}
 
 	@Test

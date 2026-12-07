@@ -17,7 +17,7 @@ import java.security.MessageDigest;
 /**
  * PXE 부팅 계정의 Basic Auth 를 {@link MachineAuthority#PXE_BOOT} 로 바꾼다(S19-2 D-2).
  * <p>{@link GuestTokenAuthenticationProvider} 와 같은 이유로 bean 이 아니다 — Guest Filter Config 가 직접 만들어 그 체인의
- * {@code ProviderManager} 에만 넣는다(웹 체인의 httpBasic 은 관리자 계정을 본다 · 섞이지 않는다).</p>
+ * {@code ProviderManager} 에만 넣는다(웹 체인은 Basic 을 받지 않는다, HF43. 섞이지 않는다).</p>
  */
 @RequiredArgsConstructor
 public class PxeBootAuthenticationProvider implements AuthenticationProvider {
