@@ -76,15 +76,30 @@ public class UserRequest {
         return credential().isPresent();
     }
 
+    /**
+     * 설치 뒤 이 계정으로 로그인할 수 있는가 — 값이 있거나, 수정 저장에서 저장본의 값을 이어받는다(참조 검사는 유지 병합 전에 돈다).
+     * 값이 없는 계정은 잠긴 채 설치된다(E4-1-b-3 V-7).
+     */
+    @JsonIgnore
+    public boolean providesPassword() {
+        return hasPassword() || keepExistingPassword;
+    }
+
+    /** sudo 권한을 받는가 — 미전송(null)은 받지 않는다. */
+    @JsonIgnore
+    public boolean isGrantedSudo() {
+        return Boolean.TRUE.equals(isSudoer);
+    }
+
     /** 요청에 해시 키가 실렸는가 — 저장 서비스 입구의 위조 판정(D-18). */
     @JsonIgnore
     public boolean carriesHash() {
         return passwordHash != null;
     }
 
-    /** 비밀번호를 뺀 사본 + 기존 유지 표시(수정 폼 pre-fill). */
+    /** 비밀번호를 뺀 사본(수정 폼 pre-fill). 유지 표시는 값이 있던 사용자에게만 켠다(유지할 것이 있어야 한다, Windows 짝과 같은 규칙). */
     public UserRequest withoutPassword() {
-        return new UserRequest(username, null, null, isSudoer, null, true);
+        return new UserRequest(username, null, null, isSudoer, null, hasPassword());
     }
 
     /** 저장본(같은 username)의 값을 이어받은 사본(keep 해제) — 이름 · sudo 는 요청 것을 유지한다. */

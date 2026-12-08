@@ -19,6 +19,12 @@ public class InvalidPartitionException extends FieldBoundBadRequestException {
         super(message, "partitions");
     }
 
+    /** 같은 마운트포인트가 두 번 있다 — 설치 응답 파일에 같은 자리의 파티션이 두 개 나간다. */
+    public static InvalidPartitionException duplicateMountPoint(String mountPoint) {
+        return new InvalidPartitionException(
+                "마운트 포인트(" + mountPoint + ")가 두 번 있습니다. 마운트 포인트는 겹치지 않아야 합니다.");
+    }
+
     /** 고정 마운트포인트(/boot/efi·swap)의 파일시스템이 허용 집합 밖. */
     public static InvalidPartitionException fixedFileSystem(String mountPoint, Set<FileSystem> allowed) {
         String allowedNames = allowed.stream().map(Enum::name).sorted().collect(Collectors.joining(", "));

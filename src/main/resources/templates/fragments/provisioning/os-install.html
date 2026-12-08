@@ -2,7 +2,7 @@
 <html xmlns:th="http://www.thymeleaf.org" lang="ko">
 <body>
 <!--
-  OS 설치 카드(E4-1-b-4-2). 계열 카드(windowsCard, rhelCard, unsupportedCard)와 그 카드들이 함께 쓰는 행 조각이다.
+  OS 설치 카드(E4-1-b-4-2). 계열 카드(windowsCard, linuxCard, unsupportedCard)와 그 카드들이 함께 쓰는 행 조각이다.
   어느 카드를 그릴지는 응답의 계열 내용이 조각 이름으로 밝힌다.
   인자 oi = GuestServerDetailResponse.OsInstall.
 -->
@@ -197,22 +197,22 @@
     </th:block>
 </th:block>
 
-<!-- RHEL 카드(E4-1-b-4-2 · b-5) — 대상 OS, 준비도, 설치 대상 디스크, 진행. 완료 뒤에는 첫 부팅 보고의 설치 결과. -->
-<th:block th:fragment="rhelCard(oi)" th:with="rhel=${oi.detail}">
+<!-- 리눅스 카드(RHEL E4-1-b-4-2 · b-5, Ubuntu E4-1-c-4) — 대상 OS, 준비도, 설치 대상 디스크, 진행. 완료 뒤에는 첫 부팅 보고의 설치 결과. -->
+<th:block th:fragment="linuxCard(oi)" th:with="linux=${oi.detail}">
     <div th:replace="~{fragments/provisioning/os-install :: cardTitle(${oi})}"></div>
     <table class="n-detail-table">
         <tbody>
         <tr>
             <th th:text="#{provisioning.os.install.target}">대상 OS</th>
-            <td th:text="${rhel.osLabel != null} ? ${rhel.osLabel} : '-'">Rocky Linux 9.5</td>
+            <td th:text="${linux.osLabel != null} ? ${linux.osLabel} : '-'">Rocky Linux 9.5</td>
         </tr>
         <tr th:replace="~{fragments/provisioning/os-install :: readinessRow(${oi})}"></tr>
-        <tr th:if="${rhel.disk != null or rhel.diskNote != null}">
+        <tr th:if="${linux.disk != null or linux.diskNote != null}">
             <th th:text="#{provisioning.os.install.disk}">설치 대상 디스크</th>
             <td>
-                <code class="n-table-mono" th:if="${rhel.disk != null}" th:text="${rhel.disk}">wwn-0x600508e000000000</code>
-                <span th:if="${rhel.diskNote != null}" class="n-muted"
-                      th:text="${rhel.diskNote}">RAID 구성 뒤 정해집니다</span>
+                <code class="n-table-mono" th:if="${linux.disk != null}" th:text="${linux.disk}">wwn-0x600508e000000000</code>
+                <span th:if="${linux.diskNote != null}" class="n-muted"
+                      th:text="${linux.diskNote}">RAID 구성 뒤 정해집니다</span>
             </td>
         </tr>
         <tr>
@@ -221,7 +221,7 @@
                 <th:block th:if="${oi.completed()}">
                     <span class="n-badge n-badge-teal" th:text="#{provisioning.os.install.progress.completed}">완료</span>
                     <span class="n-meta n-muted"
-                          th:text="|#{provisioning.os.install.progress.completed.at} ${#temporals.format(oi.completedAt, 'yyyy-MM-dd HH:mm:ss')}, #{provisioning.rhel.install.progress.completed.hostname} ${rhel.result != null and rhel.result.hostname != null ? rhel.result.hostname : '-'}|">완료 2026-11-19 16:40:12, 호스트 이름 localhost</span>
+                          th:text="|#{provisioning.os.install.progress.completed.at} ${#temporals.format(oi.completedAt, 'yyyy-MM-dd HH:mm:ss')}, #{provisioning.linux.install.progress.completed.hostname} ${linux.result != null and linux.result.hostname != null ? linux.result.hostname : '-'}|">완료 2026-11-19 16:40:12, 호스트 이름 localhost</span>
                 </th:block>
                 <th:block th:replace="~{fragments/provisioning/os-install :: progressStates(${oi})}"></th:block>
             </td>
@@ -230,13 +230,13 @@
     </table>
     <p th:replace="~{fragments/provisioning/os-install :: expiredHint(${oi})}"></p>
 
-    <th:block th:if="${oi.completed() and rhel.result != null}" th:with="result=${rhel.result}">
+    <th:block th:if="${oi.completed() and linux.result != null}" th:with="result=${linux.result}">
         <div class="n-section" th:text="#{provisioning.os.install.result}">설치 결과</div>
         <table class="n-detail-table">
             <tbody>
             <tr th:replace="~{fragments/provisioning/os-install :: completedNextRow(${oi})}"></tr>
             <tr>
-                <th th:text="#{provisioning.rhel.install.result.os}">설치 OS</th>
+                <th th:text="#{provisioning.linux.install.result.os}">설치 OS</th>
                 <td>
                     <span th:text="${result.osPrettyName != null} ? ${result.osPrettyName} : '-'">Rocky Linux 9.5 (Blue Onyx)</span>
                     <div class="n-note" th:if="${result.kernel != null}" th:text="${result.kernel}">5.14.0-503.14.1.el9_5.x86_64</div>
@@ -250,9 +250,9 @@
                 </td>
             </tr>
             <tr>
-                <th th:text="#{provisioning.rhel.install.result.identity}">대상 서버</th>
+                <th th:text="#{provisioning.linux.install.result.identity}">대상 서버</th>
                 <td>
-                    <th:block th:replace="~{fragments/provisioning/os-install :: confirmation(${result.identityConfirmation}, #{provisioning.rhel.install.identity.mismatch}, #{provisioning.rhel.install.identity.unreported})}"></th:block>
+                    <th:block th:replace="~{fragments/provisioning/os-install :: confirmation(${result.identityConfirmation}, #{provisioning.linux.install.identity.mismatch}, #{provisioning.linux.install.identity.unreported})}"></th:block>
                     <div th:if="${result.reportedSystemUuid != null}"><code class="n-table-mono" th:text="${result.reportedSystemUuid}">4c4c4544-0042-3510-8051-b4c04f4e3332</code></div>
                 </td>
             </tr>

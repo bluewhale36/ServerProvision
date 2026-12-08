@@ -121,6 +121,11 @@ public class InstallTreeManager implements SmartInitializingSingleton {
         }
     }
 
+    /** 그 서버가 보유자로 올라 있는 모든 트리를 놓는다. 어느 ISO 를 잡았는지 모르는 뒷정리(행 · 토큰 · 정의서 해석 없이 멈춤)가 쓴다. */
+    public void releaseHolder(UUID guestId) {
+        entries.keySet().forEach(isoId -> release(isoId, guestId));
+    }
+
     public TreeState stateOf(long isoId) {
         IsoTreeEntry entry = entries.get(isoId);
         if (entry == null) {

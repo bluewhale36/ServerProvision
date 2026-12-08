@@ -102,7 +102,7 @@
                                     th:data-step-requires="${type.requiredStep().orElse(null)?.name()}"
                                     th:text="'+ ' + ${type.displayName}">+ 단계</button>
                         </div>
-                        <!-- 단계 추가를 막은 사유(E4-1-b-7 OS 후처리 계열 잠금). 비활성 버튼 곁 글자(DESIGN.md 7절). -->
+                        <!-- 단계 추가를 막은 사유(E4-1-b-7 OS 설정 계열 잠금). 비활성 버튼 곁 글자(DESIGN.md 7절). -->
                         <div class="n-hint" id="stepAddBlockedHint" hidden></div>
                     </div>
 
@@ -212,7 +212,7 @@
                                 -->
                                 <!-- 자체 보드 selector (사용자 확정 2026-07-07) — BIOS 설정만 있는 정의서도 보드 의도를
                                      명시한다. 펌웨어 업데이트 단계와 공존하면 그 쪽 선택을 미러링해 고정(JS syncBsBoardLock,
-                                     OS 설치↔후처리 동기화와 동일 패턴) — 서버 @AssertTrue(boardSelectionConsistent) 안전망. -->
+                                     OS 설치↔OS 설정 동기화와 동일 패턴) — 서버 @AssertTrue(boardSelectionConsistent) 안전망. -->
                                 <div class="n-form-group" data-error-field="boardModel">
                                     <label class="n-label strong" for="bsBoardModel">메인보드 모델</label>
                                     <select id="bsBoardModel" class="n-select">
@@ -528,11 +528,12 @@
                                                                           th:text="${iso.integrityStatus.displayMessage}">미검증</span>
                                                                     <span th:if="${iso.integrityStatus == null}">-</span></td>
                                                             </tr>
-                                                            <tr>
+                                                            <!-- 설치 환경 · 패키지 그룹은 comps.xml 을 가진 계열의 ISO 만 보인다(E4-1-c-4 CP5 O-4, 판정은 OSFamily.isCompsSelectable). -->
+                                                            <tr th:if="${os.osFamily.compsSelectable}">
                                                                 <th>설치 환경</th>
                                                                 <td th:text="${#lists.isEmpty(iso.environments)} ? '-' : ${#strings.listJoin(iso.environments.![name], ', ')}">-</td>
                                                             </tr>
-                                                            <tr>
+                                                            <tr th:if="${os.osFamily.compsSelectable}">
                                                                 <th>패키지 그룹</th>
                                                                 <td th:text="${#lists.isEmpty(iso.packageGroups)} ? '-' : ${#strings.listJoin(iso.packageGroups.![name], ', ')}">-</td>
                                                             </tr>
@@ -700,10 +701,11 @@
                             </div>
                         </details>
 
-                        <!-- OS 후처리(E4-1-b-7) — OS 는 OS 설치 카드의 값을 따른다(선행 단계). 쓸 수 있는 계열과 스크립트 상한은 서버가
+                        <!-- OS 설정(E4-1-b-7) — OS 는 OS 설치 카드의 값을 따른다(선행 단계). 쓸 수 있는 계열과 스크립트 상한은 서버가
                              data-* 로 내려 준다(저장 가드 SettingSaveRequest.isOsSettingSupported · OsSettingScriptRequest 와 같은 값). -->
                         <details class="n-accordion-item n-step-card" data-process-card="OS_SETTING" hidden
                                  th:data-os-setting-families="${#strings.listJoin(osSettingFamilies, ',')}"
+                                 th:data-selinux-families="${#strings.listJoin(selinuxFamilies, ',')}"
                                  th:data-os-setting-unsupported="${osSettingUnsupported}"
                                  th:data-os-setting-need-os="#{provisioning.setting.os-setting.need-os}"
                                  th:data-script-max-count="${scriptMaxCount}"
@@ -714,7 +716,7 @@
                                  th:data-script-limit="#{provisioning.setting.os-setting.script.limit}">
                             <summary class="n-accordion-head">
                                 <span class="n-accordion-chevron"></span>
-                                <span class="n-accordion-title n-step-title">OS 후처리 설정</span>
+                                <span class="n-accordion-title n-step-title">OS 설정</span>
                                 <span th:replace="~{fragments/provisioning/setting/step-remove :: stepRemoveButton}"></span>
                             </summary>
                             <div class="n-accordion-body">

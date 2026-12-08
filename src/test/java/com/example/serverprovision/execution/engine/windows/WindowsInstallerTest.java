@@ -1,5 +1,7 @@
 package com.example.serverprovision.execution.engine.windows;
 
+import com.example.serverprovision.execution.engine.osinstall.OsInstallFailure;
+import com.example.serverprovision.execution.engine.phase.PhaseHaltCause;
 import com.example.serverprovision.execution.engine.phase.PhaseReadiness;
 import com.example.serverprovision.execution.engine.phase.ReadinessGrade;
 import com.example.serverprovision.execution.entity.GuestServer;
@@ -330,8 +332,8 @@ class WindowsInstallerTest {
     }
 
     @Test
-    @DisplayName("CP5 F-1 — 운영자 수동 실패 훅: 열린 서빙 행을 OPERATOR 로 닫고 토큰 회수 · 열린 행이 없으면 회수만")
-    void onOperatorFailed_closesRowAndRevokes() {
+    @DisplayName("CP5 F-1 — 멈춤 훅: 운영자 전환은 OPERATOR, 회수는 DECOMMISSIONED 로 열린 행을 닫고 토큰 회수 · 열린 행이 없으면 회수만")
+    void onHalted_closesRowWithCauseAndRevokes() {
         given(resolver.resolve(GUEST_ID)).willReturn(Optional.of(ready()));
         UUID token = tokenOf(executor.bootScript(guest, awaitingBoot(), "q"));
         ProvisioningProgress progress = running();
@@ -339,14 +341,19 @@ class WindowsInstallerTest {
         given(ledger.latestRunning(GUEST_ID)).willReturn(Optional.of(row));
         progress.markFailed(NOW.plusMinutes(1));
 
-        executor.onOperatorFailed(guest, progress, NOW.plusMinutes(1));
+        executor.onHalted(guest, progress, PhaseHaltCause.OPERATOR_FAILED, NOW.plusMinutes(1));
 
-        verify(ledger).abortRunning(eq(row), eq(com.example.serverprovision.execution.engine.osinstall.OsInstallFailure.OPERATOR), contains("운영자"), eq(NOW.plusMinutes(1)));
+        verify(ledger).abortRunning(eq(row), eq(OsInstallFailure.OPERATOR), contains("운영자"), eq(NOW.plusMinutes(1)));
         assertThat(tokenRegistry.resolve(token)).isEmpty();
 
+        ProvisioningHistory decommissioned = ProvisioningHistory.openRunning(guest, ProvisioningPhaseStep.OS_INSTALLING, NOW, "{\"origin\":\"windows-install\"}");
+        given(ledger.latestRunning(GUEST_ID)).willReturn(Optional.of(decommissioned));
+        executor.onHalted(guest, running(), PhaseHaltCause.DECOMMISSIONED, NOW.plusMinutes(2));
+        verify(ledger).abortRunning(eq(decommissioned), eq(OsInstallFailure.DECOMMISSIONED), eq("서버 회수"), eq(NOW.plusMinutes(2)));
+
         given(ledger.latestRunning(GUEST_ID)).willReturn(Optional.empty());
-        executor.onOperatorFailed(guest, progress, NOW.plusMinutes(2));   // 열린 행 없음 — 예외 없이 회수만
-        verify(ledger, org.mockito.Mockito.times(1)).abortRunning(any(), any(), any(), any());
+        executor.onHalted(guest, progress, PhaseHaltCause.OPERATOR_FAILED, NOW.plusMinutes(3));   // 열린 행 없음 — 예외 없이 회수만
+        verify(ledger, org.mockito.Mockito.times(2)).abortRunning(any(), any(), any(), any());
     }
 
     @Test

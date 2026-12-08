@@ -97,6 +97,7 @@ class GuestChainSecurityTest {
 	@MockitoSpyBean FirmwareImageTokenRegistry firmwareImageTokenRegistry;
 	@MockitoSpyBean com.example.serverprovision.execution.engine.rhel.RhelInstallTokenRegistry rhelInstallTokenRegistry;
 	@MockitoBean com.example.serverprovision.execution.engine.rhel.RhelInstaller rhelInstaller;
+	@MockitoBean com.example.serverprovision.execution.engine.ubuntu.UbuntuInstaller ubuntuInstaller;
 	@MockitoSpyBean com.example.serverprovision.execution.engine.ubuntu.UbuntuInstallTokenRegistry ubuntuInstallTokenRegistry;
 	@MockitoBean UsersService usersService;
 	@MockitoBean UserDetailsService userDetailsService;

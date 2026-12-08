@@ -1,0 +1,803 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>E4-1-c-4 Plan : Ubuntu 설치기</title>
+<style>
+  :root {
+    --bg:#f6f8fa; --card:#fff; --text:#1f2328; --text-muted:#57606a;
+    --border:#d0d7de; --border-soft:#eaecef;
+    --blue:#0075de; --blue-bg:#e6f0ff; --orange:#dd5b00; --orange-bg:rgba(221,91,0,0.10);
+    --yellow:#C29343; --yellow-bg:#FAF3DD; --green:#1aae39; --green-bg:rgba(26,174,57,0.10);
+    --red:#bf2626; --red-bg:rgba(191,38,38,0.10); --purple:#6f4cdd; --purple-bg:rgba(111,76,221,0.10);
+    --code-kw:#cf222e; --code-str:#0a3069; --code-com:#6e7781; --code-ann:#8250df; --code-type:#953800; --code-key:#0550ae;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  }
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif;
+    margin:0; background:var(--bg); color:var(--text); line-height:1.65; font-size:14px; }
+
+  header.page-header { background:linear-gradient(180deg,#fff 0%,#fbfcfd 100%);
+    border-bottom:1px solid var(--border); padding:18px 24px; position:sticky; top:0; z-index:100; }
+  header h1 { margin:0 0 6px; font-size:20px; font-weight:700; letter-spacing:-0.2px; }
+  .meta { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--text-muted); }
+  .meta strong { color:var(--text); font-weight:600; }
+  .meta a { color:var(--blue); }
+  .v2-badge { background:var(--blue-bg); color:var(--blue); font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; }
+
+  .layout { display:grid; grid-template-columns:220px 1fr; gap:24px; max-width:1680px; margin:0 auto; padding:24px; }
+  main { min-width:0; }
+  nav.toc { position:sticky; top:108px; align-self:start; background:var(--card); border:1px solid var(--border); border-radius:8px; padding:14px 16px; font-size:12px; max-height:calc(100vh - 130px); overflow-y:auto; }
+  nav.toc strong { display:block; margin-bottom:6px; font-size:11px; text-transform:uppercase; color:var(--text-muted); letter-spacing:0.5px; }
+  nav.toc ol { list-style:none; padding:0; margin:0 0 12px; }
+  nav.toc li { padding:3px 0; }
+  nav.toc a { color:var(--text-muted); text-decoration:none; display:block; padding:3px 6px; border-radius:4px; }
+  nav.toc a:hover { background:var(--bg); color:var(--blue); }
+  nav.toc a.preview { color:var(--orange); font-weight:600; }
+  nav.toc .toc-actions { display:flex; gap:6px; flex-wrap:wrap; }
+  nav.toc button { border:1px solid var(--border); background:var(--card); padding:4px 8px; font-size:11px; border-radius:4px; cursor:pointer; flex:1; }
+
+  .filter-box { width:100%; padding:9px 12px; font-size:13px; border:1px solid var(--border); border-radius:6px; margin-bottom:14px; background:var(--card); }
+  .filter-box:focus { outline:2px solid var(--blue); outline-offset:-1px; border-color:var(--blue); }
+
+  details.section { background:var(--card); border:1px solid var(--border); border-radius:8px; margin-bottom:14px; overflow:hidden; }
+  details.section > summary { cursor:pointer; padding:14px 18px; font-size:15px; font-weight:600; list-style:none; user-select:none; display:flex; align-items:center; gap:10px; }
+  details.section > summary::-webkit-details-marker { display:none; }
+  details.section > summary::before { content:'›'; color:var(--text-muted); font-size:18px; transition:transform 0.15s; display:inline-block; width:14px; }
+  details.section[open] > summary::before { transform:rotate(90deg); color:var(--blue); }
+  details.section .body { padding:0 18px 18px; border-top:1px solid var(--border-soft); padding-top:14px; }
+  details.section.preview > summary { background:linear-gradient(90deg,var(--orange-bg) 0%,transparent 60%); }
+
+  h4 { margin:16px 0 6px; font-size:13.5px; color:var(--blue); }
+  h4:first-child { margin-top:0; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; font-size:13px; }
+  .table-scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  th,td { border-bottom:1px solid var(--border-soft); padding:7px 9px; text-align:left; vertical-align:middle; word-break:keep-all; overflow-wrap:break-word; min-width:10em; }
+  th:first-child, td:first-child { min-width:7em; }
+  th { background:var(--bg); font-weight:600; font-size:12px; color:var(--text-muted); }
+  tr:last-child td { border-bottom:none; }
+  code { background:var(--bg); padding:1px 5px; border-radius:3px; font-size:0.92em; font-family:var(--mono); }
+  pre { background:var(--bg); padding:12px 14px; border-radius:6px; overflow-x:auto; font-size:12px; font-family:var(--mono); line-height:1.5; }
+  pre code { background:none; padding:0; }
+  .tok-kw{color:var(--code-kw);font-weight:600;} .tok-str{color:var(--code-str);} .tok-com{color:var(--code-com);font-style:italic;} .tok-ann{color:var(--code-ann);} .tok-type{color:var(--code-type);} .tok-key{color:var(--code-key);}
+  ul,ol { padding-left:22px; } li { padding:2px 0; }
+
+  .chip { display:inline-block; white-space:nowrap; padding:1px 7px; border-radius:9px; font-size:11px; font-weight:600; letter-spacing:0.3px; }
+  .chip.cp1{background:var(--blue-bg);color:var(--blue);}  .chip.cp2{background:var(--green-bg);color:var(--green);}
+  .chip.cp3{background:var(--yellow-bg);color:var(--yellow);} .chip.cp4{background:var(--orange-bg);color:var(--orange);}
+  .chip.cp5{background:var(--red-bg);color:var(--red);} .chip.cp6{background:var(--purple-bg);color:var(--purple);}
+  .chip.cp7{background:var(--bg);color:var(--text-muted);}
+  .chip.new,.chip.add{background:var(--green-bg);color:var(--green);} .chip.mod{background:var(--yellow-bg);color:var(--yellow);} .chip.fact{background:var(--green-bg);color:var(--green);} .chip.guess{background:var(--yellow-bg);color:var(--yellow);}
+  .chip.move{background:var(--blue-bg);color:var(--blue);} .chip.del{background:var(--red-bg);color:var(--red);}
+  .chip.keep{background:var(--bg);color:var(--text-muted);} .chip.force{background:var(--red-bg);color:var(--red);}
+  .chip.opt{background:var(--blue-bg);color:var(--blue);}
+
+  .callout { border-left:3px solid var(--blue); background:var(--blue-bg); padding:10px 14px; border-radius:0 6px 6px 0; margin:10px 0; font-size:13px; }
+  .callout.warn { border-color:var(--yellow); background:var(--yellow-bg); }
+  .callout.success { border-color:var(--green); background:var(--green-bg); }
+  .callout.danger { border-color:var(--red); background:var(--red-bg); }
+
+  ul.check-list { list-style:none; padding:0; }
+  ul.check-list li { padding:4px 0; }
+  ul.check-list label { cursor:pointer; display:inline-flex; align-items:flex-start; gap:8px; }
+  ul.check-list input[type="checkbox"] { margin-top:4px; cursor:pointer; }
+  ul.check-list label.done span { color:var(--text-muted); text-decoration:line-through; }
+  .hidden { display:none !important; }
+
+  .split-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:12px; margin:12px 0; }
+  .split-card { background:var(--card); border:1px solid var(--border-soft); border-radius:6px; padding:14px; min-width:0; overflow:hidden; }
+  .split-card h4 { margin:0 0 8px; font-size:13px; font-family:var(--mono); }
+
+  .ux-wrap { border:1px solid var(--border); border-radius:8px; background:var(--bg); padding:16px; margin:12px 0; }
+  .ux-toolbar { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px; align-items:center; }
+  .ux-toolbar .group-label { font-size:11px; color:var(--text-muted); margin-right:4px; min-width:118px; }
+  .ux-toolbar .seg { padding:5px 12px; font-size:12px; font-weight:600; border:1px solid var(--border); background:var(--card); border-radius:6px; cursor:pointer; font-family:var(--mono); }
+  .ux-toolbar .seg:hover { background:var(--blue-bg); }
+  .ux-toolbar .seg.active { background:var(--blue); color:#fff; border-color:var(--blue); }
+  .ux-row { display:flex; align-items:center; gap:10px; padding:9px 12px; background:var(--card); border:1px solid var(--border-soft); border-radius:6px; margin-bottom:6px; font-size:13px; }
+  .ux-row.muted { opacity:0.6; } .ux-row.child { margin-left:26px; }
+  .ux-row .label { flex:1; min-width:0; overflow-wrap:break-word; }
+  .ux-row .badge { font-size:10px; padding:2px 7px; border-radius:8px; font-weight:600; white-space:nowrap; }
+  .ux-row .badge.on { background:var(--green-bg); color:var(--green); } .ux-row .badge.off { background:rgba(0,0,0,0.06); color:var(--text-muted); }
+  .ux-row .badge.dep { background:var(--yellow-bg); color:var(--yellow); } .ux-row .badge.del { background:var(--red-bg); color:var(--red); }
+  .n-demo-btn { padding:4px 11px; font-size:12px; border:1px solid var(--blue); color:var(--blue); background:var(--card); border-radius:5px; cursor:pointer; font-weight:600; }
+  .n-demo-btn:hover:not(:disabled) { background:var(--blue-bg); }
+  .n-demo-btn:disabled { opacity:1; cursor:not-allowed; background:rgba(0,0,0,0.07); border-color:transparent; color:var(--text-muted); }
+  .tip { position:relative; display:inline-block; }
+  .tip[data-tip]:hover::after { content:attr(data-tip); position:absolute; bottom:calc(100% + 7px); left:50%; transform:translateX(-50%);
+    background:rgba(31,35,40,0.92); color:#fff; font-size:11px; line-height:1.4; padding:7px 10px; border-radius:6px; width:240px; z-index:5; box-shadow:0 4px 14px rgba(0,0,0,0.2); }
+  .tip[data-tip]:hover::before { content:''; position:absolute; bottom:calc(100% + 1px); left:50%; transform:translateX(-50%); border:6px solid transparent; border-top-color:rgba(31,35,40,0.92); z-index:5; }
+  .ux-caps { font-family:var(--mono); font-size:11.5px; background:var(--card); border:1px solid var(--border-soft); border-radius:6px; padding:10px 12px; margin-top:10px; white-space:pre; overflow-x:auto; }
+  .ux-caps .t { color:var(--red); font-weight:700; } .ux-caps .f { color:var(--green); font-weight:700; }
+  .ux-message { padding:10px 12px; border-radius:6px; font-size:12.5px; min-height:20px; border:1px solid var(--border-soft); background:var(--card); margin-top:10px; }
+  .ux-message.error { background:var(--red-bg); border-color:var(--red); color:var(--red); }
+  .ux-message.success { background:var(--green-bg); border-color:var(--green); color:var(--green); }
+
+  /* .seq : 레인 5 개(게스트 · /boot · UbuntuInstaller · InstallTreeManager · 서빙 컨트롤러) */
+  .seq { display:grid; grid-template-columns:repeat(5,1fr); gap:0; background:var(--bg); border:1px solid var(--border-soft); border-radius:6px; margin:10px 0; overflow:hidden; }
+  .seq .actor { padding:8px 10px; font-family:var(--mono); font-size:11px; font-weight:700; text-align:center; color:var(--text-muted); background:var(--card); border-bottom:1px solid var(--border-soft); }
+  .seq .actor.a1 { color:var(--blue); } .seq .actor.a2 { color:var(--green); } .seq .actor.a3 { color:var(--orange); } .seq .actor.a4 { color:var(--purple); }
+  .seq .step { padding:6px 12px; font-size:12px; line-height:1.55; border-bottom:1px solid var(--border-soft); }
+  .seq .step:nth-last-child(-n+5) { border-bottom:none; }
+  .seq .step.a1 { background:rgba(0,117,222,0.04); } .seq .step.a2 { background:rgba(26,174,57,0.04); } .seq .step.a3 { background:rgba(221,91,0,0.04); } .seq .step.a4 { background:rgba(111,76,221,0.04); }
+
+  html { -webkit-text-size-adjust:100%; -moz-text-size-adjust:100%; text-size-adjust:100%; }
+  @media (max-width:1024px){
+    .layout { grid-template-columns:1fr; gap:16px; padding:16px; }
+    header.page-header { position:static; }
+    nav.toc { position:static; max-height:none; top:auto; }
+    .split-grid { grid-template-columns:1fr; }
+    code { overflow-wrap:break-word; }
+    .seq { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  }
+  @media (max-width:600px){
+    body { font-size:13.5px; line-height:1.6; }
+    header.page-header { padding:14px 16px; }
+    header h1 { font-size:17px; line-height:1.35; }
+    .meta { gap:6px 12px; font-size:11px; }
+    .layout { padding:12px; gap:12px; }
+    details.section > summary { padding:12px 14px; font-size:14px; }
+    pre { font-size:11.5px; }
+    .ux-toolbar .group-label { min-width:0; width:100%; margin:0 0 2px; }
+    table { display:block; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    th, td { padding:9px 13px; }
+    th:first-child, td:first-child { white-space:nowrap; }
+    th:not(:first-child), td:not(:first-child) { min-width:15em; }
+    table code { font-size:11px; padding:1px 4px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="page-header">
+  <h1>E4-1-c-4 : Ubuntu 설치기 <span class="v2-badge">E4-1-c</span></h1>
+  <div class="meta">
+    <span><strong>슬라이스</strong> E4-1-c-4 (feature)</span>
+    <span><strong>Notion</strong> <a href="https://app.notion.com/p/420ef0e868f98152b8a6fd550da3a43b">단계 페이지</a></span>
+    <span><strong>상위</strong> <a href="https://app.notion.com/p/420ef0e868f981478340ed7315583851">E4-1-c Ubuntu 자동 설치</a></span>
+    <span><strong>앞 단계</strong> <a href="26-11-28_20-47-46_E4-1-c-3_plan.html">c-3 plan</a> · <a href="26-11-22_17-55-02_E4-1-c-1_plan.html">c-1 plan</a></span>
+    <span><strong>scope</strong> RHEL 설치 흐름을 공통 틀로 올리고 Ubuntu 설치기가 착수까지 잇는다</span>
+    <span><strong>생성</strong> 2026-11-28 KST</span>
+    <span><strong>CP1</strong> 사용자 승인 대기</span>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc">
+    <strong>목차</strong>
+    <ol id="toc-list">
+      <li><a href="#s1">§1 현재 상태</a></li>
+      <li><a href="#s2">§2 요구사항 + 비목표</a></li>
+      <li><a href="#s2-preview" class="preview">🎬 미리보기 (라이브 데모)</a></li>
+      <li><a href="#s3">§3 흐름 · 외부 계약</a></li>
+      <li><a href="#s4">§4 도메인 모델</a></li>
+      <li><a href="#s5">§5 12단계 + CP</a></li>
+      <li><a href="#s6">§6 테스트</a></li>
+      <li><a href="#s7">§7 예외 계층</a></li>
+      <li><a href="#s8">§8 결정 · 주의 · 질문</a></li>
+      <li><a href="#s9">§9 Verification (CP5)</a></li>
+      <li><a href="#s10">§10 Critical Files</a></li>
+      <li><a href="#s11">§11 다음 마일스톤</a></li>
+    </ol>
+    <div class="toc-actions">
+      <button id="btn-expand">전부 펴기</button>
+      <button id="btn-collapse">전부 접기</button>
+    </div>
+  </nav>
+
+  <main>
+    <input type="text" class="filter-box" placeholder="섹션 / 단어 검색 …" id="filter">
+
+    <!-- ===== §1 현재 상태 ===== -->
+    <details class="section" id="s1" open>
+      <summary>§1. 현재 상태 (2026-11-28 실측)</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>자리</th><th>지금</th><th>이 단계</th></tr></thead>
+          <tbody>
+            <tr><td>OS 설치 phase</td><td>계열 설치기 SPI(Service Provider Interface) <code>OsFamilyInstaller</code>(b-4-1). 구현은 Windows · RHEL. Ubuntu 할당은 준비도 BLOCKED "os family not supported"</td><td><code>UbuntuInstaller</code></td></tr>
+            <tr><td>RHEL 설치기</td><td><code>RhelInstaller</code>(222 줄): 재진입 → 해석 → 준비도 → 디스크 확정 → 트리 확보 → 렌더 · 토큰 · 체인, 착수 기록, 뒷정리. 공용 틀(<code>OsInstallCycle</code> · <code>OsInstallLedger</code> · <code>OsInstallTimeoutPolicy</code> · <code>ServingTokenRegistry</code>)은 Windows 와 이미 나눠 쓴다</td><td>흐름을 <code>LinuxTreeInstaller</code> 로 올리고 RHEL · Ubuntu 가 계열 고리만 채운다</td></tr>
+            <tr><td>서빙</td><td>c-1 이 Ubuntu 토큰 발급소 · 트리(커널 · initrd) · ISO 서빙 경로를 만들었고 발급하는 곳이 없다</td><td>발급 + seed(user-data · meta-data) 경로</td></tr>
+            <tr><td>생성기</td><td>c-3 <code>UbuntuAutoinstallRenderer</code> · 해석 SPI. 부르는 곳 없음</td><td>설치기가 부른다</td></tr>
+            <tr><td>정의서 화면</td><td><code>DebianInstallationFamilyInspector.installBlockReason</code> = "Ubuntu 는 아직 설치할 수 없습니다."</td><td>판 상수면 허용(c-1 plan Q19 의 c-4 끝 해제)</td></tr>
+            <tr><td>서버 상세 카드</td><td><code>GuestServerDetailResponse.RhelInstall</code> · <code>os-install.html</code> 의 <code>rhelCard</code>(OS · 디스크 · 결과). 내용은 리눅스 공통</td><td><code>LinuxInstall</code> · <code>linuxCard</code> 로 일반화, Ubuntu 도 같은 카드</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- ===== §2 요구사항 + 비목표 ===== -->
+    <details class="section" id="s2" open>
+      <summary>§2. 요구사항 + 비목표</summary>
+      <div class="body">
+        <ol>
+          <li><b>R1</b> Ubuntu 정의서가 할당된 서버가 PXE 로 오면 설치 체인(커널 · initrd · 커널 인자)을 내고 설치를 착수로 기록한다(토론 Q1 · Q2).</li>
+          <li><b>R2</b> RHEL 과 같은 규칙: 트리(커널 · initrd · <code>.disk/info</code>)를 확보하는 동안 기다림, 확보 실패 · 판 불일치는 서빙 전 실패, 착수 뒤 재진입 · 시한 · 운영자 실패 · 스윕, 행을 닫을 때 토큰 회수 · 트리 반납.</li>
+          <li><b>R3</b> seed 는 설치 중(원장 RUNNING)일 때만 낸다(비밀번호 해시 보호, RHEL kickstart 와 같다).</li>
+          <li><b>R4</b> 디스크는 RAID 계획 OS 영역 볼륨 WWN(by-id <code>wwn-0x…</code>), RHEL 과 같은 판정.</li>
+          <li><b>R5</b> 정의서 화면 차단을 푼다. 옛 Ubuntu(판 상수 아님)는 계속 막는다.</li>
+          <li><b>R6</b> 서버 상세에 Ubuntu 설치 카드(OS · 디스크 · 상태). 결과(첫 부팅 보고)는 c-5.</li>
+          <li><b>R7</b> HF33 O-a 판정과 c-2 Q22 의 OpenSSH 폼 브라우저 검증을 이 단계 CP5 에서 한다.</li>
+          <li><b>R8</b> 통신 다이어그램(<code>diagram/guest-provisioning-canvas.html</code>)에 Ubuntu 상호작용을 더한다(CLAUDE.md 다이어그램 규약).</li>
+        </ol>
+        <div class="callout warn"><b>비 목표</b> :
+          <ul>
+            <li>첫 부팅 완료 보고 · 설치 중 오류 보고(error-commands)는 c-5. 그래서 c-4 만으로는 설치가 끝나도 행이 닫히지 않고 시한이 닫는다(잔존, c-5 해소).</li>
+            <li>OS 설정은 c-6.</li>
+          </ul>
+        </div>
+      </div>
+    </details>
+
+    <!-- ===== 🎬 미리보기 ===== -->
+    <details class="section preview" id="s2-preview" open>
+      <summary>🎬 미리보기 : 서버 한 대의 OS 설치 phase</summary>
+      <div class="body">
+        <p>왼쪽에서 정의서 OS · ISO 판 · OS 볼륨 WWN · 트리 상태를 고르고 버튼으로 게스트 행동을 일으킨다. 오른쪽은 /boot 응답, 원장 행, seed 요청 결과, 서버 상세 카드다. 판정 순서는 §3 흐름(2 ~ 8)과 §4 J2 를 따른다.</p>
+
+        <div class="ux-wrap">
+          <div class="ux-toolbar" id="demo-presets">
+            <span class="group-label">프리셋 :</span>
+          </div>
+          <div class="split-grid">
+            <div class="split-card">
+              <h4>상태 조절</h4>
+              <div class="ux-toolbar" data-group="os"><span class="group-label">정의서 OS :</span></div>
+              <div class="ux-toolbar" data-group="iso"><span class="group-label">ISO 판 :</span></div>
+              <div class="ux-toolbar" data-group="wwn"><span class="group-label">OS 볼륨 WWN :</span></div>
+              <div class="ux-toolbar" data-group="tree"><span class="group-label">트리 :</span></div>
+              <h4>게스트 행동</h4>
+              <div class="ux-toolbar" id="demo-actions"></div>
+              <div class="ux-caps" id="demo-trace"></div>
+            </div>
+            <div class="split-card">
+              <h4>/boot 응답</h4>
+              <div class="ux-caps" id="demo-boot"></div>
+              <h4>원장 행 · seed</h4>
+              <div class="ux-row" id="demo-row"></div>
+              <div class="ux-row" id="demo-seed"></div>
+              <h4>서버 상세 카드</h4>
+              <div class="ux-row" id="demo-card-os"></div>
+              <div class="ux-row" id="demo-card-disk"></div>
+              <div class="ux-row" id="demo-card-state"></div>
+            </div>
+          </div>
+          <div class="ux-message" id="demo-message">프리셋을 누르거나 상태를 고른 뒤 [PXE 부팅]을 누른다. 막힌 버튼에 마우스를 올리면 사유가 보인다.</div>
+        </div>
+      </div>
+    </details>
+
+    <!-- ===== §3 흐름 · 외부 계약 ===== -->
+    <details class="section" id="s3">
+      <summary>§3. 흐름 · 외부 계약</summary>
+      <div class="body">
+        <h4>3-1 흐름</h4>
+        <div class="seq">
+          <div class="actor a1">게스트(iPXE · casper · subiquity)</div><div class="actor a2">앱 /boot</div><div class="actor a3">UbuntuInstaller</div><div class="actor a4">InstallTreeManager</div><div class="actor a2">서빙 컨트롤러</div>
+          <div class="step a1">① <code>GET /api/pxe/v1/boot</code></div><div class="step a2">dispatcher 가 OS 설치 phase 의 설치기 중 <code>claims()</code> 가 참인 설치기를 고른다</div><div class="step a3">선택됨</div><div class="step a4"></div><div class="step a2"></div>
+          <div class="step a1"></div><div class="step a2"></div><div class="step a3">② <code>bootScript</code>: 열린 행이 있으면 재진입(시한 · 재진입 횟수는 <code>OsInstallCycle</code>). 없으면 해석(c-3 SPI) → 준비도 → 디스크 Confident</div><div class="step a4"><code>acquire(isoId, guest, UBUNTU_LIVE_SERVER)</code></div><div class="step a2"></div>
+          <div class="step a1"></div><div class="step a2">Preparing → 기다림 스크립트. Failed → 서빙 전 실패(트리 사유 문구)</div><div class="step a3">③ Ready → <code>.disk/info</code> 판(YY.MM)과 정의서 판 대조, 다르면 서빙 전 실패</div><div class="step a4">Preparing · Failed · Ready</div><div class="step a2"></div>
+          <div class="step a1"></div><div class="step a2">체인 스크립트 응답</div><div class="step a3">④ 토큰을 뽑고 <code>UbuntuAutoinstallRenderer</code> <code>.render(target, runtime)</code>(runtime = 디스크 · 미러 · instance-id <code>spv-&lt;토큰&gt;</code>), <code>UbuntuServing</code> 을 토큰에 건다</div><div class="step a4"></div><div class="step a2"></div>
+          <div class="step a1"></div><div class="step a2"></div><div class="step a3">⑤ <code>onBootScriptServed</code> → 착수(원장 RUNNING 행, meta: iso · release · tree · served · reentries · targetDisk)</div><div class="step a4"></div><div class="step a2"></div>
+          <div class="step a1">⑥ iPXE 가 커널 · initrd 를 받아 부팅. casper 가 <code>url=…/install.iso</code> 로 ISO 를 RAM 디스크에 받는다</div><div class="step a2"></div><div class="step a3"></div><div class="step a4"></div><div class="step a2">트리 파일 200, ISO 200 또는 Range 206</div>
+          <div class="step a1">⑦ cloud-init 이 <code>ds=nocloud-net;s=…/seed/</code> 의 <code>meta-data</code> · <code>user-data</code> 를 받는다</div><div class="step a2"></div><div class="step a3">원장 RUNNING 확인</div><div class="step a4"></div><div class="step a2">설치 중이면 200, 아니면 404. <code>vendor-data</code> 는 404</div>
+          <div class="step a1">⑧ 설치 · 재부팅 → 다시 PXE</div><div class="step a2">열린 행이 있어 재진입</div><div class="step a3">c-5 가 첫 부팅 보고로 닫기 전까지 재진입</div><div class="step a4"></div><div class="step a2"></div>
+        </div>
+
+        <h4>3-2 외부 계약 (게스트 요청, 이 단계에서 확정)</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>#</th><th>메서드</th><th>경로</th><th>인증</th><th>응답</th><th>실패</th><th>근거</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td>GET</td><td><code>/api/pxe/v1/boot</code></td><td>게스트 체인(기존)</td><td>iPXE 체인 스크립트</td><td>대기 · 실패 스크립트</td><td><span class="chip keep">기존</span> b-4-2</td></tr>
+            <tr><td>2</td><td>GET</td><td><code>/api/pxe/v1/ubuntu/{token}/tree/casper/vmlinuz</code></td><td>토큰(무효 401)</td><td>200 파일</td><td>404</td><td><span class="chip fact">실측</span> c-1 CP5 경로(실제 24.04.5 · 22.04.5 ISO)</td></tr>
+            <tr><td>3</td><td>GET</td><td><code>/api/pxe/v1/ubuntu/{token}/tree/casper/initrd</code></td><td>같음</td><td>200</td><td>404</td><td><span class="chip fact">실측</span> c-1 CP5</td></tr>
+            <tr><td>4</td><td>GET</td><td><code>/api/pxe/v1/ubuntu/{token}/install.iso</code></td><td>같음</td><td>200 / Range 206</td><td>404</td><td><span class="chip fact">실측</span> c-1 경로 · <span class="chip guess">추정</span> casper <code>url=</code> 의 <code>.iso</code> 끝 요구(공식 netboot 문서, T3)</td></tr>
+            <tr><td>5</td><td>GET</td><td><code>/api/pxe/v1/ubuntu/{token}/seed/meta-data</code></td><td>같음</td><td>200 text/plain(설치 중)</td><td>404</td><td><span class="chip guess">추정</span> cloud-init NoCloud 공식 문서(meta-data · user-data 둘 다 있어야 함, 주소 끝 <code>/</code>). T3</td></tr>
+            <tr><td>6</td><td>GET</td><td><code>/api/pxe/v1/ubuntu/{token}/seed/user-data</code></td><td>같음</td><td>200 text/plain(설치 중)</td><td>404</td><td><span class="chip guess">추정</span> 같음. T3</td></tr>
+            <tr><td>7</td><td>GET</td><td><code>/api/pxe/v1/ubuntu/{token}/seed/vendor-data</code></td><td>같음</td><td>404</td><td>-</td><td><span class="chip guess">추정</span> cloud-init 이 있으면 읽는 선택 파일</td></tr>
+          </tbody>
+        </table></div>
+        <div class="callout warn"><b>추정으로 남는 것</b> : 5 · 6 의 형식(공식 문서, 실측 아님), 7 의 요청 여부, casper <code>url=</code> 의 <code>.iso</code> 끝 요구, iPXE 의 <code>;</code> 처리(c-1 적립 ②). 모두 <code>docs/T3-checklist.md</code> 에서 실기로 확인한다.</div>
+
+        <h4>3-3 iPXE 체인 스크립트 (J1)</h4>
+<pre data-lang="java"><span class="tok-kw">public</span> <span class="tok-kw">final</span> <span class="tok-kw">class</span> <span class="tok-type">UbuntuInstallChainload</span> {
+    <span class="tok-kw">public</span> <span class="tok-kw">static</span> <span class="tok-type">String</span> script(<span class="tok-type">String</span> treeUrl, <span class="tok-type">String</span> isoUrl, <span class="tok-type">String</span> seedUrl, <span class="tok-type">String</span> osLabel, <span class="tok-kw">long</span> isoId, <span class="tok-type">String</span> reentryUrl) {
+        <span class="tok-kw">return</span> <span class="tok-str">""</span>"
+                #!ipxe
+                echo [provision] ubuntu install: %s (iso %d)
+                echo [provision] <span class="tok-kw">this</span> server: ip=${ip} mac=${mac} uuid=${uuid}
+                kernel %s/%s initrd=initrd ip=dhcp url=%s autoinstall ds=nocloud-net;s=%s root=/dev/ram0 ramdisk_size=1500000 cloud-config-url=/dev/<span class="tok-kw">null</span> || <span class="tok-kw">goto</span> failed
+                initrd %s/%s || <span class="tok-kw">goto</span> failed
+                boot || <span class="tok-kw">goto</span> failed
+                :failed
+                echo [provision] ubuntu install chain failed. retrying...
+                sleep 30
+                chain %s
+                <span class="tok-str">""</span>".formatted(osLabel, isoId, treeUrl, UBUNTU_LIVE_SERVER.kernel(), isoUrl, seedUrl,
+                treeUrl, UBUNTU_LIVE_SERVER.initrd(), reentryUrl);
+    }
+}</pre>
+        <p>근거: 커널 인자는 공식 netboot 문서(<code>root=/dev/ram0 ramdisk_size=1500000 cloud-config-url=/dev/null ip=dhcp url=</code>)와 autoinstall 빠른 시작(<code>autoinstall ds=nocloud-net;s=…/</code>)이다. 22.04 와 24.04 가 같은 인자를 쓴다(<code>nocloud-net</code> 은 24.04 cloud-init 에서 경고만 내는 옛 이름).</p>
+      </div>
+    </details>
+
+    <!-- ===== §4 도메인 모델 ===== -->
+    <details class="section" id="s4">
+      <summary>§4. 도메인 모델</summary>
+      <div class="body">
+        <h4>4-1 공통 설치 흐름 (J2)</h4>
+<pre data-lang="java"><span class="tok-com">// execution.engine.osinstall</span>
+<span class="tok-kw">public</span> <span class="tok-kw">abstract</span> <span class="tok-kw">class</span> <span class="tok-type">LinuxTreeInstaller</span>&lt;T, S <span class="tok-kw">extends</span> <span class="tok-type">TreeServing</span>&gt; <span class="tok-kw">implements</span> <span class="tok-type">OsFamilyInstaller</span> {
+    <span class="tok-com">// RhelInstaller 의 bootScript · onBootScriptServed · releaseServing · sweep · onOperatorFailed 를 그대로 옮긴다.</span>
+    <span class="tok-kw">protected</span> <span class="tok-kw">abstract</span> <span class="tok-type">InstallMediaLayout</span> layout();                                   <span class="tok-com">// RHEL_TREE · UBUNTU_LIVE_SERVER</span>
+    <span class="tok-kw">protected</span> <span class="tok-kw">abstract</span> S render(<span class="tok-type">GuestServer</span> server, UUID token, <span class="tok-type">InstallResolution</span>.<span class="tok-type">Ready</span>&lt;T&gt; ready, <span class="tok-type">InstallTree</span> tree, <span class="tok-type">InstallDisk</span> disk);
+    <span class="tok-kw">protected</span> <span class="tok-kw">abstract</span> <span class="tok-type">String</span> chainScript(UUID token, S serving, <span class="tok-type">String</span> reentryUrl);
+}
+
+<span class="tok-kw">public</span> <span class="tok-kw">class</span> <span class="tok-type">RhelInstaller</span> <span class="tok-kw">extends</span> <span class="tok-type">LinuxTreeInstaller</span>&lt;<span class="tok-type">RhelInstallTarget</span>, <span class="tok-type">RhelServing</span>&gt; { <span class="tok-com">/* kickstart 렌더 · RHEL 체인 */</span> }
+<span class="tok-kw">public</span> <span class="tok-kw">class</span> <span class="tok-type">UbuntuInstaller</span> <span class="tok-kw">extends</span> <span class="tok-type">LinuxTreeInstaller</span>&lt;<span class="tok-type">UbuntuInstallTarget</span>, <span class="tok-type">UbuntuServing</span>&gt; { <span class="tok-com">/* autoinstall 렌더 · Ubuntu 체인 */</span> }</pre>
+        <div class="table-scroll"><table>
+          <thead><tr><th>지금</th><th>옮긴 뒤</th><th>이유</th></tr></thead>
+          <tbody>
+            <tr><td><code>RhelDiskSelection</code></td><td><code>osinstall.InstallDiskSelection</code></td><td>같은 OS 영역 볼륨 WWN 판정</td></tr>
+            <tr><td><code>RhelInstallReadiness</code></td><td><code>osinstall.LinuxInstallReadiness</code></td><td>판정 순서 같음, wire 의 계열 이름만 매개변수</td></tr>
+            <tr><td><code>RhelInstallReadinessResolver</code></td><td><code>osinstall.LinuxInstallReadinessResolver&lt;T&gt;</code></td><td>계열마다 빈 하나(공급자 · 배치 · 토큰 발급소를 받는다)</td></tr>
+            <tr><td><code>RhelInstallFailure</code>(TreeUnavailable · ReleaseMismatch)</td><td><code>osinstall.TreeInstallFailure</code></td><td>문구 · code 그대로</td></tr>
+            <tr><td><code>RhelInstallLedger.openServed · isoOf · targetDiskOf · releaseOf</code></td><td><code>osinstall.LinuxInstallLedger</code>(추상, <code>OsInstallLedger</code> 상속)</td><td>RHEL 원장은 완료 보고 닫기만 남는다</td></tr>
+            <tr><td><code>RhelServing</code> · <code>UbuntuServing</code></td><td>둘 다 <code>TreeServing</code> 구현</td><td>tree · media · disk 를 같은 모양으로 꺼낸다</td></tr>
+            <tr><td><code>GuestServerDetailResponse.RhelInstall</code> · <code>rhelCard</code> · <code>RhelInstallCardAssembler</code></td><td><code>LinuxInstall</code> · <code>linuxCard</code> · <code>LinuxInstallCardAssembler</code></td><td>계열마다 빈</td></tr>
+          </tbody>
+        </table></div>
+
+        <h4>4-2 Ubuntu 부품 (J3 · J4)</h4>
+<pre data-lang="java"><span class="tok-kw">public</span> <span class="tok-kw">record</span> <span class="tok-type">UbuntuServing</span>(<span class="tok-type">AutoinstallDocument</span> seed, <span class="tok-type">InstallTree</span> tree, <span class="tok-type">InstallMedia</span> media, <span class="tok-type">InstallDisk</span> disk)
+        <span class="tok-kw">implements</span> <span class="tok-type">TreeServing</span> { }
+
+<span class="tok-com">// UbuntuInstallTokenRegistry (c-1) 에 seed 주소를 더한다</span>
+<span class="tok-kw">public</span> <span class="tok-type">String</span> seedUrlOf(UUID token) { <span class="tok-kw">return</span> urlOf(token) + <span class="tok-str">"/seed/"</span>; }   <span class="tok-com">// NoCloud 는 끝 '/' 가 필요하다</span></pre>
+<pre data-lang="java"><span class="tok-com">// UbuntuInstallAssetRestController (c-1) 에 seed 두 경로를 더한다</span>
+<span class="tok-ann">@GetMapping</span>(<span class="tok-str">"/{token}/seed/{file:user-data|meta-data}"</span>)
+<span class="tok-kw">public</span> <span class="tok-type">ResponseEntity</span>&lt;<span class="tok-type">Resource</span>&gt; seed(<span class="tok-ann">@PathVariable</span> UUID token, <span class="tok-ann">@PathVariable</span> <span class="tok-type">String</span> file) {
+    <span class="tok-kw">return</span> installer.seedWhileInstalling(token).map(doc -&gt; text(file.equals(<span class="tok-str">"user-data"</span>) ? doc.userData() : doc.metaData()))
+            .orElseGet(() -&gt; <span class="tok-type">ResponseEntity</span>.notFound().build());
+}</pre>
+        <ul>
+          <li><code>OsInstallOrigin.UBUNTU_INSTALL("ubuntu-install", "ubuntu install", "ubuntuinstall")</code>. 원장 meta 문자열이라 DDL 이 없다.</li>
+          <li><code>UbuntuInstallLedger extends LinuxInstallLedger</code>, <code>UbuntuInstallTimeoutPolicy</code>(<code>provision.ubuntu-install.install-timeout</code> 60m · <code>max-reentries</code> 5 · <code>sweep-grace</code> 30m, RHEL 과 같은 시작값).</li>
+        </ul>
+
+        <h4>4-3 정의서 차단 해제 (J5)</h4>
+<pre data-lang="java"><span class="tok-com">// DebianInstallationFamilyInspector</span>
+<span class="tok-ann">@Override</span>
+<span class="tok-kw">public</span> <span class="tok-type">String</span> installBlockReason(OSMetadata os) {
+    <span class="tok-kw">return</span> os.getOsName().registrable() ? <span class="tok-kw">null</span> : unsupportedReason();   <span class="tok-com">// 판 상수(22.04 · 24.04)면 허용</span>
+}
+
+<span class="tok-com">/** "Ubuntu 22.04, 24.04 만 설치할 수 있습니다." 지원 판을 카탈로그에서 읽는다. */</span>
+<span class="tok-kw">static</span> <span class="tok-type">String</span> unsupportedReason() { <span class="tok-com">/* OSName.registrableValues() 중 DEBIAN_BASED 의 label() */</span> }</pre>
+        <p>옛 <code>UBUNTU</code> 는 정책(<code>OsInstallTargetPolicy</code>)이 먼저 "지원하지 않는 OS 입니다." 로 막아 이 검사기까지 오지 않는다.</p>
+      </div>
+    </details>
+
+    <!-- ===== §5 12단계 + CP ===== -->
+    <details class="section" id="s5">
+      <summary>§5. 12 단계 + CP</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>CP</th><th>Step</th><th>이 단계 산출물</th><th>경계</th></tr></thead>
+          <tbody>
+            <tr><td><span class="chip cp1">CP1</span></td><td>1</td><td>plan html (본 문서)</td><td>승인</td></tr>
+            <tr><td><span class="chip cp2">CP2</span></td><td>2 ~ 5</td><td>2 뷰(카드 일반화 · 정의서 차단 해제) · 3 컨트롤러(seed 두 경로) · 4 DTO(<code>LinuxInstall</code>) · 5 SPI 없음(c-3)</td><td>보고</td></tr>
+            <tr><td><span class="chip cp3">CP3</span></td><td>6 ~ 7</td><td>6 저장소 없음 · 7 엔티티 없음</td><td>보고</td></tr>
+            <tr><td><span class="chip cp4">CP4</span></td><td>8 ~ 9</td><td>8 설치기 · 공통화 · 테스트 · 9 DDL 없음(원장 meta 문자열). 규약 검사 포함 전체 테스트 green</td><td>승인 (main + 테스트 코드)</td></tr>
+            <tr><td><span class="chip cp5">CP5</span></td><td>10</td><td>하네스 + 화면 (§9)</td><td>보고 (검수는 CP6)</td></tr>
+            <tr><td><span class="chip cp6">CP6</span></td><td>11</td><td>report</td><td>승인</td></tr>
+            <tr><td><span class="chip cp7">CP7</span></td><td>12</td><td>실기 일괄</td><td>승인</td></tr>
+          </tbody>
+        </table></div>
+        <div class="callout">승인 게이트는 CP1 · CP4 · CP6 · CP7 넷이다. 무중단 구간은 CP1 승인에서 CP4 게이트까지, CP4 승인에서 CP6 제출까지 둘이다. 화면을 고칠 때 DESIGN.md 5 · 7 절과 <code>design-review</code> skill 을 쓴다.</div>
+      </div>
+    </details>
+
+    <!-- ===== §6 테스트 ===== -->
+    <details class="section" id="s6">
+      <summary>§6. 테스트</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>#</th><th>테스트</th><th>확인</th></tr></thead>
+          <tbody>
+            <tr><td>T1</td><td><code>UbuntuInstallerTest</code></td><td>정상 서빙(체인 스크립트 줄 · 토큰 발급 · 렌더 runtime 의 디스크 · instance-id), 트리 준비 중, 트리 실패, 판 불일치, 디스크 Deferred, 착수 기록, 재진입, 뒷정리(토큰 회수 · 트리 반납)</td></tr>
+            <tr><td>T2</td><td><code>LinuxTreeInstaller</code> 공통화 회귀</td><td><code>RhelInstallerTest</code> · <code>RhelInstallLedgerTest</code> · <code>RhelInstallReadinessTest</code> · <code>RhelInstallCardAssemblerTest</code> · RHEL 서빙 컨트롤러 테스트 · <code>InstallTreeScenarioTest</code> 전부 통과</td></tr>
+            <tr><td>T3</td><td><code>UbuntuInstallAssetRestControllerTest</code></td><td>seed user-data · meta-data 200(설치 중) · 404(설치 중 아님 · 회수 토큰), vendor-data 404, 무효 토큰 401(<code>GuestChainSecurityTest</code>)</td></tr>
+            <tr><td>T4</td><td><code>UbuntuInstallChainloadTest</code></td><td>커널 인자 문자열 고정</td></tr>
+            <tr><td>T5</td><td><code>DebianInstallationFamilyInspectorTest</code></td><td>22.04 · 24.04 허용, 사유 문장. 정의서 저장 통합(MockMvc): Ubuntu 정의서 201</td></tr>
+            <tr><td>T6</td><td>카드</td><td>Ubuntu 서버 상세에 OS · 디스크 행(MockMvc 렌더)</td></tr>
+            <tr><td>T7</td><td>규약 검사</td><td>CH11 · <code>DesignConventionTest</code> green</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- ===== §7 예외 계층 ===== -->
+    <details class="section" id="s7">
+      <summary>§7. 예외 계층</summary>
+      <div class="body">
+        <p>새 예외 없음.</p>
+      </div>
+    </details>
+
+    <!-- ===== §8 결정 · 주의 · 질문 ===== -->
+    <details class="section" id="s8">
+      <summary>§8. 결정 · 주의 · 질문</summary>
+      <div class="body">
+        <h4>설계 결정</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>#</th><th>채택</th><th>비채택</th><th>탈락 사유</th></tr></thead>
+          <tbody>
+            <tr><td>D1</td><td>흐름 공통화 = 추상 <code>LinuxTreeInstaller</code>(템플릿 메서드). RHEL · Ubuntu 는 렌더 · 체인 · 배치 셋만 채운다. Windows 는 트리가 없어 이 틀에 넣지 않는다</td><td>(b) <code>UbuntuInstaller</code> 를 <code>RhelInstaller</code> 복제로 · (c) 조립형(흐름 객체 + 전략 인터페이스)</td><td>(b) 200 줄 중복, CLAUDE.md 중복 금지와 사용자 지시 "Rocky 로직 재활용" 위반 · (c) 설치기 SPI 메서드가 모두 위임만 하는 얇은 껍데기가 둘 생긴다</td></tr>
+            <tr><td>D2</td><td>일반화 대상 7 개(4-1 표). RHEL 동작 · 문구 · 원장 meta 형식은 그대로(회귀 기준 = RHEL 테스트 전부)</td><td>-</td><td>-</td></tr>
+            <tr><td>D3</td><td>서빙 = c-1 경로 재사용 + seed 경로 2 개. seed 는 설치 중일 때만(RHEL kickstart 와 같은 원장 확인)</td><td>seed 를 토큰 발급 즉시 늘 열어 둠</td><td>실패로 닫힌 서버의 해시가 회수 전 틈에 열린다</td></tr>
+            <tr><td>D4</td><td>instance-id = <code>spv-&lt;토큰&gt;</code>. 재설치마다 토큰이 새로 나와 cloud-init 이 이전 실행으로 보지 않는다</td><td>게스트 id</td><td>같은 서버 재설치에서 같은 값</td></tr>
+            <tr><td>D5</td><td>커널 인자 = 3-3. <code>nocloud-net</code> 을 쓴다(22.04 cloud-init 문서 형식, 24.04 는 경고만)</td><td><code>nocloud</code></td><td>22.04 에서 http seed 를 받는지 확인 못함</td></tr>
+            <tr><td>D6</td><td>판 대조 = <code>InstallMedia.matches(tree.release())</code>(c-2 의 YY.MM 대조)를 RHEL 과 같은 자리에서</td><td>-</td><td>-</td></tr>
+            <tr><td>D7</td><td>카드 일반화 = <code>LinuxInstall</code> 하나를 RHEL · Ubuntu 가 쓴다. 문구 키 <code>provisioning.rhel.install.result.*</code> 는 <code>provisioning.linux.install.result.*</code> 로 옮긴다(화면 글자는 그대로)</td><td>Ubuntu 카드 복제</td><td>같은 카드의 중복</td></tr>
+            <tr><td>D8</td><td>차단 해제 = 판 상수면 null. 사유 문장은 지원 판 목록을 카탈로그에서 만든다(RHEL <code>unsupportedReason</code> 과 같은 방식)</td><td>-</td><td>-</td></tr>
+            <tr><td>D9</td><td>HF33 O-a 는 이 단계로 닫힌다. 옛 Ubuntu 정의서를 할당해도 해석이 UNSUPPORTED_RELEASE 로 막혀 준비도가 BLOCKED + 사유를 내고, 개시 가드(U3-6)가 그 사유로 막는다</td><td>고르기 창에서 따로 판정</td><td>HF32 의 "실행 준비도가 판정" 원칙</td></tr>
+            <tr><td>D10</td><td>c-5 전 잔존: 완료 보고가 없어 성공한 설치도 시한(60m + 유예 30m)이 INSTALL_TIMEOUT 으로 닫는다. c-5 가 같은 행을 SUCCEEDED 로 닫는다. CP7 은 실기 일괄이라 c-5 뒤에 본다</td><td>-</td><td>-</td></tr>
+          </tbody>
+        </table></div>
+
+        <div class="callout warn"><b>잔존 · 주의</b> :
+          <ul>
+            <li>D10. 그리고 RAM: 서버 메모리가 ISO(약 3 GB) + 설치 프로그램을 감당해야 한다(T3 c-1 ③).</li>
+            <li>리팩터링 범위가 RHEL 설치기 전체라 RHEL 테스트(설치기 · 원장 · 준비도 · 카드 · 서빙 컨트롤러 · 하네스 S1 ~ S6)가 회귀 기준이다.</li>
+            <li>정의서 화면에서 Ubuntu 를 고를 수 있게 되는 것은 이 단계 끝이다(c-1 plan Q19).</li>
+          </ul>
+        </div>
+
+        <h4>열린 질문 (Q25 ~ Q26)</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>#</th><th>질문</th><th>권장</th><th>대안</th><th>결정</th></tr></thead>
+          <tbody>
+            <tr><td>Q25</td><td>Ubuntu 설치 시한 기본값</td><td>RHEL 과 같은 60m · 5 회 · 30m 로 시작하고 실기에서 잰다</td><td>ISO 를 RAM 에 받는 시간을 더해 90m</td><td>권장안 채택(무중단 지시)</td></tr>
+            <tr><td>Q26</td><td>vendor-data 요청</td><td>404 로 둔다(cloud-init 선택 파일)</td><td>빈 200</td><td>권장안 채택(무중단 지시)</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- ===== §9 Verification ===== -->
+    <details class="section" id="s9">
+      <summary>§9. Verification = CP5 계획</summary>
+      <div class="body">
+        <p>하네스 <code>scripts/mock-guest/ubuntu-install-cycle.sh</code>(새, RHEL 의 <code>rhel-install-cycle.sh</code> 를 본뜸)로 샌드박스 u9 에서 게스트 HTTP 를 curl 로 재연한다. 화면 항목은 브라우저로 한다.</p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>#</th><th>조작</th><th>기대</th></tr></thead>
+          <tbody>
+            <tr><td>A1</td><td>Ubuntu 24.04 정의서를 화면에서 만든다(OpenSSH 두 상자 조작 포함, c-2 Q22)</td><td>저장 201, 상세에 두 행</td></tr>
+            <tr><td>A2</td><td>그 정의서를 가짜 게스트에 할당 · 개시 → <code>/boot</code> → 다시 <code>/boot</code></td><td>처음은 기다림(트리 준비 중), 다음은 체인 스크립트(커널 인자 줄 원문 기록)</td></tr>
+            <tr><td>A3</td><td>체인의 커널 · initrd · ISO 주소를 curl</td><td>200(ISO 는 Range 206)</td></tr>
+            <tr><td>A4</td><td>seed meta-data · user-data</td><td>200. user-data 가 <code>#cloud-config</code> · <code>autoinstall:</code> 로 시작하고 디스크 자리표시자 · 미러 · 사용자가 정의서와 같다</td></tr>
+            <tr><td>A5</td><td>서버 상세 카드</td><td>OS "Ubuntu 24.04.x" · 디스크 <code>wwn-0x…</code> · 설치 중</td></tr>
+            <tr><td>A6</td><td>RHEL 회귀: <code>rhel-install-cycle.sh</code> 를 같은 샌드박스에서 돌린다</td><td>착수까지 같다</td></tr>
+            <tr><td>B1</td><td>옛 Ubuntu 정의서(DB 에 넣은 것) 개시 시도</td><td>준비도 사유로 막힘(O-a)</td></tr>
+            <tr><td>B2</td><td>정의서 24.04 에 22.04 ISO 를 고른 할당</td><td>서빙 전 실패, 카드 문구</td></tr>
+            <tr><td>B3</td><td>운영자 실패 전환 뒤 seed · 토큰 주소</td><td>seed 404, 토큰 주소 401</td></tr>
+            <tr><td>B4</td><td>정의서 화면에서 옛 Ubuntu OS 옵션</td><td>"지원하지 않는 OS 입니다." 로 막힘, 22.04 · 24.04 는 선택 가능</td></tr>
+            <tr><td>C1</td><td>design-audit(정의서 작성 폼 · 서버 상세)</td><td>1440 · 1024 · 360</td></tr>
+            <tr><td>C2</td><td>막는 방식</td><td>B1 · B2 사유가 카드 · 개시 버튼 곁에 보이는가</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- ===== §10 Critical Files ===== -->
+    <details class="section" id="s10">
+      <summary>§10. Critical Files</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>분류</th><th>파일</th><th>변경</th></tr></thead>
+          <tbody>
+            <tr><td><span class="chip new">신규</span></td><td><code>osinstall/LinuxTreeInstaller</code> · <code>TreeServing</code> · <code>InstallDiskSelection</code> · <code>LinuxInstallReadiness</code> · <code>LinuxInstallReadinessResolver</code> · <code>TreeInstallFailure</code> · <code>LinuxInstallLedger</code></td><td>공통 틀(4-1)</td></tr>
+            <tr><td><span class="chip new">신규</span></td><td><code>ubuntu/UbuntuInstaller</code> · <code>UbuntuInstallChainload</code> · <code>UbuntuInstallLedger</code> · <code>UbuntuInstallTimeoutPolicy</code></td><td>Ubuntu 계열 고리(3-3 · 4-2)</td></tr>
+            <tr><td><span class="chip new">신규</span></td><td><code>service/LinuxInstallCardAssembler</code> · <code>scripts/mock-guest/ubuntu-install-cycle.sh</code></td><td>카드 · CP5 하네스</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>RhelInstaller</code> · <code>RhelInstallLedger</code> · <code>RhelServing</code> · <code>UbuntuServing</code> · <code>UbuntuInstallTokenRegistry</code> · <code>UbuntuInstallAssetRestController</code> · <code>OsInstallOrigin</code></td><td>공통 틀 상속 · seed 주소와 경로 · 원장 출처</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>GuestServerDetailResponse</code> · <code>os-install.html</code> · <code>messages.properties</code> · <code>DebianInstallationFamilyInspector</code></td><td>카드 일반화(D7) · 차단 해제(D8)</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>application.properties</code> · <code>docs/deploy/pending/E4-1-c.md</code>(env 3 행) · <code>diagram/guest-provisioning-canvas.html</code></td><td>시한 설정 · 배포 대기 · 통신 다이어그램(R8)</td></tr>
+            <tr><td><span class="chip del">삭제</span></td><td><code>RhelInstallCardAssembler</code> · <code>RhelDiskSelection</code> · <code>RhelInstallReadiness</code> · <code>RhelInstallFailure</code></td><td>옮김</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- ===== §11 다음 마일스톤 ===== -->
+    <details class="section" id="s11">
+      <summary>§11. 다음 마일스톤</summary>
+      <div class="body">
+        <ul class="check-list" data-storage="E4-1-c-4-milestone">
+          <li><label><input type="checkbox" data-key="cp4"> <span>CP4 : 설치기 · 공통화 · 테스트, 규약 검사 포함 전체 테스트 green</span></label></li>
+          <li><label><input type="checkbox" data-key="cp5"> <span>CP5 : A1 ~ A6 · B1 ~ B4 · C1 ~ C2</span></label></li>
+          <li><label><input type="checkbox" data-key="cp6"> <span>CP6 : report</span></label></li>
+          <li><label><input type="checkbox" data-key="c5"> <span>c-5 : 첫 부팅 완료 보고 · 설치 중 오류 보고(D10 해소)</span></label></li>
+          <li><label><input type="checkbox" data-key="c6"> <span>c-6 : OS 설정</span></label></li>
+        </ul>
+      </div>
+    </details>
+
+  </main>
+</div>
+
+<script>
+  // ① ToC 클릭 → 해당 섹션 펼치고 부드럽게 스크롤
+  document.querySelectorAll('nav.toc a').forEach(a => {
+    a.addEventListener('click', e => {
+      const href = a.getAttribute('href');
+      if (!href || !href.startsWith('#')) return;
+      e.preventDefault();
+      const target = document.querySelector(href);
+      if (!target) return;
+      target.open = true;
+      window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - 108, behavior: 'smooth' });
+    });
+  });
+  // ② 전부 펴기 / 접기
+  document.getElementById('btn-expand').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = true));
+  document.getElementById('btn-collapse').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = false));
+  // ③ filter 입력 → 매칭 섹션만 표시 (.hidden 토글 + open)
+  document.getElementById('filter').addEventListener('input', e => {
+    const q = e.target.value.trim().toLowerCase();
+    document.querySelectorAll('details.section').forEach(d => {
+      if (!q) { d.classList.remove('hidden'); return; }
+      if (d.textContent.toLowerCase().includes(q)) { d.classList.remove('hidden'); d.open = true; }
+      else d.classList.add('hidden');
+    });
+  });
+  // ④ check-list localStorage 동기화 (+ .done 토글)
+  document.querySelectorAll('ul.check-list').forEach(ul => {
+    const key = ul.dataset.storage;
+    let stored = {};
+    try { stored = JSON.parse(localStorage.getItem(key) || '{}'); } catch (err) { stored = {}; }
+    ul.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      cb.checked = !!stored[cb.dataset.key];
+      cb.closest('label').classList.toggle('done', cb.checked);
+      cb.addEventListener('change', () => {
+        stored[cb.dataset.key] = cb.checked;
+        try { localStorage.setItem(key, JSON.stringify(stored)); } catch (err) { /* 저장 불가 환경 */ }
+        cb.closest('label').classList.toggle('done', cb.checked);
+      });
+    });
+  });
+
+  // 🎬 데모: UbuntuInstaller(LinuxTreeInstaller) 의 bootScript · onBootScriptServed · seedWhileInstalling · sweep 흐름 재현
+  const DEMO_OS = {
+    '24.04': { label: 'Ubuntu 24.04.1', yymm: '24.04', registrable: true },
+    '22.04': { label: 'Ubuntu 22.04', yymm: '22.04', registrable: true },
+    'old':   { label: 'Ubuntu', yymm: null, registrable: false }
+  };
+  const DEMO_ISO = { '24.04.5': '24.04', '22.04.5': '22.04', '24.10': '24.10' };
+  const DEMO_GROUPS = {
+    os:   [['24.04', 'Ubuntu 24.04'], ['22.04', 'Ubuntu 22.04'], ['old', '옛 Ubuntu']],
+    iso:  [['24.04.5', '24.04.5'], ['22.04.5', '22.04.5'], ['24.10', '24.10']],
+    wwn:  [['yes', '있음'], ['raid', 'RAID 뒤'], ['none', '없음']],
+    tree: [['none', '없음'], ['preparing', '준비 중'], ['ready', '준비됨'], ['failed', '실패']]
+  };
+  const MAX_REENTRIES = 5;
+  const T = '{base}/api/pxe/v1/ubuntu/{token}';
+  let demo;
+
+  function demoInitial() {
+    return { os: '24.04', iso: '24.04.5', wwn: 'yes', tree: 'none',
+             row: null, token: 'none', boot: '', seed: null, msg: null, trace: [] };
+  }
+  demo = demoInitial();
+
+  function demoResolution(s) {
+    const os = DEMO_OS[s.os];
+    return os.registrable ? { ready: true }
+      : { ready: false, message: os.label + ' 는 설치를 지원하는 OS 로 등록되지 않았습니다. 지원하는 OS 버전 아래에 등록한 ISO 를 정의서에서 골라야 합니다.' };
+  }
+  function demoDisk(s) {
+    if (s.wwn === 'yes') return { kind: 'Confident', disk: 'wwn-0x…' };
+    if (s.wwn === 'raid') return { kind: 'Deferred' };
+    return { kind: 'Blocked', wire: 'os volume wwn missing', note: 'OS 볼륨의 WWN 을 알 수 없습니다. RAID 카드 정보를 다시 모아야 합니다.' };
+  }
+  function demoReadiness(s) {
+    const notes = [], wire = [];
+    const r = demoResolution(s), d = demoDisk(s);
+    if (!r.ready) { notes.push(r.message); wire.push('ubuntu definition blocked'); }
+    if (d.kind === 'Blocked') { notes.push(d.note); wire.push(d.wire); }
+    return { blocked: notes.length > 0, notes: notes, wire: wire.join('; ') };
+  }
+  function waitScript(reason) {
+    return '#!ipxe\necho [provision] ' + reason + '\necho [provision] this server: ip=${ip} mac=${mac} uuid=${uuid}\nsleep {retry}\nchain {reentryUrl}';
+  }
+  function chainScript(s) {
+    return '#!ipxe\n' +
+      'echo [provision] ubuntu install: ' + DEMO_OS[s.os].label + ' (iso {isoId})\n' +
+      'echo [provision] this server: ip=${ip} mac=${mac} uuid=${uuid}\n' +
+      'kernel ' + T + '/tree/casper/vmlinuz initrd=initrd ip=dhcp url=' + T + '/install.iso autoinstall ds=nocloud-net;s=' + T + '/seed/ root=/dev/ram0 ramdisk_size=1500000 cloud-config-url=/dev/null || goto failed\n' +
+      'initrd ' + T + '/tree/casper/initrd || goto failed\n' +
+      'boot || goto failed\n:failed\necho [provision] ubuntu install chain failed. retrying...\nsleep 30\nchain {reentryUrl}';
+  }
+  function failRow(s, code, screen, served) {
+    s.row = { status: 'FAILED', code: code, screen: screen, reentries: s.row ? s.row.reentries : 0, disk: s.row ? s.row.disk : null };
+    if (served) s.token = 'revoked';                       // 행을 닫으면 토큰 회수 · 트리 반납
+    return waitScript('ubuntu install FAILED (' + code + '). waiting for operator...');
+  }
+
+  // /boot 한 번. 열린 행 → 재진입, 없으면 해석 → 준비도 → 디스크 → 트리 → 판 대조 → 서빙 + 착수
+  function demoBoot(s) {
+    s.trace = []; s.seed = null;
+    if (s.row && s.row.status === 'RUNNING') {
+      s.trace.push(['열린 행', 'RUNNING → 재진입', true]);
+      if (s.row.reentries + 1 > MAX_REENTRIES) {
+        s.boot = failRow(s, 'REPXE_LOOP', '재진입 ' + (s.row.reentries + 1) + '회, 상한 ' + MAX_REENTRIES + '회 초과', true);
+        return;
+      }
+      s.row.reentries += 1;
+      s.boot = '#!ipxe\necho [provision] os setup in progress (reentry ' + s.row.reentries + '/' + MAX_REENTRIES + '). booting local disk...\nexit';
+      return;
+    }
+    if (s.row && s.row.status === 'FAILED') {
+      s.trace.push(['열린 행', 'FAILED (닫힘)', false]);
+      s.boot = waitScript('provisioning FAILED at OS_INSTALLING. waiting for operator...');
+      return;
+    }
+    s.trace.push(['열린 행', '없음', true]);
+    const rd = demoReadiness(s);
+    s.trace.push(['해석', demoResolution(s).ready ? 'Ready' : 'Blocked(UNSUPPORTED_RELEASE)', demoResolution(s).ready]);
+    s.trace.push(['준비도', rd.blocked ? 'BLOCKED' : 'READY', !rd.blocked]);
+    if (rd.blocked) { s.boot = waitScript('waiting for resources: ' + rd.wire); return; }
+    const d = demoDisk(s);
+    s.trace.push(['디스크', d.kind, d.kind === 'Confident']);
+    if (d.kind !== 'Confident') { s.boot = waitScript('waiting for resources: disk selection not confident'); return; }
+    if (s.tree === 'none') s.tree = 'preparing';           // acquire 가 추출을 시작한다
+    s.trace.push(['트리 acquire', s.tree === 'ready' ? 'Ready' : s.tree === 'failed' ? 'Failed' : 'Preparing', s.tree === 'ready']);
+    if (s.tree === 'preparing') { s.boot = waitScript('install tree preparing. waiting...'); return; }
+    if (s.tree === 'failed') { s.boot = failRow(s, 'TREE_<사유>', '트리 사유 문구', false); return; }
+    const treeYymm = DEMO_ISO[s.iso], def = DEMO_OS[s.os];
+    const match = treeYymm === def.yymm;
+    s.trace.push(['판 대조', 'Ubuntu ' + treeYymm + (match ? ' = ' : ' ≠ ') + def.label, match]);
+    if (!match) {
+      s.boot = failRow(s, 'TREE_RELEASE_MISMATCH', '설치 트리 버전(Ubuntu ' + treeYymm + ')과 정의서 버전(' + def.label + ')이 다릅니다. ISO 를 실제 OS 버전 아래에 다시 등록하거나 정의서에서 다른 ISO 를 골라야 합니다.', false);
+      return;
+    }
+    s.token = 'live';                                      // 토큰 발급 + UbuntuServing(render 결과) 건다
+    s.row = { status: 'RUNNING', code: null, screen: null, reentries: 0, disk: d.disk };   // onBootScriptServed = 착수
+    s.trace.push(['서빙', 'render(target, runtime) · instance-id spv-<토큰>', true]);
+    s.boot = chainScript(s);
+  }
+  function demoSeed(s) {
+    const installing = s.token === 'live' && s.row && s.row.status === 'RUNNING';
+    s.seed = installing ? { ok: true, text: 'meta-data 200 · user-data 200 · vendor-data 404' }
+                        : { ok: false, text: 'meta-data 404 · user-data 404 (설치 중 아님)' };
+  }
+  function demoTimeout(s) {
+    s.boot = failRow(s, 'INSTALL_TIMEOUT', '시한 60m + 유예 30m 경과, 스윕', true);
+    s.trace = [['스윕', 'INSTALL_TIMEOUT 으로 행을 닫음 · 토큰 회수 · 트리 반납', false]];
+    s.seed = null;
+  }
+
+  function demoAct(action) {
+    if (action === 'pxe' || action === 'reboot') {
+      demoBoot(demo);
+      demo.msg = null;
+    } else if (action === 'seed') {
+      demoSeed(demo);
+      demo.msg = null;
+    } else if (action === 'timeout') {
+      demoTimeout(demo);
+      demo.msg = { kind: 'error', text: '잔존 D10 : c-5 전에는 완료 보고가 없어 성공한 설치도 시한이 INSTALL_TIMEOUT 으로 닫는다. c-5 가 같은 행을 SUCCEEDED 로 닫는다.' };
+    }
+    demoRender();
+  }
+  function demoSet(group, value) {
+    const keep = { os: demo.os, iso: demo.iso, wwn: demo.wwn, tree: demo.tree };
+    demo = demoInitial();
+    Object.assign(demo, keep);
+    demo[group] = value;
+    demoRender();
+  }
+  const DEMO_PRESETS = [
+    ['정상 착수', { os: '24.04', iso: '24.04.5', wwn: 'yes', tree: 'ready' }, ['pxe', 'seed']],
+    ['트리 준비 중', { os: '24.04', iso: '24.04.5', wwn: 'yes', tree: 'preparing' }, ['pxe']],
+    ['판 불일치', { os: '24.04', iso: '24.10', wwn: 'yes', tree: 'ready' }, ['pxe']],
+    ['디스크가 RAID 뒤', { os: '24.04', iso: '24.04.5', wwn: 'raid', tree: 'ready' }, ['pxe']],
+    ['옛 Ubuntu', { os: 'old', iso: '24.04.5', wwn: 'yes', tree: 'ready' }, []],
+    ['c-5 전 시한', { os: '24.04', iso: '24.04.5', wwn: 'yes', tree: 'ready' }, ['pxe', 'reboot', 'timeout']]
+  ];
+  function demoPreset(i) {
+    demo = demoInitial();
+    Object.assign(demo, DEMO_PRESETS[i][1]);
+    DEMO_PRESETS[i][2].forEach(a => demoAct(a));
+    demoRender();
+  }
+
+  function demoBtn(action, label, blocked, tip) {
+    const dis = blocked ? ' disabled' : '';
+    const t = blocked ? (' data-tip="' + tip + '"') : '';
+    return '<span class="tip"' + t + '><button class="n-demo-btn"' + dis + ' data-action="' + action + '">' + label + '</button></span>';
+  }
+  function demoBuildToolbars() {
+    document.querySelectorAll('.ux-toolbar[data-group]').forEach(bar => {
+      const g = bar.dataset.group;
+      DEMO_GROUPS[g].forEach(([v, label]) => {
+        const b = document.createElement('button');
+        b.className = 'seg'; b.dataset.value = v; b.textContent = label;
+        b.addEventListener('click', () => demoSet(g, v));
+        bar.appendChild(b);
+      });
+    });
+    const presets = document.getElementById('demo-presets');
+    DEMO_PRESETS.forEach((p, i) => {
+      const b = document.createElement('button');
+      b.className = 'n-demo-btn'; b.dataset.preset = String(i + 1); b.textContent = (i + 1) + '. ' + p[0];
+      b.addEventListener('click', () => demoPreset(i));
+      presets.appendChild(b);
+    });
+    document.getElementById('demo-actions').addEventListener('click', e => {
+      const b = e.target.closest('button[data-action]');
+      if (b && !b.disabled) demoAct(b.dataset.action);
+    });
+  }
+  function esc(v) { return String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+
+  function demoRender() {
+    const s = demo;
+    document.querySelectorAll('.ux-toolbar[data-group]').forEach(bar => {
+      bar.querySelectorAll('.seg').forEach(b => b.classList.toggle('active', s[bar.dataset.group] === b.dataset.value));
+    });
+    const running = !!(s.row && s.row.status === 'RUNNING');
+    const rd = demoReadiness(s);
+    const pxeBlocked = running || (!s.row && rd.blocked);
+    const pxeTip = running ? '설치 중이다. 다음 PXE 는 [재부팅 후 PXE] 로 본다.'
+      : '준비도 BLOCKED. 개시 가드(U3-6)가 같은 사유로 개시를 막는다.';
+    document.getElementById('demo-actions').innerHTML =
+      demoBtn('pxe', 'PXE 부팅', pxeBlocked, pxeTip) + ' ' +
+      demoBtn('seed', '설치 프로그램이 seed 요청', s.token === 'none', '체인 스크립트를 받기 전이라 seed 주소가 없다.') + ' ' +
+      demoBtn('reboot', '재부팅 후 PXE', !running, '열린 행(RUNNING)이 없다.') + ' ' +
+      demoBtn('timeout', '시한 경과', !running, '열린 행(RUNNING)이 없다.');
+
+    document.getElementById('demo-trace').innerHTML = s.trace.length
+      ? s.trace.map(([k, v, ok]) => (k + '          ').slice(0, 10) + ' = <span class="' + (ok ? 'f' : 't') + '">' + esc(v) + '</span>').join('\n')
+      : '판정 흐름 : 버튼을 누르면 단계별로 보인다';
+    document.getElementById('demo-boot').innerHTML = s.boot ? esc(s.boot)
+      : (rd.blocked && !s.row ? '(개시 가드가 막아 OS 설치 phase 에 들어오지 않는다)' : '(아직 요청 없음)');
+
+    const row = document.getElementById('demo-row');
+    if (!s.row) row.innerHTML = '<strong>원장</strong><span class="label">행 없음</span><span class="badge off">없음</span>';
+    else if (running) row.innerHTML = '<strong>원장</strong><span class="label">RUNNING · reentries ' + s.row.reentries + ' · targetDisk ' + esc(s.row.disk) + '</span><span class="badge on">RUNNING</span>';
+    else row.innerHTML = '<strong>원장</strong><span class="label">FAILED · ' + esc(s.row.code) + ' · reentries ' + s.row.reentries + '</span><span class="badge del">FAILED</span>';
+
+    const seed = document.getElementById('demo-seed');
+    seed.innerHTML = '<strong>seed</strong><span class="label">' + (s.seed ? esc(s.seed.text) : (s.token === 'none' ? '토큰 없음' : '요청 전')) + '</span>' +
+      (s.seed ? (s.seed.ok ? '<span class="badge on">200</span>' : '<span class="badge del">404</span>') : '<span class="badge off">-</span>');
+
+    const d = demoDisk(s);
+    document.getElementById('demo-card-os').innerHTML = '<strong>OS</strong><span class="label">' + esc(DEMO_OS[s.os].label) + '</span>';
+    document.getElementById('demo-card-disk').innerHTML = '<strong>디스크</strong><span class="label">' +
+      (d.kind === 'Confident' ? 'wwn-0x…' : d.kind === 'Deferred' ? 'RAID 구성 뒤에 정해진다' : esc(d.note)) + '</span>';
+    let state, badge;
+    if (running) { state = '설치 중'; badge = '<span class="badge on">설치 중</span>'; }
+    else if (s.row) { state = esc(s.row.screen || s.row.code); badge = '<span class="badge del">실패</span>'; }
+    else if (rd.blocked) { state = '준비도 BLOCKED : ' + rd.notes.map(esc).join(' '); badge = '<span class="badge dep">막힘</span>'; }
+    else if (s.boot) { state = '대기'; badge = '<span class="badge dep">대기</span>'; }
+    else { state = '-'; badge = '<span class="badge off">-</span>'; }
+    document.getElementById('demo-card-state').innerHTML = '<strong>상태</strong><span class="label">' + state + '</span>' + badge;
+
+    const msg = document.getElementById('demo-message');
+    if (s.msg) { msg.className = 'ux-message ' + s.msg.kind; msg.textContent = s.msg.text; }
+    else if (running) { msg.className = 'ux-message success'; msg.textContent = '착수 기록. seed 는 설치 중일 때만 200 이다.'; }
+    else if (s.row) { msg.className = 'ux-message error'; msg.textContent = '실패로 닫혔다 : ' + (s.row.screen || s.row.code); }
+    else if (s.boot) { msg.className = 'ux-message'; msg.textContent = '대기 스크립트를 냈다. 착수가 아니라 원장 행이 없다.'; }
+    else { msg.className = 'ux-message'; msg.textContent = '프리셋을 누르거나 상태를 고른 뒤 [PXE 부팅]을 누른다. 막힌 버튼에 마우스를 올리면 사유가 보인다.'; }
+  }
+
+  demoBuildToolbars();
+  demoRender();   // 파일 끝에서 1회 호출
+</script>
+</body>
+</html>

@@ -134,7 +134,7 @@ class GuestServerControllerActionTest {
     }
 
     @Test
-    @DisplayName("E4-1-b-7 retry — OS 후처리 실패 차단 → 409")
+    @DisplayName("E4-1-b-7 retry — OS 설정 실패 차단 → 409")
     void retry_osSettingBlocked_conflict() throws Exception {
         UUID id = UUID.randomUUID();
         willThrow(ProvisioningRetryRejectedException.blocked(id, com.example.serverprovision.execution.enums.RetryBlock.OS_SETTING_APPLIED))

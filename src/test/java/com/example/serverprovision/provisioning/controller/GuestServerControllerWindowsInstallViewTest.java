@@ -178,6 +178,17 @@ class GuestServerControllerWindowsInstallViewTest {
                 .andExpect(content().string(not(containsString("다음 부팅에서 설치를 시작할 수 있습니다"))));
     }
 
+    @Test
+    @DisplayName("교차 검증 CV-2 (라) — 문구가 정해지지 않은 사유(SUPERSEDED)는 일반 문구이고 운영자 전환 문구로 떨어지지 않는다")
+    void failedWithoutDedicatedCopy_genericMessage() throws Exception {
+        UUID id = detailWith(card(ReadinessGrade.READY, List.of(), null, 0, null, "SUPERSEDED", false, 0));
+        mvc.perform(get("/provisioning/server/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("원인을 확인한 뒤 재시도해야 합니다.")))
+                .andExpect(content().string(not(containsString("운영자가 수동으로 실패 전환했습니다"))))
+                .andExpect(content().string(not(containsString("SUPERSEDED"))));
+    }
+
     private static GuestServerDetailResponse.OsInstall completedCard(int problems, List<String> devices,
                                                                           boolean terminal, ProvisioningPhase next) {
         return completedCard(problems, devices, terminal, next, List.of());

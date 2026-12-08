@@ -146,6 +146,26 @@ class InstallTreeManagerTest {
     }
 
     @Test
+    @DisplayName("보유자 기준 반납 — ISO 를 모르고도 그 서버가 잡은 트리만 놓는다(다른 서버 보유는 그대로, 0 이 되면 유예 뒤 회수)")
+    void releaseHolder_dropsOnlyThatGuest() throws IOException {
+        manager.acquire(ISO_ID, G1, RHEL);   // 준비 중에 보유자가 된다
+        manager.acquire(ISO_ID, G2, RHEL);
+        completeReady();
+
+        manager.releaseHolder(G1);
+        manager.releaseHolder(G3);           // 아무것도 잡지 않은 서버는 지나간다
+        clock.advance(Duration.ofHours(1));
+        manager.sweepExpired();
+        assertThat(manager.stateOf(ISO_ID)).isEqualTo(TreeState.READY);   // G2 가 아직 보유
+
+        manager.releaseHolder(G2);
+        clock.advance(Duration.ofMinutes(10));
+        manager.sweepExpired();
+        assertThat(manager.stateOf(ISO_ID)).isEqualTo(TreeState.ABSENT);
+        verify(store).retire(tree.root());
+    }
+
+    @Test
     @DisplayName("유예 중 새 확보는 삭제를 취소하고 다시 풀지 않는다")
     void reacquireDuringGraceCancels() throws IOException {
         manager.acquire(ISO_ID, G1, RHEL);

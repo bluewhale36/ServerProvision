@@ -1,9 +1,12 @@
 package com.example.serverprovision.execution.engine.rhel;
+import com.example.serverprovision.execution.engine.osinstall.LinuxInstallLedger;
+import com.example.serverprovision.execution.engine.osinstall.TreeInstallFailure;
+import com.example.serverprovision.execution.engine.osinstall.InstallMedia;
 
 import com.example.serverprovision.execution.engine.ProvisioningHistoryRecorder;
 import com.example.serverprovision.execution.engine.osinstall.InstallConfirmation;
 import com.example.serverprovision.execution.engine.osinstall.OsInstallFailure;
-import com.example.serverprovision.execution.engine.rhel.kickstart.InstallDisk;
+import com.example.serverprovision.execution.engine.osinstall.InstallDisk;
 import com.example.serverprovision.execution.engine.rhel.kickstart.KickstartDocument;
 import com.example.serverprovision.execution.engine.windows.WindowsInstallLedger;
 import com.example.serverprovision.execution.entity.GuestServer;
@@ -58,7 +61,7 @@ class RhelInstallLedgerTest {
     static RhelServing serving() {
         return new RhelServing(new KickstartDocument("rootpw --iscrypted $6$secret-hash"),
                 new InstallTree(Path.of("/srv/trees/iso-12"), new TreeRelease("Rocky Linux", "9.5"), Path.of("/srv/iso/rocky-9.5.iso")),
-                new RhelInstallMedia(12L, OSName.ROCKY_LINUX_9, "9.5", "Rocky Linux 9.5"), new InstallDisk("wwn-0x600508e000000000"));
+                new InstallMedia(12L, OSName.ROCKY_LINUX_9, "9.5", "Rocky Linux 9.5"), new InstallDisk("wwn-0x600508e000000000"));
     }
 
     private ProvisioningProgress progress() {
@@ -86,7 +89,7 @@ class RhelInstallLedgerTest {
     void closeSucceeded_keepsServingMeta() {
         ProvisioningHistory row = ledger.openServed(guest, serving(), NOW);
 
-        boolean closed = ledger.closeSucceeded(row, new RhelInstallLedger.RhelCompletion("rocky", "9.5",
+        boolean closed = ledger.closeSucceeded(row, new LinuxInstallLedger.LinuxCompletion("rocky", "9.5",
                 "Rocky Linux 9.5 (Blue Onyx)", "5.14.0", "localhost", "wwn-0x600508e000000000",
                 InstallConfirmation.CONFIRMED, "4c4c4544-0042-3510-8051-b4c04f4e3332", InstallConfirmation.MISMATCH),
                 NOW.plusMinutes(30));
@@ -108,11 +111,11 @@ class RhelInstallLedgerTest {
     void closeSucceeded_blankReportedValuesBecomeNull() {
         ProvisioningHistory row = ledger.openServed(guest, serving(), NOW);
 
-        ledger.closeSucceeded(row, new RhelInstallLedger.RhelCompletion("", " ", "", "5.14.0", "", "",
+        ledger.closeSucceeded(row, new LinuxInstallLedger.LinuxCompletion("", " ", "", "5.14.0", "", "",
                 InstallConfirmation.UNREPORTED, "", InstallConfirmation.UNREPORTED), NOW.plusMinutes(30));
 
         assertThat(row.getStatusMeta()).doesNotContain("\"\"").contains("\"installedRootDisk\":null", "\"reportedSystemUuid\":null");
-        RhelInstallLedger.RhelCompletion read = ledger.completionOf(row).orElseThrow();
+        LinuxInstallLedger.LinuxCompletion read = ledger.completionOf(row).orElseThrow();
         assertThat(read.installedRootDisk()).isNull();
         assertThat(read.reportedSystemUuid()).isNull();
         assertThat(read.hostname()).isNull();
@@ -147,7 +150,7 @@ class RhelInstallLedgerTest {
     @DisplayName("failBeforeServing — 단발 실패 행에 사유 코드와 화면 문구(message)를 적고 진행을 실패로 바꾼다")
     void failBeforeServing_writesMessage() {
         ProvisioningProgress progress = progress();
-        var reason = new RhelInstallFailure.TreeUnavailable(TreeFailureReason.TOOL_MISSING);
+        var reason = new TreeInstallFailure.TreeUnavailable(TreeFailureReason.TOOL_MISSING);
 
         ledger.failBeforeServing(guest, progress, reason, reason.screenMessage().orElseThrow(), NOW);
 
@@ -176,7 +179,7 @@ class RhelInstallLedgerTest {
     @DisplayName("버전 불일치로 닫힌 행은 화면 문구를 돌려준다")
     void failureMessageOf_mismatch() {
         ProvisioningHistory row = ledger.openServed(guest, serving(), NOW);
-        var mismatch = new RhelInstallFailure.ReleaseMismatch("Rocky Linux 10.0", "Rocky Linux 9.5");
+        var mismatch = new TreeInstallFailure.ReleaseMismatch("Rocky Linux 10.0", "Rocky Linux 9.5");
 
         ledger.failRunning(guest, progress(), row, mismatch, "d", NOW);
 

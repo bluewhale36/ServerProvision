@@ -33,4 +33,9 @@ public enum ProvisioningPhase {
     TESTING("테스트");
 
     private final String description;
+
+    /** 이 phase 에 이르렀다면 OS 설치가 이미 끝났다 — OS 설치 뒤의 phase 다. */
+    public boolean isAfterOsInstall() {
+        return ordinal() > OS_INSTALLING.ordinal();
+    }
 }

@@ -1,6 +1,7 @@
 package com.example.serverprovision.execution.engine.windows;
 
 import com.example.serverprovision.execution.engine.boot.IpxeScripts;
+import com.example.serverprovision.execution.engine.phase.PhaseHaltCause;
 import com.example.serverprovision.execution.engine.phase.PhaseReadiness;
 import com.example.serverprovision.execution.engine.osinstall.OsFamilyInstaller;
 import com.example.serverprovision.execution.engine.osinstall.OsInstallCycle;
@@ -49,7 +50,7 @@ public class WindowsInstaller implements OsFamilyInstaller {
         this.tokenRegistry = tokenRegistry;
         this.timeoutPolicy = timeoutPolicy;
         // 실패로 세운 서버의 응답 파일이 계속 열려 있지 않게 토큰을 회수한다(E4-1-a-3 CP5 F-2).
-        this.cycle = new OsInstallCycle(ledger, timeoutPolicy, (server, row) -> tokenRegistry.revoke(server.getId()));
+        this.cycle = new OsInstallCycle(ledger, timeoutPolicy, server -> tokenRegistry.revoke(server.getId()));
     }
 
     @Override
@@ -135,10 +136,10 @@ public class WindowsInstaller implements OsFamilyInstaller {
                 selection.basis() == null ? null : selection.basis().wire(), selection.expectedUniqueId());
     }
 
-    /** 운영자 수동 실패 전환의 뒷정리(CP5 F-1 · F-2) — 열린 서빙 행을 OPERATOR 사유로 닫고 토큰을 회수한다. */
+    /** 게스트 보고 없이 멈춘 뒤의 뒷정리(CP5 F-1 · F-2) — 열린 서빙 행을 그 사유로 닫고 토큰을 회수한다. */
     @Override
-    public void onOperatorFailed(GuestServer server, ProvisioningProgress progress, LocalDateTime now) {
-        cycle.operatorFailed(server, now);
+    public void onHalted(GuestServer server, ProvisioningProgress progress, PhaseHaltCause cause, LocalDateTime now) {
+        cycle.halted(server, cause, now);
     }
 
     @Override

@@ -1,0 +1,766 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>E4-1-c-5 Plan : Ubuntu 완료 보고 · 설치 중 오류 보고</title>
+<style>
+  :root {
+    --bg:#f6f8fa; --card:#fff; --text:#1f2328; --text-muted:#57606a;
+    --border:#d0d7de; --border-soft:#eaecef;
+    --blue:#0075de; --blue-bg:#e6f0ff; --orange:#dd5b00; --orange-bg:rgba(221,91,0,0.10);
+    --yellow:#C29343; --yellow-bg:#FAF3DD; --green:#1aae39; --green-bg:rgba(26,174,57,0.10);
+    --red:#bf2626; --red-bg:rgba(191,38,38,0.10); --purple:#6f4cdd; --purple-bg:rgba(111,76,221,0.10);
+    --code-kw:#cf222e; --code-str:#0a3069; --code-com:#6e7781; --code-ann:#8250df; --code-type:#953800; --code-key:#0550ae;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  }
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif;
+    margin:0; background:var(--bg); color:var(--text); line-height:1.65; font-size:14px; }
+
+  header.page-header { background:linear-gradient(180deg,var(--card) 0%,var(--bg) 100%);
+    border-bottom:1px solid var(--border); padding:18px 24px; position:sticky; top:0; z-index:100; }
+  header h1 { margin:0 0 6px; font-size:20px; font-weight:700; letter-spacing:-0.2px; }
+  .meta { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--text-muted); }
+  .meta strong { color:var(--text); font-weight:600; }
+  .meta a { color:var(--blue); }
+  .v2-badge { background:var(--blue-bg); color:var(--blue); font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; }
+
+  .layout { display:grid; grid-template-columns:220px 1fr; gap:24px; max-width:1680px; margin:0 auto; padding:24px; }
+  main { min-width:0; }
+  nav.toc { position:sticky; top:108px; align-self:start; background:var(--card); border:1px solid var(--border); border-radius:8px; padding:14px 16px; font-size:12px; max-height:calc(100vh - 130px); overflow-y:auto; }
+  nav.toc strong { display:block; margin-bottom:6px; font-size:11px; text-transform:uppercase; color:var(--text-muted); letter-spacing:0.5px; }
+  nav.toc ol { list-style:none; padding:0; margin:0 0 12px; }
+  nav.toc li { padding:3px 0; }
+  nav.toc a { color:var(--text-muted); text-decoration:none; display:block; padding:3px 6px; border-radius:4px; }
+  nav.toc a:hover { background:var(--bg); color:var(--blue); }
+  nav.toc a.preview { color:var(--orange); font-weight:600; }
+  nav.toc .toc-actions { display:flex; gap:6px; flex-wrap:wrap; }
+  nav.toc button { border:1px solid var(--border); background:var(--card); padding:4px 8px; font-size:11px; border-radius:4px; cursor:pointer; flex:1; }
+
+  .filter-box { width:100%; padding:9px 12px; font-size:13px; border:1px solid var(--border); border-radius:6px; margin-bottom:14px; background:var(--card); }
+  .filter-box:focus { outline:2px solid var(--blue); outline-offset:-1px; border-color:var(--blue); }
+
+  details.section { background:var(--card); border:1px solid var(--border); border-radius:8px; margin-bottom:14px; overflow:hidden; }
+  details.section > summary { cursor:pointer; padding:14px 18px; font-size:15px; font-weight:600; list-style:none; user-select:none; display:flex; align-items:center; gap:10px; }
+  details.section > summary::-webkit-details-marker { display:none; }
+  details.section > summary::before { content:'›'; color:var(--text-muted); font-size:18px; transition:transform 0.15s; display:inline-block; width:14px; }
+  details.section[open] > summary::before { transform:rotate(90deg); color:var(--blue); }
+  details.section .body { padding:0 18px 18px; border-top:1px solid var(--border-soft); padding-top:14px; }
+  details.section.preview > summary { background:linear-gradient(90deg,var(--orange-bg) 0%,transparent 60%); }
+
+  h4 { margin:16px 0 6px; font-size:13.5px; color:var(--blue); }
+  h4:first-child { margin-top:0; }
+  p:first-child { margin-top:0; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; font-size:13px; }
+  .table-scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  th,td { border-bottom:1px solid var(--border-soft); padding:7px 9px; text-align:left; vertical-align:middle; word-break:keep-all; overflow-wrap:break-word; min-width:10em; }
+  th:first-child, td:first-child { min-width:7em; }
+  th { background:var(--bg); font-weight:600; font-size:12px; color:var(--text-muted); }
+  tr:last-child td { border-bottom:none; }
+  code { background:var(--bg); padding:1px 5px; border-radius:3px; font-size:0.92em; font-family:var(--mono); }
+  pre { background:var(--bg); padding:12px 14px; border-radius:6px; overflow-x:auto; font-size:12px; font-family:var(--mono); line-height:1.5; }
+  pre code { background:none; padding:0; }
+  .tok-kw{color:var(--code-kw);font-weight:600;} .tok-str{color:var(--code-str);} .tok-com{color:var(--code-com);font-style:italic;} .tok-ann{color:var(--code-ann);} .tok-type{color:var(--code-type);} .tok-key{color:var(--code-key);}
+  ul,ol { padding-left:22px; } li { padding:2px 0; }
+
+  .chip { display:inline-block; white-space:nowrap; padding:1px 7px; border-radius:9px; font-size:11px; font-weight:600; letter-spacing:0.3px; }
+  .chip.cp1{background:var(--blue-bg);color:var(--blue);}  .chip.cp2{background:var(--green-bg);color:var(--green);}
+  .chip.cp3{background:var(--yellow-bg);color:var(--yellow);} .chip.cp4{background:var(--orange-bg);color:var(--orange);}
+  .chip.cp5{background:var(--red-bg);color:var(--red);} .chip.cp6{background:var(--purple-bg);color:var(--purple);}
+  .chip.cp7{background:var(--bg);color:var(--text-muted);}
+  .chip.new,.chip.add{background:var(--green-bg);color:var(--green);} .chip.mod{background:var(--yellow-bg);color:var(--yellow);} .chip.fact{background:var(--green-bg);color:var(--green);} .chip.guess{background:var(--yellow-bg);color:var(--yellow);}
+  .chip.move{background:var(--blue-bg);color:var(--blue);} .chip.del{background:var(--red-bg);color:var(--red);}
+  .chip.keep{background:var(--bg);color:var(--text-muted);}
+
+  .callout { border-left:3px solid var(--blue); background:var(--blue-bg); padding:10px 14px; border-radius:0 6px 6px 0; margin:10px 0; font-size:13px; }
+  .callout.warn { border-color:var(--yellow); background:var(--yellow-bg); }
+  .callout.success { border-color:var(--green); background:var(--green-bg); }
+  .callout ul { margin:4px 0 0; }
+
+  ul.check-list { list-style:none; padding:0; }
+  ul.check-list li { padding:4px 0; }
+  ul.check-list label { cursor:pointer; display:inline-flex; align-items:flex-start; gap:8px; }
+  ul.check-list input[type="checkbox"] { margin-top:4px; cursor:pointer; }
+  ul.check-list label.done span { color:var(--text-muted); text-decoration:line-through; }
+  .hidden { display:none !important; }
+
+  .split-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:12px; margin:12px 0 0; }
+  .split-card { background:var(--card); border:1px solid var(--border-soft); border-radius:6px; padding:14px; min-width:0; overflow:hidden; }
+  .split-card h4 { margin:0 0 8px; font-size:13px; font-family:var(--mono); }
+
+  .ux-wrap { border:1px solid var(--border); border-radius:8px; background:var(--bg); padding:16px; margin:12px 0; }
+  .ux-toolbar { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px; align-items:center; }
+  .ux-toolbar .group-label { font-size:11px; color:var(--text-muted); margin-right:4px; min-width:118px; }
+  .ux-toolbar .seg { padding:5px 12px; font-size:12px; font-weight:600; border:1px solid var(--border); background:var(--card); border-radius:6px; cursor:pointer; font-family:var(--mono); }
+  .ux-toolbar .seg:hover { background:var(--blue-bg); }
+  .ux-toolbar .seg.active { background:var(--blue); color:var(--card); border-color:var(--blue); }
+  .ux-row { display:flex; align-items:center; gap:10px; padding:9px 12px; background:var(--card); border:1px solid var(--border-soft); border-radius:6px; margin-bottom:6px; font-size:13px; }
+  .ux-row.muted { opacity:0.6; }
+  .ux-row strong { flex:0 0 auto; }
+  .ux-row .label { flex:1; min-width:0; overflow-wrap:break-word; }
+  .ux-row .badge { font-size:10px; padding:2px 7px; border-radius:8px; font-weight:600; white-space:nowrap; }
+  .ux-row .badge.on { background:var(--green-bg); color:var(--green); } .ux-row .badge.off { background:var(--border-soft); color:var(--text-muted); }
+  .ux-row .badge.dep { background:var(--yellow-bg); color:var(--yellow); } .ux-row .badge.del { background:var(--red-bg); color:var(--red); }
+  .n-demo-btn { padding:4px 11px; font-size:12px; border:1px solid var(--blue); color:var(--blue); background:var(--card); border-radius:5px; cursor:pointer; font-weight:600; }
+  .n-demo-btn:hover:not(:disabled) { background:var(--blue-bg); }
+  .n-demo-btn:disabled { opacity:1; cursor:not-allowed; background:var(--border-soft); border-color:transparent; color:var(--text-muted); }
+  .tip { position:relative; display:inline-block; }
+  .tip[data-tip]:hover::after { content:attr(data-tip); position:absolute; bottom:calc(100% + 7px); left:50%; transform:translateX(-50%);
+    background:var(--text); color:var(--card); font-size:11px; line-height:1.4; padding:7px 10px; border-radius:6px; width:220px; z-index:5; }
+  .tip[data-tip]:hover::before { content:''; position:absolute; bottom:calc(100% + 1px); left:50%; transform:translateX(-50%); border:6px solid transparent; border-top-color:var(--text); z-index:5; }
+  .ux-caps { font-family:var(--mono); font-size:11.5px; background:var(--card); border:1px solid var(--border-soft); border-radius:6px; padding:10px 12px; margin-top:10px; white-space:pre; overflow-x:auto; }
+  .ux-caps .t { color:var(--red); font-weight:700; } .ux-caps .f { color:var(--green); font-weight:700; }
+  .ux-message { padding:10px 12px; border-radius:6px; font-size:12.5px; min-height:20px; border:1px solid var(--border-soft); background:var(--card); margin-top:10px; }
+  .ux-message.error { background:var(--red-bg); border-color:var(--red); color:var(--red); }
+  .ux-message.success { background:var(--green-bg); border-color:var(--green); color:var(--green); }
+
+  /* .seq : 이 문서는 4 주체 흐름이라 열을 넷으로 둔다(명세 2-4 repeat(N,1fr)) */
+  .seq { display:grid; grid-template-columns:repeat(4,1fr); gap:0; background:var(--bg); border:1px solid var(--border-soft); border-radius:6px; margin:10px 0; overflow:hidden; }
+  .seq .actor { padding:8px 10px; font-family:var(--mono); font-size:11px; font-weight:700; text-align:center; color:var(--text-muted); background:var(--card); border-bottom:1px solid var(--border-soft); }
+  .seq .actor.a1 { color:var(--blue); } .seq .actor.a2 { color:var(--green); } .seq .actor.a3 { color:var(--orange); } .seq .actor.a4 { color:var(--purple); }
+  .seq .step { padding:6px 12px; font-size:12px; line-height:1.55; border-bottom:1px solid var(--border-soft); }
+  .seq .step:nth-last-child(-n+4) { border-bottom:none; }
+  .seq .step.a1 { background:var(--blue-bg); } .seq .step.a2 { background:var(--green-bg); } .seq .step.a3 { background:var(--orange-bg); } .seq .step.a4 { background:var(--purple-bg); }
+
+  html { -webkit-text-size-adjust:100%; -moz-text-size-adjust:100%; text-size-adjust:100%; }
+  @media (max-width:1024px){
+    .layout { grid-template-columns:1fr; gap:16px; padding:16px; }
+    header.page-header { position:static; }
+    nav.toc { position:static; max-height:none; top:auto; }
+    .split-grid { grid-template-columns:1fr; }
+    code { overflow-wrap:break-word; }
+    .seq { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  }
+  @media (max-width:600px){
+    body { font-size:13.5px; line-height:1.6; }
+    header.page-header { padding:14px 16px; }
+    header h1 { font-size:17px; line-height:1.35; }
+    .meta { gap:6px 12px; font-size:11px; }
+    .layout { padding:12px; gap:12px; }
+    details.section > summary { padding:12px 14px; font-size:14px; }
+    pre { font-size:11.5px; }
+    .ux-toolbar .group-label { min-width:0; width:100%; margin:0 0 2px; }
+    table { display:block; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    th, td { padding:9px 13px; }
+    th:first-child, td:first-child { white-space:nowrap; }
+    th:not(:first-child), td:not(:first-child) { min-width:15em; }
+    table code { font-size:11px; padding:1px 4px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="page-header">
+  <h1>E4-1-c-5 : Ubuntu 완료 보고 · 설치 중 오류 보고 <span class="v2-badge">E4-1-c</span></h1>
+  <div class="meta">
+    <span><strong>슬라이스</strong> E4-1-c-5 (feature)</span>
+    <span><strong>Notion</strong> <a href="https://app.notion.com/p/420ef0e868f981e4818fd1815bccfd82">단계 페이지</a></span>
+    <span><strong>상위</strong> <a href="https://app.notion.com/p/420ef0e868f981478340ed7315583851">E4-1-c</a></span>
+    <span><strong>앞 단계 plan</strong> <a href="26-11-28_21-02-04_E4-1-c-4_plan.html">E4-1-c-4</a></span>
+    <span><strong>scope</strong> Ubuntu 첫 부팅 보고로 SUCCEEDED, 설치 중 오류는 그 자리에서 실패로 닫는다</span>
+    <span><strong>생성</strong> 2026-11-28 21:25 KST</span>
+    <span><strong>CP1</strong> 사용자 승인 대기 (무중단 지시로 질문은 권장안 채택)</span>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc">
+    <strong>목차</strong>
+    <ol id="toc-list">
+      <li><a href="#s1">§1 현재 상태</a></li>
+      <li><a href="#s2">§2 요구 + 비목표</a></li>
+      <li><a href="#s2-preview" class="preview">🎬 미리보기 (라이브 데모)</a></li>
+      <li><a href="#s3">§3 흐름 + 외부 계약</a></li>
+      <li><a href="#s4">§4 서버 코드 모양</a></li>
+      <li><a href="#s5">§5 12단계 + CP</a></li>
+      <li><a href="#s6">§6 테스트</a></li>
+      <li><a href="#s7">§7 예외</a></li>
+      <li><a href="#s8">§8 결정 · 잔존 · 질문</a></li>
+      <li><a href="#s9">§9 CP5 검증 계획</a></li>
+      <li><a href="#s10">§10 Critical Files</a></li>
+      <li><a href="#s11">§11 다음 마일스톤</a></li>
+    </ol>
+    <div class="toc-actions">
+      <button id="btn-expand">전부 펴기</button>
+      <button id="btn-collapse">전부 접기</button>
+    </div>
+  </nav>
+
+  <main>
+    <input type="text" class="filter-box" placeholder="섹션 / 단어 검색 …" id="filter">
+
+    <details class="section" id="s1" open>
+      <summary>§1. 현재 상태 (실측)</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>자리</th><th>지금</th><th>이 단계</th></tr></thead>
+          <tbody>
+            <tr><td>RHEL 첫 부팅 보고</td><td>kickstart <code>%post</code> 가 <code>/etc/spv/report.env</code> · <code>/usr/local/sbin/spv-report</code>(자원 <code>kickstart/spv-report.sh</code>) · <code>spv-report.service</code> 를 심고, 첫 부팅에 <code>POST /api/pxe/v1/agent/rhel/complete</code>(게스트 토큰). <code>RhelInstallCompletionService</code>(공용 기반 <code>OsInstallCompletionService</code>)가 행을 SUCCEEDED 로 닫고 디스크 · 시스템 UUID 를 대조한다(b-5)</td><td>Ubuntu 가 같은 스크립트 · 유닛 · 완료 처리를 쓴다</td></tr>
+            <tr><td>보고 재료 이름</td><td><code>FirstBootReport</code>(보고 주소 고정 <code>/agent/rhel/complete</code>) · <code>FirstBootReportAssets</code> 가 <code>rhel.kickstart</code> 패키지, 완료 요청 <code>RhelInstallCompletionRequest</code>, 완료 사실 <code>RhelInstallLedger.RhelCompletion</code> · <code>closeSucceeded</code> · <code>completionOf</code></td><td>계열 공통 이름으로 옮긴다</td></tr>
+            <tr><td>Ubuntu</td><td>c-4 설치기가 서빙 · 착수까지. 완료 보고가 없어 성공한 설치도 시한(60m + 30m)이 INSTALL_TIMEOUT 으로 닫는다(c-4 D10)</td><td>첫 부팅 보고로 SUCCEEDED</td></tr>
+            <tr><td>설치 중 실패</td><td>RHEL · Ubuntu 모두 설치 프로그램이 멈추면 시한이 지나야 실패로 닫힌다. 토론 Q10: Ubuntu 에서 오류 보고 창구를 지금 만들고(계열 공통 모양), Ubuntu 뒤 E4-1-b 아래 새 단계로 RHEL %onerror 에 붙인다</td><td>Ubuntu error-commands → 오류 보고 창구</td></tr>
+            <tr><td>보고 스크립트의 계열 의존</td><td><code>spv-report.sh</code> 는 os-release · lsblk · curl 로 배포판 무관, OS 설정 관측(<code>getenforce</code> · <code>rpm -q</code>)만 RHEL 전용이고 정의서에 OS 설정이 있을 때만 돈다</td><td>c-5 는 손대지 않음(c-6 이 Ubuntu 관측)</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <details class="section" id="s2" open>
+      <summary>§2. 요구사항 + 비목표</summary>
+      <div class="body">
+        <ol>
+          <li><b>R1</b> Ubuntu 설치가 끝나 첫 부팅하면 RHEL 과 같은 보고를 보내고, 서버가 같은 규칙으로 행을 닫는다(토론 Q5: spv-report 를 late-commands 로 심어 같은 흐름 재사용).</li>
+          <li><b>R2</b> 설치 프로그램이 오류로 멈추면 그 자리에서 서버에 한 번 알리고, 서버는 시한을 기다리지 않고 설치 단계를 실패로 닫는다(Q10). 창구 모양은 RHEL 이 그대로 쓸 수 있게 계열 공통이다.</li>
+          <li><b>R3</b> 서버 상세 카드에 Ubuntu 설치 결과(OS · 커널 · 호스트명 · 루트 디스크 대조 · 대상 서버 대조)와 오류 보고 실패 문구를 보인다.</li>
+        </ol>
+        <div class="callout warn"><b>비 목표</b> :
+          <ul>
+            <li>RHEL %onerror 연결: Ubuntu 뒤 E4-1-b 아래 새 단계가 같은 오류 창구에 붙인다.</li>
+            <li>Ubuntu OS 설정 관측: c-6.</li>
+            <li>설치 진행률(reporting webhook): Q10 대안 c 로 탈락했다.</li>
+          </ul>
+        </div>
+      </div>
+    </details>
+
+    <details class="section preview" id="s2-preview" open>
+      <summary>🎬 미리보기 : Ubuntu 설치 사이클 한 대</summary>
+      <div class="body">
+        <p>서버 한 대의 Ubuntu 설치 사이클을 돌린다. 동작 버튼으로 착수 · 설치 성공 · 첫 부팅 보고 · 설치 중 오류를 일으키고, 보고에 실을 rootDisk · systemUuid 를 바꾸면 결과 쪽의 원장 행, HTTP 응답, 서버 상세 카드, 다음 /boot 응답이 바뀐다. 막힌 버튼은 마우스를 올리면 이유가 보인다. 프리셋은 처음부터 다시 돌린다.</p>
+
+        <div class="ux-wrap">
+          <div class="ux-toolbar" id="demo-presets">
+            <span class="group-label">프리셋 :</span>
+            <button class="n-demo-btn" onclick="demoPreset(1)">1 정상 완료</button>
+            <button class="n-demo-btn" onclick="demoPreset(2)">2 디스크 어긋남</button>
+            <button class="n-demo-btn" onclick="demoPreset(3)">3 중복 보고</button>
+            <button class="n-demo-btn" onclick="demoPreset(4)">4 설치 중 오류</button>
+            <button class="n-demo-btn" onclick="demoPreset(5)">5 오류 뒤 보고</button>
+          </div>
+          <div class="split-grid">
+            <div class="split-card">
+              <h4>조작</h4>
+              <div class="ux-toolbar">
+                <span class="group-label">동작 :</span>
+                <span id="demo-actions"></span>
+              </div>
+              <div class="ux-toolbar">
+                <span class="group-label">보고 rootDisk :</span>
+                <button class="seg" data-disk="same" onclick="demoSetDisk('same')">같음</button>
+                <button class="seg" data-disk="diff" onclick="demoSetDisk('diff')">다름</button>
+                <button class="seg" data-disk="blank" onclick="demoSetDisk('blank')">비움</button>
+              </div>
+              <div class="ux-toolbar">
+                <span class="group-label">보고 systemUuid :</span>
+                <button class="seg" data-uuid="same" onclick="demoSetUuid('same')">같음</button>
+                <button class="seg" data-uuid="diff" onclick="demoSetUuid('diff')">다름</button>
+                <button class="seg" data-uuid="blank" onclick="demoSetUuid('blank')">비움</button>
+              </div>
+              <div class="ux-caps" id="demo-caps"></div>
+              <div class="ux-message" id="demo-message"></div>
+            </div>
+            <div class="split-card">
+              <h4>결과</h4>
+              <div class="ux-row"><strong>원장 행</strong><span class="label" id="demo-row"></span><span class="badge" id="demo-row-badge"></span></div>
+              <div class="ux-row"><strong>진행</strong><span class="label" id="demo-progress"></span></div>
+              <div class="ux-row"><strong>HTTP 응답</strong><span class="label" id="demo-http"></span><span class="badge" id="demo-http-badge"></span></div>
+              <div id="demo-card"></div>
+              <div class="ux-row"><strong>다음 /boot</strong><span class="label" id="demo-boot"></span></div>
+            </div>
+          </div>
+        </div>
+        <div class="callout success"><b>드리프트 0</b> : 데모의 판정은 §4 서버 코드와 같다. 행 상태별 응답은 공용 기반 규칙(D9), 대조는 <code>InstallConfirmation.matching</code>(대소문자 · 앞뒤 공백 무시, 한쪽이 비면 미보고)이다. 설치 OS · 커널 · 호스트명 · 디스크 · UUID 값은 예시다.</div>
+      </div>
+    </details>
+
+    <details class="section" id="s3" open>
+      <summary>§3. 흐름 + 외부 계약</summary>
+      <div class="body">
+        <h4>성공 흐름</h4>
+        <div class="seq">
+          <div class="actor a1">subiquity(설치 프로그램)</div><div class="actor a2">설치된 Ubuntu(첫 부팅)</div><div class="actor a3">앱 보고 창구</div><div class="actor a4">원장 / 카드</div>
+          <div class="step a1">late-commands 가 <code>/target</code> 에 report.env · spv-report · 유닛을 쓴다</div><div class="step a2"></div><div class="step a3"></div><div class="step a4"></div>
+          <div class="step a1"><code>curtin in-target -- systemctl enable spv-report.service</code> → 재부팅</div><div class="step a2"></div><div class="step a3"></div><div class="step a4"></div>
+          <div class="step a1"></div><div class="step a2">첫 부팅 유닛이 <code>POST /api/pxe/v1/agent/ubuntu/complete</code></div><div class="step a3"></div><div class="step a4"></div>
+          <div class="step a1"></div><div class="step a2"></div><div class="step a3">200 <code>{closed:true}</code></div><div class="step a4">행 SUCCEEDED · 토큰 회수 · 트리 반납 · 커서 전진</div>
+          <div class="step a1"></div><div class="step a2"></div><div class="step a3"></div><div class="step a4">카드에 설치 결과</div>
+        </div>
+        <h4>설치 중 실패 흐름</h4>
+        <div class="seq">
+          <div class="actor a1">subiquity(설치 프로그램)</div><div class="actor a2">설치된 Ubuntu(첫 부팅)</div><div class="actor a3">앱 보고 창구</div><div class="actor a4">원장 / 카드</div>
+          <div class="step a1">설치 중 오류 → error-commands 실행</div><div class="step a2"></div><div class="step a3"></div><div class="step a4"></div>
+          <div class="step a1"><code>POST /api/pxe/v1/agent/ubuntu/install-failed</code>(게스트 토큰, 로그 끝 몇 줄)</div><div class="step a2"></div><div class="step a3">200 <code>{closed:true}</code></div><div class="step a4">행 FAILED(사유 INSTALLER_ERROR) · 진행 실패 · 뒷정리</div>
+          <div class="step a1"></div><div class="step a2"></div><div class="step a3"></div><div class="step a4">카드 실패 문구. 다음 PXE 는 실패 안내</div>
+        </div>
+
+        <h4>외부 계약 (게스트 요청, 확정)</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>#</th><th>메서드</th><th>경로</th><th>인증</th><th>바디</th><th>응답</th><th>근거</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td>POST</td><td><code>/api/pxe/v1/agent/ubuntu/complete</code></td><td><code>X-Guest-Token</code>(게스트 체인)</td><td>RHEL 과 같은 JSON: osId · osVersion · osPrettyName · kernel(필수) · hostname · rootDisk · systemUuid · osSetting(c-6)</td><td>200 <code>{closed:true|false}</code> / 400 / 401 / 409</td><td><span class="chip fact">실측</span> RHEL b-5 창구와 같은 계약(b-5 CP5 하네스)</td></tr>
+            <tr><td>2</td><td>POST</td><td><code>/api/pxe/v1/agent/ubuntu/install-failed</code></td><td>같음</td><td><code>{"stage": "&lt;설치 프로그램이 알린 단계, 비어도 됨&gt;", "logTail": "&lt;로그 끝, 최대 4,000 자&gt;"}</code></td><td>200 <code>{closed:true|false}</code>(이미 닫힌 행이면 false) / 400 / 401 / 409</td><td><span class="chip guess">추정</span> 새 계약. error-commands 동작은 subiquity autoinstall 레퍼런스(T3)</td></tr>
+          </tbody>
+        </table></div>
+        <div class="callout warn"><b>추정 · T3 확인</b> (<code>docs/T3-checklist.md</code>, CP7 실기) :
+          <ul>
+            <li>error-commands 실행 시점 · 그때의 망 상태 · 설치 프로그램 환경(live server)에 curl 이 있는지.</li>
+            <li>late-commands 의 <code>curtin in-target -- systemctl enable</code> 이 유닛을 실제로 켜는지.</li>
+            <li>첫 부팅 보고가 망보다 먼저 돌아도 재시도하는지(b-5 스크립트 동작).</li>
+          </ul>
+        </div>
+      </div>
+    </details>
+
+    <details class="section" id="s4" open>
+      <summary>§4. 서버 코드 모양 (J1 ~ J5)</summary>
+      <div class="body">
+        <h4>J1 공통 이름으로 옮기기</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>지금</th><th>옮긴 뒤</th><th>바뀌는 점</th></tr></thead>
+          <tbody>
+            <tr><td><code>rhel.kickstart.FirstBootReport</code></td><td><code>osinstall.firstboot.FirstBootReport</code></td><td>보고 주소를 계열이 넘긴다(<code>of(baseUrl, reportPath, …)</code>). RHEL <code>/api/pxe/v1/agent/rhel/complete</code>, Ubuntu <code>/api/pxe/v1/agent/ubuntu/complete</code></td></tr>
+            <tr><td><code>rhel.kickstart.FirstBootReportAssets</code></td><td><code>osinstall.firstboot.FirstBootReportAssets</code>(public)</td><td>자원 경로는 그대로 <code>kickstart/spv-report.sh</code> · <code>kickstart/spv-report.service</code></td></tr>
+            <tr><td><code>RhelInstallCompletionRequest</code></td><td><code>LinuxInstallCompletionRequest</code></td><td>필드 그대로</td></tr>
+            <tr><td><code>RhelInstallLedger.RhelCompletion</code> · <code>closeSucceeded</code> · <code>completionOf</code></td><td><code>LinuxInstallLedger.LinuxCompletion</code> · 같은 메서드</td><td>RHEL 원장은 출처만 남는다</td></tr>
+            <tr><td><code>RhelInstallCompletionService</code> 의 <code>close</code> · <code>afterClosed</code></td><td><code>LinuxInstallCompletionService</code>(추상, 공용 기반 상속)</td><td>RHEL 은 <code>afterAdvanced</code>(OS 설정 판정)만, Ubuntu 는 더하는 것이 없다(c-6 이 채움)</td></tr>
+          </tbody>
+        </table></div>
+<pre data-lang="java"><span class="tok-kw">public</span> <span class="tok-kw">abstract</span> <span class="tok-kw">class</span> <span class="tok-type">LinuxInstallCompletionService</span> <span class="tok-kw">extends</span> <span class="tok-type">OsInstallCompletionService</span>&lt;<span class="tok-type">LinuxInstallCompletionRequest</span>&gt; {
+    <span class="tok-kw">private</span> <span class="tok-kw">final</span> <span class="tok-type">LinuxInstallLedger</span> ledger;
+    <span class="tok-kw">private</span> <span class="tok-kw">final</span> <span class="tok-type">LinuxTreeInstaller</span>&lt;?, ?&gt; installer;
+    <span class="tok-ann">@Override</span>
+    <span class="tok-kw">protected</span> <span class="tok-type">String</span> close(<span class="tok-type">GuestServer</span> server, <span class="tok-type">ProvisioningHistory</span> row, <span class="tok-type">LinuxInstallCompletionRequest</span> report, <span class="tok-type">LocalDateTime</span> now) {
+        <span class="tok-type">InstallConfirmation</span> disk = <span class="tok-type">InstallConfirmation</span>.matching(ledger.targetDiskOf(row), report.rootDisk());
+        <span class="tok-type">InstallConfirmation</span> identity = <span class="tok-type">InstallConfirmation</span>.matching(server.getSystemUUID().toString(), report.systemUuid());
+        ledger.closeSucceeded(row, <span class="tok-type">LinuxCompletion</span>.of(report, disk, identity), now);
+        <span class="tok-kw">return</span> <span class="tok-str">"os="</span> + report.osPrettyName() + <span class="tok-str">", kernel="</span> + report.kernel() + <span class="tok-str">", disk="</span> + disk + <span class="tok-str">", identity="</span> + identity;
+    }
+    <span class="tok-ann">@Override</span>
+    <span class="tok-kw">protected</span> <span class="tok-kw">void</span> afterClosed(<span class="tok-type">GuestServer</span> server, <span class="tok-type">ProvisioningHistory</span> row) {
+        installer.releaseAfterCompletion(server, row);
+    }
+}</pre>
+
+        <h4>J2 autoinstall 에 보고 유닛 심기 (c-3 렌더러에 더함, late-commands 끝)</h4>
+<pre data-lang="yaml">late-commands:
+  # … c-3 의 사용자 · adjtime 명령 뒤
+  - sh -c 'mkdir -p /target/usr/local/sbin /target/etc/spv /target/etc/systemd/system &amp;&amp; chmod 0700 /target/etc/spv'
+  - sh -c 'echo &lt;base64 report.env&gt; | base64 -d &gt; /target/etc/spv/report.env &amp;&amp; chmod 0600 /target/etc/spv/report.env'
+  - sh -c 'echo &lt;base64 spv-report.sh&gt; | base64 -d &gt; /target/usr/local/sbin/spv-report &amp;&amp; chmod 0700 /target/usr/local/sbin/spv-report'
+  - sh -c 'echo &lt;base64 spv-report.service&gt; | base64 -d &gt; /target/etc/systemd/system/spv-report.service &amp;&amp; chmod 0644 /target/etc/systemd/system/spv-report.service'
+  - curtin in-target -- /usr/local/sbin/spv-report banner
+  - curtin in-target -- systemctl enable spv-report.service
+error-commands:
+  - sh -c '&lt;로그 끝을 모아 install-failed 로 보내는 한 줄, curl 이 없으면 wget&gt;'</pre>
+        <p>base64 로 실어 어떤 글자가 있어도 YAML · 셸 따옴표가 깨지지 않는다(kickstart 가 heredoc 으로 싣는 것과 같은 목적). report.env 값은 kickstart 와 같다(보고 주소 · 게스트 토큰 · 기대 UUID · 시리얼 · 상세 주소).</p>
+
+        <h4>J3 오류 보고 (계열 공통)</h4>
+<pre data-lang="java"><span class="tok-kw">public</span> <span class="tok-kw">record</span> <span class="tok-type">OsInstallErrorReport</span>(
+        <span class="tok-ann">@Size</span>(max = 64, message = <span class="tok-str">"stage 는 64자 이내여야 합니다."</span>) <span class="tok-type">String</span> stage,
+        <span class="tok-ann">@Size</span>(max = 4000, message = <span class="tok-str">"logTail 은 4000자 이내여야 합니다."</span>) <span class="tok-type">String</span> logTail) {
+}
+
+<span class="tok-com">// OsInstallFailure 에 상수 하나</span>
+<span class="tok-com">/** 설치 프로그램이 오류를 보고했다(Ubuntu error-commands, 뒤에 RHEL %onerror). */</span>
+INSTALLER_ERROR,
+
+<span class="tok-kw">public</span> <span class="tok-kw">class</span> <span class="tok-type">LinuxInstallErrorReportService</span> {   <span class="tok-com">// 계열마다 빈(설치기 · 원장)</span>
+    <span class="tok-com">/** 열린 서빙 행을 INSTALLER_ERROR 로 닫고 진행을 실패로, 토큰 회수 · 트리 반납. 이미 닫혔으면 closed=false. */</span>
+    <span class="tok-kw">public</span> <span class="tok-type">OsInstallCompletionResponse</span> report(<span class="tok-type">GuestPrincipal</span> guest, <span class="tok-type">OsInstallErrorReport</span> report) { … }
+}</pre>
+        <p>화면 문구(실패 사유)는 "설치 프로그램이 오류로 멈췄습니다. 서버의 설치 로그를 확인해야 합니다." 이다. 로그 끝은 원장 meta <code>installerLog</code> 에 남긴다. 카드에는 문구만 보이고, 로그 표시 화면은 후속 후보다.</p>
+
+        <h4>J4 보고 창구</h4>
+<pre data-lang="java"><span class="tok-ann">@RestController</span>
+<span class="tok-ann">@RequestMapping</span>(<span class="tok-str">"/api/pxe/v1/agent/ubuntu"</span>)
+<span class="tok-kw">public</span> <span class="tok-kw">class</span> <span class="tok-type">UbuntuInstallReportRestController</span> {
+    <span class="tok-ann">@PostMapping</span>(<span class="tok-str">"/complete"</span>) <span class="tok-kw">public</span> <span class="tok-type">OsInstallCompletionResponse</span> complete(<span class="tok-ann">@CurrentGuest</span> <span class="tok-type">GuestPrincipal</span> guest, <span class="tok-ann">@Valid</span> <span class="tok-ann">@RequestBody</span> <span class="tok-type">LinuxInstallCompletionRequest</span> request) { … }
+    <span class="tok-ann">@PostMapping</span>(<span class="tok-str">"/install-failed"</span>) <span class="tok-kw">public</span> <span class="tok-type">OsInstallCompletionResponse</span> installFailed(<span class="tok-ann">@CurrentGuest</span> <span class="tok-type">GuestPrincipal</span> guest, <span class="tok-ann">@Valid</span> <span class="tok-ann">@RequestBody</span> <span class="tok-type">OsInstallErrorReport</span> request) { … }
+}</pre>
+
+        <h4>J5 카드</h4>
+        <p><code>UbuntuInstallCardAssembler.resultOf</code> 가 공통 <code>LinuxInstallLedger.completionOf</code> 를 읽는다. c-4 에서는 empty 였다.</p>
+      </div>
+    </details>
+
+    <details class="section" id="s5">
+      <summary>§5. 수직 슬라이스 12 단계 + CP 묶음</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>Step</th><th>산출물</th><th>CP</th><th>경계</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td>plan html (본 문서)</td><td><span class="chip cp1">CP1</span></td><td>승인</td></tr>
+            <tr><td>2~5</td><td>컨트롤러(Ubuntu 보고 창구 둘) · DTO(<code>LinuxInstallCompletionRequest</code>, <code>OsInstallErrorReport</code>) · 서비스(<code>LinuxInstallCompletionService</code>, <code>LinuxInstallErrorReportService</code>)</td><td><span class="chip cp2">CP2</span></td><td>보고</td></tr>
+            <tr><td>6~7</td><td>없음</td><td><span class="chip cp3">CP3</span></td><td>N/A</td></tr>
+            <tr><td>8~9</td><td>서비스 본체 · 테스트, 규약 검사 포함 전체 테스트 green. DDL 없음(원장 meta)</td><td><span class="chip cp4">CP4</span></td><td>승인 (main + 테스트 코드)</td></tr>
+            <tr><td>10</td><td>하네스(모의 게스트 complete · install-failed) + 서버 상세 카드 화면</td><td><span class="chip cp5">CP5</span></td><td>보고 (검수는 CP6)</td></tr>
+            <tr><td>11</td><td>report html</td><td><span class="chip cp6">CP6</span></td><td>승인</td></tr>
+            <tr><td>12</td><td>실기</td><td><span class="chip cp7">CP7</span></td><td>승인</td></tr>
+          </tbody>
+        </table></div>
+        <div class="callout">승인 게이트는 CP1 · CP4 · CP6 · CP7 넷이다. 무중단 구간은 CP1 승인에서 CP4 게이트 지점까지, CP4 승인에서 CP6 제출까지 둘이다. E 단계 예외로 CP5 는 브라우저 대신 하네스를 쓰고, 화면이 딸린 서버 상세 카드만 브라우저로 본다.</div>
+      </div>
+    </details>
+
+    <details class="section" id="s6">
+      <summary>§6. Step 8 테스트</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>#</th><th>대상</th><th>확인</th></tr></thead>
+          <tbody>
+            <tr><td>T1</td><td>렌더러</td><td>late-commands 끝에 보고 유닛 6 줄(base64 가 원문으로 풀리는지 테스트에서 디코드), error-commands 한 줄. c-3 골든 갱신</td></tr>
+            <tr><td>T2</td><td><code>UbuntuInstallCompletionService</code>(공통 기반)</td><td>closed true · 중복 false · 디스크 · 신원 대조 · 뒷정리 호출</td></tr>
+            <tr><td>T3</td><td><code>LinuxInstallErrorReportService</code></td><td>열린 행 → FAILED INSTALLER_ERROR · 진행 실패 · 뒷정리, 닫힌 행 → false, 로그 4,000 자 상한</td></tr>
+            <tr><td>T4</td><td><code>UbuntuInstallReportRestControllerTest</code></td><td>200 · 400(kernel 빈 값 · logTail 초과) · 409, <code>GuestChainSecurityTest</code> 401</td></tr>
+            <tr><td>T5</td><td>공통화 회귀</td><td>RHEL 완료 보고 · 카드 · 원장 · 서빙 · kickstart 골든 · <code>rhel-install-cycle.sh complete</code></td></tr>
+            <tr><td>T6</td><td>CH11</td><td>규약 검사 green</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <details class="section" id="s7">
+      <summary>§7. 예외 계층</summary>
+      <div class="body">
+        <div class="callout">새 예외 클래스는 없다. 409 는 기존 상태 예외를 그대로 쓴다. 400 은 <code>@Valid</code>(kernel 빈 값 · logTail 4,000 자 초과), 401 은 게스트 체인(토큰 없음)이 낸다.</div>
+      </div>
+    </details>
+
+    <details class="section" id="s8" open>
+      <summary>§8. 결정 · 잔존 · 질문</summary>
+      <div class="body">
+        <h4>설계 결정</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>#</th><th>채택</th><th>비채택</th><th>탈락 사유</th></tr></thead>
+          <tbody>
+            <tr><td>D1</td><td>완료 보고 = RHEL 과 같은 스크립트 · 유닛 · 계약 · 완료 처리, 창구 경로만 계열별(<code>/agent/ubuntu/complete</code>)</td><td>계열 공통 경로 하나(<code>/agent/linux/complete</code>)로 서버가 열린 행의 계열을 찾아 나눔</td><td>Windows · RHEL 이 계열마다 창구 하나를 두는 지금 구조와 어긋나고 분배 분기가 생긴다</td></tr>
+            <tr><td>D2</td><td>보고 재료 · 요청 · 완료 사실 · 완료 처리를 계열 공통으로 옮긴다(J1)</td><td>Ubuntu 쪽 복제</td><td>-</td></tr>
+            <tr><td>D3</td><td>late-commands 에서 base64 로 <code>/target</code> 에 쓰고 <code>curtin in-target -- systemctl enable</code></td><td>① user-data 의 cloud-init write_files ② heredoc</td><td>① 첫 부팅 때 cloud-init 이 쓰므로 유닛 등록 시점이 엇갈린다(토론 Q9 와 같은 이유) ② YAML 문자열 안의 여러 줄 heredoc 은 들여쓰기에 깨지기 쉽다</td></tr>
+            <tr><td>D4</td><td>error-commands 가 로그 끝(subiquity 서버 로그 · curtin 로그 끝 40 줄)을 실어 한 번 보낸다. 서버는 열린 행을 INSTALLER_ERROR 로 닫는다</td><td>(a) 시한만 (c) reporting webhook 으로 모든 진행 사건</td><td>(a) 토론 Q10 에서 사용자가 지금 만들기로 정했다 (c) 범위가 커진다</td></tr>
+            <tr><td>D5</td><td>계열 공통 <code>OsInstallErrorReport</code> + 공통 서비스, 경로만 계열별(<code>/agent/&lt;계열&gt;/install-failed</code>). RHEL %onerror 는 같은 서비스에 경로 하나를 더하면 된다</td><td>-</td><td>-</td></tr>
+            <tr><td>D6</td><td>로그 끝 = 원장 meta <code>installerLog</code>(4,000 자 상한), 화면에는 사유 문구만</td><td>카드에 로그 표시</td><td>화면 설계가 필요해 후속 후보</td></tr>
+            <tr><td>D7</td><td>error-commands 의 전송 도구 = curl, 없으면 wget. live server 에 curl 이 있는지는 T3</td><td>-</td><td>-</td></tr>
+            <tr><td>D8</td><td>보안: report.env 와 error-commands 에 게스트 토큰이 실린다. user-data 는 설치 중에만 서빙되고(c-4), 설치된 OS 의 <code>/etc/spv</code> 는 보고 뒤 스크립트가 지운다(b-5 동작 그대로)</td><td>-</td><td>-</td></tr>
+            <tr><td>D9</td><td>중복 보고: 이미 닫힌 행에 오면 200 closed=false(no-op), 다른 phase 면 409(공용 기반 규칙 그대로)</td><td>-</td><td>-</td></tr>
+          </tbody>
+        </table></div>
+
+        <div class="callout warn"><b>잔존</b> : RHEL %onerror 는 아직이라 RHEL 의 설치 중 실패는 계속 시한이 닫는다. Ubuntu 뒤 E4-1-b 아래 새 단계가 받는다.</div>
+
+        <h4>질문 (무중단 지시로 권장안 채택)</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>#</th><th>질문</th><th>권장</th><th>대안</th><th>처리</th></tr></thead>
+          <tbody>
+            <tr><td>Q27</td><td>오류 보고에 실을 로그 양</td><td>끝 40 줄, 서버 4,000 자 상한</td><td>로그 파일 전체 업로드(창구가 커지고 저장 자리가 필요)</td><td><span class="chip new">권장안 채택</span></td></tr>
+            <tr><td>Q28</td><td>오류 보고를 받은 뒤 서버를 어떻게 둘까</td><td>바로 실패로 닫는다(운영자가 재시도를 고른다)</td><td>재시도 1 회 자동(실패 원인이 같으면 같은 결과)</td><td><span class="chip new">권장안 채택</span></td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <details class="section" id="s9">
+      <summary>§9. CP5 검증 계획 (하네스 + 화면)</summary>
+      <div class="body">
+        <p><code>ubuntu-install-cycle.sh</code> 에 <code>complete</code> · <code>report</code> · <code>failed</code> 모드를 더한다. RHEL 하네스의 report · complete 는 공통 함수로 뺀다.</p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>#</th><th>조작</th><th>기대</th></tr></thead>
+          <tbody>
+            <tr><td>A1</td><td>착수한 게스트로 <code>complete</code>, 한 번 더</td><td>200 closed true, 다시 closed false</td></tr>
+            <tr><td>A2</td><td>서버 상세 카드</td><td>설치 결과 표(설치 OS · 커널 · 호스트명 · 루트 디스크 · 대상 서버)</td></tr>
+            <tr><td>A3</td><td>user-data 의 late-commands 보고 유닛 줄</td><td>base64 를 풀면 스크립트 원문(하네스가 디코드)</td></tr>
+            <tr><td>A4</td><td>다른 게스트로 <code>failed</code>(logTail 포함)</td><td>200 closed true, 카드 실패 문구, 원장 meta installerLog, 다음 /boot 실패 안내</td></tr>
+            <tr><td>A5</td><td>RHEL 회귀 <code>rhel-install-cycle.sh complete</code></td><td>RHEL 완료 보고가 그대로 돈다</td></tr>
+            <tr><td>B1</td><td>실패 뒤 <code>complete</code></td><td>409</td></tr>
+            <tr><td>B2</td><td>kernel 빈 보고</td><td>400</td></tr>
+            <tr><td>B3</td><td>토큰 없이</td><td>401</td></tr>
+            <tr><td>B4</td><td>logTail 4,001 자</td><td>400</td></tr>
+            <tr><td>C1</td><td>design-audit 서버 상세</td><td>1440 · 1024 · 360</td></tr>
+            <tr><td>C2</td><td>실패 문구</td><td>다음 할 일을 알려 주는가</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <details class="section" id="s10">
+      <summary>§10. Critical Files</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>분류</th><th>파일</th><th>변경</th></tr></thead>
+          <tbody>
+            <tr><td><span class="chip move">옮김</span></td><td><code>osinstall/firstboot/FirstBootReport</code> · <code>FirstBootReportAssets</code></td><td><code>rhel.kickstart</code> 에서 옮기고 보고 주소를 계열이 넘긴다</td></tr>
+            <tr><td><span class="chip move">이름 바꿈</span></td><td><code>dto/request/LinuxInstallCompletionRequest</code></td><td><code>RhelInstallCompletionRequest</code> 에서, 필드 그대로</td></tr>
+            <tr><td><span class="chip new">신규</span></td><td><code>osinstall/LinuxInstallCompletionService</code> · <code>LinuxInstallErrorReportService</code></td><td>공통 완료 처리 · 오류 보고 처리</td></tr>
+            <tr><td><span class="chip new">신규</span></td><td><code>OsInstallErrorReport</code></td><td>stage · logTail</td></tr>
+            <tr><td><span class="chip new">신규</span></td><td><code>ubuntu/UbuntuInstallCompletionService</code> · <code>UbuntuInstallErrorReportService</code></td><td>Ubuntu 계열 빈</td></tr>
+            <tr><td><span class="chip new">신규</span></td><td><code>controller/UbuntuInstallReportRestController</code></td><td>complete · install-failed</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>RhelInstallCompletionService</code> · <code>RhelInstallLedger</code> · <code>LinuxInstallLedger</code></td><td>J1 공통화</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>OsInstallFailure</code></td><td><code>INSTALLER_ERROR</code></td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>UbuntuAutoinstallRenderer</code></td><td>J2 late-commands · error-commands</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>UbuntuInstaller</code> · <code>RhelInstaller</code> · <code>KickstartRenderer</code></td><td>J1 공통화</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>UbuntuInstallCardAssembler</code></td><td>J5</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td>골든 · 하네스 · <code>messages</code></td><td>c-3 골든 갱신, <code>ubuntu-install-cycle.sh</code> 모드, 실패 문구가 화면 문구면 messages</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <details class="section" id="s11">
+      <summary>§11. 다음 마일스톤</summary>
+      <div class="body">
+        <ul class="check-list" data-storage="E4-1-c-5-milestone">
+          <li><label><input type="checkbox" data-key="cp4"> <span>CP4 : 서비스 본체 · 테스트, 규약 검사 포함 전체 테스트 green</span></label></li>
+          <li><label><input type="checkbox" data-key="cp5"> <span>CP5 : 하네스 A1 ~ A5 · B1 ~ B4 · 카드 화면 C1 ~ C2</span></label></li>
+          <li><label><input type="checkbox" data-key="cp6"> <span>CP6 : report html</span></label></li>
+          <li><label><input type="checkbox" data-key="c6"> <span>c-6 OS 설정(Ubuntu 관측 dpkg-query 포함)</span></label></li>
+          <li><label><input type="checkbox" data-key="rhel-onerror"> <span>Ubuntu 뒤 E4-1-b 새 단계 : RHEL %onerror (같은 오류 창구)</span></label></li>
+        </ul>
+      </div>
+    </details>
+
+  </main>
+</div>
+
+<script>
+  // ① ToC 클릭 → 해당 섹션 펼치고 부드럽게 스크롤
+  document.querySelectorAll('nav.toc a').forEach(a => {
+    a.addEventListener('click', e => {
+      const href = a.getAttribute('href');
+      if (!href || !href.startsWith('#')) return;
+      e.preventDefault();
+      const target = document.querySelector(href);
+      if (!target) return;
+      target.open = true;
+      window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - 108, behavior: 'smooth' });
+    });
+  });
+  // ② 전부 펴기 / 접기
+  document.getElementById('btn-expand').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = true));
+  document.getElementById('btn-collapse').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = false));
+  // ③ filter
+  document.getElementById('filter').addEventListener('input', e => {
+    const q = e.target.value.trim().toLowerCase();
+    document.querySelectorAll('details.section').forEach(d => {
+      if (!q) { d.classList.remove('hidden'); return; }
+      if (d.textContent.toLowerCase().includes(q)) { d.classList.remove('hidden'); d.open = true; }
+      else d.classList.add('hidden');
+    });
+  });
+  // ④ check-list localStorage
+  document.querySelectorAll('ul.check-list').forEach(ul => {
+    const key = ul.dataset.storage;
+    let stored = {};
+    try { stored = JSON.parse(localStorage.getItem(key) || '{}'); } catch (err) { stored = {}; }
+    ul.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      cb.checked = !!stored[cb.dataset.key];
+      cb.closest('label').classList.toggle('done', cb.checked);
+      cb.addEventListener('change', () => {
+        stored[cb.dataset.key] = cb.checked;
+        try { localStorage.setItem(key, JSON.stringify(stored)); } catch (err) { /* 저장 불가 환경 */ }
+        cb.closest('label').classList.toggle('done', cb.checked);
+      });
+    });
+  });
+
+  // 🎬 데모: 판정은 공용 기반 행 상태 규칙(D9)과 InstallConfirmation.matching 을 그대로 옮긴다.
+  const DEMO_V = {
+    servedDisk: '/dev/sda', otherDisk: '/dev/sdb',
+    uuid: '4c4c4544-0031-3510-8048-b4c04f4e3432', otherUuid: '4c4c4544-0031-3510-8048-b4c04f4e9999',
+    os: 'Ubuntu 24.04.1 LTS', kernel: '6.8.0-generic', host: 'spv-guest',
+    failText: '설치 프로그램이 오류로 멈췄습니다. 서버의 설치 로그를 확인해야 합니다.'
+  };
+  const DEMO_CONF = { CONFIRMED: ['일치', 'on'], MISMATCH: ['불일치', 'del'], UNREPORTED: ['미보고', 'off'] };
+  const DEMO_TIPS = {
+    start: '이미 착수했다. 프리셋을 누르면 처음부터 다시 돈다.',
+    installing: '설치가 진행 중일 때만 누를 수 있다.',
+    complete: '설치가 끝나 재부팅해야 첫 부팅 유닛이 보고한다.',
+    again: '아직 보낸 보고가 없다.'
+  };
+  let demo = null;
+
+  function demoInit(disk, uuid) {
+    demo = { row: null, stage: 'idle', disk: disk, uuid: uuid, last: null, http: null, caps: [], msg: ['', '프리셋을 누르거나 서빙 · 착수부터 눌러 본다.'] };
+  }
+  // InstallConfirmation.matching 과 같다: 한쪽이 비면 미보고, 대소문자 · 앞뒤 공백 무시
+  function demoMatching(expected, reported) {
+    const blank = v => v == null || v.trim() === '';
+    if (blank(expected) || blank(reported)) return 'UNREPORTED';
+    return expected.trim().toLowerCase() === reported.trim().toLowerCase() ? 'CONFIRMED' : 'MISMATCH';
+  }
+  // 공용 기반 규칙: 열린 행이면 닫고 closed=true, 이미 닫힌 행이면 closed=false, 설치 단계가 실패로 닫혔거나 다른 phase 면 409
+  function demoJudgeComplete(row) {
+    if (row.status === 'SERVING') return { code: 200, closed: true };
+    if (row.status === 'SUCCEEDED') return { code: 200, closed: false };
+    return { code: 409 };
+  }
+  function demoJudgeFailed(row) {
+    if (row.status === 'SERVING') return { code: 200, closed: true };
+    if (row.status === 'FAILED') return { code: 200, closed: false };
+    return { code: 409 };
+  }
+  function demoReported() {
+    const disk = { same: DEMO_V.servedDisk, diff: DEMO_V.otherDisk, blank: '' }[demo.disk];
+    const uuid = { same: DEMO_V.uuid.toUpperCase(), diff: DEMO_V.otherUuid, blank: '' }[demo.uuid];
+    return { rootDisk: disk, systemUuid: uuid };
+  }
+  function demoHttpLine(path, j) {
+    return { path: path, code: j.code, closed: j.closed };
+  }
+
+  function demoStart() {
+    demo.row = { status: 'SERVING' };
+    demo.stage = 'installing';
+    demo.caps = ['서빙 · 착수        = 설치 행 열림(c-4)'];
+    demo.msg = ['', 'user-data · 커널 · initrd 를 서빙하고 설치 행을 열었다. subiquity 가 설치 중이다.'];
+  }
+  function demoSuccess() {
+    demo.stage = 'firstboot';
+    demo.caps = ['late-commands      = /target 에 report.env · spv-report · 유닛', 'systemctl enable   = spv-report.service', '재부팅             = 첫 부팅 대기'];
+    demo.msg = ['', '설치가 끝났다. late-commands 가 보고 유닛을 심고 재부팅했다. 첫 부팅 보고를 보낼 차례다.'];
+  }
+  function demoComplete() {
+    const before = demo.row.status;
+    const j = demoJudgeComplete(demo.row);
+    demo.last = 'complete';
+    demo.http = demoHttpLine('/api/pxe/v1/agent/ubuntu/complete', j);
+    const r = demoReported();
+    demo.caps = ['보고               = POST /agent/ubuntu/complete', '행 상태(전)        = ' + before];
+    if (j.code === 409) {
+      demo.caps.push('판정               = <span class="t">409</span> 설치 단계가 실패로 닫혔다');
+      demo.msg = ['error', '409 : 설치 단계가 실패로 닫혔다. 행은 FAILED 그대로다.'];
+      return;
+    }
+    if (!j.closed) {
+      demo.caps.push('판정               = <span class="t">closed=false</span> 이미 닫힌 행(no-op)');
+      demo.msg = ['', '200 closed=false : 이미 닫힌 행이라 아무것도 바꾸지 않는다(D9).'];
+      return;
+    }
+    const disk = demoMatching(DEMO_V.servedDisk, r.rootDisk);
+    const identity = demoMatching(DEMO_V.uuid, r.systemUuid);
+    demo.row = { status: 'SUCCEEDED', disk: disk, identity: identity, rootDisk: r.rootDisk, systemUuid: r.systemUuid };
+    const mark = v => v === 'MISMATCH' ? '<span class="t">' + v + '</span>' : '<span class="f">' + v + '</span>';
+    demo.caps.push('판정               = closeSucceeded → <span class="f">closed=true</span>');
+    demo.caps.push('루트 디스크        = matching("' + DEMO_V.servedDisk + '", "' + r.rootDisk + '") = ' + mark(disk));
+    demo.caps.push('대상 서버          = matching("' + DEMO_V.uuid + '", "' + r.systemUuid + '") = ' + mark(identity));
+    demo.msg = ['success', '200 closed=true : 행을 SUCCEEDED 로 닫고 토큰 회수 · 트리 반납 · 커서 전진. 대조가 어긋나도 실패로 바꾸지 않는다.'];
+  }
+  function demoFailed() {
+    const before = demo.row.status;
+    const j = demoJudgeFailed(demo.row);
+    demo.last = 'failed';
+    demo.http = demoHttpLine('/api/pxe/v1/agent/ubuntu/install-failed', j);
+    demo.caps = ['보고               = POST /agent/ubuntu/install-failed (logTail 포함)', '행 상태(전)        = ' + before];
+    if (j.code === 409) {
+      demo.caps.push('판정               = <span class="t">409</span> 다른 phase');
+      demo.msg = ['error', '409 : 설치 단계가 아닌 phase 의 보고다.'];
+      return;
+    }
+    if (!j.closed) {
+      demo.caps.push('판정               = <span class="t">closed=false</span> 이미 닫힌 행(no-op)');
+      demo.msg = ['', '200 closed=false : 이미 닫힌 행이라 아무것도 바꾸지 않는다(D9).'];
+      return;
+    }
+    demo.row = { status: 'FAILED', reason: 'INSTALLER_ERROR' };
+    demo.stage = 'error';
+    demo.caps.push('판정               = INSTALLER_ERROR 로 닫음 → <span class="f">closed=true</span>');
+    demo.caps.push('원장 meta          = installerLog(4,000 자 상한)');
+    demo.msg = ['error', '200 closed=true : 행을 FAILED(INSTALLER_ERROR)로 닫고 진행을 실패로, 토큰 회수 · 트리 반납. 시한을 기다리지 않는다.'];
+  }
+  function demoErrorOccurs() {
+    demoFailed();
+  }
+  function demoAgain() {
+    if (demo.last === 'complete') demoComplete(); else demoFailed();
+  }
+  function demoAct(name) {
+    ({ start: demoStart, success: demoSuccess, complete: demoComplete, error: demoErrorOccurs, again: demoAgain })[name]();
+    demoRender();
+  }
+  function demoSetDisk(v) { demo.disk = v; demoRender(); }
+  function demoSetUuid(v) { demo.uuid = v; demoRender(); }
+  function demoPreset(n) {
+    const plans = {
+      1: ['same', 'same', ['start', 'success', 'complete']],
+      2: ['diff', 'same', ['start', 'success', 'complete']],
+      3: ['same', 'same', ['start', 'success', 'complete', 'again']],
+      4: ['same', 'same', ['start', 'error']],
+      5: ['same', 'same', ['start', 'error', 'complete']]
+    };
+    const p = plans[n];
+    demoInit(p[0], p[1]);
+    p[2].forEach(step => ({ start: demoStart, success: demoSuccess, complete: demoComplete, error: demoErrorOccurs, again: demoAgain })[step]());
+    demoRender();
+  }
+
+  function demoBtn(action, label, blocked, tip) {
+    const dis = blocked ? ' disabled' : '';
+    const t = blocked ? (' data-tip="' + tip + '"') : '';
+    return '<span class="tip"' + t + '><button class="n-demo-btn" data-act="' + action + '"' + dis +
+      ' onclick="demoAct(\'' + action + '\')">' + label + '</button></span> ';
+  }
+  function demoCardRow(name, value, conf) {
+    const badge = conf ? '<span class="badge ' + DEMO_CONF[conf][1] + '">' + DEMO_CONF[conf][0] + '</span>' : '';
+    return '<div class="ux-row"><strong>' + name + '</strong><span class="label">' + value + '</span>' + badge + '</div>';
+  }
+  function demoRender() {
+    const s = demo, row = s.row;
+    document.getElementById('demo-actions').innerHTML =
+      demoBtn('start', '서빙 · 착수', row !== null, DEMO_TIPS.start) +
+      demoBtn('success', '설치 성공 → 재부팅', s.stage !== 'installing', DEMO_TIPS.installing) +
+      demoBtn('complete', '첫 부팅 보고 보내기', !(s.stage === 'firstboot' || s.stage === 'error'), DEMO_TIPS.complete) +
+      demoBtn('error', '설치 중 오류', s.stage !== 'installing', DEMO_TIPS.installing) +
+      demoBtn('again', '보고 한 번 더', s.last === null, DEMO_TIPS.again);
+    document.querySelectorAll('.ux-toolbar .seg[data-disk]').forEach(b => b.classList.toggle('active', b.dataset.disk === s.disk));
+    document.querySelectorAll('.ux-toolbar .seg[data-uuid]').forEach(b => b.classList.toggle('active', b.dataset.uuid === s.uuid));
+
+    const rowView = !row ? ['행 없음', '없음', 'off']
+      : row.status === 'SERVING' ? ['설치 행 열림', '열림', 'dep']
+      : row.status === 'SUCCEEDED' ? ['SUCCEEDED', 'SUCCEEDED', 'on']
+      : ['FAILED · 사유 ' + row.reason, 'FAILED', 'del'];
+    document.getElementById('demo-row').textContent = rowView[0];
+    const rb = document.getElementById('demo-row-badge');
+    rb.textContent = rowView[1]; rb.className = 'badge ' + rowView[2];
+
+    document.getElementById('demo-progress').textContent = !row ? '-'
+      : row.status === 'SERVING' ? '설치 단계 진행 중'
+      : row.status === 'SUCCEEDED' ? '커서 전진(다음 phase)' : '진행 실패';
+
+    const hb = document.getElementById('demo-http-badge');
+    if (!s.http) {
+      document.getElementById('demo-http').textContent = '-';
+      hb.textContent = ''; hb.className = 'badge';
+    } else {
+      const body = s.http.code === 200 ? ' {"closed":' + s.http.closed + '}' : '';
+      document.getElementById('demo-http').innerHTML = '<code>POST ' + s.http.path + '</code> → ' + s.http.code + body;
+      hb.textContent = s.http.code === 409 ? '409' : (s.http.closed ? 'closed true' : 'closed false');
+      hb.className = 'badge ' + (s.http.code === 409 ? 'del' : (s.http.closed ? 'on' : 'off'));
+    }
+
+    let card;
+    if (row && row.status === 'SUCCEEDED') {
+      card = demoCardRow('설치 OS', DEMO_V.os) + demoCardRow('커널', DEMO_V.kernel) + demoCardRow('호스트명', DEMO_V.host) +
+        demoCardRow('루트 디스크', '보고 ' + (row.rootDisk || '(비움)') + ' · 서빙 ' + DEMO_V.servedDisk, row.disk) +
+        demoCardRow('대상 서버', row.systemUuid ? '보고 UUID 대조' : '보고 UUID 비움', row.identity);
+    } else if (row && row.status === 'FAILED') {
+      card = '<div class="ux-row"><strong>카드</strong><span class="label">' + DEMO_V.failText + '</span><span class="badge del">실패</span></div>';
+    } else {
+      card = '<div class="ux-row muted"><strong>카드</strong><span class="label">설치 결과 없음</span></div>';
+    }
+    document.getElementById('demo-card').innerHTML = card;
+
+    document.getElementById('demo-boot').textContent = !row || row.status === 'SERVING' ? '-'
+      : row.status === 'SUCCEEDED' ? '종단(또는 다음 phase)' : '실패 안내';
+
+    document.getElementById('demo-caps').innerHTML = s.caps.length ? s.caps.join('\n') : '판정 기록 없음';
+    const m = document.getElementById('demo-message');
+    m.className = 'ux-message' + (s.msg[0] ? ' ' + s.msg[0] : '');
+    m.textContent = s.msg[1];
+  }
+
+  demoInit('same', 'same');
+  demoRender();   // 파일 끝에서 1회 호출
+</script>
+</body>
+</html>

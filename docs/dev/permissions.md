@@ -55,6 +55,7 @@
 |---|---|---|---|
 | `/api/pxe/v1/assets/agent.sh` | 허용 대역만(credential 없음) | `lanOnly` | S19 |
 | `/api/pxe/v1/boot`, `/api/pxe/v1/assets/**` | 허용 대역 + `PXE_BOOT` | PXE 부팅 계정 Basic 인증(`PxeBootAuthenticationProvider`) | S19 |
+| 설치 서빙 경로 `/api/pxe/v1/<종류>/<토큰>/**`(종류 `windows`, `firmware`, `rhel`, `ubuntu`) | 허용 대역 + 그 종류로 발급된 살아 있는 서빙 토큰 | 경로 토큰을 종류별 발급소에서 찾는다(`GuestCredentialConverter`, `GuestPrincipalResolver`, 종류 목록은 `GuestCredential.ServingKind`). 없거나 회수된 토큰은 401 | S19-1, E4-1-b-4-2, E4-1-c-1 |
 | 그 밖의 게스트 경로(체크인, 보고 등) | 허용 대역 + `GUEST` | 게스트 토큰 체인 | S19 |
 
 ## 새 권한 판정을 만들 때

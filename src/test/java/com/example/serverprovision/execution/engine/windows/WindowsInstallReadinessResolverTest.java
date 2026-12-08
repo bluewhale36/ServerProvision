@@ -191,6 +191,26 @@ class WindowsInstallReadinessResolverTest {
     }
 
     @Test
+    @DisplayName("교차 검증 CV-1 — RAID 단계가 남았는데 계획의 OS 영역이 직결이면 RAID 뒤와 같은 사유로 미리 BLOCKED(볼륨을 지우기 전에 알린다)")
+    void raidAhead_planOsPassthrough_blocked() throws IOException {
+        FakeWim.writeSource(root, FakeWim.fixtureXml());
+        FakeWim.writeOemScripts(root);
+        Files.writeString(root.resolve("wimboot"), "FAKE-WIMBOOT");
+        given(provider.resolveFor(GUEST_ID)).willReturn(Optional.of(
+                WindowsInstallTarget.windows(new WindowsImageName(FakeWim.STANDARD_DESKTOP), "P@ss")));
+        WindowsInstallReadinessResolver r = resolver(null);
+        raidPhaseAhead();
+        var plan = new com.example.serverprovision.execution.engine.raid.RaidPlan(false, List.of(),
+                List.of(new com.example.serverprovision.execution.engine.raid.PlannedPassthrough("252:4", 480L, PlannedVolumeRole.OS, 1)),
+                List.of(), List.of(), null);
+        given(raidResolutionProvider.planFor(any(), any(), any())).willReturn(Optional.of(plan));
+
+        assertThat(r.readiness(GUEST_ID).grade()).isEqualTo(ReadinessGrade.BLOCKED);
+        assertThat(r.readiness(GUEST_ID).wire())
+                .isEqualTo(com.example.serverprovision.execution.engine.osinstall.OsVolume.Blocked.OS_PASSTHROUGH.wire());
+    }
+
+    @Test
     @DisplayName("RAID 단계를 지났는데(커서 OS 설치) 실물 볼륨이 없으면 계획을 보지 않고 BLOCKED — os volume missing")
     void raidPassed_noVolume_blocked() throws IOException {
         FakeWim.writeSource(root, FakeWim.fixtureXml());

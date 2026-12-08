@@ -4,7 +4,6 @@
 
 - 생긴 단계의 A1, A2 는 M0 영역 재구성 이전의 인벤토리 표기다. 미상은 인벤토리 코드 없이 들어온 커밋이다.
 - OS 는 `OSName` 상수(배포판과 메이저)로 고정되어 있고, 메이저마다 다른 설치 능력은 `RhelRelease` 와 `WindowsServerRelease` 가 맡는다(S23-1). 등록 선택지, 추출 대상, ISO 버전 대조는 상수의 판정 메서드(`registrable`, `extractable`)에서 나오므로 목록을 따로 고칠 곳이 없다.
-- RHEL kickstart 생성기(E4-1-b-3)의 자리는 그 코드가 dev 에 병합될 때 E4-1-b 가 더한다.
 
 ## 새 Rocky Linux 메이저 출시
 
@@ -21,6 +20,7 @@
 | `RhelTreeCheck.BASEOS_REPOMD`, `TreeInfo.DEFAULT_STAGE2` | 필수 파일 `BaseOS/repodata/repomd.xml`, 기본 stage2 `images/install.img` 배치 확인 | RhelTreeCheckTest(견본 FakeRockyTree) | E4-1-b-1 |
 | `RHELCompsExtractor` 의 `LOCAL_SKIP_DIRS`, 탐색 깊이 3 | comps 를 담은 repodata 가 깊이 3 안, 제외 폴더 밖에 있는지 확인 | 없음 | A1 |
 | `JpaSettingQueryService.findDefaultPartitions` | 고정 프리셋 유지. 설치 프로그램이 `/boot`, `/boot/efi` 최소 크기를 올렸는지만 확인 | 없음 | U2 |
+| `KickstartRenderer` | 새 메이저의 kickstart 문법 차이(명령 이름, 옵션, `%addon com_redhat_kdump`)를 확인한다. 메이저마다 다른 것은 `RhelRelease` 의 능력 메서드로 가르고, 절 단위로 갈라지면 그때 메이저별로 나눈다 | KickstartRendererTest(골든 `src/test/resources/kickstart/rocky8.ks`, `rocky9.ks`, `rocky10.ks`), ksvalidator 하네스 | E4-1-b-3 |
 | `src/main/resources/kickstart/spv-report.sh` | 첫 부팅 보고 스크립트가 쓰는 명령(`curl` 7.55 이상의 `-H @파일`, `findmnt`, `lsblk`, `udevadm`, `systemctl`, `restorecon`, `sed`, `tr`)이 새 메이저의 최소 설치에 있는지, 유닛 `Type=simple` 과 `/etc/issue.d` 배너를 그대로 지원하는지 확인 | SpvReportScriptTest(가짜 명령), CP5 rockylinux 컨테이너, 실기 | E4-1-b-5 |
 
 ## 새 RHEL 계열 배포판 지원(AlmaLinux 등)
@@ -36,12 +36,28 @@
 
 ## 새 Ubuntu LTS 출시
 
-운영자는 ISO 를 화면에서 등록하지만, Ubuntu 설치는 ISO 안의 커널과 initrd 위치, `.disk/info` 첫 줄로 매체를 판별하므로 새 LTS 의 ISO 배치가 같은지 확인해야 한다. OS 상수(22.04, 24.04)는 E4-1-c-2 가 더한다.
+운영자는 ISO 를 화면에서 등록하지만, OS 선택지는 LTS 판마다 둔 OS 상수에서 나오고, Ubuntu 설치는 ISO 안의 커널과 initrd 위치, `.disk/info` 첫 줄로 매체를 판별하므로 상수를 더하고 새 LTS 의 ISO 배치가 같은지 확인해야 한다.
 
 | 클래스와 설정 | 고칠 내용 | 확인할 테스트 | 생긴 단계 |
 |---|---|---|---|
+| `OSName` | 새 판 상수(예: `UBUNTU_26_04`, 메이저 26, 버전 규칙 `UBUNTU_LTS`)를 더한다. 없으면 OS 등록 화면에 그 판이 나오지 않는다 | OSNameTest | E4-1-c-2 |
+| DB `os_metadata.os_name`, `subprogram.os_name` ENUM | 새 상수 이름을 ENUM 에 더하는 DDL. 아직 적용하지 않은 S23-1-a 류 ENUM 축소 SQL 이 있으면 그 목록에도 더한다(빠진 값의 행은 빈 문자열이 된다) | 샌드박스 SHOW CREATE TABLE | E4-1-c-2 |
+| `UbuntuAutoinstallRenderer` | 새 LTS 의 autoinstall 문법 차이(키 이름, storage 동작 목록)를 확인한다. 판마다 갈라지면 그때 `UbuntuRelease` 같은 판 상수를 만들어 가른다 | UbuntuAutoinstallRendererTest, `scripts/autoinstall-fixture/render-samples.sh` | E4-1-c-3 |
 | `InstallMediaLayout.UBUNTU_LIVE_SERVER` 의 커널, initrd 경로 | 새 ISO 의 `casper/vmlinuz`, `casper/initrd` 배치 확인. 다르면 상수의 경로를 고친다 | InstallMediaLayoutTest, CP5 실제 ISO | E4-1-c-1 |
+| `UbuntuInstallChainload` 의 커널 인자 | `initrd=initrd ip=dhcp url=<ISO> autoinstall ds=nocloud-net;s=<seed> root=/dev/ram0 ramdisk_size=1500000 cloud-config-url=/dev/null` 를 새 LTS 의 casper 가 그대로 받는지 확인한다. ISO 가 커지면 `ramdisk_size` 를 늘린다 | UbuntuInstallChainloadTest, 실기 | E4-1-c-4 |
+| `src/main/resources/kickstart/spv-report.sh` 의 Ubuntu 경로 | 보고 뒤 지우고 가리는 설치 로그 자리(`/var/log/installer`, 그 아래 `autoinstall-user-data`)가 새 LTS 에서 같은지 확인한다. 바뀌면 토큰이 든 사본이 남는다 | SpvReportScriptTest, 실기 | E4-1-c-5 |
 | `UbuntuDiskInfo` | `.disk/info` 첫 줄이 `Ubuntu-Server <버전> ... amd64` 꼴인지 확인. 다르면 패턴을 고친다(맞지 않으면 설치가 "Ubuntu Server amd64 설치 ISO 인지 확인해야 합니다" 로 멈춘다) | UbuntuDiskInfoTest | E4-1-c-1 |
+
+## 새 리눅스 계열 지원(SUSE 등, RHEL 계열과 Ubuntu 가 아닌 리눅스)
+
+RHEL 계열과 Ubuntu 가 OS 설정(서비스, 추가 패키지, 사용자 스크립트)과 첫 부팅 보고 스크립트를 함께 쓴다. 계열을 더하면 OS 설정 정의와 관측에서 계열이 갈리는 자리를 같이 고친다.
+
+| 클래스와 설정 | 고칠 내용 | 확인할 테스트 | 생긴 단계 |
+|---|---|---|---|
+| `OSFamily` | 새 계열의 `osSettingSupported` 를 켠다. 켜지 않으면 정의서 화면의 OS 설정 단계가 잠긴 채 남고 상세 화면의 OS 설정 표도 그려지지 않는다. 그 계열이 SELinux 모드를 정하면 상수에서 `isSelinuxManaged` 를, ISO 에서 설치 환경과 패키지 그룹을 고르면 `isCompsSelectable` 을 재정의한다. 화면의 SELinux 칸과 ISO 상세의 두 행이 이 값을 따른다 | OsSettingContractTest | E4-1-c-6 |
+| `LinuxOSSettingRequest` 하위 클래스, `ProcessRequestDeserializer` | 계열별 OS 설정 요청을 하나 더하고 판별자 대응에 넣는다. 계열 고유 항목(RHEL 의 SELinux 같은 것)은 하위 클래스에만 둔다 | SettingRestControllerSaveFlowTest | E4-1-c-6 |
+| `LinuxOSSettingFamilyInspector` 하위 클래스 | 그 계열의 OS 설정 검사기를 더한다 | 계열 검사기 테스트 | E4-1-c-6 |
+| `src/main/resources/kickstart/spv-report.sh` 의 패키지 조회 | `/etc/debian_version` 이 있으면 dpkg-query, 없으면 rpm 으로 묻는다. 둘 다 아닌 패키지 도구면 표지 파일과 조회 명령을 더한다(빠지면 모든 패키지가 미설치로 판정된다) | SpvReportScriptTest, kickstart 와 autoinstall 골든 | E4-1-c-6 |
 
 ## 새 Windows Server 버전 또는 에디션
 
@@ -106,7 +122,7 @@
 | `RaidChipFamily` 상수, `RaidChipFamily.kernelDriver` | 계열 상수와 진단 리눅스 커널이 붙이는 드라이버 이름 추가 | RaidApplyPayloadTest, AgentReportServiceTest | E3.5-1, R17 |
 | `RaidChipFamily.maxVolumes` | 계열의 볼륨 상한 | RaidPlannerTest | E3.5-2 |
 | `RaidChipFamily.creatableLevels`, `memberCountRule`, `spanOf` | 만들 수 있는 레벨, 레벨별 디스크 수, 스팬 규칙 | RaidChipFamilyCreatableLevelsTest, RaidChipFamilyMemberCountTest | R17, R17-1, R17-2 |
-| `RaidChipFamily.volumeWwnOf`, `windowsDiskOrder` | 볼륨 WWN 의 OS 쪽 값 변환(Windows 식별자, RHEL `/dev/disk/by-id/wwn-0x` 이름에 함께 쓴다), Windows 디스크 열거 순서 | RaidChipFamilyWindowsIdentityTest, WindowsDiskSelectionTest, RhelDiskSelectionTest | E4-1-a-6, E4-1-b-4-2 |
+| `RaidChipFamily.volumeWwnOf`, `windowsDiskOrder` | 볼륨 WWN 의 OS 쪽 값 변환(Windows 식별자, RHEL 과 Ubuntu 의 `/dev/disk/by-id/wwn-0x` 이름에 함께 쓴다), Windows 디스크 열거 순서 | RaidChipFamilyWindowsIdentityTest, WindowsDiskSelectionTest, RhelDiskSelectionTest | E4-1-a-6, E4-1-b-4-2, E4-1-c-4 |
 | `RaidChipFamily.supportsVdParameters` | VD 파라미터 지원 여부(지금은 `MEGARAID` 만). 지원하면 `VdParameters` 의 명령 조립 추가 | DiskGroupRulesTest, SettingControllerDiskGroupViewTest | E3.5-6 |
 | `RaidInventoryParser` | 계열별 CLI 출력 파서 추가, 옛 봉투의 도구 이름 폴백 추가 | RaidInventoryParserTest | E3.5-1 |
 | `RaidReportedSize` | 새 CLI 용량 표기의 단위 해석 확인 | RaidReportedSizeTest | E3.5-2 |

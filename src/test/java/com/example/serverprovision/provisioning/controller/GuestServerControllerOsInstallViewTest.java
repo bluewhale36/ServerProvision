@@ -101,7 +101,7 @@ class GuestServerControllerOsInstallViewTest {
     @DisplayName("RHEL 서빙 전 — 제목 'RHEL 계열 설치' · 대상 OS · 준비됨 · 정해진 디스크도 고정폭(CP5 F-3) · 예정")
     void rhel_beforeServing() throws Exception {
         UUID id = detailWith(card("RHEL 계열", ReadinessGrade.READY, List.of(), null, null, null, false,
-                new GuestServerDetailResponse.RhelInstall("Rocky Linux 9.5", "wwn-0x600508e000000000", null, null)));
+                new GuestServerDetailResponse.LinuxInstall("Rocky Linux 9.5", "wwn-0x600508e000000000", null, null)));
         mvc.perform(get("/provisioning/server/{id}", id))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("RHEL 계열 설치")))
@@ -116,7 +116,7 @@ class GuestServerControllerOsInstallViewTest {
     @DisplayName("RHEL 설치 중 — by-id 는 고정폭(code.n-table-mono) · 설치 중 · 재부팅 n/max · 남은 시간")
     void rhel_running() throws Exception {
         UUID id = detailWith(card("RHEL 계열", ReadinessGrade.READY, List.of(), LocalDateTime.of(2026, 11, 19, 10, 0), null, null, false,
-                new GuestServerDetailResponse.RhelInstall("Rocky Linux 9.5", "wwn-0x600508e000000000", null, null)));
+                new GuestServerDetailResponse.LinuxInstall("Rocky Linux 9.5", "wwn-0x600508e000000000", null, null)));
         mvc.perform(get("/provisioning/server/{id}", id))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("<code class=\"n-table-mono\">wwn-0x600508e000000000</code>")))
@@ -134,10 +134,10 @@ class GuestServerControllerOsInstallViewTest {
 
     private static final String REPORTED_UUID = "11111111-2222-3333-4444-555555555555";
 
-    private static GuestServerDetailResponse.RhelInstall rhelCompleted(InstallConfirmation disk, String reportedUuid,
+    private static GuestServerDetailResponse.LinuxInstall rhelCompleted(InstallConfirmation disk, String reportedUuid,
                                                                        InstallConfirmation identity) {
-        return new GuestServerDetailResponse.RhelInstall("Rocky Linux 9.5", "wwn-0x600508e000000000", null,
-                new GuestServerDetailResponse.RhelInstall.Result("Rocky Linux 9.5 (Blue Onyx)", "5.14.0-503.14.1.el9_5.x86_64",
+        return new GuestServerDetailResponse.LinuxInstall("Rocky Linux 9.5", "wwn-0x600508e000000000", null,
+                new GuestServerDetailResponse.LinuxInstall.Result("Rocky Linux 9.5 (Blue Onyx)", "5.14.0-503.14.1.el9_5.x86_64",
                         "localhost", "wwn-0x600508e000000000", disk, reportedUuid, identity));
     }
 
@@ -204,7 +204,7 @@ class GuestServerControllerOsInstallViewTest {
     void rhel_failedWithMessage() throws Exception {
         String message = "설치 트리 버전(Rocky Linux 10.0)과 정의서 버전(Rocky Linux 9.5)이 다릅니다. ISO 를 실제 OS 버전 아래에 다시 등록하거나 정의서에서 다른 ISO 를 골라야 합니다.";
         UUID id = detailWith(card("RHEL 계열", ReadinessGrade.READY, List.of(), null, "TREE_RELEASE_MISMATCH", message, false,
-                new GuestServerDetailResponse.RhelInstall("Rocky Linux 9.5", null, null, null)));
+                new GuestServerDetailResponse.LinuxInstall("Rocky Linux 9.5", null, null, null)));
         String html = mvc.perform(get("/provisioning/server/{id}", id))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
@@ -215,7 +215,7 @@ class GuestServerControllerOsInstallViewTest {
     @DisplayName("F-1 — RHEL 결손 대기도 배너 'OS 설치 자원 대기' 와 카드의 막힘 사유가 선다")
     void rhel_holdingShowsReason() throws Exception {
         UUID id = detailWith(card("RHEL 계열", ReadinessGrade.BLOCKED, List.of("설치 트리 디렉터리가 설정되지 않았습니다. 관리자에게 확인해야 합니다."),
-                null, null, null, true, new GuestServerDetailResponse.RhelInstall("Rocky Linux 9.5", null, null, null)));
+                null, null, null, true, new GuestServerDetailResponse.LinuxInstall("Rocky Linux 9.5", null, null, null)));
         mvc.perform(get("/provisioning/server/{id}", id))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("OS 설치 자원 대기")))

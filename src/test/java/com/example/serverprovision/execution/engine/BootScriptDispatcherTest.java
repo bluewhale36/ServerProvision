@@ -86,6 +86,18 @@ progress().startedAt(T).currentStep(ProvisioningPhaseStep.OS_SETTING).completedA
     }
 
     @Test
+    @DisplayName("교차 검증 CV-3 — OS 설치 뒤 단계(OS 설정)에서 실패한 서버는 설치된 OS 로 넘긴다(exit), OS 설치 단계 실패는 대기 루프")
+    void failedAfterOsInstall_exits_failedAtOsInstall_waits() {
+        String afterInstall = dispatch(server(null),
+                progress().startedAt(T).failedAt(T).currentStep(ProvisioningPhaseStep.OS_SETTING).build(), PhaseReadiness.ready(), Q);
+        assertThat(afterInstall).contains("exit").doesNotContain("chain").doesNotContain("FAILED");
+
+        String atInstall = dispatch(server(null),
+                progress().startedAt(T).failedAt(T).currentStep(ProvisioningPhaseStep.OS_INSTALLING).build(), PhaseReadiness.ready(), Q);
+        assertThat(atInstall).contains("FAILED at OS_INSTALLING").contains("chain " + Q);
+    }
+
+    @Test
     @DisplayName("R13 — 미개시 + 진단 커서: 개시 게이트 없이 진단 실행기로 위임(자동 진행)")
     void notStarted_diagnosticCursor_autoProceeds() {
         // 옛 5행(waiting for provisioning start)이 사라지고, 미개시 게스트가 곧바로 진단 실행기의

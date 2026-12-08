@@ -32,12 +32,14 @@
                 versionHint.hidden = true;
                 return;
             }
-            const majorPrefix = /^\d+\.$/.test(prefill);
-            versionHint.hidden = !majorPrefix;
-            if (majorPrefix) {
-                versionExample.textContent = prefill + '0';
-                if (!versionInput.value || /^\d+\.?$/.test(versionInput.value)) versionInput.value = prefill;
-            } else if (/^\d+\.?$/.test(versionInput.value)) {
+            // 미리 채움은 "9." 처럼 메이저 하나이거나 "24.04." 처럼 판 이름이다(E4-1-c-2). 손대지 않은 미리 채움만 바꾼다.
+            const releasePrefix = /^\d+(\.\d+)*\.$/.test(prefill);
+            const untouched = !versionInput.value || /^\d+$/.test(versionInput.value) || /^\d+(\.\d+)*\.$/.test(versionInput.value);
+            versionHint.hidden = !releasePrefix;
+            if (releasePrefix) {
+                versionExample.textContent = prefill + (prefill.split('.').length > 2 ? '1' : '0');
+                if (untouched) versionInput.value = prefill;
+            } else if (untouched) {
                 versionInput.value = '';
             }
         };

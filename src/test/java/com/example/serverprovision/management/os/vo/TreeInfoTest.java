@@ -50,4 +50,14 @@ class TreeInfoTest {
         assertThat(rocky95.matches(OSName.CENTOS, "9.5")).isFalse();
         assertThat(new TreeInfo("Rocky Linux", "beta", TreeInfo.DEFAULT_STAGE2).matches(OSName.ROCKY_LINUX, "9.5")).isFalse();
     }
+
+    @Test
+    @DisplayName("메이저 상수는 상수의 버전 규칙으로 대조한다 — RHEL 9 는 9.x, Ubuntu 24.04 는 24.04.x 만(E4-1-c-2)")
+    void matches_byVersionRule() {
+        assertThat(new TreeInfo("Rocky Linux", "9.5", TreeInfo.DEFAULT_STAGE2).matches(OSName.ROCKY_LINUX_9, "9.6")).isTrue();
+        assertThat(new TreeInfo("Rocky Linux", "10.0", TreeInfo.DEFAULT_STAGE2).matches(OSName.ROCKY_LINUX_9, "9.6")).isFalse();
+        assertThat(new TreeInfo("Ubuntu", "24.04.5", TreeInfo.DEFAULT_STAGE2).matches(OSName.UBUNTU_24_04, "24.04.1")).isTrue();
+        assertThat(new TreeInfo("Ubuntu", "24.10", TreeInfo.DEFAULT_STAGE2).matches(OSName.UBUNTU_24_04, "24.04.1")).isFalse();
+        assertThat(new TreeInfo("Ubuntu", "22.04.5", TreeInfo.DEFAULT_STAGE2).matches(OSName.UBUNTU_24_04, "24.04.1")).isFalse();
+    }
 }

@@ -366,15 +366,16 @@
 
                 <!-- ==================== OS_SETTING ==================== -->
                 <th:block th:case="'OS_SETTING'">
-                    <th:block th:switch="${process.osFamily().name()}">
-                        <th:block th:case="'RHEL_BASED'">
+                    <!-- OS 설정을 쓰는 계열(RHEL · Ubuntu E4-1-c-6)이 같은 표를 쓰고 SELinux 행은 그 모드를 정하는 계열만 보인다(판정은 OSFamily). -->
+                    <th:block th:with="family=${process.osFamily()}">
+                        <th:block th:if="${family.osSettingSupported}">
                             <table class="n-detail-table">
                                 <tbody>
                                 <tr>
                                     <th>대상 OS</th>
                                     <td><code class="n-mono" th:text="${setting.references.osNames.get(process.osMetadataId)} ?: ('#' + ${process.osMetadataId})">Rocky Linux 9.4</code></td>
                                 </tr>
-                                <tr>
+                                <tr th:if="${family.selinuxManaged}">
                                     <th>SELinux 모드</th>
                                     <td><code class="n-mono" th:text="${process.selinuxMode}">enforcing</code></td>
                                 </tr>
@@ -415,8 +416,8 @@
                                 </tbody>
                             </table>
                         </th:block>
-                        <th:block th:case="*">
-                            <p class="n-detail-empty">이 OS 계열의 후처리 설정 표시는 아직 지원되지 않습니다.</p>
+                        <th:block th:unless="${family.osSettingSupported}">
+                            <p class="n-detail-empty">이 OS 계열의 OS 설정 표시는 아직 지원되지 않습니다.</p>
                         </th:block>
                     </th:block>
                 </th:block>

@@ -13,7 +13,7 @@ import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** E4-1-b-7 — 스크립트 검증과 OS 후처리 계열 가드(서버 안전망). 폼이 같은 상한 · 문장을 data-* 로 받는다. */
+/** E4-1-b-7 — 스크립트 검증과 OS 설정 계열 가드(서버 안전망). 폼이 같은 상한 · 문장을 data-* 로 받는다. */
 class OsSettingContractTest {
 
     private final Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
@@ -50,11 +50,22 @@ class OsSettingContractTest {
     }
 
     @Test
-    @DisplayName("OS 후처리를 쓸 수 있는 계열은 RHEL 하나")
+    @DisplayName("OS 설정을 쓸 수 있는 계열은 RHEL 과 Ubuntu(E4-1-c-6), Windows 는 아니다")
     void supportedFamilies() {
-        assertThat(OSFamily.osSettingSupportedNames()).containsExactly("RHEL_BASED");
+        assertThat(OSFamily.osSettingSupportedNames()).containsExactly("RHEL_BASED", "DEBIAN_BASED");
         assertThat(OSFamily.WINDOWS.isOsSettingSupported()).isFalse();
-        assertThat(OSFamily.DEBIAN_BASED.isOsSettingSupported()).isFalse();
+        assertThat(OSFamily.DEBIAN_BASED.isOsSettingSupported()).isTrue();
+    }
+
+    @Test
+    @DisplayName("SELinux 모드와 comps 설치 환경 · 패키지 그룹은 RHEL 계열만 쓴다(Ubuntu · Windows 는 아니다)")
+    void rhelOnlyItems() {
+        assertThat(OSFamily.selinuxManagedNames()).containsExactly("RHEL_BASED");
+        assertThat(OSFamily.DEBIAN_BASED.isSelinuxManaged()).isFalse();
+        assertThat(OSFamily.WINDOWS.isSelinuxManaged()).isFalse();
+        assertThat(OSFamily.RHEL_BASED.isCompsSelectable()).isTrue();
+        assertThat(OSFamily.DEBIAN_BASED.isCompsSelectable()).isFalse();
+        assertThat(OSFamily.WINDOWS.isCompsSelectable()).isFalse();
     }
 
     @Test

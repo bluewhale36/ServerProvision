@@ -1,5 +1,6 @@
 package com.example.serverprovision.execution.engine.osinstall;
 
+import com.example.serverprovision.execution.engine.phase.PhaseHaltCause;
 import com.example.serverprovision.execution.engine.phase.PhaseReadiness;
 import com.example.serverprovision.execution.engine.phase.ReadinessGrade;
 import com.example.serverprovision.execution.entity.GuestServer;
@@ -125,19 +126,17 @@ class OsInstallingExecutorTest {
     }
 
     @Test
-    @DisplayName("onOperatorFailed — 열린 행이 있으면 그 주인, 없으면 ④ 정의서를 맡는 설치기에 뒷정리를 맡긴다")
-    void operatorFailed_ownerThenClaimer() {
-        ProvisioningHistory row = openRow();
-        given(openRows.latestOpen(GUEST_ID)).willReturn(Optional.of(row));
-        given(windows.owns(row)).willReturn(true);
+    @DisplayName("onHalted — 열린 행의 주인 · 맡는 계열과 상관없이 모든 설치기에 알린다(맡는 계열이 없어도 각자 자기 것을 거둔다)")
+    void halted_notifiesEveryInstaller() {
+        given(openRows.latestOpen(GUEST_ID)).willReturn(Optional.empty());   // 행도 없고
+        given(windows.claims(GUEST_ID)).willReturn(false);                    // 맡는 계열도 없다
+        given(rhel.claims(GUEST_ID)).willReturn(false);
         ProvisioningProgress p = running();
-        executor.onOperatorFailed(guest, p, NOW);
-        verify(windows).onOperatorFailed(guest, p, NOW);
 
-        given(openRows.latestOpen(GUEST_ID)).willReturn(Optional.empty());
-        given(rhel.claims(GUEST_ID)).willReturn(true);
-        executor.onOperatorFailed(guest, p, NOW);
-        verify(rhel).onOperatorFailed(guest, p, NOW);
+        executor.onHalted(guest, p, PhaseHaltCause.DECOMMISSIONED, NOW);
+
+        verify(windows).onHalted(guest, p, PhaseHaltCause.DECOMMISSIONED, NOW);
+        verify(rhel).onHalted(guest, p, PhaseHaltCause.DECOMMISSIONED, NOW);
     }
 
     @Test

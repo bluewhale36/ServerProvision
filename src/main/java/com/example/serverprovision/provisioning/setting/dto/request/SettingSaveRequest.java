@@ -33,11 +33,11 @@ public record SettingSaveRequest(
 ) {
 
     /**
-     * OS 설치와 OS 후처리가 함께 있으면 같은 OS 를 대상으로 해야 한다(사용자 확정 2026-07-05).
+     * OS 설치와 OS 설정이 함께 있으면 같은 OS 를 대상으로 해야 한다(사용자 확정 2026-07-05).
      * UI 는 한쪽 선택 시 다른 쪽 select 를 같은 값으로 고정(1차 차단) — 여기는 direct POST 안전망.
      * 영속 조회가 필요 없는 요청-로컬 정합이라 계열 검사기(SPI)가 아닌 Layer A 소관이다.
      */
-    @AssertTrue(message = "OS 설치와 OS 후처리 단계는 같은 OS 를 대상으로 해야 합니다.")
+    @AssertTrue(message = "OS 설치와 OS 설정 단계는 같은 OS 를 대상으로 해야 합니다.")
     public boolean isOsSelectionConsistent() {
         if (processList == null) {
             return true;
@@ -55,8 +55,8 @@ public record SettingSaveRequest(
     }
 
     /**
-     * OS 후처리는 RHEL 계열을 설치하는 정의서에서만 실행된다(E4-1-b-7). OS 설치가 없거나 다른 계열이면 저장 뒤 실행에서 반드시 멈추므로
-     * 여기서 막는다. 폼은 같은 판정({@link OSFamily#isOsSettingSupported()})으로 단계 추가와 저장을 먼저 막는다.
+     * OS 설정은 OS 설정을 지원하는 계열(지금 RHEL · Ubuntu)을 설치하는 정의서에서만 실행된다. OS 설치가 없거나 다른 계열이면 저장
+     * 뒤 실행에서 반드시 멈추므로 여기서 막는다. 폼은 같은 판정({@link OSFamily#isOsSettingSupported()})으로 단계 추가와 저장을 먼저 막는다.
      */
     @AssertTrue(message = OSFamily.OS_SETTING_UNSUPPORTED)
     public boolean isOsSettingSupported() {

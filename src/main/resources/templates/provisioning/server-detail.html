@@ -836,13 +836,10 @@
                                          : (${panelFailed} ? '운영자가 실패 처리했습니다' : |${entry.description} 실패|)">OS 설치 실패</strong>
                         <!-- 계열이 화면 문구를 남긴 실패는 원장 사유와 같은 문장이라 아래 한 줄만 둔다(b-4-2 CP5 F-1). -->
                         <div class="n-block-gap-sm" th:if="${panelFailed and server.failedStepNote() != null and !(osFailed and server.osInstall.failedMessage != null)}" th:text="${server.failedStepNote()}">사유</div>
-                        <!-- 계열이 화면 문구를 남긴 실패(설치 트리)면 그 문구, 아니면 사유 코드로 고른다. -->
+                        <!-- 사유가 원장에 문구를 남긴 실패면 그 문구, 아니면 사유 상수가 준 메시지 키의 문구. -->
                         <div class="n-block-gap-sm" th:if="${osFailed}"
-                              th:with="wr=${server.osInstall.failedReason}"
                               th:text="${server.osInstall.failedMessage != null} ? ${server.osInstall.failedMessage}
-                                       : (${wr == 'INSTALL_TIMEOUT'} ? #{provisioning.os.install.progress.failed.timeout}
-                                       : (${wr == 'REPXE_LOOP'} ? #{provisioning.os.install.progress.failed.loop}
-                                       : #{provisioning.os.install.progress.failed.operator}))">원인을 확인한 뒤 재시도해야 합니다.</div>
+                                       : #{${server.osInstall.failedMessageKey()}}">원인을 확인한 뒤 재시도해야 합니다.</div>
                     </div>
                     </th:block>
                     <th:block th:switch="${phaseName}">

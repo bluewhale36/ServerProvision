@@ -12,19 +12,20 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public enum FileSystem {
 
-    EXT3("ext3", "ext3"),
-    EXT4("ext4", "ext4"),
-    XFS("xfs", "xfs"),
-    EFI("efi", "efi"),
-    SWAP("swap", "swap"),
+    EXT3("ext3", "ext3", "ext3"),
+    EXT4("ext4", "ext4", "ext4"),
+    XFS("xfs", "xfs", "xfs"),
+    EFI("efi", "efi", "fat32"),
+    SWAP("swap", "swap", "swap"),
     /** 리눅스 설치 파티션에서 저장 규칙이 막는다(LinuxPartitionRules) — kickstart 토큰이 없다. */
-    NTFS("ntfs", null),
+    NTFS("ntfs", null, null),
     /** {@code /boot/efi} 전용(LinuxPartitionRules)이라 EFI 시스템 파티션 형식 efi 로 싣는다. */
-    FAT32("fat32", "efi");
+    FAT32("fat32", "efi", "fat32");
 
     @Getter
     private final String displayName;
     private final String kickstartToken;
+    private final String curtinToken;
 
     /** kickstart {@code part --fstype} 값(E4-1-b-3). 리눅스 저장 규칙을 거친 값에서 예외는 생기지 않는다. */
     public String kickstartFsType() {
@@ -32,5 +33,13 @@ public enum FileSystem {
             throw new IllegalStateException(name() + " 는 kickstart 파티션 형식이 없다");
         }
         return kickstartToken;
+    }
+
+    /** autoinstall storage {@code format} 의 fstype 값(E4-1-c-3). EFI 시스템 파티션은 fat32 다. 리눅스 저장 규칙을 거친 값에서 예외는 생기지 않는다. */
+    public String curtinFsType() {
+        if (curtinToken == null) {
+            throw new IllegalStateException(name() + " 는 curtin 파티션 형식이 없다");
+        }
+        return curtinToken;
     }
 }

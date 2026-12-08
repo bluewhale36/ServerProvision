@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -34,7 +35,7 @@ class DebianInstallationFamilyInspectorTest {
 
     private static UbuntuInstallationRequest ubuntu(List<PartitionRequest> partitions, List<UserRequest> users) {
         return new UbuntuInstallationRequest(1L, 100L,
-                new TimezoneRequest("Asia/Seoul", true), partitions, users, "node-01", List.of());
+                new TimezoneRequest("Asia/Seoul", true), partitions, users, "node-01", null, null);
     }
 
     private static List<UserRequest> oneUser() {
@@ -61,5 +62,54 @@ class DebianInstallationFamilyInspectorTest {
         assertThatThrownBy(() -> inspector.validateReferences(ubuntu(standardPartitions(), List.of())))
                 .isInstanceOf(InvalidUserAccessException.class)
                 .hasFieldOrPropertyWithValue("fieldName", "users");
+    }
+
+    @Test
+    @DisplayName("교차 검증 CV-6 — root 가 잠기므로 로그인할 수 있는 sudo 사용자가 없으면 400 field=users(비밀번호 없는 sudo, 비밀번호 있는 비 sudo)")
+    void loginSudoerRequired() {
+        assertThatThrownBy(() -> inspector.validateReferences(ubuntu(standardPartitions(),
+                List.of(new UserRequest("admin", null, null, true, null, false)))))
+                .isInstanceOf(InvalidUserAccessException.class)
+                .hasFieldOrPropertyWithValue("fieldName", "users");
+        assertThatThrownBy(() -> inspector.validateReferences(ubuntu(standardPartitions(),
+                List.of(new UserRequest("ops", "user-pw-1", null, false, null, false)))))
+                .isInstanceOf(InvalidUserAccessException.class)
+                .hasFieldOrPropertyWithValue("fieldName", "users");
+    }
+
+    @Test
+    @DisplayName("교차 검증 CV-5 — 같은 사용자 이름 · root 이름 · 같은 마운트 포인트는 400 (swap 은 여럿이어도 통과)")
+    void duplicatesRejected() {
+        assertThatThrownBy(() -> inspector.validateReferences(ubuntu(standardPartitions(), List.of(
+                new UserRequest("admin", "user-pw-1", null, true, null, false),
+                new UserRequest("admin", null, null, false, null, false)))))
+                .isInstanceOf(InvalidUserAccessException.class);
+        assertThatThrownBy(() -> inspector.validateReferences(ubuntu(standardPartitions(), List.of(
+                new UserRequest("admin", "user-pw-1", null, true, null, false),
+                new UserRequest("root", null, null, false, null, false)))))
+                .isInstanceOf(InvalidUserAccessException.class);
+        List<PartitionRequest> twoRoots = new java.util.ArrayList<>(standardPartitions());
+        twoRoots.add(new PartitionRequest("/", FileSystem.EXT4, 10L, SizeUnit.GB, false));
+        assertThatThrownBy(() -> inspector.validateReferences(ubuntu(twoRoots, oneUser())))
+                .isInstanceOf(InvalidPartitionException.class)
+                .hasMessageContaining("(/)");
+        List<PartitionRequest> twoSwaps = new java.util.ArrayList<>(standardPartitions());
+        twoSwaps.add(new PartitionRequest("swap", FileSystem.SWAP, 4L, SizeUnit.GB, false));
+        assertThatCode(() -> inspector.validateReferences(ubuntu(twoSwaps, oneUser()))).doesNotThrowAnyException();
+    }
+
+    @org.junit.jupiter.api.Test
+    @org.junit.jupiter.api.DisplayName("E4-1-c-4 차단 해제 — 판 상수(22.04 · 24.04)는 설치할 수 있고, 사유 문장은 지원 판을 카탈로그에서 읽는다")
+    void installBlockReason_releaseConstants() {
+        DebianInstallationFamilyInspector inspector = new DebianInstallationFamilyInspector();
+        assertThat(inspector.installBlockReason(osOf(com.example.serverprovision.management.os.enums.OSName.UBUNTU_24_04))).isNull();
+        assertThat(inspector.installBlockReason(osOf(com.example.serverprovision.management.os.enums.OSName.UBUNTU_22_04))).isNull();
+        assertThat(inspector.installBlockReason(osOf(com.example.serverprovision.management.os.enums.OSName.UBUNTU)))
+                .isEqualTo("Ubuntu 22.04, 24.04 만 설치할 수 있습니다.");
+    }
+
+    private static com.example.serverprovision.management.os.entity.OSMetadata osOf(
+            com.example.serverprovision.management.os.enums.OSName name) {
+        return com.example.serverprovision.management.os.entity.OSMetadata.builder().osName(name).osVersion("24.04").build();
     }
 }

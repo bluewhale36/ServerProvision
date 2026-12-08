@@ -51,12 +51,14 @@ class UbuntuDiskInfoTest {
     }
 
     @Test
-    @DisplayName("release 는 OS 카탈로그와 같은 배포판 이름 Ubuntu 로 담아 같은 메이저면 맞고 다르면 다르다")
+    @DisplayName("release 는 OS 카탈로그와 같은 배포판 이름 Ubuntu 로 담고, 판 상수와는 YY.MM 까지 맞아야 맞다(E4-1-c-2)")
     void releaseMatchesCatalog() {
         TreeRelease release = new UbuntuDiskInfo("24.04.1", "amd64").release();
         assertThat(release).isEqualTo(new TreeRelease("Ubuntu", "24.04.1"));
-        assertThat(release.matches(OSName.UBUNTU, "24.04")).isTrue();
-        assertThat(release.matches(OSName.UBUNTU, "22.04")).isFalse();
+        assertThat(release.matches(OSName.UBUNTU_24_04, "24.04.5")).isTrue();
+        assertThat(release.matches(OSName.UBUNTU_22_04, "22.04.5")).isFalse();
+        assertThat(new UbuntuDiskInfo("24.10", "amd64").release().matches(OSName.UBUNTU_24_04, "24.04.1")).isFalse();
+        assertThat(release.matches(OSName.UBUNTU, "24.04")).isTrue();   // 옛 상수는 메이저 비교(정책이 먼저 막는다)
     }
 
     @Test

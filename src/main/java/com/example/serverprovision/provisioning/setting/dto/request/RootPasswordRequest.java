@@ -71,6 +71,12 @@ public class RootPasswordRequest {
         return credential().isPresent();
     }
 
+    /** 설치 뒤 root 로 로그인할 수 있는가 — 값이 있거나 수정 저장에서 저장본의 값을 이어받는다({@link UserRequest#providesPassword()} 와 같은 뜻). */
+    @JsonIgnore
+    public boolean providesPassword() {
+        return hasPassword() || keepExistingPassword;
+    }
+
     /** 요청에 해시 키가 실렸는가 — 저장 서비스 입구의 위조 판정(D-18). */
     @JsonIgnore
     public boolean carriesHash() {

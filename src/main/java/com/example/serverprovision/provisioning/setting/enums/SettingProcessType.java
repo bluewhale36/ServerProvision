@@ -24,7 +24,7 @@ public enum SettingProcessType {
     /** 설치 디스크를 RAID 구성의 OS 영역 볼륨으로 정하므로 RAID 구성이 앞서 있어야 한다(HF34). */
     OS_INSTALLATION("OS 설치", true, RAID_CONFIGURATION),
     /** 설치한 OS 위에 설정을 적용하므로 OS 설치가 앞서 있어야 하고, OS 는 OS 설치 단계의 값을 따른다(E4-1-b-7). */
-    OS_SETTING("OS 후처리 설정", true, OS_INSTALLATION);
+    OS_SETTING("OS 설정", true, OS_INSTALLATION);
 
     private final String displayName;
 

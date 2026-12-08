@@ -1,9 +1,14 @@
 package com.example.serverprovision.execution.engine.rhel;
+import com.example.serverprovision.execution.engine.osinstall.LinuxInstallReadinessResolver;
+import com.example.serverprovision.execution.engine.osinstall.InstallDiskSelection;
+import com.example.serverprovision.execution.engine.osinstall.InstallResolution;
+import com.example.serverprovision.execution.engine.osinstall.InstallMedia;
 
 import com.example.serverprovision.execution.engine.ProvisioningHistoryRecorder;
+import com.example.serverprovision.execution.engine.phase.PhaseHaltCause;
 import com.example.serverprovision.execution.engine.phase.PhaseReadiness;
 import com.example.serverprovision.execution.engine.phase.ReadinessGrade;
-import com.example.serverprovision.execution.engine.rhel.kickstart.InstallDisk;
+import com.example.serverprovision.execution.engine.osinstall.InstallDisk;
 import com.example.serverprovision.execution.engine.rhel.kickstart.KickstartFixtures;
 import com.example.serverprovision.execution.entity.GuestServer;
 import com.example.serverprovision.execution.entity.GuestServerDetail;
@@ -57,11 +62,10 @@ class RhelInstallerTest {
 
     private static final String REENTRY = "http://10.0.0.7:8080/api/pxe/v1/boot?mac=aa";
     private static final long ISO = 12L;
-    private static final RhelInstallMedia MEDIA = new RhelInstallMedia(ISO, OSName.ROCKY_LINUX_9, "9.5", "Rocky Linux 9.5");
+    private static final InstallMedia MEDIA = new InstallMedia(ISO, OSName.ROCKY_LINUX_9, "9.5", "Rocky Linux 9.5");
     private static final InstallDisk DISK = new InstallDisk("wwn-0x600508e000000000");
 
     @Mock RhelInstallReadinessResolver resolver;
-    @Mock RhelInstallationResolutionProvider provider;
     @Mock InstallTreeManager treeManager;
     @Mock ProvisioningHistoryRecorder recorder;
     @Mock ProvisioningHistoryRepository historyRepository;
@@ -76,7 +80,7 @@ class RhelInstallerTest {
     @BeforeEach
     void setUp() {
         ledger = new RhelInstallLedger(recorder, historyRepository, new ObjectMapper());
-        installer = new RhelInstaller(resolver, provider, treeManager, ledger,
+        installer = new RhelInstaller(resolver, treeManager, ledger,
                 new RhelInstallTimeoutPolicy(Duration.ofMinutes(60), 5, Duration.ofMinutes(30)), tokenRegistry, detailRepository);
         given(recorder.openRunning(any(), any(), any(), any())).willAnswer(inv -> {
             openRow = ProvisioningHistory.openRunning(inv.getArgument(0), inv.getArgument(1), inv.getArgument(2), inv.getArgument(3));
@@ -85,7 +89,6 @@ class RhelInstallerTest {
         given(historyRepository.findFirstByGuestServer_IdAndStepCodeAndStatusOrderByCreatedAtDesc(
                 eq(guest.getId()), eq(ProvisioningPhaseStep.OS_INSTALLING), eq(ProvisioningStatus.RUNNING)))
                 .willAnswer(inv -> Optional.ofNullable(openRow).filter(r -> r.getStatus() == ProvisioningStatus.RUNNING));
-        given(provider.resolveFor(guest.getId())).willReturn(Optional.of(new RhelResolution.Ready(KickstartFixtures.rocky9(), MEDIA)));
     }
 
     private static ProvisioningProgress awaitingBoot() {
@@ -95,13 +98,13 @@ class RhelInstallerTest {
         return p;
     }
 
-    private void resolves(PhaseReadiness readiness, RhelDiskSelection.Selection disk) {
-        given(resolver.resolve(guest.getId())).willReturn(Optional.of(new RhelInstallReadinessResolver.Resolved(
-                new RhelResolution.Ready(KickstartFixtures.rocky9(), MEDIA), readiness, disk)));
+    private void resolves(PhaseReadiness readiness, InstallDiskSelection.Selection disk) {
+        given(resolver.resolve(guest.getId())).willReturn(Optional.of(new LinuxInstallReadinessResolver.Resolved<RhelInstallTarget>(
+                new InstallResolution.Ready<RhelInstallTarget>(KickstartFixtures.rocky9(), MEDIA), readiness, disk)));
     }
 
     private void readyToServe(String treeVersion) {
-        resolves(PhaseReadiness.ready(), new RhelDiskSelection.Selection.Confident(DISK));
+        resolves(PhaseReadiness.ready(), new InstallDiskSelection.Selection.Confident(DISK));
         given(treeManager.acquire(ISO, guest.getId(), InstallMediaLayout.RHEL_TREE)).willReturn(TreeAcquisition.ready(
                 new InstallTree(Path.of("/srv/trees/iso-12"), new TreeRelease("Rocky Linux", treeVersion), Path.of("/srv/iso/rocky.iso"))));
     }
@@ -118,7 +121,7 @@ class RhelInstallerTest {
     @Test
     @DisplayName("준비도가 막히면 그 wire 로 대기 · 확보는 하지 않는다")
     void blocked_holds() {
-        resolves(PhaseReadiness.of(ReadinessGrade.BLOCKED, List.of("n"), "pxe base url missing"), new RhelDiskSelection.Selection.Confident(DISK));
+        resolves(PhaseReadiness.of(ReadinessGrade.BLOCKED, List.of("n"), "pxe base url missing"), new InstallDiskSelection.Selection.Confident(DISK));
         assertThat(installer.bootScript(guest, awaitingBoot(), REENTRY)).contains("waiting for resources: pxe base url missing");
         verify(treeManager, never()).acquire(anyLong(), any(), any());
     }
@@ -126,7 +129,7 @@ class RhelInstallerTest {
     @Test
     @DisplayName("디스크가 RAID 구성 뒤면(미룸) 서빙하지 않고 기다린다 · 할당이 사라졌으면 target missing")
     void deferredDiskOrMissingTarget_holds() {
-        resolves(PhaseReadiness.ready(), new RhelDiskSelection.Selection.Deferred("RAID 구성 뒤 정해집니다"));
+        resolves(PhaseReadiness.ready(), new InstallDiskSelection.Selection.Deferred("RAID 구성 뒤 정해집니다"));
         assertThat(installer.bootScript(guest, awaitingBoot(), REENTRY)).contains(RhelInstaller.DISK_NOT_CONFIDENT_WIRE);
 
         given(resolver.resolve(guest.getId())).willReturn(Optional.empty());
@@ -136,7 +139,7 @@ class RhelInstallerTest {
     @Test
     @DisplayName("트리를 푸는 중이면 준비 중 대기 · 토큰은 없고 착수도 아니다")
     void preparing_waits() {
-        resolves(PhaseReadiness.ready(), new RhelDiskSelection.Selection.Confident(DISK));
+        resolves(PhaseReadiness.ready(), new InstallDiskSelection.Selection.Confident(DISK));
         given(treeManager.acquire(ISO, guest.getId(), InstallMediaLayout.RHEL_TREE)).willReturn(TreeAcquisition.preparing());
         ProvisioningProgress progress = awaitingBoot();
 
@@ -150,7 +153,7 @@ class RhelInstallerTest {
     @Test
     @DisplayName("확보 실패 — TREE_<사유> 로 단발 실패 행 · 진행 실패 · 실패 안내 스크립트")
     void acquireFailed_failsStep() {
-        resolves(PhaseReadiness.ready(), new RhelDiskSelection.Selection.Confident(DISK));
+        resolves(PhaseReadiness.ready(), new InstallDiskSelection.Selection.Confident(DISK));
         given(treeManager.acquire(ISO, guest.getId(), InstallMediaLayout.RHEL_TREE)).willReturn(TreeAcquisition.failed(TreeFailureReason.EXTRACTION_FAILED));
         ProvisioningProgress progress = awaitingBoot();
 
@@ -212,14 +215,14 @@ class RhelInstallerTest {
     }
 
     @Test
-    @DisplayName("완료 뒷정리 — 닫힌 행의 ISO 로 트리를 반납하고 토큰을 회수한다(실패로 닫을 때와 같다)")
+    @DisplayName("완료 뒷정리 — 그 게스트가 보유한 트리를 놓고 토큰을 회수한다(실패로 닫을 때와 같다)")
     void releaseAfterCompletion_revokesAndReleases() {
         served(LocalDateTime.now());
 
-        installer.releaseAfterCompletion(guest, openRow);
+        installer.releaseAfterCompletion(guest);
 
         assertThat(tokenRegistry.currentOf(guest.getId())).isEmpty();
-        verify(treeManager).release(ISO, guest.getId());
+        verify(treeManager).releaseHolder(guest.getId());
     }
 
     @Test
@@ -245,7 +248,7 @@ class RhelInstallerTest {
         assertThat(installer.bootScript(guest, late, REENTRY)).contains("rhel install FAILED (INSTALL_TIMEOUT)");
         assertThat(late.isFailed()).isTrue();
         assertThat(tokenRegistry.currentOf(guest.getId())).isEmpty();
-        verify(treeManager).release(ISO, guest.getId());
+        verify(treeManager).releaseHolder(guest.getId());
     }
 
     @Test
@@ -256,19 +259,35 @@ class RhelInstallerTest {
         assertThat(installer.sweep(guest, progress, openRow, LocalDateTime.now())).isTrue();
         assertThat(ledger.reasonOf(openRow)).isEqualTo("INSTALL_TIMEOUT");
         assertThat(tokenRegistry.currentOf(guest.getId())).isEmpty();
-        verify(treeManager).release(ISO, guest.getId());
+        verify(treeManager).releaseHolder(guest.getId());
     }
 
     @Test
-    @DisplayName("운영자 실패 — 열린 행을 OPERATOR 로 닫고 반납 · 행도 토큰도 없으면(트리 준비 중) 정의서의 ISO 로 반납한다")
-    void operatorFailed_releases() {
+    @DisplayName("멈춤 — 운영자 전환은 OPERATOR, 회수는 DECOMMISSIONED 로 열린 행을 닫고 토큰 회수 · 트리를 놓는다")
+    void halted_closesWithCauseAndReleases() {
         ProvisioningProgress progress = served(LocalDateTime.now());
-        installer.onOperatorFailed(guest, progress, LocalDateTime.now());
+        installer.onHalted(guest, progress, PhaseHaltCause.OPERATOR_FAILED, LocalDateTime.now());
         assertThat(ledger.reasonOf(openRow)).isEqualTo("OPERATOR");
 
+        served(LocalDateTime.now());
+        UUID token = tokenOf();
+        installer.onHalted(guest, progress, PhaseHaltCause.DECOMMISSIONED, LocalDateTime.now());
+        assertThat(ledger.reasonOf(openRow)).isEqualTo("DECOMMISSIONED");
+        assertThat(installer.kickstartWhileInstalling(token)).isEmpty();
+        assertThat(tokenRegistry.currentOf(guest.getId())).isEmpty();
+        verify(treeManager, org.mockito.Mockito.times(2)).releaseHolder(guest.getId());
+    }
+
+    @Test
+    @DisplayName("결손 대기 시한 만료 — 행 · 토큰 · 정의서 해석이 모두 없어도(트리 준비 중 대기) 보유자 기준으로 트리를 놓는다")
+    void holdExpired_releasesWithoutRowTokenOrResolution() {
         openRow = null;
-        installer.onOperatorFailed(guest, awaitingBoot(), LocalDateTime.now());
-        verify(treeManager, org.mockito.Mockito.times(2)).release(ISO, guest.getId());
+        given(resolver.resolve(guest.getId())).willReturn(Optional.empty());   // 정의서 해석이 막혔다
+
+        installer.onHalted(guest, awaitingBoot(), PhaseHaltCause.HOLD_EXPIRED, LocalDateTime.now());
+
+        verify(treeManager).releaseHolder(guest.getId());
+        verify(recorder, never()).recordInstant(any(), any(), any(), any(), any());   // 닫을 행이 없으면 원장은 그대로
     }
 
     @Test

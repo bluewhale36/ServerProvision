@@ -1,6 +1,7 @@
 package com.example.serverprovision.execution.engine.osinstall;
 
 import com.example.serverprovision.execution.engine.boot.IpxeScripts;
+import com.example.serverprovision.execution.engine.phase.PhaseHaltCause;
 import com.example.serverprovision.execution.entity.GuestServer;
 import com.example.serverprovision.execution.entity.ProvisioningHistory;
 import com.example.serverprovision.execution.entity.ProvisioningProgress;
@@ -14,17 +15,17 @@ import java.util.UUID;
 
 /**
  * 설치가 시작된 뒤의 판정을 계열 공통으로 한다(E4-1-b-4-2). 설치 중 재PXE 로 돌아오면 시한과 재진입 상한을 보고 실패로 닫거나
- * 로컬 디스크로 넘긴다. 재PXE 가 없는 게스트는 스윕이 시한 + 유예 뒤에 닫고, 운영자가 실패로 바꾸면 열린 행을 닫는다.
- * 행을 닫은 뒤의 뒷정리(토큰 회수 · 설치 트리 반납)는 계열마다 달라 {@link Cleanup} 으로 받는다.
+ * 로컬 디스크로 넘긴다. 재PXE 가 없는 게스트는 스윕이 시한 + 유예 뒤에 닫고, 진행이 게스트 보고 없이 멈추면(운영자 실패 전환 ·
+ * 회수 · 결손 대기 시한 만료) 열린 행을 그 사유로 닫는다. 행을 닫은 뒤의 뒷정리(토큰 회수 · 설치 트리 반납)는 계열마다 달라
+ * {@link Cleanup} 으로 받는다.
  */
 @Slf4j
 public final class OsInstallCycle {
 
-    /** 열린 행을 실패로 닫은 직후 계열이 할 뒷정리. */
+    /** 행을 닫은 직후(닫을 행이 없었어도) 계열이 할 뒷정리. 그 게스트 몫으로 발급 · 확보한 것을 모두 거둔다. */
     @FunctionalInterface
     public interface Cleanup {
-        /** @param closedRow 닫은 행 — 열린 행 없이 실패한 경우(운영자 전환 등)는 empty */
-        void afterClosed(GuestServer server, Optional<ProvisioningHistory> closedRow);
+        void afterClosed(GuestServer server);
     }
 
     private final OsInstallLedger ledger;
@@ -81,11 +82,11 @@ public final class OsInstallCycle {
         return stale;
     }
 
-    /** 운영자 수동 실패 전환의 뒷정리 — 진행 신호는 호출자가 이미 실패로 바꿨다. 게스트가 보고하지 않아 서버가 닫지 않으면 행이 남는다. */
-    public void operatorFailed(GuestServer server, LocalDateTime now) {
-        Optional<ProvisioningHistory> row = ledger.latestRunning(server.getId());
-        row.ifPresent(open -> ledger.abortRunning(open, OsInstallFailure.OPERATOR, "운영자 수동 실패 전환", now));
-        cleanup.afterClosed(server, row);
+    /** 진행이 게스트 보고 없이 멈춘 뒤의 뒷정리. 진행 신호는 호출자 몫이다. 게스트가 보고하지 않아 서버가 닫지 않으면 행이 남는다. */
+    public void halted(GuestServer server, PhaseHaltCause cause, LocalDateTime now) {
+        ledger.latestRunning(server.getId())
+                .ifPresent(open -> ledger.abortRunning(open, OsInstallFailure.closing(cause), cause.detail(), now));
+        cleanup.afterClosed(server);
     }
 
     /** 재PXE 없는 게스트의 시한 스윕(E4-1-a-4 D-7) — 서빙 + 시한 + 유예가 지났으면 INSTALL_TIMEOUT 으로 닫는다. */
@@ -110,7 +111,7 @@ public final class OsInstallCycle {
     private void fail(GuestServer server, ProvisioningProgress progress, ProvisioningHistory row,
                       OsInstallFailureReason reason, String detail, LocalDateTime now) {
         ledger.failRunning(server, progress, row, reason, detail, now);
-        cleanup.afterClosed(server, Optional.of(row));
+        cleanup.afterClosed(server);
     }
 
     private String tag() {

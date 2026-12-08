@@ -1,6 +1,7 @@
 package com.example.serverprovision.execution.dto.response;
 
 import com.example.serverprovision.execution.engine.firmware.AxisFlashState;
+import com.example.serverprovision.execution.engine.osinstall.OsInstallFailure;
 import com.example.serverprovision.execution.engine.osinstall.InstallConfirmation;
 import com.example.serverprovision.execution.engine.raid.PlannedVolumeRole;
 import com.example.serverprovision.execution.enums.DiscoveryStage;
@@ -439,7 +440,7 @@ public record GuestServerDetailResponse(
             Long remainingMinutes,
             /** 이 단계에서 실패했을 때 원장 사유 코드 — 아니면 null. */
             String failedReason,
-            /** 계열이 화면 문구를 남긴 실패(설치 트리 사유 · 버전 불일치)의 문구 — 그 밖의 실패는 사유 코드로 문구를 고른다. */
+            /** 사유가 원장에 문구를 남긴 실패(설치 트리 · 버전 불일치 · 설치 오류)의 문구 — 그 밖의 실패는 {@link #failedMessageKey()}. */
             String failedMessage,
             boolean holding,
             long holdRemainingMinutes,
@@ -457,12 +458,17 @@ public record GuestServerDetailResponse(
         public boolean completed() {
             return completedAt != null;
         }
+
+        /** 원장에 문구가 없는 실패의 화면 문구 키 — 실패가 아니면 null. */
+        public String failedMessageKey() {
+            return failedReason == null ? null : OsInstallFailure.messageKeyOf(failedReason);
+        }
     }
 
     /**
      * OS 설치 카드의 계열 내용(E4-1-b-4-2). 템플릿은 {@link #fragment()} 가 밝힌 조각을 그린다 — 계열마다 분기하지 않는다.
      */
-    public sealed interface OsInstallCardDetail permits WindowsInstall, RhelInstall, UnsupportedOsInstall {
+    public sealed interface OsInstallCardDetail permits WindowsInstall, LinuxInstall, UnsupportedOsInstall {
 
         /** fragments/provisioning/os-install 안의 카드 조각 이름. */
         String fragment();
@@ -508,11 +514,11 @@ public record GuestServerDetailResponse(
         }
     }
 
-    /** RHEL 설치에만 있는 카드 내용(E4-1-b-4-2). */
-    public record RhelInstall(
+    /** 트리 기반 리눅스 설치(RHEL · Ubuntu)의 카드 내용(E4-1-b-4-2, E4-1-c-4 에서 계열 공통으로). */
+    public record LinuxInstall(
             /** 정의서가 고른 ISO 의 등록 OS("Rocky Linux 9.5") — 서빙 뒤에는 원장 meta 의 그때 값. 정의서가 막혔으면 null. */
             String osLabel,
-            /** 대상 디스크 by-id 이름 — 서빙 뒤에는 kickstart 에 적은 값, 서빙 전에는 정해진 값. 정해지지 않았으면 null. */
+            /** 대상 디스크 by-id 이름 — 서빙 뒤에는 설치 설정(kickstart · autoinstall)에 적은 값, 서빙 전에는 정해진 값. 정해지지 않았으면 null. */
             String disk,
             /** 디스크가 아직 정해지지 않은 까닭(RAID 구성 전 등). 정해졌거나 막혔으면 null(막힘 사유는 준비도가 보인다). */
             String diskNote,
@@ -521,7 +527,7 @@ public record GuestServerDetailResponse(
     ) implements OsInstallCardDetail {
         @Override
         public String fragment() {
-            return "rhelCard";
+            return "linuxCard";
         }
 
         /**

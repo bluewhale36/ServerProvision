@@ -1,6 +1,11 @@
 package com.example.serverprovision.execution.controller;
 
+import com.example.serverprovision.execution.engine.osinstall.InstallDisk;
+import com.example.serverprovision.execution.engine.osinstall.InstallMedia;
 import com.example.serverprovision.execution.engine.ubuntu.UbuntuInstallTokenRegistry;
+import com.example.serverprovision.execution.engine.ubuntu.UbuntuInstaller;
+import com.example.serverprovision.execution.engine.ubuntu.autoinstall.AutoinstallDocument;
+import com.example.serverprovision.management.os.enums.OSName;
 import com.example.serverprovision.execution.engine.ubuntu.UbuntuServing;
 import com.example.serverprovision.execution.installtree.FakeUbuntuIso;
 import com.example.serverprovision.execution.installtree.vo.InstallTree;
@@ -21,6 +26,7 @@ import java.nio.file.Path;
 import java.util.Optional;
 import java.util.UUID;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -28,16 +34,19 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Ubuntu 서빙의 HTTP 계층. 성공(커널 · initrd · ISO · Range) · 404(숨김 판별 파일 · 경로 조작 · 없는 파일 · 사라진 ISO · 회수 토큰).
+ * Ubuntu 서빙의 HTTP 계층. 성공(커널 · initrd · ISO · Range · seed) · 404(숨김 판별 파일 · 경로 조작 · 없는 파일 · 사라진 ISO · 회수 토큰 ·
+ * 설치 중이 아닌 seed · 선택 seed 파일).
  * 무효 토큰의 401 은 게스트 체인이 끊으므로 {@code GuestChainSecurityTest} 가 본다.
  */
 @WebMvcTest(UbuntuInstallAssetRestController.class)
 class UbuntuInstallAssetRestControllerTest {
 
     private static final String ISO_BYTES = "ISO9660-fake-content";
+    private static final AutoinstallDocument SEED = new AutoinstallDocument("#cloud-config\nautoinstall:\n  version: 1\n", "instance-id: spv-x\n");
 
     @Autowired MockMvc mvc;
     @MockitoBean UbuntuInstallTokenRegistry tokenRegistry;
+    @MockitoBean UbuntuInstaller installer;
     @MockitoBean JpaMetamodelMappingContext jpaMetamodelMappingContext;
 
     @TempDir Path tempDir;
@@ -51,7 +60,10 @@ class UbuntuInstallAssetRestControllerTest {
         Files.writeString(tempDir.resolve("outside.txt"), "secret");
         iso = Files.writeString(tempDir.resolve("ubuntu-24.04.1-live-server-amd64.iso"), ISO_BYTES);
         InstallTree tree = new InstallTree(root, new TreeRelease("Ubuntu", "24.04.1"), iso);
-        given(tokenRegistry.resolve(token)).willReturn(Optional.of(new UbuntuServing(tree)));
+        InstallMedia media = new InstallMedia(31L, OSName.UBUNTU_24_04, "24.04.1", "Ubuntu 24.04.1");
+        // 트리 경로 대응은 발급소 공통부(TreeServingTokenRegistry)의 실제 코드를 타고, 토큰 조회만 mock 이 답한다.
+        given(tokenRegistry.treeFileOf(any(), any())).willCallRealMethod();
+        given(tokenRegistry.resolve(token)).willReturn(Optional.of(new UbuntuServing(SEED, tree, media, new InstallDisk("wwn-0x5000c500a1b2c3d4"))));
     }
 
     @Test
@@ -108,5 +120,27 @@ class UbuntuInstallAssetRestControllerTest {
         given(tokenRegistry.resolve(revoked)).willReturn(Optional.empty());
         mvc.perform(get("/api/pxe/v1/ubuntu/{token}/tree/casper/vmlinuz", revoked)).andExpect(status().isNotFound());
         mvc.perform(get("/api/pxe/v1/ubuntu/{token}/install.iso", revoked)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("200 — 설치 중이면 seed 의 user-data · meta-data 를 UTF-8 text 로 낸다(E4-1-c-4)")
+    void seed_whileInstalling() throws Exception {
+        given(installer.seedWhileInstalling(token)).willReturn(Optional.of(SEED));
+        mvc.perform(get("/api/pxe/v1/ubuntu/{token}/seed/user-data", token))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Type", "text/plain;charset=UTF-8"))
+                .andExpect(content().string(SEED.userData()));
+        mvc.perform(get("/api/pxe/v1/ubuntu/{token}/seed/meta-data", token))
+                .andExpect(status().isOk())
+                .andExpect(content().string(SEED.metaData()));
+    }
+
+    @Test
+    @DisplayName("404 — 설치 중이 아니면 seed 를 내지 않고, vendor-data 같은 선택 파일은 언제나 404 다")
+    void seed_notInstalling_orOptionalFile() throws Exception {
+        given(installer.seedWhileInstalling(token)).willReturn(Optional.empty());
+        mvc.perform(get("/api/pxe/v1/ubuntu/{token}/seed/user-data", token)).andExpect(status().isNotFound());
+        given(installer.seedWhileInstalling(token)).willReturn(Optional.of(SEED));
+        mvc.perform(get("/api/pxe/v1/ubuntu/{token}/seed/vendor-data", token)).andExpect(status().isNotFound());
     }
 }

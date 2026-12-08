@@ -4,16 +4,13 @@ import com.example.serverprovision.execution.engine.rhel.RhelInstaller;
 import com.example.serverprovision.execution.engine.rhel.RhelInstallTokenRegistry;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.Resource;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
 /**
@@ -34,26 +31,15 @@ public class RhelInstallAssetRestController {
     @GetMapping("/{token}/ks.cfg")
     public ResponseEntity<Resource> kickstart(@PathVariable("token") UUID token) {
         return installer.kickstartWhileInstalling(token)
-                .<ResponseEntity<Resource>>map(kickstart -> {
+                .map(kickstart -> {
                     log.info("[rhelinstall] kickstart 서빙 : token={}", token);
-                    byte[] bytes = kickstart.text().getBytes(StandardCharsets.UTF_8);
-                    return ResponseEntity.ok()
-                            .contentType(new MediaType(MediaType.TEXT_PLAIN, StandardCharsets.UTF_8))
-                            .contentLength(bytes.length)
-                            .body(new ByteArrayResource(bytes));
+                    return ServedFileResponse.text(kickstart.text());
                 })
                 .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
     @GetMapping("/{token}/tree/{*path}")
     public ResponseEntity<Resource> tree(@PathVariable("token") UUID token, @PathVariable("path") String path) {
-        String relative = path.startsWith("/") ? path.substring(1) : path;
-        return tokenRegistry.resolve(token)
-                .flatMap(serving -> serving.tree().resolve(relative))
-                .map(file -> {
-                    log.debug("[rhelinstall] 트리 서빙 : token={}, path={}", token, relative);
-                    return ServedFileResponse.of(file);
-                })
-                .orElseGet(() -> ResponseEntity.notFound().build());
+        return ServedFileResponse.ofFound(tokenRegistry.treeFileOf(token, path));
     }
 }

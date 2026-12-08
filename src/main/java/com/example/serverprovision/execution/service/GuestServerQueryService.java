@@ -24,7 +24,7 @@ import java.util.Optional;
 
 import com.example.serverprovision.execution.dto.response.GuestServerDetailResponse;
 import com.example.serverprovision.execution.dto.response.OsSettingOutcomeResponse;
-import com.example.serverprovision.execution.engine.rhel.ossetting.OsSettingLedger;
+import com.example.serverprovision.execution.engine.osinstall.ossetting.OsSettingLedger;
 import com.example.serverprovision.execution.dto.response.GuestServerListResponse;
 import com.example.serverprovision.execution.dto.response.GuestServerSummaryResponse;
 import com.example.serverprovision.execution.engine.firmware.FlashTimeoutPolicy;
@@ -864,17 +864,18 @@ public class GuestServerQueryService {
                 .orElse(null);
     }
 
-    /**
-     * OS 설치 카드(E4-1-a-3 R5, E4-1-b-4-2 에서 계열 공통). 카드의 계열은 마지막 OS 설치 행을 적은 설치기, 없으면 정의서를 맡는
-     * 설치기다. 준비도는 게이트와 같은 판정(맡을 설치기가 없으면 "지원하지 않습니다")이고, 진행은 상세가 이미 로드한 원장 목록에서
-     * 읽는다(추가 쿼리 0). 정의서에 OS 설치 단계가 없고 OS 설치 행도 없으면 null — 화면은 카드를 그리지 않는다.
-     */
     /** 서버 상세의 OS 설정 패널. 첫 부팅 판정을 아직 받지 않았으면 비어 있다(E4-1-b-7). */
     @Transactional(readOnly = true)
     public Optional<OsSettingOutcomeResponse> findOsSettingOutcome(UUID guestServerId) {
         return osSettingLedger.latestOf(guestServerId).map(OsSettingOutcomeResponse::of);
     }
 
+    /**
+     * OS 설치 카드(E4-1-a-3 R5, E4-1-b-4-2 에서 계열 공통). 카드의 계열은 마지막 OS 설치 행을 적은 설치기, 없으면 정의서를 맡는
+     * 설치기다. 준비도는 게이트와 같은 판정(맡을 설치기가 없으면 "지원하지 않습니다")이고, 진행은 상세가 이미 로드한 원장 목록에서
+     * 읽는다(추가 쿼리 0). 완료 행은 뒤 단계(OS 설정)의 실패와 무관하게 완료로 보이고, 실패 행은 이번 실패(회수된 서버는 회수)와 같은
+     * 시각에 닫힌 행만 집는다(재시도 뒤 지난 시도의 사유를 보이지 않는다). 정의서에 OS 설치 단계가 없고 OS 설치 행도 없으면 null — 화면은 카드를 그리지 않는다.
+     */
     private GuestServerDetailResponse.OsInstall osInstallOf(GuestServer server, ProvisioningProgress progress,
                                                             List<ProvisioningHistory> steps) {
         UUID id = server.getId();
@@ -887,24 +888,27 @@ public class GuestServerQueryService {
         if (installer.isEmpty() && familyLabel.isEmpty()) {
             return null;
         }
-        // 정의서에 OS 설치 단계가 없으면(할당 교체 등) 준비도를 보이지 않는다 — "다음 부팅에서 시작" 은 사실이 아니다.
-        PhaseReadiness readiness = progress == null || familyLabel.isEmpty() ? null : osInstallingExecutor.readiness(server, progress);
         boolean failed = progress != null && progress.isFailed();
         Optional<OsInstallLedger> ledger = installer.map(OsFamilyInstaller::ledger);
         Optional<ProvisioningHistory> running = failed ? Optional.empty()   // 실패 전환 뒤 남은 열린 행(구 데이터)은 진행이 아니다
                 : latest.filter(h -> h.getStatus() == ProvisioningStatus.RUNNING);
-        Optional<ProvisioningHistory> completed = failed ? Optional.empty()  // E4-1-a-4 — 완료 보고로 닫힌 행
-                : latest.filter(h -> ledger.map(l -> l.isCompletedRow(h)).orElse(false));
+        Optional<ProvisioningHistory> completed = latest   // E4-1-a-4 — 완료 보고로 닫힌 행. 뒤 단계가 실패해도 설치는 끝났다
+                .filter(h -> ledger.map(l -> l.isCompletedRow(h)).orElse(false));
         Optional<ProvisioningHistory> served = running.or(() -> completed);
-        Optional<ProvisioningHistory> failedRow = failed
-                ? latest.filter(h -> h.getStatus() == ProvisioningStatus.FAILED) : Optional.empty();
+        // 실패 전환(또는 회수)과 같은 now 로 닫힌 행 = 이번 실패(수동 전환 판독과 같은 짝). 회수는 진행 신호를 바꾸지 않고 행만 닫는다.
+        LocalDateTime stoppedAt = failed ? progress.getFailedAt() : server.getDecommissionedAt();
+        Optional<ProvisioningHistory> failedRow = stoppedAt == null ? Optional.empty()
+                : latest.filter(h -> h.getStatus() == ProvisioningStatus.FAILED && stoppedAt.equals(h.getFinishedAt()));
+        // 정의서에 OS 설치 단계가 없으면(할당 교체 등) 준비도를 보이지 않는다 — "다음 부팅에서 시작" 은 사실이 아니다.
+        // 서빙 뒤 · 완료 뒤 · 실패 뒤에는 화면이 준비도를 그리지 않으므로 계산하지 않는다.
+        PhaseReadiness readiness = progress == null || familyLabel.isEmpty() || served.isPresent() || failedRow.isPresent()
+                ? null : osInstallingExecutor.readiness(server, progress);
         LocalDateTime now = LocalDateTime.now(clock);
         LocalDateTime servedAt = served.flatMap(row -> ledger.map(l -> l.servedAtOf(row))).orElse(null);
         Optional<OsInstallTimeoutPolicy> policy = installer.map(OsFamilyInstaller::timeoutPolicy);
         boolean holding = progress != null && progress.isHolding() && progress.currentPhase() == ProvisioningPhase.OS_INSTALLING;
-        boolean provisioningCompleted = progress != null && progress.isCompleted();
-        ProvisioningPhase nextPhase = completed.isPresent() && !provisioningCompleted && progress != null
-                && progress.currentPhase() != ProvisioningPhase.OS_INSTALLING ? progress.currentPhase() : null;
+        ProvisioningPhase nextPhase = completed.flatMap(row -> phaseAfter(row, steps, progress)).orElse(null);
+        boolean terminal = completed.isPresent() && nextPhase == null && progress != null && progress.isCompleted();
         return new GuestServerDetailResponse.OsInstall(
                 familyLabel.orElse(null),
                 readiness == null ? null : readiness.grade(),
@@ -918,10 +922,26 @@ public class GuestServerQueryService {
                 holding,
                 holding ? holdRemainingMinutes(progress) : 0L,
                 completed.flatMap(row -> ledger.map(l -> l.completedAtOf(row))).orElse(null),
-                completed.isPresent() && provisioningCompleted,
+                terminal,
                 nextPhase,
                 osInstallCardAssemblers.detailOf(ledger.map(OsInstallLedger::origin),
                         new OsInstallCardAssembler.Context(id, latest, served, completed)));
+    }
+
+    /**
+     * OS 설치 완료 뒤 실제로 이어진 phase — 완료 행 뒤에 적힌 첫 뒤 단계 행(같은 보고로 OS 설정까지 끝나 종단했어도 OS 설정이다).
+     * 아직 행이 없으면 커서가 이미 옮겨 간 phase, 그것도 아니면 empty(종단이면 마지막 단계였다).
+     */
+    private static Optional<ProvisioningPhase> phaseAfter(ProvisioningHistory completedRow, List<ProvisioningHistory> steps,
+                                                          ProvisioningProgress progress) {
+        int at = steps.indexOf(completedRow);
+        Optional<ProvisioningPhase> recorded = steps.subList(at + 1, steps.size()).stream()
+                .map(s -> s.getStepCode().getPhaseType())
+                .filter(phase -> phase.ordinal() > ProvisioningPhase.OS_INSTALLING.ordinal())
+                .findFirst();
+        return recorded.or(() -> progress == null || progress.isCompleted()
+                || progress.currentPhase() == ProvisioningPhase.OS_INSTALLING
+                ? Optional.empty() : Optional.of(progress.currentPhase()));
     }
 
     private static GuestServerDetailResponse.FirmwarePlan.Axis axisOf(AxisResolution axis, String label) {

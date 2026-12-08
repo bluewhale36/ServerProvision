@@ -111,9 +111,10 @@ public class SettingController {
         return "provisioning/setting-edit";
     }
 
-    /** OS 후처리 카드의 잠금 판정과 스크립트 상한. 저장 가드와 같은 값을 내려 폼이 먼저 막는다(E4-1-b-7). */
+    /** OS 설정 카드의 잠금 판정과 스크립트 상한. 저장 가드와 같은 값을 내려 폼이 먼저 막는다(E4-1-b-7). */
     private void addOsSettingOptions(Model model) {
         model.addAttribute("osSettingFamilies", OSFamily.osSettingSupportedNames());
+        model.addAttribute("selinuxFamilies", OSFamily.selinuxManagedNames());
         model.addAttribute("osSettingUnsupported", OSFamily.OS_SETTING_UNSUPPORTED);
         model.addAttribute("scriptMaxCount", RHELOSSettingRequest.MAX_SCRIPTS);
         model.addAttribute("scriptMaxBytes", OsSettingScriptRequest.MAX_BYTES);

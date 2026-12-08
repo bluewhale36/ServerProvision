@@ -1,8 +1,8 @@
 package com.example.serverprovision.execution.dto.response;
 
-import com.example.serverprovision.execution.engine.rhel.kickstart.KickstartRenderer;
-import com.example.serverprovision.execution.engine.rhel.ossetting.OsSettingItemOutcome;
-import com.example.serverprovision.execution.engine.rhel.ossetting.OsSettingVerdict;
+import com.example.serverprovision.execution.engine.osinstall.ossetting.UserScript;
+import com.example.serverprovision.execution.engine.osinstall.ossetting.OsSettingItemOutcome;
+import com.example.serverprovision.execution.engine.osinstall.ossetting.OsSettingVerdict;
 
 import java.util.List;
 import java.util.stream.IntStream;
@@ -32,7 +32,7 @@ public record OsSettingOutcomeResponse(boolean passed, List<Row> basics, List<Ro
                 .toList();
         return IntStream.range(0, items.size())
                 .mapToObj(i -> new Row(items.get(i).label(), items.get(i).expected(), items.get(i).observed(),
-                        items.get(i).ok(), scripts ? KickstartRenderer.USER_SCRIPT_LOG_PREFIX + (i + 1) + ".log" : null))
+                        items.get(i).ok(), scripts ? UserScript.LOG_PREFIX + (i + 1) + ".log" : null))
                 .toList();
     }
 }

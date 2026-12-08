@@ -371,7 +371,7 @@ class InstallTreeScenarioTest {
     }
 
     @Test
-    @DisplayName("U6 Ubuntu 22.04 ISO: 준비됨, release 22.04.4 는 정의서 24.04 와 메이저가 달라 c-4 가 실패로 닫을 재료가 된다")
+    @DisplayName("U6 Ubuntu 22.04 ISO: 준비됨, release 22.04.4 는 Ubuntu 22.04 OS 와 맞고 Ubuntu 24.04 OS 와 달라 c-4 가 실패로 닫을 재료가 된다")
     void u6_ubuntu2204() throws Exception {
         manager.acquire(32L, G1, UBUNTU);
         awaitReady(32L);
@@ -379,9 +379,9 @@ class InstallTreeScenarioTest {
         record("G1 다시 확보(ISO-32)", ready);
         TreeRelease release = ((TreeAcquisition.Ready) ready).tree().release();
         assertThat(release).isEqualTo(new TreeRelease("Ubuntu", "22.04.4"));
-        assertThat(release.matches(OSName.UBUNTU, "22.04")).isTrue();
-        assertThat(release.matches(OSName.UBUNTU, "24.04")).isFalse();
-        evidence("  대조: 정의서 22.04 = " + release.matches(OSName.UBUNTU, "22.04") + ", 정의서 24.04 = " + release.matches(OSName.UBUNTU, "24.04"));
+        assertThat(release.matches(OSName.UBUNTU_22_04, "22.04.5")).isTrue();
+        assertThat(release.matches(OSName.UBUNTU_24_04, "24.04.1")).isFalse();
+        evidence("  대조: Ubuntu 22.04 = " + release.matches(OSName.UBUNTU_22_04, "22.04.5") + ", Ubuntu 24.04 = " + release.matches(OSName.UBUNTU_24_04, "24.04.1"));
     }
 
     // ---- 도우미 ----

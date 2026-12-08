@@ -1,5 +1,6 @@
 package com.example.serverprovision.execution.engine.osinstall;
 
+import com.example.serverprovision.execution.engine.phase.PhaseHaltCause;
 import com.example.serverprovision.execution.engine.phase.PhaseReadiness;
 import com.example.serverprovision.execution.entity.GuestServer;
 import com.example.serverprovision.execution.entity.ProvisioningHistory;
@@ -33,7 +34,8 @@ public interface OsFamilyInstaller {
 
     void onBootScriptServed(GuestServer server, ProvisioningProgress progress, LocalDateTime now);
 
-    void onOperatorFailed(GuestServer server, ProvisioningProgress progress, LocalDateTime now);
+    /** 진행이 게스트 보고 없이 멈췄다. 이 계열의 열린 행을 그 사유로 닫고 이 계열이 발급한 토큰을 거둔다. 설치 트리를 쓰는 계열은 그 서버의 트리 보유를 놓는다. 거둘 것이 없으면 아무것도 하지 않는다. */
+    void onHalted(GuestServer server, ProvisioningProgress progress, PhaseHaltCause cause, LocalDateTime now);
 
     /**
      * 재PXE 없는 게스트의 시한 스윕 — 이 계열의 열린 행을 보고 시한 + 유예가 지났으면 실패로 닫는다. 모든 설치기가
