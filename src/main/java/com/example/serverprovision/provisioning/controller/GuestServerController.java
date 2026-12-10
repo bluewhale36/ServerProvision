@@ -89,6 +89,7 @@ public class GuestServerController {
     private final AssignmentCommandService assignmentCommandService;
     private final AssignmentQueryService assignmentQueryService;
     private final AssignmentStartService assignmentStartService;
+    private final com.example.serverprovision.execution.collection.service.BiosCollectionQueryService biosCollectionQueryService;
     private final ProvisioningStartBlocks provisioningStartBlocks;   // S23-2-3 — 개시 사유 판정(화면 · 가드 공용)
     private final SettingQueryService settingQueryService;
     private final GuestServerGroupQueryService groupQueryService;
@@ -390,6 +391,8 @@ public class GuestServerController {
         AssignmentPlanResponse plan = assignmentQueryService.plannedPhasesOf(id);
         model.addAttribute("phaseRail", PlannedPhaseRailResponse.of(plan, server));
         populateStartBlockModel(id, model);
+        // BIOS 자료 수집의 버튼, 막힌 사유, 가장 최근 수집. 시작 가드와 같은 판정에서 온다.
+        model.addAttribute("biosCollection", biosCollectionQueryService.panelOf(id, CurrentActor.roles()));
     }
 
     /**

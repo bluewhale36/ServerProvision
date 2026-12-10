@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * BIOS 셋업 전체 화면 뷰모델: 보드 + 메뉴바 + 모든 페이지(클라이언트 토글) + 의존성(클라이언트 동적 가시성용).
@@ -23,14 +24,21 @@ public record BiosSetupPageResponse(
 	/** 화면에 선택 칸이 놓인 속성의 이름들. 복제가 원본의 값을 채울 수 있는 속성인지 볼 때 쓴다. */
 	public Set<String> widgetAttributeNames() {
 		return pages.stream()
-				.flatMap(page -> page.rows().stream())
+				.flatMap(page -> Stream.concat(page.rows().stream(), page.appendedRows().stream()))
 				.filter(BiosWidgetRowResponse.class::isInstance)
 				.map(row -> ((BiosWidgetRowResponse) row).attributeName())
 				.collect(Collectors.toUnmodifiableSet());
 	}
 
-	/** 클라이언트 의존성 엔진이 소비하는 평면 뷰. */
-	public record DependencyView(String fromAttribute, String fromValue, String toAttribute, String toProperty) {
+	/**
+	 * 편집 화면의 스크립트가 평가하는 의존 규칙. 항들을 {@code combinator}(OR, AND)로 이은 결과가 참이면
+	 * {@code toAttribute} 에 {@code toProperty}(HIDDEN, GRAYOUT)를 적용한다.
+	 */
+	public record DependencyView(String toAttribute, String toProperty, String combinator, List<TermView> terms) {
+	}
+
+	/** 규칙의 한 항. {@code condition} 은 EQU 처럼 조건의 이름이다. */
+	public record TermView(String fromAttribute, String condition, String fromValue) {
 	}
 
 	/**
@@ -49,10 +57,13 @@ public record BiosSetupPageResponse(
 				.toList();
 		List<DependencyView> deps = menu.dependencies().stream()
 				.map(d -> new DependencyView(
-						d.fromAttribute().value(),
-						d.fromValueRaw(),
 						d.toAttribute().value(),
-						d.toProperty().name()))
+						d.toProperty().name(),
+						d.combinator().name(),
+						d.terms().stream()
+								.map(term -> new TermView(term.fromAttribute().value(), term.condition().name(),
+										term.fromValueRaw()))
+								.toList()))
 				.toList();
 		return new BiosSetupPageResponse(menu.boardKey(), tabs, pages, deps);
 	}

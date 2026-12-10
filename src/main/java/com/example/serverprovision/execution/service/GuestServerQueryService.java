@@ -1,5 +1,6 @@
 package com.example.serverprovision.execution.service;
 
+import com.example.serverprovision.execution.collection.service.BiosCollectionGuard;
 import com.example.serverprovision.execution.engine.osinstall.OsFamilyInstaller;
 import com.example.serverprovision.execution.engine.osinstall.OsFamilyNameProvider;
 import com.example.serverprovision.execution.engine.osinstall.OsInstallLedger;
@@ -110,6 +111,7 @@ public class GuestServerQueryService {
     private final Clock clock;   // HF13 — 이 클래스의 모든 "지금" 은 이 시계 하나(그룹 눈금 · 잔여 분 · 접촉 판정)
     private final com.example.serverprovision.execution.engine.firmware.FlashProgressBoard flashProgressBoard;   // 굽기 진행률(2026-09-17)
     private final com.example.serverprovision.execution.engine.WorkerStallBoard workerStallBoard;
+    private final BiosCollectionGuard biosCollectionGuard;
 
     private static final DateTimeFormatter OBSERVATION_TIME = DateTimeFormatter.ofPattern("HH:mm:ss");
 
@@ -447,7 +449,7 @@ public class GuestServerQueryService {
                 server.getSerialNumber(),
                 server.getSystemUUID(),
                 server.systemUUIDSuffix(),
-                server.powerControlBlockReason(progress),
+                powerBlockReasonOf(server, progress),
                 server.getMemo(),
                 deriveStatus(server, progress),                    // 도출
                 server.getDecommissionedAt(),
@@ -1064,5 +1066,10 @@ public class GuestServerQueryService {
         } catch (RuntimeException e) {
             return null;
         }
+    }
+    /** 전원 조작을 막는 사유. 서버 자신의 사유가 먼저이고 그다음이 진행 중인 BIOS 자료 수집이다. */
+    private String powerBlockReasonOf(GuestServer server, ProvisioningProgress progress) {
+        String own = server.powerControlBlockReason(progress);
+        return own != null ? own : biosCollectionGuard.powerAndRecallBlockReason(server.getId()).orElse(null);
     }
 }

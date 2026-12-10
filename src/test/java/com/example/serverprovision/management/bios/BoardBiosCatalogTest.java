@@ -63,4 +63,39 @@ class BoardBiosCatalogTest {
 
         assertThat(BoardBiosCatalog.latestUsable(List.of(f32, f31))).containsSame(f31);
     }
+
+    @Test
+    @DisplayName("승인 뒤의 굽기 목표: 앞 순위에 굽을 수 있는 펌웨어가 없으면 승인하려는 펌웨어가 목표가 된다")
+    void onceApproved_becomesTarget() {
+        BoardBIOS f33 = firmware(1L, board, "F33");
+        BoardBIOS f32 = firmware(2L, board, "F32");
+        BoardBIOS f31 = approvedFirmware(3L, board, "F31");
+
+        assertThat(BoardBiosCatalog.latestUsableOnceApproved(List.of(f33, f32, f31), f32)).containsSame(f32);
+        assertThat(BoardBiosCatalog.latestUsableOnceApproved(List.of(f33, f32), f33)).containsSame(f33);
+    }
+
+    @Test
+    @DisplayName("승인 뒤의 굽기 목표: 앞 순위에 굽을 수 있는 펌웨어가 있으면 바뀌지 않는다. 비활성 펌웨어는 승인해도 목표가 아니다")
+    void onceApproved_keepsTarget() {
+        BoardBIOS f33 = approvedFirmware(1L, board, "F33");
+        BoardBIOS f32 = firmware(2L, board, "F32");
+        BoardBIOS disabled = BoardBIOS.builder().id(4L).boardModel(board).name("BIOS F34").version("F34")
+                .versionRank(0).isEnabled(false).isDeleted(false).build();
+
+        assertThat(BoardBiosCatalog.latestUsableOnceApproved(List.of(f33, f32), f32)).containsSame(f33);
+        assertThat(BoardBiosCatalog.latestUsableOnceApproved(List.of(disabled, f33), disabled)).containsSame(f33);
+    }
+
+    @Test
+    @DisplayName("승인 취소 뒤의 굽기 목표: 다음 굽을 수 있는 펌웨어로 내려가고, 승인됐지만 비활성인 것만 남으면 없어진다")
+    void withoutRevoked() {
+        BoardBIOS f33 = approvedFirmware(1L, board, "F33");
+        BoardBIOS f32 = firmware(2L, board, "F32");
+        BoardBIOS f31 = approvedFirmware(3L, board, "F31");
+        BoardBIOS disabled = approved(4L, "F30", false, false);
+
+        assertThat(BoardBiosCatalog.latestUsableWithout(List.of(f33, f32, f31), f33)).containsSame(f31);
+        assertThat(BoardBiosCatalog.latestUsableWithout(List.of(f33, f32, disabled), f33)).isEmpty();
+    }
 }

@@ -20,6 +20,9 @@ public interface BiosMaterialStore {
     /** 이 펌웨어에 있던 행을 지우고 손으로 올린 새 행을 넣는다(행은 불변). */
     void putUpload(BoardBIOS bios, BiosMaterialUpload upload);
 
+    /** 이 펌웨어에 있던 행을 지우고 BMC 에서 받은 새 행을 넣는다. 있던 행의 출처는 가리지 않는다. */
+    void putCapture(BoardBIOS bios, BiosMaterialCapture capture);
+
     /** 이 펌웨어의 행을 지운다. 없으면 {@code BiosMaterialNotFoundException}. */
     void delete(Long boardBiosId);
 }

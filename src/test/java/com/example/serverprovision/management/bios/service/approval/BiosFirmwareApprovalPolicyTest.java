@@ -26,8 +26,10 @@ class BiosFirmwareApprovalPolicyTest {
     private static final Set<Role> SUPER = Set.of(Role.SUPER_ADMIN, Role.ADMIN, Role.USER);
     private static final Set<Role> ADMIN = Set.of(Role.ADMIN, Role.USER);
 
+    private final com.example.serverprovision.management.bios.spi.BiosFirmwareUseProbe firmwareUseProbe =
+            org.mockito.Mockito.mock(com.example.serverprovision.management.bios.spi.BiosFirmwareUseProbe.class);
     private final BiosMaterialPresence materials = mock(BiosMaterialPresence.class);
-    private final BiosFirmwareApprovalPolicy policy = new BiosFirmwareApprovalPolicy(materials);
+    private final BiosFirmwareApprovalPolicy policy = new BiosFirmwareApprovalPolicy(materials, firmwareUseProbe);
     private final BoardModel board = board(5L, "MS04-CE0");
 
     private BoardBIOS withState(long id, boolean enabled, boolean deleted) {
@@ -45,10 +47,18 @@ class BiosFirmwareApprovalPolicyTest {
     }
 
     @Test
-    @DisplayName("승인 전제의 순서: 이미 승인, 휴지통, 비활성, 자료 두 가지. 처음 걸린 사유 하나를 낸다")
+    @DisplayName("승인 전제의 순서: 이미 승인, 휴지통, 비활성, 자료 두 가지, 자료를 읽을 수 있는지. 처음 걸린 사유 하나를 낸다")
     void approveBlock_order() {
         given(materials.hasBoth(1L)).willReturn(true);
         assertThat(policy.approveBlock(firmware(1L, board, "F32"))).isEmpty();
+
+        BoardBIOS broken = firmware(6L, board, "F28");
+        BoardBIOS missing = firmware(5L, board, "F29");
+        given(materials.hasBoth(6L)).willReturn(true);
+        given(materials.areUnreadable(broken)).willReturn(true);
+        assertThat(policy.approveBlock(broken)).contains(BiosFirmwareApprovalBlock.MATERIALS_UNREADABLE);
+        assertThat(policy.approveBlock(missing)).contains(BiosFirmwareApprovalBlock.MATERIALS_MISSING);
+        verify(materials, never()).areUnreadable(missing);   // 자료가 모자라면 읽어 보지 않는다
 
         assertThat(policy.approveBlock(approvedFirmware(2L, board, "F31")))
                 .contains(BiosFirmwareApprovalBlock.ALREADY_APPROVED);
@@ -67,6 +77,8 @@ class BiosFirmwareApprovalPolicyTest {
         assertThat(BiosFirmwareApprovalBlock.DISABLED.message()).isEqualTo("비활성 펌웨어는 승인할 수 없습니다.");
         assertThat(BiosFirmwareApprovalBlock.MATERIALS_MISSING.message())
                 .isEqualTo("속성 JSON 과 메뉴 XML 이 모두 있어야 승인할 수 있습니다.");
+        assertThat(BiosFirmwareApprovalBlock.MATERIALS_UNREADABLE.message())
+                .isEqualTo("BIOS 자료를 읽을 수 없는 펌웨어는 승인할 수 없습니다.");
         assertThat(BiosFirmwareApprovalBlock.ALREADY_APPROVED.message()).isEqualTo("이미 승인된 펌웨어입니다.");
         assertThat(BiosFirmwareApprovalBlock.NOT_APPROVED.message()).isEqualTo("승인된 펌웨어만 승인을 취소할 수 있습니다.");
     }
@@ -97,4 +109,16 @@ class BiosFirmwareApprovalPolicyTest {
         given(materials.hasBoth(1L)).willReturn(true);
         assertThat(policy.actionBlock(unverified, SUPER)).isEmpty();
     }
+    @Test
+    @DisplayName("쓰이는 중인 펌웨어: 화면의 버튼 사유가 권한 다음, 승인 전제보다 앞에 온다")
+    void actionBlock_inUse() {
+        BoardBIOS target = firmware(1L, board, "F32");
+        given(materials.hasBoth(1L)).willReturn(true);
+        given(firmwareUseProbe.inUseReason(1L)).willReturn(java.util.Optional.of("이 펌웨어로 BIOS 자료 수집이 진행 중입니다. 끝난 뒤 다시 시도해야 합니다."));
+
+        assertThat(policy.actionBlock(target, SUPER)).contains("이 펌웨어로 BIOS 자료 수집이 진행 중입니다. 끝난 뒤 다시 시도해야 합니다.");
+        assertThat(policy.actionBlock(target, ADMIN)).contains(BiosAction.APPROVAL_CHANGE.deniedMessage());
+        assertThat(policy.inUseBlock(target)).contains("이 펌웨어로 BIOS 자료 수집이 진행 중입니다. 끝난 뒤 다시 시도해야 합니다.");
+    }
+
 }

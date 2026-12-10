@@ -47,7 +47,8 @@ public class BiosTemplateFirmwarePolicy {
 
     /**
      * 그 펌웨어를 템플릿의 기준이나 호환으로 새로 삼을 수 없는 사유. 비어 있으면 삼을 수 있다.
-     * 휴지통이 아니고 승인됐고 자료 두 가지가 있어야 한다. 활성 여부와 사용 중단은 보지 않는다.
+     * 휴지통이 아니고 승인됐고 자료 두 가지가 있으며 그 자료를 읽을 수 있어야 한다. 활성 여부와 사용 중단은 보지 않는다.
+     * 이 판정을 지난 호출자는 곧바로 그 자료를 연다. 읽을 수 있는지를 여기서 보지 않으면 그 자리에서 예외가 난다.
      */
     @Transactional(readOnly = true)
     public Optional<BiosTemplateFirmwareBlock> eligibilityBlock(BoardBIOS bios) {
@@ -60,6 +61,9 @@ public class BiosTemplateFirmwarePolicy {
         if (!registryResolver.hasMaterials(bios)) {
             return Optional.of(BiosTemplateFirmwareBlock.NO_MATERIAL);
         }
+        if (registryResolver.hasUnreadableMaterials(bios)) {
+            return Optional.of(BiosTemplateFirmwareBlock.UNREADABLE_MATERIAL);
+        }
         return Optional.empty();
     }
 
@@ -67,6 +71,52 @@ public class BiosTemplateFirmwarePolicy {
     @Transactional(readOnly = true)
     public List<BiosStaleValue> mismatches(BiosSettingValues values, BoardBIOS firmware) {
         return values.staleAgainst(registryResolver.resolve(firmware).registry());
+    }
+
+    /**
+     * 그 펌웨어의 자료를 한 번 연다. 자료가 없거나 읽을 수 없으면 빈 값이고 예외를 내지 않는다.
+     * 여러 템플릿을 같은 펌웨어에 대 볼 때 한 번만 열어 {@link #mismatchesAgainst} 에 넘긴다.
+     */
+    @Transactional(readOnly = true)
+    public Optional<ResolvedBiosRegistry> readableMaterialsOf(BoardBIOS firmware) {
+        return open(firmware).materials();
+    }
+
+    /** 템플릿의 값을 열어 둔 자료에 대 본 불일치. 승인 창의 고를 수 있음과 승인 때의 호환 추가가 함께 부른다. */
+    public List<BiosStaleValue> mismatchesAgainst(BiosSettingValues values, ResolvedBiosRegistry opened) {
+        return values.staleAgainst(opened.registry());
+    }
+
+    /**
+     * 이미 호환으로 둔 펌웨어가 템플릿의 값과 맞지 않는가. 쓸 수 있는 펌웨어만 대 본다(휴지통, 미승인, 자료 없음은 대 보지 않는다).
+     * 템플릿 상세의 불일치 표지와 승인 창의 알림이 함께 부른다.
+     */
+    @Transactional(readOnly = true)
+    public boolean isMismatchedCompatible(BiosSettingValues values, BoardBIOS kept) {
+        return isMismatchedCompatible(values, kept, this::readableMaterialsOf);
+    }
+
+    /**
+     * @param materials 그 펌웨어의 자료를 여는 길. 여러 템플릿이 같은 호환 펌웨어를 둘 때 한 번 연 자료를 다시 쓰게 한다
+     */
+    @Transactional(readOnly = true)
+    public boolean isMismatchedCompatible(BiosSettingValues values, BoardBIOS kept,
+                                          Function<BoardBIOS, Optional<ResolvedBiosRegistry>> materials) {
+        return eligibilityBlock(kept).isEmpty()
+                && materials.apply(kept).map(opened -> !mismatchesAgainst(values, opened).isEmpty()).orElse(false);
+    }
+
+    private OpenedMaterials open(BoardBIOS firmware) {
+        try {
+            return new OpenedMaterials(registryResolver.materialsOf(firmware), false);
+        } catch (BiosResourceLoadException unreadable) {
+            log.debug("[bios-template] BIOS 자료를 읽을 수 없습니다. biosId={}, 사유={}", firmware.getId(), unreadable.getMessage());
+            return new OpenedMaterials(Optional.empty(), true);
+        }
+    }
+
+    /** 자료를 연 결과. 자료가 없는 것과 있지만 읽을 수 없는 것을 가른다. */
+    private record OpenedMaterials(Optional<ResolvedBiosRegistry> materials, boolean unreadable) {
     }
 
     /**
@@ -94,14 +144,11 @@ public class BiosTemplateFirmwarePolicy {
         if (!template.isBase(target) && !template.isCompatible(target)) {
             return BiosTemplateFitness.undeclared();
         }
-        Optional<ResolvedBiosRegistry> materials;
-        try {
-            materials = registryResolver.materialsOf(target);
-        } catch (BiosResourceLoadException unreadable) {
-            log.debug("[bios-template] BIOS 자료를 읽을 수 없습니다. biosId={}, 사유={}", target.getId(), unreadable.getMessage());
+        OpenedMaterials opened = open(target);
+        if (opened.unreadable()) {
             return BiosTemplateFitness.unreadableMaterials();
         }
-        return materials.map(ResolvedBiosRegistry::registry)
+        return opened.materials().map(ResolvedBiosRegistry::registry)
                 .map(registry -> BiosTemplateFitness.compared(values.staleAgainst(registry).stream()
                         .map(stale -> stale.lineIn(registry))
                         .toList()))

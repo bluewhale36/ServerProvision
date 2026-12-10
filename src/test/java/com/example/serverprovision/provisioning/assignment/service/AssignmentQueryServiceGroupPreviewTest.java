@@ -44,6 +44,8 @@ import static org.mockito.Mockito.mock;
 @ExtendWith(MockitoExtension.class)
 class AssignmentQueryServiceGroupPreviewTest {
 
+    @Mock com.example.serverprovision.execution.collection.service.BiosCollectionGuard biosCollectionGuard;   // 기본 mock 은 빈 값이라 BIOS 자료 수집의 잠금이 없다
+
     @Mock BiosSettingApplicability biosSettingApplicability;   // 기본 mock 은 빈 값이라 BIOS 설정 사유가 없다
     @Mock RaidCardRequirementReader raidCardReader;   // R20 — 기본 mock = RAID 단계 없음 · 인벤토리 미수집
 

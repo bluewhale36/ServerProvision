@@ -35,8 +35,21 @@ public record AssignmentEligibility(
         RequiredBoardModel requiredBoard,
         String biosSettingBlockReason,
         RequiredRaidCard requiredRaidCard,
-        RaidInventory raidInventory
+        RaidInventory raidInventory,
+        String biosCollectionBlockReason
 ) {
+    public AssignmentEligibility(GuestServer server, GuestServerDetail detail, RequiredBoardModel requiredBoard,
+                                 String biosSettingBlockReason, RequiredRaidCard requiredRaidCard,
+                                 RaidInventory raidInventory) {
+        this(server, detail, requiredBoard, biosSettingBlockReason, requiredRaidCard, raidInventory, null);
+    }
+
+    /** BIOS 자료 수집이 이 서버의 할당을 막는 사유를 실은 사본. 막지 않으면 null 을 싣는다. */
+    public AssignmentEligibility withBiosCollectionBlock(String reason) {
+        return new AssignmentEligibility(server, detail, requiredBoard, biosSettingBlockReason, requiredRaidCard,
+                raidInventory, reason);
+    }
+
 
     /** BIOS 설정 판정과 카드 대조가 없는 호출자용. */
     public AssignmentEligibility(GuestServer server, GuestServerDetail detail, RequiredBoardModel requiredBoard) {

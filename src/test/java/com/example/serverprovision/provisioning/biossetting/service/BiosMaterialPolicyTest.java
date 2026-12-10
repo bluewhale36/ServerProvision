@@ -80,4 +80,18 @@ class BiosMaterialPolicyTest {
         assertThat(BiosMaterialOrigin.UPLOADED.badge(AT, null)).isEqualTo("2026-11-30 업로드");
         assertThat(BiosMaterialOrigin.TRANSFERRED.badge(AT, null)).isEqualTo("배포 이관");
     }
+
+    @Test
+    @DisplayName("올리기 버튼: 두 종류가 모두 막힐 때만 막는다. 자료 둘이 BMC 에서 받은 것이거나 승인된 펌웨어일 때다")
+    void uploadConflictForEveryKind() {
+        assertThat(BiosMaterialPolicy.uploadConflictForEveryKind(unverified, null, null)).isEmpty();
+        assertThat(BiosMaterialPolicy.uploadConflictForEveryKind(unverified,
+                BiosMaterialOrigin.CAPTURED, null)).isEmpty();
+        assertThat(BiosMaterialPolicy.uploadConflictForEveryKind(unverified,
+                BiosMaterialOrigin.CAPTURED, BiosMaterialOrigin.UPLOADED)).isEmpty();
+        assertThat(BiosMaterialPolicy.uploadConflictForEveryKind(unverified,
+                BiosMaterialOrigin.CAPTURED, BiosMaterialOrigin.CAPTURED)).contains(BiosMaterialBlock.CAPTURED_EXISTS);
+        assertThat(BiosMaterialPolicy.uploadConflictForEveryKind(approved, null, null))
+                .contains(BiosMaterialBlock.APPROVED_LOCKED);
+    }
 }

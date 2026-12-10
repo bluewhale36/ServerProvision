@@ -32,7 +32,8 @@ class BiosFirmwareApprovalQueryServiceTest {
     private final BiosRepository biosRepository = mock(BiosRepository.class);
     private final BiosMaterialPresence materials = mock(BiosMaterialPresence.class);
     private final BiosFirmwareApprovalQueryService service =
-            new BiosFirmwareApprovalQueryService(biosRepository, new BiosFirmwareApprovalPolicy(materials));
+            new BiosFirmwareApprovalQueryService(biosRepository, new BiosFirmwareApprovalPolicy(materials,
+                    org.mockito.Mockito.mock(com.example.serverprovision.management.bios.spi.BiosFirmwareUseProbe.class)));
 
     private final BoardModel board = board(5L, "MS04-CE0");
     private final BoardBIOS unverified = firmware(7L, board, "F32");

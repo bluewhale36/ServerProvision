@@ -179,7 +179,7 @@ class BiosSettingTemplateRestControllerCreateFlowTest {
 
     private static final String VALID_UPDATE_BODY = """
             {"name": "Rocky9 표준 v2", "description": "개정",
-             "attributes": {"TCG003": "Enable"}, "compatibleBiosIds": []}
+             "attributes": {"TCG003": "Enable"}, "version": 0, "compatibleBiosIds": []}
             """;
 
     @Test
@@ -200,7 +200,7 @@ class BiosSettingTemplateRestControllerCreateFlowTest {
     void update_blankName_returns400() throws Exception {
         mvc.perform(put("/provisioning/bios-setting/{id}", 1L)
                         .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
-                        .content("{\"name\": \"\", \"attributes\": {\"A\": \"v\"}, \"compatibleBiosIds\": []}"))
+                        .content("{\"name\": \"\", \"attributes\": {\"A\": \"v\"}, \"version\": 0, \"compatibleBiosIds\": []}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors[?(@.field == 'name')]").exists());
     }

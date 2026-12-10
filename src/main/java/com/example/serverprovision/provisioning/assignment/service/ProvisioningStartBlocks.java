@@ -1,5 +1,6 @@
 package com.example.serverprovision.provisioning.assignment.service;
 
+import com.example.serverprovision.execution.collection.service.BiosCollectionGuard;
 import com.example.serverprovision.execution.entity.GuestServerDetail;
 import com.example.serverprovision.execution.exception.ProvisioningStartRejectedException;
 import com.example.serverprovision.execution.repository.GuestServerDetailRepository;
@@ -32,12 +33,14 @@ public class ProvisioningStartBlocks {
     private final GuestServerDetailRepository guestServerDetailRepository;
     private final StartNetworkPolicy startNetworkPolicy;
     private final BiosSettingApplicability biosSettingApplicability;
+    private final BiosCollectionGuard biosCollectionGuard;
 
     public StartBlockVerdict of(UUID guestId, Collection<Role> roles) {
         List<String> reasons = new ArrayList<>();
         if (!assigned(guestId)) {
             reasons.add(UNASSIGNED);
         }
+        biosCollectionGuard.assignAndStartBlockReason(guestId).ifPresent(reasons::add);
         BoardVerdict board = boardVerdict(guestId, roles);
         board.reason().ifPresent(reasons::add);
         biosSettingApplicability.startBlockReason(guestId).ifPresent(reasons::add);
@@ -50,6 +53,9 @@ public class ProvisioningStartBlocks {
         if (!assigned(guestId)) {
             throw ProvisioningStartRejectedException.unassigned(guestId);
         }
+        biosCollectionGuard.assignAndStartBlockReason(guestId).ifPresent(reason -> {
+            throw ProvisioningStartRejectedException.biosCollectionBlocked(reason);
+        });
         boardVerdict(guestId, roles).reason().ifPresent(reason -> {
             throw ProvisioningStartRejectedException.boardBlocked(reason);
         });

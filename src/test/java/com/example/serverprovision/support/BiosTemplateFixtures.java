@@ -1,5 +1,7 @@
 package com.example.serverprovision.support;
 
+import com.example.serverprovision.provisioning.domain.vo.BiosPageFlags;
+import com.example.serverprovision.provisioning.domain.vo.BiosMenuPath;
 import com.example.serverprovision.management.bios.entity.BoardBIOS;
 import com.example.serverprovision.provisioning.biossetting.entity.BiosSettingTemplate;
 import com.example.serverprovision.provisioning.biossetting.vo.BiosSettingValues;
@@ -36,7 +38,7 @@ public final class BiosTemplateFixtures {
     /** 선택 항목 속성. 첫 인자 뒤의 값들이 허용 값이다. */
     public static BiosAttribute enumAttr(String name, String displayName, String defaultValue, String... options) {
         return new BiosAttribute(BiosAttributeName.of(name), BiosAttributeType.ENUMERATION, displayName, null,
-                "./Advanced", false, false, defaultValue,
+                new BiosMenuPath("./Advanced"), false, false, defaultValue,
                 Arrays.stream(options).map(o -> new BiosEnumOption(o, o)).toList(), null, null);
     }
 
@@ -59,7 +61,8 @@ public final class BiosTemplateFixtures {
         for (BiosAttribute a : attrs) registry.put(a.name(), a);
         List<BiosControl> controls = new ArrayList<>();
         for (BiosAttribute a : placed) controls.add(new BiosAttributeControl(a.name(), BiosComplexHint.NONE));
-        BiosPage page = new BiosPage(PageId.of("0x1"), PageId.ROOT, "Advanced", "0x0", List.copyOf(controls));
+        BiosPage page = new BiosPage(PageId.of("0x1"), PageId.ROOT, "Advanced", BiosPageFlags.NONE,
+                List.copyOf(controls), List.of(), true);
         return new BiosSetupMenu("TEST-BOARD", List.of(PageId.of("0x1")), Map.of(PageId.of("0x1"), page), registry, List.of());
     }
 

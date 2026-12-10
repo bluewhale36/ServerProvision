@@ -52,6 +52,14 @@ class GuestServerControllerPurgeFlowTest {
     @MockitoBean AssignmentQueryService assignmentQueryService;
     @MockitoBean AssignmentStartService assignmentStartService;
     @MockitoBean ProvisioningStartBlocks provisioningStartBlocks;   // S23-2-3
+    @MockitoBean com.example.serverprovision.execution.collection.service.BiosCollectionQueryService biosCollectionQueryService;
+    /** BIOS 자료 수집의 판 기본값: 버튼 없음, 수집 기록 없음. 수집 화면을 검사하는 테스트가 따로 덮는다. */
+    @org.junit.jupiter.api.BeforeEach
+    void noBiosCollectionByDefault() {
+        org.mockito.BDDMockito.given(biosCollectionQueryService.panelOf(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
+                .willReturn(new com.example.serverprovision.execution.collection.dto.response.BiosCollectionPanelResponse(
+                        false, java.util.List.of(), java.util.List.of(), false, null));
+    }
 
     /** S23-2-3 — 개시 사유 판정 기본값: 막는 사유 없음. 개시 화면을 검사하는 테스트가 따로 덮는다. */
     @org.junit.jupiter.api.BeforeEach

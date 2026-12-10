@@ -66,6 +66,7 @@ class BiosEditGuardFlowTest {
     @MockitoBean UserPurgeService userPurgeService;
     @MockitoBean TypedNameVerifier typedNameVerifier;
     @MockitoBean JpaMetamodelMappingContext jpaMetamodelMappingContext;
+    @MockitoBean com.example.serverprovision.management.bios.spi.BiosFirmwareCollectionStatusProvider collectionStatusProvider;
 
     private void expectDenied(MockHttpServletRequestBuilder request) throws Exception {
         mvc.perform(request.accept(MediaType.APPLICATION_JSON))

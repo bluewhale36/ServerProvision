@@ -54,6 +54,8 @@ import static org.mockito.Mockito.verify;
 @ExtendWith(MockitoExtension.class)
 class AssignmentCommandServiceEligibilityTest {
 
+    @Mock com.example.serverprovision.execution.collection.service.BiosCollectionGuard biosCollectionGuard;   // 기본 mock 은 빈 값이라 BIOS 자료 수집의 잠금이 없다
+
     @Mock BiosSettingApplicability biosSettingApplicability;   // 기본 mock 은 빈 값이라 BIOS 설정 사유가 없다
     @Mock RaidCardRequirementReader raidCardReader;   // R20 — 기본 mock = RAID 단계 없음 · 인벤토리 미수집
 
@@ -310,4 +312,24 @@ class AssignmentCommandServiceEligibilityTest {
 
         verify(assignmentRepository).save(any(SettingAssignmentSnapshot.class));
     }
+    // ─────────────────────────── BIOS 자료 수집 ───────────────────────────
+
+    @Test
+    @DisplayName("assign 차단: BIOS 자료 수집이 막는 서버는 그 사유로 409 다. 스냅숏을 저장하지 않는다")
+    void assign_biosCollection_rejected() {
+        given(guestServerRepository.findById(GUEST)).willReturn(Optional.of(server(false)));
+        given(definitionRepository.findByIdAndIsDeletedFalse(DEF_ID))
+                .willReturn(Optional.of(boardSpecificDefinition()));
+        givenBoardName();
+        givenServerBoard(REQUIRED_BOARD, "MS03-CE0");
+        given(biosCollectionGuard.assignAndStartBlockReason(GUEST))
+                .willReturn(Optional.of("BIOS 자료 수집이 진행 중입니다. 끝난 뒤 다시 시도해야 합니다."));
+
+        assertThatThrownBy(() -> service.assign(GUEST, DEF_ID))
+                .isInstanceOf(ServerNotAssignableException.class)
+                .hasMessage("BIOS 자료 수집이 진행 중입니다. 끝난 뒤 다시 시도해야 합니다.");
+
+        verify(assignmentRepository, never()).save(any(SettingAssignmentSnapshot.class));
+    }
+
 }

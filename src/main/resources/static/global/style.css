@@ -892,6 +892,29 @@ kbd {
     background: var(--n-row-hover);
 }
 
+/* 표 안의 묶음 머리 줄. 한 표의 줄을 묶음으로 가를 때 묶음마다 맨 위에 한 줄 둔다(BIOS 펌웨어 승인 창의 고른 템플릿과 검색 결과).
+   묶음마다 tbody 를 따로 둔다. 앞 묶음의 마지막 줄은 아래 선이 없으므로 뒤 묶음의 머리 줄이 위 선을 갖는다. 경계에 선은 하나다.
+   꼴은 판 안 구획 머리(n-section)와 같다. 흐린 줄(n-lookup-row-disabled)도 꺼진 면이라 바탕만으로는 갈리지 않는다. */
+.n-table tbody .n-table-group th {
+    padding: 6px 14px;
+    background: var(--n-sunken);
+    box-shadow: inset 3px 0 0 var(--n-blue);
+    color: var(--n-text);
+    font-size: 13px;
+    font-weight: 600;
+    text-align: left;
+    border-bottom: 1px solid var(--n-border-row);
+}
+
+.n-table tbody + tbody .n-table-group th {
+    border-top: 1px solid var(--n-border-row);
+}
+
+/* 머리 줄의 오른쪽 끝에 서는 묶음의 동작(모두 해제) */
+.n-table-group-action {
+    float: right;
+}
+
 .n-table-mono {
     font-family: var(--n-font-mono);
     font-feature-settings: "tnum";
@@ -1069,6 +1092,12 @@ kbd {
     margin-top: -2px;
 }
 
+/* 고르면 사라지는 안내처럼 글자가 들어갔다 빠지는 힌트는 글자만 감추고 자리는 남긴다.
+   줄이 빠지면 창 높이가 줄어 버튼이 움직이고, 누르려던 자리가 바뀐다(S25-5-1 CP5). 페이지 번호의 n-page-arrow-hidden 과 같은 처리다. */
+.n-hint-hidden {
+    visibility: hidden;
+}
+
 /* 값 칸 안의 긴 목록 접기. 요약 줄(값과 개수)만 보이고 눌러 펼친다. 꺾쇠는 접는 목록(n-accordion-chevron)과 같은 모양을 작게 쓴다.
    RAID 카드의 관측 서버가 수십 대면 이름을 쉼표로 이어 쓴 글자가 값 칸을 덮었다(R21-1 CP6 사용자 검토). */
 .n-disclosure {
@@ -1231,6 +1260,7 @@ kbd {
 .n-form-actions {
     display: flex;
     justify-content: flex-end;
+    flex-wrap: wrap;   /* 버튼이 많거나 사유 글자가 달리면 좁은 폭에서 줄을 바꾼다. 오른쪽 맞춤 줄이 넘치면 왼쪽 밖으로 나가 가로 스크롤 없이 잘린다(S25-5-3) */
     gap: 8px;
     margin-top: 32px;
     padding-top: 20px;
@@ -1316,6 +1346,10 @@ kbd {
     border: 1px solid var(--n-border);
     color: var(--n-text-sec);
 }
+
+/* 알림 판 안의 목록. 판 하나에 사실이 여럿일 때 줄마다 하나씩 둔다(상단 오류 요약, 승인 취소 창의 영향) */
+.n-alert-list { margin: 0; padding-left: 18px; }
+.n-alert-list > li + li { margin-top: 6px; }
 
 /* 알림 안의 제목 줄(오류 페이지) */
 .n-alert-title { font-size: 16px; font-weight: 600; }
@@ -1815,9 +1849,18 @@ kbd {
     color: var(--n-text-muted);
 }
 
+/* 조회 표(n-table)의 흐린 줄 글자. 위 규칙은 n-table 의 칸 글자색보다 명시도가 낮아 글자가 흐려지지 않았다(S25-8 디자인 검수).
+   바탕은 위 규칙 그대로 둔다. 휴대폰 카드에서는 칸 바탕을 쓰지 않는다.
+   이름 버튼(n-lookup-pick)도 칸 글자색을 따른다. 사유를 보려고 고를 수 있는 줄이라 버튼은 비활성이 아니다. */
+.n-lookup-table tbody tr.n-lookup-row-disabled td { color: var(--n-text-muted); }
+.n-lookup-table tbody tr.n-lookup-row-disabled .n-lookup-pick { color: inherit; }
+
 .n-lookup-row-chosen td {
     color: var(--n-text-muted);
 }
+
+/* 조회 표(n-table)의 이미 고른 줄 글자. 위 규칙이 n-table 의 칸 글자색에 지는 것은 흐린 줄과 같은 까닭이다(S25-8 디자인 검수) */
+.n-lookup-table tbody tr.n-lookup-row-chosen td { color: var(--n-text-muted); }
 
 .n-lookup-chosen {
     margin-left: 6px;
@@ -2359,6 +2402,10 @@ html.n-nav-open {
     .n-table > tbody > tr:last-child {
         border-bottom: none;
     }
+
+    /* 묶음 머리 줄은 카드가 아니라 한 줄 띠로 남는다. 카드 여백과 카드 아래 선을 거둬 띠의 선만 남긴다(경계 하나에 선 하나) */
+    .n-table > tbody > tr.n-table-group { padding: 0; border-bottom: none; }
+    .n-table > tbody > tr.n-table-group > th { display: block; }
 
     /* 칸 = 이름표 + 값. 이름표는 왼쪽 여백 안에 띄워(float) 값이 이름표 밑으로 흘러들지 않고, flow-root 가 두 줄로 접힌 이름표의 높이를 감싼다 */
     .n-table > tbody > tr > td {

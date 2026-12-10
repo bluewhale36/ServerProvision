@@ -41,6 +41,7 @@ class BiosControllerRankFlowTest {
     @MockitoBean com.example.serverprovision.management.bios.service.BiosFirmwareFilePolicy biosFirmwareFilePolicy;
     @MockitoBean BoardModelMetadataService boardModelService;
     @MockitoBean JpaMetamodelMappingContext jpaMetamodelMappingContext;
+    @MockitoBean com.example.serverprovision.management.bios.spi.BiosFirmwareCollectionStatusProvider collectionStatusProvider;
 
     private static final String URL = "/management/bios/10/rank";
 

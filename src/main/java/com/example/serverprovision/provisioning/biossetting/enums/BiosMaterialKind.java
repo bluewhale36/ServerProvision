@@ -2,8 +2,10 @@ package com.example.serverprovision.provisioning.biossetting.enums;
 
 import com.example.serverprovision.provisioning.parser.BiosRegistryParser;
 import com.example.serverprovision.provisioning.parser.BiosSetupDataParser;
+import com.example.serverprovision.provisioning.parser.JsonTextDecoder;
 
 import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -22,6 +24,11 @@ public enum BiosMaterialKind {
         @Override
         public int inspect(byte[] content, BiosRegistryParser registryParser, BiosSetupDataParser setupDataParser) {
             return registryParser.parse(new ByteArrayInputStream(content)).attributes().size();
+        }
+
+        @Override
+        public byte[] storedBody(byte[] uploaded) {
+            return JsonTextDecoder.decode(uploaded).getBytes(StandardCharsets.UTF_8);
         }
     },
     SETUP_DATA("메뉴 XML", "setup-data", ".xml", "메뉴 XML 은 XML 파일(.xml)만 올릴 수 있습니다.", "메뉴 XML 파일이 아닙니다.",
@@ -89,6 +96,14 @@ public enum BiosMaterialKind {
 
     /** 파일을 실제 파서로 읽어 항목 수(속성 수 · 페이지 수)를 돌려준다. 형식이 틀리면 파서 예외가 그대로 난다. */
     public abstract int inspect(byte[] content, BiosRegistryParser registryParser, BiosSetupDataParser setupDataParser);
+
+    /**
+     * 손으로 올린 파일을 저장할 본문으로 바꾼다. 형식 검사도 이 본문을 읽어, 검사가 읽은 것과 저장한 것이 같게 한다.
+     * 메뉴 XML 은 원본 바이트를 그대로 둔다. 속성 JSON 은 글자로 저장하므로 부호화를 가려 UTF-8 로 맞춘다.
+     */
+    public byte[] storedBody(byte[] uploaded) {
+        return uploaded;
+    }
 
     public static Optional<BiosMaterialKind> fromPath(String segment) {
         return Arrays.stream(values()).filter(k -> k.pathSegment.equals(segment)).findFirst();

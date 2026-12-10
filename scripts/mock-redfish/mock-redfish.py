@@ -11,6 +11,11 @@ TaskService 판독, PowerState. 세 가지 응답 모드로 실측 시나리오�
 E2-2 가 더한 모드 — 집행 경로의 실측 시나리오:
   flash-slow     : Task 가 계속 Running (굽는 중)
   flash-exception: Task 가 Exception 으로 떨어진다 (BMC 가 실패로 종결)
+  flash-failed   : Task 가 Exception 이고 실패 증거(TaskStatus Critical, FirmwareUpdateFailed 메시지)를 싣는다 (S25-5-1)
+  setupdata-missing : 메뉴 XML(Oem/Ami/BiosStaticFiles/SetupData.xml)을 404 로 (S25-5-2)
+  setupdata-garbage : 메뉴 XML 자리에 읽을 수 없는 바이트를 준다 (S25-5-2)
+  setupdata-encoded : 메뉴 XML 응답에 Content-Encoding: gzip 머리를 단다. 기본은 머리 없이 눌린 바이트다 (S25-5-2)
+  flash-reject   : SimpleUpdate 를 400 으로 거절한다 (BMC 가 굽기 요청을 받아들이지 않음. S25-5-1 BIOS 자료 수집 검증)
   bmc-rebooting  : 모든 조회가 연결 거부처럼 실패 (BMC 자기 재기동 5~10분 구간)
   wrong-device   : Chassis 가 다른 보드 시리얼을 답한다 (주소가 남의 장비로 바뀐 경우)
 
@@ -63,6 +68,7 @@ HF17 이 더한 것 — PXE 무장 이중 POST 의 재현(실기 3호 F-2 · 202
 기동:  python3 mock-redfish.py <port>   (기본 8443 — 443 은 비특권 바인딩 불가 환경 대비)
 인증서: 같은 디렉토리에 cert.pem/key.pem 없으면 자동 생성(openssl 필요).
 """
+import gzip
 import base64
 import http.server
 import json
@@ -162,6 +168,16 @@ PCI_INFO = [
 STATE['web'] = web_initial()
 
 REGISTRY_FILE = os.environ.get('MOCK_REGISTRY_FILE')
+# S25-5-2: 메뉴 XML 의 원본 바이트(UTF-16LE). 없으면 Page 하나짜리 최소 XML 을 만든다.
+SETUPDATA_FILE = os.environ.get('MOCK_SETUPDATA_FILE')
+
+
+def setup_data_document():
+    if SETUPDATA_FILE and os.path.isfile(SETUPDATA_FILE):
+        with open(SETUPDATA_FILE, 'rb') as f:
+            return f.read()
+    xml = ('<?xml version="1.0" encoding="UTF-8"?><SetupData><Page PageID="1" PageTitle="Advanced"></Page></SetupData>')
+    return b'\xff\xfe' + xml.encode('utf-16-le')
 
 def registry_document():
     """레지스트리 전문 — 파일이 있으면 그 원문, 없으면 현재 BIOS 값에서 만든 최소본."""
@@ -315,7 +331,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self._json(200, {'Id': '2', 'UserName': 'admin', 'Enabled': True},
                        headers={'ETag': 'W/"%d"' % STATE['accountEtag']})
         elif self.path.startswith('/redfish/v1/TaskService/Tasks/'):
-            self._json(200, {'TaskState': self._task_state(), '@odata.id': self.path})
+            self._json(200, self._task_body())
         elif self.path == '/redfish/v1/Chassis/Self':
             # 신원 확인(E2-2 D-11)의 재료. 실측대로 표준 필드는 더미이고 실제 시리얼은 OEM 노드에만 있다.
             serial = OTHER_SERIAL if STATE['mode'] == 'wrong-device' else BOARD_SERIAL
@@ -336,6 +352,22 @@ class Handler(http.server.BaseHTTPRequestHandler):
             else:
                 STATE['registryServed'] = STATE.get('registryServed', 0) + 1
                 self._raw(200, registry_document())
+        elif self.path == '/redfish/v1/Oem/Ami/BiosStaticFiles/SetupData.xml':
+            # 실측 계약(S25-0, 2026-11-30): 고정 경로, 본문은 gzip, 형식 표기는 JSON. Content-Encoding 머리가 실제로 있는지는
+            # 기록이 없어 둘 다 흉내 낸다. 기본은 머리 없이 눌린 바이트를 주고, setupdata-encoded 모드는 머리를 단다.
+            if STATE['mode'] == 'setupdata-missing':
+                self._json(404, {'error': 'setup data unavailable (mock mode setupdata-missing)'})
+            else:
+                STATE['setupDataServed'] = STATE.get('setupDataServed', 0) + 1
+                raw = b'not a setup data file' if STATE['mode'] == 'setupdata-garbage' else setup_data_document()
+                payload = gzip.compress(raw)
+                self.send_response(200)
+                self.send_header('Content-Type', 'application/json')
+                if STATE['mode'] == 'setupdata-encoded':
+                    self.send_header('Content-Encoding', 'gzip')
+                self.send_header('Content-Length', str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
         elif self.path.startswith('/redfish/v1/UpdateService/FirmwareInventory/'):
             member = self.path.rsplit('/', 1)[-1]
             version = STATE['inventory'].get(member)
@@ -369,10 +401,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
         STATE['biosPending'] = None
         STATE['biosEtag'] += 1
 
+    def _task_body(self):
+        body = {'TaskState': self._task_state(), '@odata.id': self.path}
+        if STATE['mode'] == 'flash-failed':
+            body['TaskStatus'] = 'Critical'
+            body['Messages'] = [{'MessageId': 'Update.1.0.FirmwareUpdateFailed'}]
+        return body
+
     def _task_state(self):
         if STATE['mode'] == 'flash-slow':
             return 'Running'
-        if STATE['mode'] == 'flash-exception':
+        if STATE['mode'] in ('flash-exception', 'flash-failed'):
             return 'Exception'
         return 'Completed'
 
@@ -636,13 +675,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self._json(401, {'error': 'unauthorized'})
             return
         if self.path == '/redfish/v1/UpdateService/Actions/SimpleUpdate':
+            if STATE['mode'] == 'flash-reject':
+                STATE.setdefault('flashRejected', []).append(body.get('UpdateComponent'))
+                self._json(400, {'error': 'update rejected (mock mode flash-reject)'})
+                return
             # 실측 계약: UpdateComponent · TransferProtocol · ImageURI → 202 + Task 경로
             STATE['flash'].append(body)
             STATE['taskSeq'] += 1
             task = '/redfish/v1/TaskService/Tasks/%d' % STATE['taskSeq']
             # 실제 BMC 처럼 ImageURI 를 직접 당겨 온다 — 일회용 토큰 URL(E2-2 D-5)이 실제로
             # 동작하는지가 이 한 번의 GET 으로 확인된다. 파일 첫 줄을 새 버전으로 읽는다.
-            if STATE['mode'] not in ('flash-exception', 'flash-slow'):
+            if STATE['mode'] not in ('flash-exception', 'flash-failed', 'flash-slow'):
                 component = body.get('UpdateComponent')
                 pulled = self._pull(body.get('ImageURI'))
                 if component and pulled:

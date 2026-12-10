@@ -84,6 +84,7 @@ public class BiosSettingTemplateQueryService {
                 template.getBoardModel().getId(), template.getBoardModel().getModelName(),
                 labelerOf(template.getBoardModel().getId()).label(base), resolved.registryOriginBadge(),
                 rankOrdered(template).stream().map(BoardBIOS::getId).toList(),
+                template.getVersion(),
                 bios);
     }
 
@@ -131,9 +132,7 @@ public class BiosSettingTemplateQueryService {
     /** 호환 펌웨어 하나와 불일치 표지. 승인되지 않았거나 휴지통에 있는 펌웨어는 대 보지 않는다. */
     private CompatibleFirmware compatibleOf(BiosSettingTemplate template, BoardBIOS firmware,
                                            BiosTemplateFirmwareLabeler labeler) {
-        boolean mismatched = policy.eligibilityBlock(firmware).isEmpty()
-                && !policy.mismatches(template.getValues(), firmware).isEmpty();
-        return new CompatibleFirmware(labeler.label(firmware), mismatched);
+        return new CompatibleFirmware(labeler.label(firmware), policy.isMismatchedCompatible(template.getValues(), firmware));
     }
 
     /**
@@ -189,7 +188,7 @@ public class BiosSettingTemplateQueryService {
 
     // MenuPath 가 비어있는 속성(이론상 예외)은 보드 최상위로 묶는다.
     private String groupPath(BiosAttribute attr) {
-        return attr.menuPath() == null || attr.menuPath().isBlank() ? "(경로 미지정)" : attr.menuPath();
+        return attr.menuPath() == null ? "(경로 미지정)" : attr.menuPath().value();
     }
 
     // ENUMERATION 은 옵션 표시명(valueDisplayName)으로, 그 외는 원시 값 그대로.

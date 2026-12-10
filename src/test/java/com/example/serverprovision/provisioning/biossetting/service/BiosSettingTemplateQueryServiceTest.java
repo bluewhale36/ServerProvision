@@ -1,5 +1,6 @@
 package com.example.serverprovision.provisioning.biossetting.service;
 
+import com.example.serverprovision.provisioning.domain.vo.BiosMenuPath;
 import com.example.serverprovision.management.bios.entity.BoardBIOS;
 import com.example.serverprovision.management.bios.repository.BiosRepository;
 import com.example.serverprovision.management.board.entity.BoardModel;
@@ -83,17 +84,18 @@ class BiosSettingTemplateQueryServiceTest {
 
     private void materials(BoardBIOS firmware, BiosSetupMenu menu) {
         given(registryResolver.resolve(firmware)).willReturn(resolved(firmware, menu));
+        given(registryResolver.materialsOf(firmware)).willReturn(Optional.of(resolved(firmware, menu)));
     }
 
     private static BiosAttribute tpm(boolean resetRequired) {
         return new BiosAttribute(BiosAttributeName.of("TCG003"), BiosAttributeType.ENUMERATION,
-                "  TPM State", null, "./Advanced/Trusted Computing", false, resetRequired, "Disable",
+                "  TPM State", null, new BiosMenuPath("./Advanced/Trusted Computing"), false, resetRequired, "Disable",
                 List.of(new BiosEnumOption("Disable", "비활성"), new BiosEnumOption("Enable", "활성")), null, null);
     }
 
     private static BiosAttribute timeout() {
         return new BiosAttribute(BiosAttributeName.of("IIO0012"), BiosAttributeType.INTEGER,
-                "Link Timeout", null, "./Chipset/IIO", false, false, "1000",
+                "Link Timeout", null, new BiosMenuPath("./Chipset/IIO"), false, false, "1000",
                 List.of(), new IntegerBounds(10, 10000, 10), null);
     }
 
@@ -220,6 +222,7 @@ class BiosSettingTemplateQueryServiceTest {
             assertThat(compatible.mismatched()).isFalse();
         });
         verify(registryResolver, never()).resolve(f31);
+        verify(registryResolver, never()).materialsOf(f31);
     }
 
     @Test
@@ -242,6 +245,37 @@ class BiosSettingTemplateQueryServiceTest {
             assertThat(entry.detail()).isNull();
         });
         assertThat(detail.redfish().bodyJson()).contains("TCG003");
+        verify(registryResolver, never()).resolve(any());
+    }
+
+    @Test
+    @DisplayName("상세: 기준 펌웨어의 자료를 읽을 수 없으면 예외 없이 수정이 막힌 사유를 내고, 저장한 값을 원래 값 그대로 보인다")
+    void findDetail_baseUnreadable_degraded() {
+        saved(values("TCG003", "Enable"));
+        given(registryResolver.hasUnreadableMaterials(f32)).willReturn(true);
+
+        BiosSettingTemplateDetailResponse detail = service.findDetail(1L);
+
+        assertThat(detail.editBlocked()).isTrue();
+        assertThat(detail.editBlockReason())
+                .isEqualTo("기준 펌웨어의 BIOS 자료를 읽을 수 없어 수정할 수 없습니다. 다른 펌웨어를 기준으로 복제해야 합니다.");
+        assertThat(detail.groups()).isEmpty();
+        assertThat(detail.stale()).singleElement().satisfies(entry -> {
+            assertThat(entry.storedRaw()).isEqualTo("Enable");
+            assertThat(entry.detail()).isNull();
+        });
+        verify(registryResolver, never()).resolve(any());
+    }
+
+    @Test
+    @DisplayName("수정 화면: 기준 펌웨어의 자료를 읽을 수 없으면 404 이고 사유에 다음에 할 일이 실린다")
+    void editorViewFor_baseUnreadable_throwsNotFound() {
+        saved(values("TCG003", "Enable"));
+        given(registryResolver.hasUnreadableMaterials(f32)).willReturn(true);
+
+        assertThatThrownBy(() -> service.editorViewFor(1L))
+                .isInstanceOf(BiosCatalogNotFoundException.class)
+                .hasMessage("기준 펌웨어의 BIOS 자료를 읽을 수 없어 수정할 수 없습니다. 다른 펌웨어를 기준으로 복제해야 합니다.");
         verify(registryResolver, never()).resolve(any());
     }
 

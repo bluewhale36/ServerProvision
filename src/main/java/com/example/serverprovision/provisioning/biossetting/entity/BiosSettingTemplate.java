@@ -8,6 +8,7 @@ import com.example.serverprovision.provisioning.biossetting.vo.BiosSettingValues
 import com.example.serverprovision.provisioning.biossetting.vo.BiosStaleValue;
 import com.example.serverprovision.provisioning.domain.BiosAttribute;
 import com.example.serverprovision.provisioning.domain.vo.BiosAttributeName;
+import jakarta.persistence.Version;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
@@ -83,6 +84,10 @@ public class BiosSettingTemplate extends BaseTimeEntity {
     @Column(name = "values_json", nullable = false, columnDefinition = "json")
     private BiosSettingValues values;
 
+    /** 수정 화면을 연 뒤 다른 저장이나 승인 창의 호환 추가가 있었는지를 가린다(S25-6). */
+    @Version
+    private Long version;
+
     @Builder
     private BiosSettingTemplate(String name, String description, BoardBIOS baseBios, BiosSettingValues values) {
         this.name = name;
@@ -92,7 +97,7 @@ public class BiosSettingTemplate extends BaseTimeEntity {
         this.values = values;
     }
 
-    /** 호환 펌웨어의 읽기 전용 보기. 바꾸는 길은 {@link #update} 하나다. */
+    /** 호환 펌웨어의 읽기 전용 보기. 바꾸는 길은 {@link #update} 와 {@link #addCompatible} 이다. */
     public Set<BoardBIOS> getCompatibleFirmwares() {
         return Collections.unmodifiableSet(compatibleFirmwares);
     }
@@ -134,6 +139,21 @@ public class BiosSettingTemplate extends BaseTimeEntity {
         if (changed) {
             touch();   // 호환 목록은 조인 표라 이것만 바뀌면 템플릿 행이 갱신되지 않아 수정일시가 멈춘다
         }
+    }
+
+    /**
+     * 호환 펌웨어 하나를 더한다. 이름, 값, 다른 호환 펌웨어는 건드리지 않는다. BIOS 펌웨어 승인 창이 쓴다.
+     *
+     * @return 새로 더했으면 참. 이미 호환이면 아무것도 바꾸지 않는다
+     */
+    public boolean addCompatible(BoardBIOS firmware) {
+        requireCompatibleCandidate(firmware);
+        if (isCompatible(firmware)) {
+            return false;
+        }
+        compatibleFirmwares.add(firmware);
+        touch();
+        return true;
     }
 
     private void requireCompatibleCandidate(BoardBIOS firmware) {

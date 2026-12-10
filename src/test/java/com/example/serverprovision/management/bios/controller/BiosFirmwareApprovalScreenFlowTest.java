@@ -47,7 +47,7 @@ class BiosFirmwareApprovalScreenFlowTest {
     private static final String EDIT_DENIED = "BIOS 펌웨어는 관리자만 등록하거나 바꿀 수 있습니다.";
     private static final String MATERIAL_DENIED = "BIOS 자료는 관리자만 올리거나 지울 수 있습니다.";
     private static final String APPROVAL_DENIED = "승인은 최고 관리자만 할 수 있습니다.";
-    private static final String COVERAGE = "메뉴 XML 에 놓인 속성 4100개, 속성 JSON 에만 있는 속성 221개";
+    private static final String COVERAGE = "메뉴 XML 에 놓인 속성 4100개, 편집 화면에 덧붙이는 속성 221개";
 
     @Autowired MockMvc mvc;
     @MockitoBean BiosService biosService;
@@ -56,6 +56,7 @@ class BiosFirmwareApprovalScreenFlowTest {
     @MockitoBean BiosFirmwareApprovalQueryService approvalQueryService;
     @MockitoBean BiosMaterialQueryService materialQueryService;
     @MockitoBean JpaMetamodelMappingContext jpaMetamodelMappingContext;
+    @MockitoBean com.example.serverprovision.management.bios.spi.BiosFirmwareCollectionStatusProvider collectionStatusProvider;
 
     private static BiosResponse bios(long id, String version, boolean deleted) {
         return bios(id, version, deleted, false);
@@ -104,6 +105,10 @@ class BiosFirmwareApprovalScreenFlowTest {
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("<dt>승인 상태</dt>")))
                 .andExpect(content().string(containsString("action=\"/management/bios/10/bios/7/approval/approve\"")))
+                // 두 조작 모두 확인 창을 거친다. 폼이 표지와 창의 주소를 단다(S25-6)
+                .andExpect(content().string(containsString("data-confirm-url=\"/management/bios/10/bios/7/approval/approve/confirm\"")))
+                .andExpect(content().string(containsString("data-confirm-url=\"/management/bios/10/bios/8/approval/revoke/confirm\"")))
+                .andExpect(content().string(containsString("/management/bios/bios-approval-confirm.js")))
                 .andExpect(content().string(containsString("class=\"n-btn n-btn-sm n-btn-outline-success\">승인</button>")))
                 .andExpect(content().string(containsString("action=\"/management/bios/10/bios/8/approval/revoke\"")))
                 .andExpect(content().string(containsString("class=\"n-btn n-btn-sm n-btn-outline\">승인 취소</button>")))
@@ -113,6 +118,29 @@ class BiosFirmwareApprovalScreenFlowTest {
                 .andExpect(content().string(containsString("<span class=\"n-note\">미검증</span>")))
                 .andExpect(content().string(not(containsString(APPROVAL_DENIED))))
                 .andExpect(content().string(not(containsString(EDIT_DENIED))));
+    }
+
+    @Test
+    @WithMockUser(roles = {"ADMIN", "USER"})
+    @DisplayName("읽을 수 없는 자료: 목록은 그대로 열리고 대조 줄에 그 사실이 보인다. 그 자료를 지우는 버튼과 다시 올리는 길이 남는다")
+    void unreadableMaterials_listStillOpensWithTheWayBack() throws Exception {
+        String unreadable = "BIOS 자료를 읽을 수 없습니다. 자료를 다시 올려야 합니다.";
+        board(null, bios(7L, "F32", false, false));
+        given(approvalQueryService.forFirmwares(any(), any())).willReturn(Map.of(
+                7L, new BiosFirmwareApprovalResponse("미검증", false, null, null, APPROVAL_DENIED)));
+        given(materialQueryService.forFirmwares(any(), any())).willReturn(Map.of(
+                7L, new BiosMaterialsResponse(7L,
+                        cell("registry", "2026-11-30 업로드", "ops", "속성 4321개", true),
+                        cell("setup-data", "2026-11-30 업로드", "ops", "페이지 798개", true),
+                        null, unreadable)));
+
+        mvc.perform(get("/management/bios"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("<dt>자료 대조</dt>")))
+                .andExpect(content().string(containsString("<dd>" + unreadable + "</dd>")))
+                .andExpect(content().string(containsString("action=\"/management/bios/10/bios/7/materials/registry/delete\"")))
+                .andExpect(content().string(containsString("action=\"/management/bios/10/bios/7/materials/setup-data/delete\"")))
+                .andExpect(content().string(containsString("<a href=\"/management/bios/10/bios/7/materials/new\"")));
     }
 
     @Test
@@ -251,5 +279,132 @@ class BiosFirmwareApprovalScreenFlowTest {
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("같은 메인보드 안에서 버전은 유일해야 합니다.")))
                 .andExpect(content().string(not(containsString(LOCKED))));
+    }
+
+    // ---- S25-5-3: 펌웨어 칸의 BIOS 자료 수집 ----
+
+    private static final String IN_USE = "이 펌웨어로 BIOS 자료 수집이 진행 중입니다. 끝난 뒤 다시 시도해야 합니다.";
+    private static final java.util.UUID COLLECTING_SERVER = java.util.UUID.fromString("11111111-2222-3333-4444-555555555555");
+
+    private void collectionsAre(com.example.serverprovision.management.bios.dto.response.BiosFirmwareCollectionStatusResponse f32) {
+        given(collectionStatusProvider.statusOf(any())).willReturn(Map.of(
+                7L, f32,
+                8L, new com.example.serverprovision.management.bios.dto.response.BiosFirmwareCollectionStatusResponse(null, null, null)));
+    }
+
+    private static com.example.serverprovision.management.bios.dto.response.BiosFirmwareCollectionStatusResponse.Shown shown(
+            String stage, boolean running, boolean succeeded, boolean failed, boolean needsReview, String note, String nextStep) {
+        return new com.example.serverprovision.management.bios.dto.response.BiosFirmwareCollectionStatusResponse.Shown(
+                stage, running, succeeded, failed, needsReview, COLLECTING_SERVER, "srv-01",
+                java.time.LocalDateTime.of(2026, 12, 8, 3, 0), note, nextStep);
+    }
+
+    @Test
+    @WithMockUser(roles = {"ADMIN", "USER"})
+    @DisplayName("관리자: 펌웨어 칸에 [BIOS 자료 수집] 이 있고 조각과 시작의 주소, 펌웨어 이름을 든다. 수집한 적이 없으면 필드는 '-' 이고 고르기 창이 화면에 하나 있다")
+    void collection_openerAndPicker() throws Exception {
+        unverifiedAndApproved(APPROVAL_DENIED, null, true);
+        collectionsAre(new com.example.serverprovision.management.bios.dto.response.BiosFirmwareCollectionStatusResponse(null, null, null));
+
+        mvc.perform(get("/management/bios"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("<dt>BIOS 자료 수집</dt>")))
+                .andExpect(content().string(containsString("data-server-picker-opener")))
+                .andExpect(content().string(containsString("data-fetch-url=\"/management/bios/10/bios/7/collection/servers\"")))
+                .andExpect(content().string(containsString("data-action-url=\"/management/bios/10/bios/7/collection\"")))
+                .andExpect(content().string(containsString("data-subject=\"BIOS F32 F32\"")))
+                // 승인된 펌웨어의 칸에도 버튼이 있다(재수집은 여기서만 시작한다)
+                .andExpect(content().string(containsString("data-fetch-url=\"/management/bios/10/bios/8/collection/servers\"")))
+                .andExpect(content().string(containsString("id=\"firmwareCollectionPicker\"")))
+                // 조회 창이다(S25-8). 넓은 판이고, 목록 상자는 밀지 않고 조회 표만 창 안에서 민다
+                .andExpect(content().string(containsString("class=\"n-card cm-card cm-card-wide cm-card-picker\"")))
+                .andExpect(content().string(containsString("<div class=\"n-picker-body n-picker-body-lookup\" data-server-picker-body")))
+                // 검색칸과 표는 폼 밖이고, 폼에는 고른 서버의 숨은 값과 버튼만 있다. 바깥의 어두운 자리로는 닫히지 않는다
+                .andExpect(content().string(org.hamcrest.Matchers.matchesPattern(
+                        "(?s).*data-server-picker-body[^>]*></div>\\s*<form[^>]*data-server-picker-form>\\s*"
+                                + "<input type=\"hidden\" name=\"guestServerId\" data-server-picker-choice>.*")))
+                .andExpect(content().string(containsString("<div class=\"cm-backdrop\"></div>")))
+                .andExpect(content().string(containsString("data-prompt=\"수집할 서버를 골라야 합니다.\" data-chosen=\"고른 서버: \"")))
+                .andExpect(content().string(containsString("data-server-picker-submit disabled>수집 시작</button>")))
+                .andExpect(content().string(containsString("data-load-failed=\"서버 목록을 불러오지 못했습니다. 다시 시도해야 합니다.\"")))
+                .andExpect(content().string(containsString("/global/picker-search.js")))
+                .andExpect(content().string(containsString("/global/picker-multi.js")))
+                .andExpect(content().string(containsString("/management/bios/bios-collection-server-picker.js")))
+                .andExpect(content().string(not(containsString("/provisioning/bios-collection.js"))))
+                .andExpect(content().string(not(containsString(IN_USE))));
+    }
+
+    @Test
+    @WithMockUser(roles = {"ADMIN", "USER"})
+    @DisplayName("수집 중인 펌웨어: 필드에 단계와 서버 링크가 보이고 [BIOS 자료 수집] 과 [삭제] 가 가드와 같은 문장으로 막힌다. 다른 펌웨어의 [삭제] 는 그대로다")
+    void collection_runningBlocksStartAndTrash() throws Exception {
+        unverifiedAndApproved(APPROVAL_DENIED, IN_USE, false);
+        collectionsAre(new com.example.serverprovision.management.bios.dto.response.BiosFirmwareCollectionStatusResponse(
+                IN_USE, IN_USE, shown("굽는 중", true, false, false, false, null, null)));
+
+        mvc.perform(get("/management/bios"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("<span class=\"n-badge n-badge-blue\">굽는 중</span>")))
+                .andExpect(content().string(containsString("href=\"/provisioning/server/" + COLLECTING_SERVER + "\">srv-01</a>")))
+                .andExpect(content().string(containsString("2026-12-08 03:00")))
+                .andExpect(content().string(not(containsString("data-fetch-url=\"/management/bios/10/bios/7/collection/servers\""))))
+                .andExpect(content().string(matchesPattern("(?s).*data-tooltip=\"" + java.util.regex.Pattern.quote(IN_USE)
+                        + "\">\\s*<button type=\"button\" class=\"n-btn n-btn-secondary\" disabled>BIOS 자료 수집</button>.*")))
+                .andExpect(content().string(matchesPattern("(?s).*data-tooltip=\"" + java.util.regex.Pattern.quote(IN_USE)
+                        + "\">\\s*<button type=\"button\" class=\"n-btn n-btn-outline-danger\" disabled>삭제</button>.*")))
+                .andExpect(content().string(not(containsString("action=\"/management/bios/10/bios/7/delete\""))))
+                .andExpect(content().string(containsString("action=\"/management/bios/10/bios/8/delete\"")));
+    }
+
+    @Test
+    @WithMockUser(roles = {"ADMIN", "USER"})
+    @DisplayName("확인 필요로 닫힌 수집: 주의 배지와 문장, 다음 할 일이 필드에 보인다. 진행 중이 아니므로 버튼은 열려 있다")
+    void collection_needsReviewShown() throws Exception {
+        unverifiedAndApproved(APPROVAL_DENIED, null, true);
+        collectionsAre(new com.example.serverprovision.management.bios.dto.response.BiosFirmwareCollectionStatusResponse(
+                null, null, shown("버전 확인 완료", false, false, false, true,
+                "BMC 에서 받은 BIOS 자료를 저장하지 않았습니다. 속성 JSON 이 승인된 자료와 다릅니다. 바뀐 속성 2개가 있습니다.",
+                "자료를 바꾸려면 최고 관리자가 승인을 취소한 뒤 다시 수집해야 합니다.")));
+
+        mvc.perform(get("/management/bios"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("<span class=\"n-badge n-badge-orange\">확인 필요</span>")))
+                .andExpect(content().string(containsString("BMC 에서 받은 BIOS 자료를 저장하지 않았습니다. 속성 JSON 이 승인된 자료와 다릅니다. 바뀐 속성 2개가 있습니다.")))
+                .andExpect(content().string(containsString("자료를 바꾸려면 최고 관리자가 승인을 취소한 뒤 다시 수집해야 합니다.")))
+                .andExpect(content().string(containsString("data-fetch-url=\"/management/bios/10/bios/7/collection/servers\"")))
+                .andExpect(content().string(containsString("action=\"/management/bios/10/bios/7/delete\"")));
+    }
+
+    @Test
+    @WithMockUser(roles = "USER")
+    @DisplayName("사용자 등급: [BIOS 자료 수집] 은 비활성이고 여는 버튼이 없다. 화면 위 안내 띠가 수집을 말하지 않으므로 수집 등급의 사유를 버튼 곁에 둔다")
+    void collection_userRole() throws Exception {
+        unverifiedAndApproved(APPROVAL_DENIED, MATERIAL_DENIED, false);
+        collectionsAre(new com.example.serverprovision.management.bios.dto.response.BiosFirmwareCollectionStatusResponse(null, null, null));
+
+        mvc.perform(get("/management/bios"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(matchesPattern("(?s).*data-tooltip=\"BIOS 자료 수집은 관리자만 할 수 있습니다.\">\\s*"
+                        + "<button type=\"button\" class=\"n-btn n-btn-secondary\" disabled>BIOS 자료 수집</button>.*")))
+                .andExpect(content().string(not(containsString("data-collection-opener"))))
+                .andExpect(content().string(containsString(EDIT_DENIED)));
+    }
+
+    @Test
+    @WithMockUser(roles = {"ADMIN", "USER"})
+    @DisplayName("휴지통 펌웨어의 칸에는 BIOS 자료 수집의 필드도 버튼도 없다")
+    void collection_notOnTrashedFirmware() throws Exception {
+        board(null, bios(9L, "F30", true));
+        given(approvalQueryService.forFirmwares(any(), any())).willReturn(Map.of());
+        given(materialQueryService.forFirmwares(any(), any())).willReturn(Map.of());
+        given(collectionStatusProvider.statusOf(any())).willReturn(Map.of(
+                9L, new com.example.serverprovision.management.bios.dto.response.BiosFirmwareCollectionStatusResponse(
+                        "휴지통에 있는 펌웨어입니다.", null, null)));
+
+        mvc.perform(get("/management/bios").param("includeDeleted", "true"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(not(containsString("<dt>BIOS 자료 수집</dt>"))))
+                .andExpect(content().string(not(containsString(">BIOS 자료 수집</button>"))))
+                .andExpect(content().string(not(containsString("data-collection-opener"))));
     }
 }

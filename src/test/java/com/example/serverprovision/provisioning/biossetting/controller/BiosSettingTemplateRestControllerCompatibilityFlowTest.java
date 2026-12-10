@@ -1,5 +1,6 @@
 package com.example.serverprovision.provisioning.biossetting.controller;
 
+import com.example.serverprovision.provisioning.biossetting.exception.BiosSettingTemplateStaleException;
 import com.example.serverprovision.management.bios.exception.BiosNotFoundException;
 import com.example.serverprovision.provisioning.biossetting.dto.request.BiosSettingTemplateUpdateRequest;
 import com.example.serverprovision.provisioning.biossetting.dto.request.BiosTemplateCompatibilityRequest;
@@ -60,11 +61,11 @@ class BiosSettingTemplateRestControllerCompatibilityFlowTest {
 
     private static final String UPDATE_BODY = """
             {"name": "Rocky9 표준 v2", "description": "개정",
-             "attributes": {"BootMode": "Legacy"}, "compatibleBiosIds": [31, 33]}
+             "attributes": {"BootMode": "Legacy"}, "version": 0, "compatibleBiosIds": [31, 33]}
             """;
 
     private static final String PREVIEW_BODY = """
-            {"attributes": {"BootMode": "Legacy"}, "compatibleBiosIds": [31]}
+            {"attributes": {"BootMode": "Legacy"}, "version": 0, "compatibleBiosIds": [31]}
             """;
 
     /* ─────────────────────────── 수정: 값과 호환 목록을 함께 ─────────────────────────── */
@@ -209,7 +210,7 @@ class BiosSettingTemplateRestControllerCompatibilityFlowTest {
 
         mvc.perform(post("/provisioning/bios-setting/{id}/compatibility", 1L)
                         .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
-                        .content("{\"attributes\": {}, \"compatibleBiosIds\": []}"))
+                        .content("{\"attributes\": {}, \"version\": 0, \"compatibleBiosIds\": []}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.firmwares.length()").value(0))
                 .andExpect(jsonPath("$.saveBlockReasons.length()").value(0));
@@ -225,7 +226,7 @@ class BiosSettingTemplateRestControllerCompatibilityFlowTest {
                 .andExpect(jsonPath("$.fieldErrors[?(@.field == 'compatibleBiosIds')]").exists());
         mvc.perform(post("/provisioning/bios-setting/{id}/compatibility", 1L)
                         .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
-                        .content("{\"compatibleBiosIds\": []}"))
+                        .content("{\"version\": 0, \"compatibleBiosIds\": []}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors[?(@.field == 'attributes')]").exists());
     }
@@ -258,5 +259,40 @@ class BiosSettingTemplateRestControllerCompatibilityFlowTest {
                         .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
                         .content(PREVIEW_BODY))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("PUT /{id}: 화면을 연 뒤 템플릿이 바뀌었으면 409 이고 본문이 화면을 다시 열라고 말한다")
+    void update_staleVersion_returns409() throws Exception {
+        given(commandService.update(eq(1L), any())).willThrow(new BiosSettingTemplateStaleException());
+
+        mvc.perform(put("/provisioning/bios-setting/{id}", 1L)
+                        .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
+                        .content(UPDATE_BODY))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("이 템플릿이 그 사이 바뀌었습니다. 화면을 다시 열어야 합니다."));
+    }
+
+    @Test
+    @DisplayName("PUT /{id}: 버전을 빼고 보내면 400 + fieldErrors[version]. 서비스에 닿지 않는다")
+    void update_withoutVersion_returns400() throws Exception {
+        mvc.perform(put("/provisioning/bios-setting/{id}", 1L)
+                        .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
+                        .content("{\"name\": \"표준\", \"attributes\": {\"BootMode\": \"Legacy\"}, \"compatibleBiosIds\": []}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[?(@.field == 'version')].message").value("화면을 다시 열어야 합니다."));
+        verify(commandService, org.mockito.Mockito.never()).update(any(), any());
+    }
+
+    @Test
+    @DisplayName("PUT /{id}: 요청의 버전이 서비스에 그대로 닿는다")
+    void update_passesVersion() throws Exception {
+        mvc.perform(put("/provisioning/bios-setting/{id}", 1L)
+                        .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
+                        .content("{\"name\": \"표준\", \"attributes\": {\"BootMode\": \"Legacy\"}, \"compatibleBiosIds\": [], \"version\": 7}"))
+                .andExpect(status().isOk());
+        ArgumentCaptor<BiosSettingTemplateUpdateRequest> request = ArgumentCaptor.forClass(BiosSettingTemplateUpdateRequest.class);
+        verify(commandService).update(eq(1L), request.capture());
+        assertThat(request.getValue().version()).isEqualTo(7L);
     }
 }

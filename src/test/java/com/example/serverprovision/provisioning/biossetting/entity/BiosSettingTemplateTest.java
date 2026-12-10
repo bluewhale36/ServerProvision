@@ -119,4 +119,29 @@ class BiosSettingTemplateTest {
         assertThatThrownBy(() -> template.getCompatibleFirmwares().add(f32))
                 .isInstanceOf(UnsupportedOperationException.class);
     }
+
+    @Test
+    @DisplayName("호환 하나 더하기: 이름, 값, 다른 호환 펌웨어는 그대로다. 이미 호환이면 아무것도 바꾸지 않는다")
+    void addCompatibleKeepsTheRest() {
+        BiosSettingTemplate template = template();
+        template.update("표준", "설명", values("Disable"), List.of(f32));
+
+        assertThat(template.addCompatible(f31)).isTrue();
+        assertThat(template.addCompatible(f31)).isFalse();
+
+        assertThat(template.getCompatibleFirmwares()).containsExactly(f32, f31);
+        assertThat(template.getName()).isEqualTo("표준");
+        assertThat(template.getValues().entries().get(BiosAttributeName.of("Whitley0000")).jsonValue()).isEqualTo("Disable");
+    }
+
+    @Test
+    @DisplayName("호환 하나 더하기: 기준 펌웨어와 다른 메인보드의 펌웨어는 받지 않는다")
+    void addCompatibleRejectsBaseAndOtherBoard() {
+        BiosSettingTemplate template = template();
+        BoardBIOS otherBoard = approvedFirmware(99L, com.example.serverprovision.support.BiosMaterialFixtures.board(77L, "MS73-HB1"), "F47");
+
+        assertThatThrownBy(() -> template.addCompatible(f33)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> template.addCompatible(otherBoard)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(template.getCompatibleFirmwares()).isEmpty();
+    }
 }

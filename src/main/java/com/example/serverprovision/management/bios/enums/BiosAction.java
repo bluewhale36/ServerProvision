@@ -11,7 +11,8 @@ public enum BiosAction {
     /** 등록, 수정, 순위 변경, 활성 전환, 휴지통 이동과 복구, 영구 삭제. 모두 굽기 목표를 바꿀 수 있는 동작이다. */
     EDIT(Role.ADMIN, "BIOS 펌웨어는 관리자만 등록하거나 바꿀 수 있습니다."),
     MATERIAL_MANAGE(Role.ADMIN, "BIOS 자료는 관리자만 올리거나 지울 수 있습니다."),
-    APPROVAL_CHANGE(Role.SUPER_ADMIN, "승인은 최고 관리자만 할 수 있습니다.");
+    APPROVAL_CHANGE(Role.SUPER_ADMIN, "승인은 최고 관리자만 할 수 있습니다."),
+    COLLECT(Role.ADMIN, "BIOS 자료 수집은 관리자만 할 수 있습니다.");
 
     private final Role minRole;
     private final String deniedMessage;

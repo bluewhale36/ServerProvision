@@ -29,8 +29,17 @@ public class BiosSetupLoader {
 	private final Map<String, BiosSetupMenu> cache = new ConcurrentHashMap<>();
 
 	public BiosSetupMenu load(String boardKey, BiosRegistrySnapshot registry, BiosSetupDataSnapshot setupData) {
-		return cache.computeIfAbsent(registry.getId() + ":" + setupData.getId(),
+		return cache.computeIfAbsent(keyOf(registry.getId(), setupData.getId()),
 				k -> parse(boardKey, registry, setupData));
+	}
+
+	/** 두 행으로 메뉴를 만들어 둔 적이 있는가. 행은 불변이라, 만들어 둔 자료는 본문을 다시 읽지 않아도 읽을 수 있는 자료다. */
+	public boolean hasLoaded(Long registryId, Long setupDataId) {
+		return cache.containsKey(keyOf(registryId, setupDataId));
+	}
+
+	private static String keyOf(Long registryId, Long setupDataId) {
+		return registryId + ":" + setupDataId;
 	}
 
 	private BiosSetupMenu parse(String boardKey, BiosRegistrySnapshot registry, BiosSetupDataSnapshot setupData) {

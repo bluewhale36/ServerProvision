@@ -11,7 +11,9 @@ public enum BiosTemplateFirmwareBlock {
     NOT_APPROVED("승인되지 않은 펌웨어는 고를 수 없습니다.",
             "기준 펌웨어가 승인되지 않은 상태라 수정할 수 없습니다. 기준 펌웨어를 승인하거나 다른 펌웨어를 기준으로 복제해야 합니다."),
     NO_MATERIAL("BIOS 자료가 없는 펌웨어는 고를 수 없습니다.",
-            "기준 펌웨어의 BIOS 자료가 없어 수정할 수 없습니다. 다른 펌웨어를 기준으로 복제해야 합니다.");
+            "기준 펌웨어의 BIOS 자료가 없어 수정할 수 없습니다. 다른 펌웨어를 기준으로 복제해야 합니다."),
+    UNREADABLE_MATERIAL("BIOS 자료를 읽을 수 없는 펌웨어는 고를 수 없습니다.",
+            "기준 펌웨어의 BIOS 자료를 읽을 수 없어 수정할 수 없습니다. 다른 펌웨어를 기준으로 복제해야 합니다.");
 
     private final String message;
     private final String baseMessage;

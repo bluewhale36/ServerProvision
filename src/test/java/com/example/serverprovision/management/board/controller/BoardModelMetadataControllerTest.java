@@ -62,6 +62,7 @@ class BoardModelMetadataControllerTest {
 
     @MockitoBean BoardModelMetadataService boardModelService;
     @MockitoBean JpaMetamodelMappingContext jpaMetamodelMappingContext;
+    @MockitoBean com.example.serverprovision.management.board.service.metadata.BoardModelLifecycleService lifecycleService;
     @MockitoBean com.example.serverprovision.management.board.service.support.BoardSupportQueryService boardSupportQueryService;   // S23-2-3
 
     private static BoardModelResponse activeBoard() {
@@ -393,5 +394,25 @@ class BoardModelMetadataControllerTest {
                 .andExpect(content().string(containsString("disabled>미검증으로 되돌리기</button>")))
                 .andExpect(content().string(containsString("2026-11-21 16:00 S23-2-3 배포")))
                 .andExpect(content().string(org.hamcrest.Matchers.not(containsString("/management/board/1/support/revoke"))));
+    }
+
+    @Test
+    @DisplayName("GET /management/board — 하위 펌웨어로 BIOS 자료 수집이 진행 중인 메인보드는 [삭제] 가 비활성이고 가드와 같은 사유가 보인다(S25-5-3)")
+    void detailPane_deleteBlockedWhileCollecting() throws Exception {
+        String reason = "이 메인보드의 펌웨어로 BIOS 자료 수집이 진행 중입니다. 끝난 뒤 다시 시도해야 합니다.";
+        BoardModelResponse busy = new BoardModelResponse(
+                1L, Vendor.GIGABYTE, "MS73-HB1", "", true, false, false, LifecycleStage.ACTIVE, null);
+        BoardModelResponse idle = new BoardModelResponse(
+                2L, Vendor.GIGABYTE, "MS03-CE0", "", true, false, false, LifecycleStage.ACTIVE, null);
+        given(boardModelService.findAllGrouped(ResourceListQuery.unfiltered(false))).willReturn(List.of(
+                VendorGroupResponse.of(Vendor.GIGABYTE, List.of(busy, idle))));
+        given(lifecycleService.softDeleteBlockReason(1L)).willReturn(java.util.Optional.of(reason));
+        given(lifecycleService.softDeleteBlockReason(2L)).willReturn(java.util.Optional.empty());
+
+        mvc.perform(get("/management/board"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("data-tooltip=\"" + reason + "\"")))
+                .andExpect(content().string(not(containsString("action=\"/management/board/1/delete\""))))
+                .andExpect(content().string(containsString("action=\"/management/board/2/delete\"")));
     }
 }

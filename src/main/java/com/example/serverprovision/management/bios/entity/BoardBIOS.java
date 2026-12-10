@@ -189,7 +189,12 @@ public class BoardBIOS extends LifecycleEntity implements Markable {
 
 	/** 굽기 목표와 정의서의 선택지가 될 수 있는가. 휴지통이 아니고 활성이고 승인된 펌웨어다. */
 	public boolean isUsable() {
-		return !isDeleted() && isEnabled() && isApproved();
+		return isUsableOnceApproved() && isApproved();
+	}
+
+	/** 승인만 되면 굽기 목표가 될 수 있는가. 승인 창이 승인 뒤의 굽기 목표를 미리 볼 때 쓴다. */
+	public boolean isUsableOnceApproved() {
+		return !isDeleted() && isEnabled();
 	}
 
 	/** 승인된 펌웨어는 버전과 자료를 바꿀 수 없다. 승인의 근거가 그 버전과 그 자료이기 때문이다. */

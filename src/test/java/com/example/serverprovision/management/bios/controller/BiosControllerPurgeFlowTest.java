@@ -60,6 +60,7 @@ class BiosControllerPurgeFlowTest {
     @MockitoBean DirectoryBrowseService directoryBrowseService;
     @MockitoBean com.example.serverprovision.global.lifecycle.DeleteIntentRegistry deleteIntentRegistry;
     @MockitoBean JpaMetamodelMappingContext jpaMetamodelMappingContext;
+    @MockitoBean com.example.serverprovision.management.bios.spi.BiosFirmwareCollectionStatusProvider collectionStatusProvider;
 
     @Test
     @DisplayName("BIOS purge — typedName 일치 → 302 redirect")

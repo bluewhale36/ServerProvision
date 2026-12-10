@@ -124,14 +124,18 @@
 	});
 
 	/* ───────── 의존성 엔진 (동적 Hidden/GrayOut) ───────── */
-	const rules = Array.from(document.querySelectorAll('#biosDepData .bios-dep')).map(el => ({
-		from: el.dataset.from, fromVal: el.dataset.fromval, to: el.dataset.to, prop: el.dataset.prop
-	}));
-	const rulesBySource = new Map();
-	rules.forEach(r => {
-		if (!rulesBySource.has(r.from)) rulesBySource.set(r.from, []);
-		rulesBySource.get(r.from).push(r);
+	/* 규칙 하나는 대상, 동작, 항의 목록, 항을 잇는 방식(OR, AND)이다. 서버가 항마다 한 줄씩 싣고 data-rule 로 묶는다. */
+	const ruleByIndex = new Map();
+	document.querySelectorAll('#biosDepData .bios-dep').forEach(el => {
+		const key = el.dataset.rule;
+		if (!ruleByIndex.has(key)) {
+			ruleByIndex.set(key, { to: el.dataset.to, prop: el.dataset.prop, op: el.dataset.op, terms: [] });
+		}
+		ruleByIndex.get(key).terms.push({ from: el.dataset.from, cond: el.dataset.cond, fromVal: el.dataset.fromval });
 	});
+	const rules = Array.from(ruleByIndex.values());
+	const ruleSources = new Set();
+	rules.forEach(r => r.terms.forEach(t => ruleSources.add(t.from)));
 	const targets = new Set(rules.map(r => r.to));
 
 	function cssEsc(s) {
@@ -148,28 +152,46 @@
 		return s;
 	}
 
+	/* 조절 설정은 대상과 같은 화면의 위젯을 먼저 읽는다. 같은 설정이 여러 화면에 놓인 자료에서 화면마다 따로 움직이게 한다. */
+	function sourceFor(attr, page) {
+		const selector = '[data-attr="' + cssEsc(attr) + '"]';
+		return (page && page.querySelector(selector)) || document.querySelector(selector);
+	}
+
+	/* 항 하나. 조절 설정이 화면에 없으면 평가하지 않는다(null). */
+	function termHolds(term, page) {
+		const src = sourceFor(term.from, page);
+		if (!src) return null;
+		const same = onOff(src.value) === onOff(term.fromVal);
+		return term.cond === 'NEQ' ? !same : same;
+	}
+
+	function ruleApplies(rule, page) {
+		const results = rule.terms.map(t => termHolds(t, page)).filter(r => r !== null);
+		if (!results.length) return false;
+		if (rule.op === 'AND') return results.length === rule.terms.length && results.every(Boolean);
+		return results.some(Boolean);
+	}
+
+	/* 대상 설정의 위젯이 여러 화면에 있으면 모두에 적용한다. */
 	function evalTarget(attr) {
 		const governing = rules.filter(r => r.to === attr);
 		if (!governing.length) return;
-		let hidden = false, gray = false;
-		governing.forEach(r => {
-			const src = controlOf(r.from);
-			if (!src) return;
-			if (onOff(src.value) === onOff(r.fromVal)) {
+		document.querySelectorAll('[data-attr="' + cssEsc(attr) + '"]').forEach(ctrl => {
+			const page = ctrl.closest('.bios-page');
+			let hidden = false, gray = false;
+			governing.forEach(r => {
+				if (!ruleApplies(r, page)) return;
 				if (r.prop === 'HIDDEN') hidden = true;
 				else if (r.prop === 'GRAYOUT') gray = true;
+			});
+			const row = ctrl.closest('.bios-row');
+			if (row) {
+				row.classList.toggle('is-hidden', hidden);
+				row.classList.toggle('is-grayout', gray && !hidden);
 			}
+			ctrl.disabled = ctrl.dataset.readonly === 'true' || hidden || gray;
 		});
-		const row = rowOf(attr);
-		const ctrl = controlOf(attr);
-		if (row) {
-			row.classList.toggle('is-hidden', hidden);
-			row.classList.toggle('is-grayout', gray && !hidden);
-		}
-		if (ctrl) {
-			const readonly = ctrl.dataset.readonly === 'true';
-			ctrl.disabled = readonly || hidden || gray;
-		}
 	}
 
 	function evalAll() { targets.forEach(evalTarget); }
@@ -199,7 +221,7 @@
 		const attr = e.target.dataset && e.target.dataset.attr;
 		// 전이적 의존성 체인(A→B→C)까지 한 번에 반영하려면 직접 target 만 보지 말고 전체 closure 를 재평가한다.
 		// (직접 target 만 보면, 중간 노드가 disabled 되어 change 이벤트를 못 내보내 체인이 stale 해진다.)
-		if (attr && rulesBySource.has(attr)) {
+		if (attr && ruleSources.has(attr)) {
 			evalAll();
 		}
 		applyConditionals(); // controller 변경 시 조건부 orphan 활성/강제 갱신 (dep source 가 아닐 수 있어 항상 호출).
@@ -268,6 +290,8 @@
 	const compatRows = compat ? compat.querySelector('[data-compat-rows]') : null;
 	const compatError = compat ? compat.querySelector('[data-compat-error]') : null;
 	let compatibleIds = compat ? (compat.dataset.initialIds || '').split(',').filter(Boolean).map(Number) : [];
+	/* 화면을 열 때의 템플릿 버전. 저장에 실어, 그 사이 템플릿이 바뀌었으면 서버가 거절하게 한다. */
+	const templateVersion = compat && compat.dataset.templateVersion ? Number(compat.dataset.templateVersion) : null;
 	let compatSaveBlocks = [];  // 서버가 준 저장 차단 사유
 	let compatPending = false;  // 판정 응답을 기다리는 중에는 저장을 막는다
 	let compatSequence = 0;     // 늦게 도착한 응답은 버린다
@@ -409,6 +433,7 @@
 			payload.baseBiosId = baseBiosId; // 작성 계약에만 있다. 기준 펌웨어는 작성 뒤 바뀌지 않는다.
 		} else {
 			payload.compatibleBiosIds = compatibleIds; // 수정은 값과 호환 펌웨어 목록을 한 번에 보낸다.
+			payload.version = templateVersion; // 화면을 연 뒤 템플릿이 바뀌었으면 서버가 409 로 거절한다.
 		}
 		if (saveButton) saveButton.disabled = true; // 이중 제출 방지.
 		try {

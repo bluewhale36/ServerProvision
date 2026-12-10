@@ -346,4 +346,38 @@ class FirmwareResolverTest {
     private MarkerContent marker() {
         return new MarkerContent("BIOS_BUNDLE", 1L, Map.of(), Instant.now(), "h", "sig");
     }
+    // ==== 승인 여부를 보지 않는 해석 (BIOS 자료 수집) ====================
+
+    @Test
+    @DisplayName("승인 여부를 보지 않는 해석: 미검증 펌웨어도 파일과 표식이 정상이면 고르고 이미지 경로를 싣는다")
+    void ignoringApproval_selectsAnUnverifiedFirmware() {
+        BoardBIOS unverified = unapprovedBuilder(7L, "F47", 1, true, liveTree.toString());
+        given(biosRepository.findByIdAndBoardModel_Id(7L, BOARD_ID)).willReturn(Optional.of(unverified));
+
+        AxisResolution collected = resolver.resolveBiosIgnoringApproval(7L, BOARD_ID);
+
+        assertThat(collected.isSelected()).isTrue();
+        assertThat(collected.firmwareId()).isEqualTo(7L);
+        assertThat(collected.display()).isEqualTo("F47");
+        assertThat(collected.imagePath()).startsWith(liveTree.toString());
+    }
+
+    @Test
+    @DisplayName("승인 여부를 보지 않는 해석: 파일이 없거나 표식이 틀리면 프로비저닝의 해석과 같은 사유를 낸다")
+    void ignoringApproval_keepsTheFileChecks() {
+        BoardBIOS missing = unapprovedBuilder(8L, "F48", 1, true, tmp.resolve("gone").toString());
+        given(biosRepository.findByIdAndBoardModel_Id(8L, BOARD_ID)).willReturn(Optional.of(missing));
+        assertThat(resolver.resolveBiosIgnoringApproval(8L, BOARD_ID).reason()).isEqualTo(FirmwareAxisReason.FILE_MISSING);
+
+        BoardBIOS tampered = unapprovedBuilder(9L, "F49", 1, true, liveTree.toString());
+        given(biosRepository.findByIdAndBoardModel_Id(9L, BOARD_ID)).willReturn(Optional.of(tampered));
+        given(provisionMarkerService.verifySignature(any())).willReturn(false);
+        assertThat(resolver.resolveBiosIgnoringApproval(9L, BOARD_ID).reason())
+                .isEqualTo(FirmwareAxisReason.SIGNATURE_INVALID);
+
+        given(biosRepository.findByIdAndBoardModel_Id(10L, BOARD_ID)).willReturn(Optional.empty());
+        assertThat(resolver.resolveBiosIgnoringApproval(10L, BOARD_ID).reason())
+                .isEqualTo(FirmwareAxisReason.REFERENCE_GONE);
+    }
+
 }

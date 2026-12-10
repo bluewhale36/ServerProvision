@@ -1,5 +1,6 @@
 package com.example.serverprovision.provisioning.assignment.service;
 
+import com.example.serverprovision.execution.collection.service.BiosCollectionGuard;
 import com.example.serverprovision.execution.entity.GuestServer;
 import com.example.serverprovision.execution.entity.GuestServerDetail;
 import com.example.serverprovision.execution.exception.GuestServerNotFoundException;
@@ -76,6 +77,7 @@ public class AssignmentCommandService {
     private final GuestServerDetailRepository guestServerDetailRepository;
     private final BoardModelRepository boardModelRepository;
     private final BiosSettingApplicability biosSettingApplicability;
+    private final BiosCollectionGuard biosCollectionGuard;
     private final RaidCardRequirementReader raidCardReader;
 
     @Transactional
@@ -153,7 +155,8 @@ public class AssignmentCommandService {
                 biosSettingApplicability.assignBlockReason(definition.getId(),
                         detail != null ? detail.getBoardModel().getId() : null).orElse(null),
                 raidCardReader.requiredOf(requestsOf(definition)),
-                raidCardReader.inventoryOf(detail));
+                raidCardReader.inventoryOf(detail))
+                .withBiosCollectionBlock(biosCollectionGuard.assignAndStartBlockReason(guest.getId()).orElse(null));
         AssignmentBlock block = AssignmentBlockKind.evaluate(eligibility);
         if (block != null) {
             throw block.toException(guest.getId());

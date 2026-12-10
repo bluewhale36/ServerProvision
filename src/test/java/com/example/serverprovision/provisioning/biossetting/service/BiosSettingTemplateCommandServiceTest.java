@@ -1,5 +1,6 @@
 package com.example.serverprovision.provisioning.biossetting.service;
 
+import com.example.serverprovision.provisioning.biossetting.exception.BiosSettingTemplateStaleException;
 import com.example.serverprovision.management.bios.entity.BoardBIOS;
 import com.example.serverprovision.management.bios.exception.BiosNotFoundException;
 import com.example.serverprovision.management.bios.repository.BiosRepository;
@@ -252,6 +253,9 @@ class BiosSettingTemplateCommandServiceTest {
 
     /* ─────────────────────────── 수정 ─────────────────────────── */
 
+    /** 수정 화면을 열 때의 템플릿 버전. 요청이 같은 값을 실어야 저장된다. */
+    private static final Long VERSION = 3L;
+
     private BiosSettingTemplate savedTemplate(BoardBIOS... compatible) {
         BiosSettingTemplate template = BiosSettingTemplate.builder()
                 .name("Rocky9 표준").description("설명").baseBios(f33)
@@ -259,6 +263,7 @@ class BiosSettingTemplateCommandServiceTest {
                         BiosAttributeName.of("E1"), BiosAttributeValue.ofString("OS Controls EPB"))))
                 .build();
         ReflectionTestUtils.setField(template, "id", 1L);
+        ReflectionTestUtils.setField(template, "version", VERSION);
         template.update(template.getName(), template.getDescription(), template.getValues(), List.of(compatible));
         given(repository.findById(1L)).willReturn(Optional.of(template));
         return template;
@@ -271,7 +276,7 @@ class BiosSettingTemplateCommandServiceTest {
     }
 
     private static BiosSettingTemplateUpdateRequest updateRequest(Map<String, String> attributes, Long... compatibleIds) {
-        return new BiosSettingTemplateUpdateRequest("Rocky9 표준 v2", "개정", attributes, List.of(compatibleIds));
+        return new BiosSettingTemplateUpdateRequest("Rocky9 표준 v2", "개정", attributes, List.of(compatibleIds), VERSION);
     }
 
     @Test
@@ -433,5 +438,18 @@ class BiosSettingTemplateCommandServiceTest {
         service.delete(1L);
 
         verify(repository).delete(template);
+    }
+
+    @Test
+    @DisplayName("수정: 화면을 연 뒤 템플릿이 바뀌었으면(버전이 다르면) 409 이고 아무것도 바꾸지 않는다")
+    void update_staleVersion_throws409() {
+        BiosSettingTemplate template = savedTemplate(f32);
+        ReflectionTestUtils.setField(template, "version", VERSION + 1); // 그 사이 승인 창이 호환 펌웨어를 더했다
+
+        assertThatThrownBy(() -> service.update(1L, updateRequest(Map.of("E1", "BIOS Controls EPB"))))
+                .isInstanceOf(BiosSettingTemplateStaleException.class)
+                .hasMessage("이 템플릿이 그 사이 바뀌었습니다. 화면을 다시 열어야 합니다.");
+        assertThat(template.getName()).isEqualTo("Rocky9 표준");
+        assertThat(template.getCompatibleFirmwares()).containsExactly(f32);
     }
 }

@@ -10,6 +10,7 @@ import com.example.serverprovision.management.board.dto.response.BoardModelCreat
 import com.example.serverprovision.management.board.dto.response.BoardModelResponse;
 import com.example.serverprovision.management.board.dto.response.VendorGroupResponse;
 import com.example.serverprovision.management.board.enums.Vendor;
+import com.example.serverprovision.management.board.service.metadata.BoardModelLifecycleService;
 import com.example.serverprovision.management.board.service.metadata.BoardModelMetadataService;
 import com.example.serverprovision.management.board.service.support.BoardSupportQueryService;
 import com.example.serverprovision.management.common.web.ControllerValidationSupport;
@@ -21,7 +22,9 @@ import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * A2. 메인보드 모델 메타 자원의 CRUD 진입점 — 목록 / 신규 폼 / 생성 / 수정 폼 / 수정.
@@ -52,6 +55,7 @@ public class BoardModelMetadataController {
 
 	private final BoardModelMetadataService boardModelService;
 	private final BoardSupportQueryService boardSupportQueryService;
+	private final BoardModelLifecycleService lifecycleService;
 
 	// ==== 목록 ========================================================
 
@@ -68,6 +72,7 @@ public class BoardModelMetadataController {
 		model.addAttribute("boardGroups", boardGroups);
 		List<Long> boardIds = boardIdsOf(boardGroups);
 		model.addAttribute("boardSupports", boardSupportQueryService.forBoards(boardIds, CurrentActor.roles()));   // S23-2-3
+		model.addAttribute("boardDeleteBlocks", deleteBlocksOf(boardGroups));
 		model.addAttribute("editBlockReason", BoardAction.EDIT.blockReason(CurrentActor.roles()).orElse(null));
 		model.addAttribute("includeDeleted", query.includeDeleted());
 		model.addAttribute("links", links);   // S8-3 — 조건만 푸는 초기화 주소
@@ -144,5 +149,15 @@ public class BoardModelMetadataController {
 
 	private static List<Long> boardIdsOf(List<VendorGroupResponse> boardGroups) {
 		return boardGroups.stream().flatMap(group -> group.items().stream()).map(BoardModelResponse::id).toList();
+	}
+
+	/** 살아 있는 메인보드마다 [삭제] 를 막는 사유. 막지 않는 메인보드는 싣지 않는다. */
+	private Map<Long, String> deleteBlocksOf(List<VendorGroupResponse> boardGroups) {
+		Map<Long, String> blocks = new HashMap<>();
+		boardGroups.stream().flatMap(group -> group.items().stream())
+				.filter(board -> !board.isDeleted())
+				.forEach(board -> lifecycleService.softDeleteBlockReason(board.id())
+						.ifPresent(reason -> blocks.put(board.id(), reason)));
+		return blocks;
 	}
 }

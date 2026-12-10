@@ -164,6 +164,19 @@ class BiosTemplateFirmwarePolicyTest {
     }
 
     @Test
+    @DisplayName("자격: 승인됐고 자료도 있지만 그 자료를 읽을 수 없는 펌웨어는 고를 수 없다. 예외를 내지 않는다")
+    void approvedWithUnreadableMaterials_isBlocked() {
+        given(registryResolver.hasMaterials(f31)).willReturn(true);
+        given(registryResolver.hasUnreadableMaterials(f31)).willReturn(true);
+
+        assertThat(policy.eligibilityBlock(f31)).contains(BiosTemplateFirmwareBlock.UNREADABLE_MATERIAL);
+        assertThat(BiosTemplateFirmwareBlock.UNREADABLE_MATERIAL.message())
+                .isEqualTo("BIOS 자료를 읽을 수 없는 펌웨어는 고를 수 없습니다.");
+        assertThat(BiosTemplateFirmwareBlock.UNREADABLE_MATERIAL.baseMessage())
+                .isEqualTo("기준 펌웨어의 BIOS 자료를 읽을 수 없어 수정할 수 없습니다. 다른 펌웨어를 기준으로 복제해야 합니다.");
+    }
+
+    @Test
     @DisplayName("기준 펌웨어가 그 상태가 됐을 때의 사유에는 다음에 할 일이 실린다")
     void baseMessages() {
         assertThat(BiosTemplateFirmwareBlock.IN_TRASH.baseMessage())
@@ -398,5 +411,54 @@ class BiosTemplateFirmwarePolicyTest {
 
         assertThat(policy.blockReason(template, template.getValues(), f32, lines -> lines)).contains(
                 "BIOS 세팅 템플릿(표준 {1} BIOS)이 구울 BIOS 펌웨어(F32)를 기준이나 호환으로 두지 않습니다. 템플릿에 호환 펌웨어로 추가해야 합니다.");
+    }
+
+    /* ─────────────────────────── 열어 둔 자료로 대 보기(S25-6) ─────────────────────────── */
+
+    private static BiosSettingValues bootModeLegacy() {
+        return new BiosSettingValues(Map.of(BiosAttributeName.of("BootMode"), BiosAttributeValue.ofString("Legacy")));
+    }
+
+    @Test
+    @DisplayName("자료를 한 번 연다: 읽히면 그 자료, 없으면 빈 값, 읽을 수 없어도 예외 없이 빈 값이다")
+    void readableMaterialsOf() {
+        materialsOf(f31, f30Registry());
+        given(registryResolver.materialsOf(f32)).willThrow(new BiosResourceLoadException("해석 실패"));
+        BoardBIOS without = approvedFirmware(13L, board, "F33");
+        given(registryResolver.materialsOf(without)).willReturn(Optional.empty());
+
+        assertThat(policy.readableMaterialsOf(f31)).isPresent();
+        assertThat(policy.readableMaterialsOf(f32)).isEmpty();
+        assertThat(policy.readableMaterialsOf(without)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("열어 둔 자료로 대 보기: 그 펌웨어가 받지 않는 값이 불일치로 나온다")
+    void mismatchesAgainstOpened() {
+        materialsOf(f31, registry(attr("BootMode", "Boot Mode", "UEFI", "UEFI")));
+        materialsOf(f32, f30Registry());
+
+        assertThat(policy.mismatchesAgainst(bootModeLegacy(), policy.readableMaterialsOf(f31).orElseThrow())).hasSize(1);
+        assertThat(policy.mismatchesAgainst(bootModeLegacy(), policy.readableMaterialsOf(f32).orElseThrow())).isEmpty();
+    }
+
+    @Test
+    @DisplayName("맞지 않는 호환 펌웨어: 쓸 수 있는 펌웨어만 대 본다. 승인이 취소됐거나 자료가 없거나 읽을 수 없으면 맞지 않다고 하지 않는다")
+    void isMismatchedCompatible() {
+        given(registryResolver.hasMaterials(f31)).willReturn(true);
+        materialsOf(f31, registry(attr("BootMode", "Boot Mode", "UEFI", "UEFI")));
+        assertThat(policy.isMismatchedCompatible(bootModeLegacy(), f31)).isTrue();
+
+        BoardBIOS revoked = approvedFirmware(14L, board, "F29");
+        revoked.revokeApproval("root", com.example.serverprovision.support.BiosMaterialFixtures.AT);
+        assertThat(policy.isMismatchedCompatible(bootModeLegacy(), revoked)).isFalse();
+
+        given(registryResolver.hasMaterials(f32)).willReturn(false);
+        assertThat(policy.isMismatchedCompatible(bootModeLegacy(), f32)).isFalse();
+
+        BoardBIOS unreadable = approvedFirmware(15L, board, "F28");
+        given(registryResolver.hasMaterials(unreadable)).willReturn(true);
+        given(registryResolver.materialsOf(unreadable)).willThrow(new BiosResourceLoadException("해석 실패"));
+        assertThat(policy.isMismatchedCompatible(bootModeLegacy(), unreadable)).isFalse();
     }
 }

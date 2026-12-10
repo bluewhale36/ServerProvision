@@ -148,4 +148,50 @@ class RedfishBiosServiceTest {
                 .isInstanceOfSatisfying(RedfishRequestException.class,
                         e -> assertThat(e.getError()).isEqualTo(RedfishError.PROTOCOL));
     }
+
+    // ==== S25-5-2 — 메뉴 XML ==================================================
+
+    private static byte[] gzipped(byte[] raw) throws java.io.IOException {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        try (java.util.zip.GZIPOutputStream gzip = new java.util.zip.GZIPOutputStream(out)) {
+            gzip.write(raw);
+        }
+        return out.toByteArray();
+    }
+
+    @Test
+    @DisplayName("setupData — 눌린 채로 온 바이트는 풀어 돌려준다(응답에 Content-Encoding 머리가 없는 경우)")
+    void setupData_gunzipsRawGzip() throws Exception {
+        byte[] xml = {(byte) 0xFF, (byte) 0xFE, 0x3C, 0x00, 0x53, 0x00};
+        given(client.getBytes(anyString(), any(), eq(RedfishBiosService.SETUP_DATA_PATH))).willReturn(gzipped(xml));
+
+        assertThat(service.setupData(TARGET)).isEqualTo(xml);
+    }
+
+    @Test
+    @DisplayName("setupData — 이미 풀린 바이트는 그대로 돌려준다(클라이언트가 Content-Encoding 머리를 보고 푼 경우)")
+    void setupData_passesThroughPlainBytes() {
+        byte[] xml = {(byte) 0xFF, (byte) 0xFE, 0x3C, 0x00, 0x53, 0x00};
+        given(client.getBytes(anyString(), any(), eq(RedfishBiosService.SETUP_DATA_PATH))).willReturn(xml);
+
+        assertThat(service.setupData(TARGET)).isEqualTo(xml);
+    }
+
+    @Test
+    @DisplayName("setupData — 빈 본문과 풀리지 않는 gzip 은 PROTOCOL, 받지 못함은 그 분류 그대로 올린다")
+    void setupData_failures() {
+        given(client.getBytes(anyString(), any(), eq(RedfishBiosService.SETUP_DATA_PATH))).willReturn(new byte[0]);
+        assertThatThrownBy(() -> service.setupData(TARGET)).isInstanceOf(RedfishRequestException.class)
+                .extracting(e -> ((RedfishRequestException) e).getError()).isEqualTo(RedfishError.PROTOCOL);
+
+        given(client.getBytes(anyString(), any(), eq(RedfishBiosService.SETUP_DATA_PATH)))
+                .willReturn(new byte[]{0x1F, (byte) 0x8B, 0x00, 0x01});
+        assertThatThrownBy(() -> service.setupData(TARGET)).isInstanceOf(RedfishRequestException.class)
+                .extracting(e -> ((RedfishRequestException) e).getError()).isEqualTo(RedfishError.PROTOCOL);
+
+        given(client.getBytes(anyString(), any(), eq(RedfishBiosService.SETUP_DATA_PATH)))
+                .willThrow(new RedfishRequestException(RedfishError.NOT_FOUND, "GET SetupData.xml", null));
+        assertThatThrownBy(() -> service.setupData(TARGET)).isInstanceOf(RedfishRequestException.class)
+                .extracting(e -> ((RedfishRequestException) e).getError()).isEqualTo(RedfishError.NOT_FOUND);
+    }
 }

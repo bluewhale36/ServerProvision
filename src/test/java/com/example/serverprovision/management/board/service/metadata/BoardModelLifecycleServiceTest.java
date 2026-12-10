@@ -50,6 +50,7 @@ class BoardModelLifecycleServiceTest {
     @Mock BoardScopedChildLifecycle biosChild;
     @Mock BoardScopedChildLifecycle bmcChild;
     @Mock BoardScopedChildLifecycle subprogramChild;
+    @Mock com.example.serverprovision.management.bios.spi.BiosFirmwareUseProbe firmwareUseProbe;
 
     BoardModelLifecycleService boardModelService;
 
@@ -61,7 +62,8 @@ class BoardModelLifecycleServiceTest {
         // HF26 — 영구 삭제 판정은 BoardModelPurgeGuard(자식 + 참조 SPI). 여기서는 참조 SPI 없이 자식 순회만 재현한다.
         List<BoardScopedChildLifecycle> children = List.of(biosChild, bmcChild, subprogramChild);
         boardModelService = new BoardModelLifecycleService(
-                boardModelRepository, children, new BoardModelPurgeGuard(children, new PurgeBlockers(List.of())));
+                boardModelRepository, children, new BoardModelPurgeGuard(children, new PurgeBlockers(List.of())),
+                firmwareUseProbe);
     }
 
     // ==== helper =====================================================
@@ -160,6 +162,21 @@ class BoardModelLifecycleServiceTest {
         verify(biosChild).softDeleteActive(7L);
         verify(bmcChild).softDeleteActive(7L);
         verify(subprogramChild).softDeleteActive(7L);
+    }
+
+    @Test
+    @DisplayName("S25-5-3 softDelete : 하위 펌웨어가 다른 작업에 쓰이는 중이면 자식을 건드리기 전에 거절한다. 화면의 사유와 같은 문장이다")
+    void softDelete_blockedWhileFirmwareInUse() {
+        BoardModel board = activeParent();
+        given(boardModelRepository.findByIdAndIsDeletedFalse(7L)).willReturn(Optional.of(board));
+        given(firmwareUseProbe.boardInUseReason(7L)).willReturn(Optional.of("수집이 진행 중입니다."));
+
+        assertThat(boardModelService.softDeleteBlockReason(7L)).contains("수집이 진행 중입니다.");
+        assertThatThrownBy(() -> boardModelService.softDelete(7L))
+                .isInstanceOf(com.example.serverprovision.management.bios.exception.BiosFirmwareInUseException.class)
+                .hasMessage("수집이 진행 중입니다.");
+        verify(biosChild, never()).softDeleteActive(7L);
+        assertThat(board.isDeleted()).isFalse();
     }
 
     @Test
@@ -336,7 +353,8 @@ class BoardModelLifecycleServiceTest {
         org.mockito.BDDMockito.given(boardModelRepository.findByIdAndIsDeletedTrue(7L)).willReturn(java.util.Optional.of(deleted));
         List<BoardScopedChildLifecycle> children = List.of(biosChild, bmcChild, subprogramChild);
         BoardModelLifecycleService service = new BoardModelLifecycleService(boardModelRepository, children,
-                new BoardModelPurgeGuard(children, new PurgeBlockers(List.of(serverRecords("등록된 서버 3 대")))));
+                new BoardModelPurgeGuard(children, new PurgeBlockers(List.of(serverRecords("등록된 서버 3 대")))),
+                firmwareUseProbe);
 
         assertThatThrownBy(() -> service.purge(7L))
                 .isInstanceOf(IllegalBoardModelStateException.class)

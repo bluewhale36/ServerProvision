@@ -29,6 +29,7 @@ public class BiosEditWebConfig implements WebMvcConfigurer {
                 .excludePathPatterns(
                         "/management/bios/*/bios/*/approval/**",
                         "/management/bios/*/bios/*/materials/**",
+                        "/management/bios/*/bios/*/collection/**",
                         "/management/bios/*/bios/*/verify");
         registry.addInterceptor(RoleGuardInterceptor.forEveryRequest(BiosEditWebConfig::denial))
                 .addPathPatterns(FORM_SCREENS);

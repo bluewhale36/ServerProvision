@@ -29,7 +29,7 @@
 <head>
 	<th:block th:replace="~{fragments/layout :: commonHead(${editTemplate != null ? 'BIOS 세팅 템플릿 수정: ' + editTemplate.boardModelName : (createView.copy != null ? 'BIOS 세팅 템플릿 복제: ' : 'BIOS 세팅 템플릿 작성: ') + createView.boardModelName})}"></th:block>
 	<!-- v 쿼리 = 캐시버스터 (스타일 변경 시 증가) -->
-	<link rel="stylesheet" th:href="@{/provisioning/bios-setting.css(v=6)}">
+	<link rel="stylesheet" th:href="@{/provisioning/bios-setting.css(v=8)}">
 </head>
 <body>
 <nav th:replace="~{fragments/layout :: navbar('bios-setting')}"></nav>
@@ -90,6 +90,7 @@
 	<div class="n-form-group" id="biosCompat"
 	     th:data-preview-url="@{/provisioning/bios-setting/{id}/compatibility(id=${editTemplate.id})}"
 	     th:data-initial-ids="${#strings.listJoin(editTemplate.compatibleBiosIds, ',')}"
+	     th:data-template-version="${editTemplate.version}"
 	     data-pending-reason="호환 펌웨어를 판정하는 중입니다.">
 		<div class="n-label strong">호환 펌웨어</div>
 		<div class="n-card">
@@ -155,45 +156,10 @@
 				<ul class="bios-rows">
 					<th:block th:each="row : ${page.rows}" th:switch="${row.kind()}">
 
-						<!-- 위젯 행 — password 위젯 분기는 제거됨: PASSWORD 속성은 templatable() 필터로 뷰모델에서 제외되어 죽은 분기였다.
-						     data-stored(수정 모드 저장값 overlay)는 JS 가 로드 시 선택값으로만 적용 —
-						     data-default(diff 기준선)는 생성 때와 동일하게 둔다 (의미론은 bios-setting-editor.js 참고). -->
-						<li th:case="'widget'" class="bios-row bios-row--widget"
-						    th:classappend="${row.indentDepth > 0 ? 'is-indent-' + row.indentDepth : ''}"
-						    th:attr="data-row=${row.attributeName}, data-help=${row.helpText}, data-reset=${row.resetRequired}">
-							<span class="bios-label" th:text="${row.displayName}">Label</span>
-							<span class="bios-leader"></span>
-							<span class="bios-value" th:switch="${row.widgetKind}">
-								<select th:case="'select'" class="bios-input bios-select"
-								        th:disabled="${row.readOnly}"
-								        th:attr="data-attr=${row.attributeName}, data-type='select', data-default=${row.defaultValue}, data-stored=${row.storedValue}, data-readonly=${row.readOnly},
-								                 data-enable-when=${row.conditional != null ? row.conditional.controllerAttribute : null},
-								                 data-enable-value=${row.conditional != null ? row.conditional.enableValue : null},
-								                 data-forced=${row.conditional != null ? row.conditional.forcedValue : null}">
-									<option th:each="opt : ${row.options}"
-									        th:value="${opt.valueName}"
-									        th:text="${opt.valueDisplayName}"
-									        th:selected="${opt.valueName == row.defaultValue}">Option</option>
-								</select>
-								<input th:case="'number'" type="number" class="bios-input bios-int"
-								       th:disabled="${row.readOnly}"
-								       th:value="${row.defaultValue}"
-								       th:attr="data-attr=${row.attributeName}, data-type='number', data-default=${row.defaultValue}, data-stored=${row.storedValue}, data-readonly=${row.readOnly}, min=${row.lower}, max=${row.upper}, step=${row.step},
-								                data-enable-when=${row.conditional != null ? row.conditional.controllerAttribute : null},
-								                data-enable-value=${row.conditional != null ? row.conditional.enableValue : null},
-								                data-forced=${row.conditional != null ? row.conditional.forcedValue : null}">
-								<select th:case="'boolean'" class="bios-input bios-select"
-								        th:disabled="${row.readOnly}"
-								        th:attr="data-attr=${row.attributeName}, data-type='boolean', data-default=${row.defaultValue}, data-stored=${row.storedValue}, data-readonly=${row.readOnly},
-								                 data-enable-when=${row.conditional != null ? row.conditional.controllerAttribute : null},
-								                 data-enable-value=${row.conditional != null ? row.conditional.enableValue : null},
-								                 data-forced=${row.conditional != null ? row.conditional.forcedValue : null}">
-									<option value="true" th:selected="${row.defaultValue == 'true'}">Enabled</option>
-									<option value="false" th:selected="${row.defaultValue == 'false'}">Disabled</option>
-								</select>
-							</span>
-							<span class="bios-reset" th:if="${row.resetRequired}" title="변경 시 재부팅 필요">↻</span>
-						</li>
+						<!--/* 설정 한 줄. 덧붙인 묶음과 같은 조각을 쓴다. */-->
+						<th:block th:case="'widget'">
+							<li th:replace="~{fragments/provisioning/bios-editor-row :: widget(${row})}"></li>
+						</th:block>
 
 						<!-- submenu 행 -->
 						<li th:case="'submenu'" class="bios-row bios-row--submenu"
@@ -206,7 +172,16 @@
 
 					</th:block>
 				</ul>
-				<p class="bios-empty" th:if="${#lists.isEmpty(page.rows)}">이 페이지에 표시할 항목이 없습니다.</p>
+				<!--/* 메뉴 XML 에는 없지만 속성 JSON 의 메뉴 경로가 이 화면을 가리키는 설정. 자료를 받은 서버에서 숨겨져 있던 설정이다. */-->
+				<div class="bios-appended" th:if="${!#lists.isEmpty(page.appendedRows)}">
+					<h3 class="bios-appended-title">BIOS 화면에 없던 설정</h3>
+					<ul class="bios-rows">
+						<th:block th:each="row : ${page.appendedRows}">
+							<li th:replace="~{fragments/provisioning/bios-editor-row :: widget(${row})}"></li>
+						</th:block>
+					</ul>
+				</div>
+				<p class="bios-empty" th:if="${page.hasNoRows()}">이 페이지에 표시할 항목이 없습니다.</p>
 			</div>
 		</section>
 
@@ -239,8 +214,11 @@
 
 	<!-- 의존성 데이터(클라이언트 동적 Hidden/GrayOut 평가용) -->
 	<div id="biosDepData" hidden>
-		<span class="bios-dep" th:each="d : ${bios.dependencies}"
-		      th:attr="data-from=${d.fromAttribute}, data-fromval=${d.fromValue}, data-to=${d.toAttribute}, data-prop=${d.toProperty}"></span>
+		<!--/* 규칙 하나의 항마다 한 줄. 같은 data-rule 의 항을 data-op(OR, AND)로 잇는다. */-->
+		<th:block th:each="d, at : ${bios.dependencies}">
+			<span class="bios-dep" th:each="term : ${d.terms}"
+			      th:attr="data-rule=${at.index}, data-to=${d.toAttribute}, data-prop=${d.toProperty}, data-op=${d.combinator}, data-from=${term.fromAttribute}, data-cond=${term.condition}, data-fromval=${term.fromValue}"></span>
+		</th:block>
 	</div>
 </form>
 </div>
@@ -296,6 +274,6 @@
 	</tr>
 </template>
 
-<script th:src="@{/provisioning/bios-setting-editor.js(v=2)}"></script>
+<script th:src="@{/provisioning/bios-setting-editor.js(v=3)}"></script>
 </body>
 </html>

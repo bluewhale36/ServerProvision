@@ -26,8 +26,12 @@
     <!-- 굽는 창의 침묵(전원 차단)은 고장이 아니라 설계다(E2-4 Q6 · decisions 8). -->
     <span th:if="${!server.contact.active and server.progress != null and server.progress.disruptionBlocked}"
           class="n-badge n-badge-blue" th:text="#{provisioning.contact.flashing}">집행 중</span>
+    <!--/* BIOS 자료 수집이 전원을 끈 동안의 침묵도 고장이 아니다. 수집의 판은 서버 상세에만 실린다. */-->
+    <span th:if="${!server.contact.active and biosCollection != null and biosCollection.running}"
+          class="n-badge n-badge-blue">BIOS 자료 수집 중</span>
     <!-- Thymeleaf 3.1+ 는 T() 타입 참조를 금지 — 분 하한(최소 1분)은 SpEL 삼항으로 계산 -->
-    <span th:if="${!inHeader and !server.contact.active and !(server.progress != null and server.progress.disruptionBlocked)}"
+    <span th:if="${!inHeader and !server.contact.active and !(server.progress != null and server.progress.disruptionBlocked)
+                   and !(biosCollection != null and biosCollection.running)}"
           class="n-badge n-badge-gray"
           th:text="'연결 단절(' + ${server.contact.secondsSince < 120 ? 1 : server.contact.secondsSince / 60} + '분 전)'">연결 단절</span>
 </span>

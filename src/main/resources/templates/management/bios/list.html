@@ -15,6 +15,8 @@
     includeDeleted: boolean            휴지통 모드 여부
     biosApprovals : Map<Long, BiosFirmwareApprovalResponse>  C3 '승인' 필드와 C2 '미검증' 표지
     biosMaterials : Map<Long, BiosMaterialsResponse>         C3 BIOS 자료 필드(휴지통 펌웨어는 없음)
+    biosCollections : Map<Long, BiosFirmwareCollectionStatusResponse>  C3 'BIOS 자료 수집' 필드와 수집 중의 버튼 사유
+    collectBlockReason : String (nullable) BIOS 자료 수집을 시작할 수 없는 등급이면 그 사유
     editBlockReason: String (nullable) 등록, 수정, 순위, 상태 전환을 할 수 없는 등급이면 그 사유
     flashMessage  : 승인, 승인 취소, 자료 올리기와 지우기 뒤 PRG flash
 
@@ -254,10 +256,31 @@
                         <th:block th:if="${biosApprovals[bios.id] != null}">
                             <div th:replace="~{fragments/management/bios/firmware-approval :: field(approval=${biosApprovals[bios.id]}, boardId=${board.id}, biosId=${bios.id})}"></div>
                         </th:block>
+                        <!--/* 이 펌웨어의 BIOS 자료 수집. 진행 중인 것이 먼저고 없으면 가장 최근 한 건이다. 휴지통 펌웨어는 수집하지 않는다. */-->
+                        <th:block th:if="${!bios.isDeleted and biosCollections[bios.id] != null}">
+                            <div th:replace="~{fragments/management/bios/firmware-collection :: field(status=${biosCollections[bios.id]})}"></div>
+                        </th:block>
                     </dl>
 
-                    <!--/* 자료 올리기, 수정, 삭제, 복구, 영구 삭제. 등급이 모자라면 숨기지 않고 비활성으로 둔다. 그 사유는 화면 위 안내 띠가 말한다. */-->
-                    <div class="n-form-actions">
+                    <!--/* BIOS 자료 수집, 자료 올리기, 수정, 삭제, 복구, 영구 삭제. 등급이 모자라면 숨기지 않고 비활성으로 둔다. 그 사유는 화면 위 안내 띠가 말한다.
+                           안내 띠가 말하지 않는 등급 사유(BIOS 자료 수집, 자료 올리기)는 버튼 곁에 둔다.
+                           수집이 진행 중인 펌웨어는 수집, 자료 올리기, 삭제를 사유와 함께 막는다. 사유는 서버의 가드와 같은 문장이다. */-->
+                    <div class="n-form-actions" th:with="collection=${biosCollections[bios.id]}">
+                        <th:block th:if="${!bios.isDeleted and collection != null}">
+                            <span th:if="${collectBlockReason != null}" class="n-btn-tooltip-wrap" data-tooltip-align="right"
+                                  th:data-tooltip="${collectBlockReason}">
+                                <button type="button" class="n-btn n-btn-secondary" disabled>BIOS 자료 수집</button>
+                            </span>
+                            <button th:if="${collectBlockReason == null and collection.canStart()}" type="button" class="n-btn n-btn-outline"
+                                    data-server-picker-opener
+                                    th:data-fetch-url="@{/management/bios/{boardId}/bios/{biosId}/collection/servers(boardId=${board.id},biosId=${bios.id})}"
+                                    th:data-action-url="@{/management/bios/{boardId}/bios/{biosId}/collection(boardId=${board.id},biosId=${bios.id})}"
+                                    th:data-subject="|${bios.name} ${bios.version}|">BIOS 자료 수집</button>
+                            <span th:if="${collectBlockReason == null and !collection.canStart()}" class="n-btn-tooltip-wrap" data-tooltip-align="right"
+                                  th:data-tooltip="${collection.startBlockReason}">
+                                <button type="button" class="n-btn n-btn-secondary" disabled>BIOS 자료 수집</button>
+                            </span>
+                        </th:block>
                         <th:block th:if="${biosMaterials[bios.id] != null}" th:with="materials=${biosMaterials[bios.id]}">
                             <a th:if="${materials.canUpload()}"
                                th:href="@{/management/bios/{boardId}/bios/{biosId}/materials/new(boardId=${board.id},biosId=${bios.id})}"
@@ -276,7 +299,12 @@
                         <th:block th:if="${editBlockReason == null and !bios.isDeleted}">
                             <a th:href="@{/management/bios/{boardId}/bios/{biosId}/edit(boardId=${board.id},biosId=${bios.id})}"
                                class="n-btn n-btn-secondary">수정</a>
-                            <form th:action="@{/management/bios/{boardId}/bios/{biosId}/delete(boardId=${board.id},biosId=${bios.id})}"
+                            <span th:if="${collection != null and collection.inUse()}" class="n-btn-tooltip-wrap" data-tooltip-align="right"
+                                  th:data-tooltip="${collection.inUseReason}">
+                                <button type="button" class="n-btn n-btn-outline-danger" disabled>삭제</button>
+                            </span>
+                            <form th:unless="${collection != null and collection.inUse()}"
+                                  th:action="@{/management/bios/{boardId}/bios/{biosId}/delete(boardId=${board.id},biosId=${bios.id})}"
                                   method="post"
                                   class="mk3-2-delete-form"
                                   data-confirm-soft-delete=""
@@ -337,7 +365,38 @@
 
 <!--/* BIOS 자료 [삭제] 확인 창. 조각이 prefix 로 매개변수화돼 있어 새 조각 없이 재사용한다(세팅 그룹 삭제 선례). */-->
 <div th:replace="~{fragments/management/confirm-soft-delete :: confirmSoftDeleteModal('confirmMaterialDelete')}"></div>
+<!--/* 펌웨어 칸에서 여는 서버 고르기 창. 조회 창이다(검색칸, 조회 조건 창, 조회 표). 조각은 창을 열 때 받아 넣는다
+       (펌웨어마다 서버 판정을 미리 하지 않는다). 검색칸과 조건 창과 표는 폼 밖에 둔다. 폼에는 고른 서버와 버튼만 있어
+       검색칸의 Enter 와 조건 값이 제출에 섞이지 않는다. 바깥의 어두운 자리를 눌러도 닫히지 않는다. */-->
+<div id="firmwareCollectionPicker" class="cm-overlay" hidden data-server-picker>
+    <div class="cm-backdrop"></div>
+    <div class="n-card cm-card cm-card-wide cm-card-picker" role="dialog" aria-modal="true" aria-labelledby="firmwareCollectionTitle">
+        <div class="n-card-body">
+            <h2 id="firmwareCollectionTitle" class="cm-title">BIOS 자료 수집</h2>
+            <p class="cm-message"><strong data-server-picker-subject>MS73-HB1 BIOS F47</strong></p>
+            <p class="cm-message">고른 서버에 이 펌웨어를 굽습니다. 서버 전원이 꺼졌다 켜지고, 끝날 때까지 그 서버의 할당, 개시, 전원, 회수가 잠깁니다.</p>
+            <div class="n-picker-body n-picker-body-lookup" data-server-picker-body
+                 data-load-failed="서버 목록을 불러오지 못했습니다. 다시 시도해야 합니다."
+                 data-search-failed="검색하지 못했습니다. 다시 시도해야 합니다."></div>
+            <form th:action="@{/management/bios}" method="post" data-server-picker-form>
+                <input type="hidden" name="guestServerId" data-server-picker-choice>
+                <div class="n-picker-footer">
+                    <span class="n-picker-count" data-server-picker-status
+                          data-prompt="수집할 서버를 골라야 합니다." data-chosen="고른 서버: "></span>
+                    <span>
+                        <button type="button" class="n-btn n-btn-secondary" data-server-picker-close>취소</button>
+                        <button type="submit" class="n-btn n-btn-primary" data-server-picker-submit disabled>수집 시작</button>
+                    </span>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<script th:src="@{/global/picker-search.js}"></script>
+<script th:src="@{/global/picker-multi.js}"></script>
+<script th:src="@{/management/bios/bios-collection-server-picker.js}"></script>
 <script th:src="@{/management/bios/bios-material-delete.js}"></script>
+<script th:src="@{/management/bios/bios-approval-confirm.js}"></script>
 
 <!-- S5-4 — '삭제된 항목 포함' 토글 시 selectBoardId / selectId 등 querystring 보존. -->
 <script th:src="@{/global/list-query.js}"></script>

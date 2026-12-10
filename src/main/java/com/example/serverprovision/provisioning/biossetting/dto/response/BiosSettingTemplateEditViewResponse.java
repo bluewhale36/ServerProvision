@@ -9,6 +9,7 @@ import java.util.List;
  *
  * @param baseOrigin        기준 펌웨어 자료의 출처 표기
  * @param compatibleBiosIds 지금 호환으로 둔 펌웨어. 화면은 이 목록에서 시작해 판정 미리 보기를 묻는다
+ * @param version           화면을 열 때의 템플릿 버전. 저장 요청에 그대로 싣는다
  */
 public record BiosSettingTemplateEditViewResponse(
         Long id,
@@ -19,6 +20,7 @@ public record BiosSettingTemplateEditViewResponse(
         BiosTemplateFirmwareResponse baseFirmware,
         String baseOrigin,
         List<Long> compatibleBiosIds,
+        Long version,
         BiosSetupPageResponse bios
 ) {
 }

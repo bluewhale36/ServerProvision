@@ -5,6 +5,7 @@
   approval : BiosFirmwareApprovalResponse (statusLabel, approved, changedAt, changedBy, actionBlockReason)
   boardId, biosId : 승인과 승인 취소 요청의 주소 조각
   상태를 바꾸는 조작은 그 상태가 보이는 필드에 둔다(상태, 사용 중단 권고 필드와 같은 방식). 막힌 사유는 감싸개가 그린다.
+  두 조작 모두 확인 창을 거친다. 창의 조각은 data-confirm-url 에서 누를 때 받는다(bios-approval-confirm.js).
 -->
 <body>
 <div th:fragment="field(approval, boardId, biosId)" class="n-accordion-field">
@@ -16,7 +17,8 @@
             <th:block th:with="actionUrl=${approval.approved} ? @{/management/bios/{b}/bios/{i}/approval/revoke(b=${boardId},i=${biosId})} : @{/management/bios/{b}/bios/{i}/approval/approve(b=${boardId},i=${biosId})},
                                actionLabel=${approval.approved} ? '승인 취소' : '승인',
                                actionClass=${approval.approved} ? 'n-btn-outline' : 'n-btn-outline-success'">
-                <form th:if="${approval.canAct()}" th:action="${actionUrl}" method="post">
+                <form th:if="${approval.canAct()}" th:action="${actionUrl}" method="post"
+                      data-confirm-approval th:data-confirm-url="|${actionUrl}/confirm|">
                     <button type="submit" class="n-btn n-btn-sm" th:classappend="${actionClass}" th:text="${actionLabel}">승인</button>
                 </form>
                 <span th:unless="${approval.canAct()}" class="n-btn-tooltip-wrap" th:data-tooltip="${approval.actionBlockReason}">

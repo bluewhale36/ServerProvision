@@ -3,6 +3,7 @@ package com.example.serverprovision.provisioning.biossetting.service.material;
 import com.example.serverprovision.management.bios.entity.BoardBIOS;
 import com.example.serverprovision.provisioning.biossetting.entity.BiosSetupDataSnapshot;
 import com.example.serverprovision.provisioning.biossetting.enums.BiosMaterialKind;
+import com.example.serverprovision.provisioning.biossetting.vo.BiosVersion;
 import com.example.serverprovision.provisioning.biossetting.repository.BiosSetupDataSnapshotRepository;
 import org.springframework.stereotype.Component;
 
@@ -28,6 +29,13 @@ public class SetupDataMaterialStore extends AbstractBiosMaterialStore<BiosSetupD
         byte[] content = upload.content();
         return BiosSetupDataSnapshot.uploaded(bios, upload.at(), upload.uploadedBy(), upload.fileName(),
                 upload.itemCount(), sha256(content), content);
+    }
+
+    @Override
+    protected BiosSetupDataSnapshot newCapture(BoardBIOS bios, BiosMaterialCapture capture) {
+        byte[] content = capture.content();
+        return BiosSetupDataSnapshot.captured(bios, BiosVersion.of(bios.getVersion()), capture.capturedAt(),
+                capture.bmcIp(), capture.guestServerId(), capture.itemCount(), sha256(content), content);
     }
 
     private static String sha256(byte[] content) {

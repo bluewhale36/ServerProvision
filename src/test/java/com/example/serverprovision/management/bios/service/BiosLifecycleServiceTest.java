@@ -48,6 +48,7 @@ class BiosLifecycleServiceTest {
     @Mock SoftDeleteIntentService softDeleteIntentService;
     @Mock BundleTreeCleanupService bundleTreeCleanupService;
     @Mock BiosPurgeGuard purgeGuard;
+    @Mock com.example.serverprovision.management.bios.spi.BiosFirmwareUseProbe firmwareUseProbe;
 
     @InjectMocks BiosLifecycleService biosLifecycleService;
 
@@ -255,4 +256,20 @@ class BiosLifecycleServiceTest {
         b.recomputeEffective();
         return b;
     }
+    // ==== 쓰이는 중인 펌웨어 ========================
+
+    @Test
+    @DisplayName("softDelete: 다른 작업이 쓰고 있는 펌웨어는 휴지통으로 옮기지 않고 그 사유로 409 다")
+    void softDelete_inUse_rejected() {
+        BoardModel parent = BoardModel.builder().id(1L).modelName("MS73-HB1").build();
+        given(biosRepository.findById(5L)).willReturn(Optional.of(bios(5L, parent, true, false, false)));
+        given(firmwareUseProbe.inUseReason(5L)).willReturn(Optional.of("이 펌웨어로 BIOS 자료 수집이 진행 중입니다. 끝난 뒤 다시 시도해야 합니다."));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> biosLifecycleService.softDelete(5L))
+                .isInstanceOf(com.example.serverprovision.management.bios.exception.BiosFirmwareInUseException.class)
+                .hasMessage("이 펌웨어로 BIOS 자료 수집이 진행 중입니다. 끝난 뒤 다시 시도해야 합니다.");
+
+        verify(trashLifecycleService, never()).softDeleteToTrash(org.mockito.ArgumentMatchers.any());
+    }
+
 }

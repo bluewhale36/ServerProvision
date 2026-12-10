@@ -164,4 +164,33 @@ class AssignmentBlockKindTest {
 
         assertThat(block.kind()).isEqualTo(AssignmentBlockKind.DECOMMISSIONED);
     }
+    @Test
+    @DisplayName("차단: BIOS 자료 수집이 막는 서버는 어떤 정의서든 막는다. 사유는 수집의 가드가 만든 문장 그대로다")
+    void evaluate_biosCollection_blocks() {
+        AssignmentEligibility context = new AssignmentEligibility(server(false), detailWithBoard(3L, "MS03-CE0"), null)
+                .withBiosCollectionBlock("BIOS 자료 수집이 진행 중입니다. 끝난 뒤 다시 시도해야 합니다.");
+
+        AssignmentBlock block = AssignmentBlockKind.evaluate(context);
+
+        assertThat(block).isNotNull();
+        assertThat(block.kind()).isEqualTo(AssignmentBlockKind.BIOS_COLLECTION);
+        assertThat(block.reason()).isEqualTo("BIOS 자료 수집이 진행 중입니다. 끝난 뒤 다시 시도해야 합니다.");
+        assertThat(block.hardwareIncompatible()).isFalse();
+        assertThat(block.toException(GUEST)).isInstanceOf(ServerNotAssignableException.class);
+        // 하드웨어만 보는 판정에는 걸리지 않는다. 할당 스냅숏의 하드웨어 불일치 표시가 수집과 섞이지 않는다.
+        assertThat(AssignmentBlockKind.evaluateHardware(context)).isNull();
+    }
+
+    @Test
+    @DisplayName("수집의 사유가 없으면 막지 않는다. 회수가 수집보다 먼저다")
+    void evaluate_biosCollection_orderAndAbsence() {
+        assertThat(AssignmentBlockKind.evaluate(
+                new AssignmentEligibility(server(false), detailWithBoard(3L, "MS03-CE0"), null)
+                        .withBiosCollectionBlock(null))).isNull();
+        assertThat(AssignmentBlockKind.evaluate(
+                new AssignmentEligibility(server(true), detailWithBoard(3L, "MS03-CE0"), null)
+                        .withBiosCollectionBlock("BIOS 자료 수집이 진행 중입니다. 끝난 뒤 다시 시도해야 합니다.")).kind())
+                .isEqualTo(AssignmentBlockKind.DECOMMISSIONED);
+    }
+
 }

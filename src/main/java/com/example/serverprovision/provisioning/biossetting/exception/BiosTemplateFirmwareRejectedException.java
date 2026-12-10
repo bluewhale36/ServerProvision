@@ -23,6 +23,18 @@ public class BiosTemplateFirmwareRejectedException extends ConflictException {
         return new BiosTemplateFirmwareRejectedException(reason);
     }
 
+    /** BIOS 펌웨어 승인 창을 연 뒤 그 템플릿의 값이 바뀌어, 승인하는 펌웨어와 맞지 않게 됐다. */
+    public static BiosTemplateFirmwareRejectedException changedSinceConfirm(String templateName) {
+        return new BiosTemplateFirmwareRejectedException(
+                "BIOS 세팅 템플릿(" + templateName + ")의 값이 이 펌웨어와 맞지 않게 바뀌었습니다. 승인 창을 다시 열어야 합니다.");
+    }
+
+    /** 승인하는 펌웨어의 자료를 읽을 수 없어 템플릿과 대 보지 못한다. */
+    public static BiosTemplateFirmwareRejectedException unreadableMaterials() {
+        return new BiosTemplateFirmwareRejectedException(
+                "이 펌웨어의 BIOS 자료를 읽을 수 없어 호환 펌웨어로 추가할 수 없습니다. 템플릿을 고르지 않고 승인해야 합니다.");
+    }
+
     public static BiosTemplateFirmwareRejectedException baseAsCompatible() {
         return new BiosTemplateFirmwareRejectedException("기준 펌웨어는 호환 펌웨어로 추가할 수 없습니다.");
     }

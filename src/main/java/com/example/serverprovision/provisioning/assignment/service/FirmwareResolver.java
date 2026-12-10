@@ -1,5 +1,6 @@
 package com.example.serverprovision.provisioning.assignment.service;
 
+import com.example.serverprovision.provisioning.setting.enums.FirmwareSelectionMode;
 import com.example.serverprovision.execution.engine.firmware.AxisResolution;
 import com.example.serverprovision.execution.engine.firmware.FirmwareAxisReason;
 import com.example.serverprovision.execution.engine.firmware.FirmwareResolution;
@@ -56,7 +57,7 @@ public class FirmwareResolver {
             return new FirmwareResolution(mismatch, mismatch);
         }
         return new FirmwareResolution(
-                resolveAxis(firmware.getBios(), serverBoardModelId, biosCatalog()),
+                resolveAxis(firmware.getBios(), serverBoardModelId, biosCatalog(FirmwareResolver::approvalReasonOf)),
                 resolveAxis(firmware.getBmc(), serverBoardModelId, bmcCatalog()));
     }
 
@@ -159,14 +160,27 @@ public class FirmwareResolver {
         }
     }
 
-    private Catalog<BoardBIOS> biosCatalog() {
+    /**
+     * 승인 여부를 보지 않고 BIOS 펌웨어 하나의 파일과 무결성 표식을 확인한다.
+     * 승인 전의 펌웨어를 굽는 BIOS 자료 수집이 쓴다. 프로비저닝의 굽기 목표는 {@link #resolve} 가 정한다.
+     */
+    public AxisResolution resolveBiosIgnoringApproval(Long biosId, Long boardModelId) {
+        return resolveAxis(new FirmwareSelectionRequest(FirmwareSelectionMode.SPECIFIED, biosId), boardModelId,
+                biosCatalog(bios -> Optional.empty()));
+    }
+
+    private static Optional<FirmwareAxisReason> approvalReasonOf(BoardBIOS bios) {
+        return bios.isApproved() ? Optional.empty() : Optional.of(FirmwareAxisReason.NOT_APPROVED);
+    }
+
+    private Catalog<BoardBIOS> biosCatalog(Function<BoardBIOS, Optional<FirmwareAxisReason>> unusableReason) {
         return new Catalog<>(
                 boardId -> BoardBiosCatalog.latestUsable(biosRepository.findAllByBoardModel_IdAndIsDeletedFalseOrderByVersionRankAsc(boardId)),
                 (id, boardId) -> biosRepository.findByIdAndBoardModel_Id(id, boardId).filter(b -> !b.isDeleted()),
                 BoardBIOS::getId, BoardBIOS::getName, b -> b.getBoardModel() == null ? null : b.getBoardModel().getModelName(),
                 BoardBIOS::getVersion,
                 BoardBIOS::getTreeRootPath, BoardBIOS::getEntrypointRelativePath,
-                bios -> bios.isApproved() ? Optional.empty() : Optional.of(FirmwareAxisReason.NOT_APPROVED));
+                unusableReason);
     }
 
     private Catalog<BoardBMC> bmcCatalog() {

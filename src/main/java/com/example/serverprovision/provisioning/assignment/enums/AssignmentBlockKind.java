@@ -42,6 +42,24 @@ public enum AssignmentBlockKind {
     },
 
     /** 정의서가 요구하는 메인보드와 서버의 보드가 다르다 — 정의서마다 다르므로 화면은 옵션 단위로 잠근다. */
+    /** BIOS 자료 수집이 진행 중이거나 굽는 도중 실패한 서버. 사유는 수집의 가드가 만든 것을 그대로 싣는다. */
+    BIOS_COLLECTION {
+        @Override
+        public String reasonFor(AssignmentEligibility context) {
+            return context.biosCollectionBlockReason();
+        }
+
+        @Override
+        public RuntimeException toException(UUID guestServerId, String reason) {
+            return new ServerNotAssignableException(guestServerId, reason);
+        }
+
+        @Override
+        public boolean hardwareIncompatible() {
+            return false;
+        }
+    },
+
     BOARD_MISMATCH {
         @Override
         public String reasonFor(AssignmentEligibility context) {

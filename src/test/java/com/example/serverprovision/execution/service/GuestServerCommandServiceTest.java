@@ -39,6 +39,8 @@ import static org.mockito.Mockito.verify;
 @ExtendWith(MockitoExtension.class)
 class GuestServerCommandServiceTest {
 
+    @Mock com.example.serverprovision.execution.collection.service.BiosCollectionGuard biosCollectionGuard;   // 기본 mock 은 빈 값이라 BIOS 자료 수집의 잠금이 없다
+
     @Mock
 
     StartNetworkPolicy startNetworkPolicy;   // U7 — 기본 빈 목록(막지 않음)
@@ -448,4 +450,20 @@ class GuestServerCommandServiceTest {
         org.mockito.Mockito.verify(executor).onOperatorFailed(org.mockito.ArgumentMatchers.eq(server),
                 org.mockito.ArgumentMatchers.eq(progress), org.mockito.ArgumentMatchers.any());
     }
+    @Test
+    @DisplayName("decommission: BIOS 자료 수집이 진행 중이면 그 사유로 409 다. 회수 시각을 적지 않는다")
+    void decommission_duringBiosCollection_rejected() {
+        UUID id = UUID.randomUUID();
+        GuestServer s = server(id);
+        given(guestServerRepository.findById(id)).willReturn(Optional.of(s));
+        given(provisioningProgressRepository.findByGuestServer_Id(id)).willReturn(Optional.empty());
+        given(biosCollectionGuard.powerAndRecallBlockReason(id))
+                .willReturn(Optional.of("BIOS 자료 수집이 진행 중입니다. 끝난 뒤 다시 시도해야 합니다."));
+
+        assertThatThrownBy(() -> service.decommission(id))
+                .isInstanceOf(com.example.serverprovision.execution.exception.DisruptiveActionRejectedException.class)
+                .hasMessageContaining("BIOS 자료 수집이 진행 중입니다. 끝난 뒤 다시 시도해야 합니다.");
+        assertThat(s.getDecommissionedAt()).isNull();
+    }
+
 }

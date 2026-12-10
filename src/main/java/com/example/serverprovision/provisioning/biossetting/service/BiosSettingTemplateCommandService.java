@@ -1,5 +1,6 @@
 package com.example.serverprovision.provisioning.biossetting.service;
 
+import com.example.serverprovision.provisioning.biossetting.exception.BiosSettingTemplateStaleException;
 import com.example.serverprovision.management.bios.entity.BoardBIOS;
 import com.example.serverprovision.management.bios.exception.BiosNotFoundException;
 import com.example.serverprovision.management.bios.repository.BiosRepository;
@@ -67,6 +68,10 @@ public class BiosSettingTemplateCommandService {
     public BiosSettingTemplateSummaryResponse update(Long id, BiosSettingTemplateUpdateRequest request) {
         BiosSettingTemplate template = repository.findById(id)
                 .orElseThrow(() -> new BiosSettingTemplateNotFoundException(id));
+        // 화면을 연 뒤 다른 저장이나 승인 창의 호환 추가가 있었으면 그대로 저장할 때 그 변경을 덮는다
+        if (!request.version().equals(template.getVersion())) {
+            throw new BiosSettingTemplateStaleException();
+        }
         String name = request.name().trim();
         if (repository.existsByNameAndIdNot(name, id)) {
             throw new DuplicateBiosSettingTemplateNameException(name);

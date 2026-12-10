@@ -314,6 +314,18 @@
 }
 .bios-row.has-error .bios-value { color: var(--n-error); }
 
+/* 메뉴 XML 에는 없지만 속성 JSON 의 메뉴 경로가 이 화면을 가리켜 덧붙인 설정의 묶음(S25-7).
+   위 목록과는 간격과 제목으로 가른다. 마지막 줄의 아래 선이 이미 경계라 선을 하나 더 그으면 빈 칸을 두 줄이 감싼다(DESIGN.md 5절 구분선). */
+.bios-appended {
+    margin-top: 24px;
+}
+.bios-appended-title {
+    margin: 0 0 6px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--n-text);
+}
+
 .bios-empty {
     color: var(--n-text-muted);
     text-align: center;

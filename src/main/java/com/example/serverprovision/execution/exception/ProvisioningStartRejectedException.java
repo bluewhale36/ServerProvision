@@ -53,6 +53,11 @@ public class ProvisioningStartRejectedException extends ConflictException {
      * 할당된 BIOS 설정을 이 서버에 적용할 수 없어 개시를 막을 때. 구울 BIOS 펌웨어를 쓸 수 없거나 템플릿이 그 펌웨어와 맞지 않는 경우다.
      * 메시지는 화면 사유 문구 그대로다.
      */
+    /** BIOS 자료 수집이 진행 중이거나 굽는 도중 실패한 서버의 개시. 사유는 수집의 가드가 만든 문장이다. */
+    public static ProvisioningStartRejectedException biosCollectionBlocked(String message) {
+        return new ProvisioningStartRejectedException(message);
+    }
+
     public static ProvisioningStartRejectedException biosSettingBlocked(String message) {
         return new ProvisioningStartRejectedException(message);
     }

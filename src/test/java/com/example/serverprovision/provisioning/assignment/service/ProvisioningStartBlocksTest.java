@@ -39,7 +39,8 @@ class ProvisioningStartBlocksTest {
     private final GuestServerDetailRepository details = mock(GuestServerDetailRepository.class);
     private final StartNetworkPolicy network = mock(StartNetworkPolicy.class);
     private final BiosSettingApplicability biosSetting = mock(BiosSettingApplicability.class);
-    private final ProvisioningStartBlocks blocks = new ProvisioningStartBlocks(assignments, details, network, biosSetting);
+    private final com.example.serverprovision.execution.collection.service.BiosCollectionGuard collectionGuard = mock(com.example.serverprovision.execution.collection.service.BiosCollectionGuard.class);
+    private final ProvisioningStartBlocks blocks = new ProvisioningStartBlocks(assignments, details, network, biosSetting, collectionGuard);
     private final GuestServerDetail detail = mock(GuestServerDetail.class);
 
     @BeforeEach
@@ -138,4 +139,18 @@ class ProvisioningStartBlocksTest {
         board(Vendor.GIGABYTE, false);
         assertThatThrownBy(() -> blocks.assertStartable(GUEST, USER)).hasMessageContaining("할당되지 않은");
     }
+    @Test
+    @DisplayName("BIOS 자료 수집이 막는 서버: 사유 목록의 맨 앞에 실리고 개시 요청은 그 사유로 거절된다")
+    void biosCollectionBlocks() {
+        assigned(true);
+        board(Vendor.GIGABYTE, true);
+        given(collectionGuard.assignAndStartBlockReason(GUEST))
+                .willReturn(Optional.of("BIOS 자료 수집이 진행 중입니다. 끝난 뒤 다시 시도해야 합니다."));
+
+        assertThat(blocks.of(GUEST, USER).reasons()).containsExactly("BIOS 자료 수집이 진행 중입니다. 끝난 뒤 다시 시도해야 합니다.");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> blocks.assertStartable(GUEST, USER))
+                .isInstanceOf(com.example.serverprovision.execution.exception.ProvisioningStartRejectedException.class)
+                .hasMessage("BIOS 자료 수집이 진행 중입니다. 끝난 뒤 다시 시도해야 합니다.");
+    }
+
 }

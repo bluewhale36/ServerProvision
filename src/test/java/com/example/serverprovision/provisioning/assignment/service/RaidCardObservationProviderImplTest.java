@@ -51,16 +51,12 @@ class RaidCardObservationProviderImplTest {
 				new RaidCardRequirementReader(null, null, mapper));
 	}
 
+	/** 표기 규칙은 GuestServer 가 갖는다(S25-5-3). 목이 아니라 실제 엔티티로 만들어 그 규칙을 그대로 탄다. */
 	private static GuestServer guest(UUID id, String name, String serial) {
-		GuestServer guest = mock(GuestServer.class);
-		lenient().when(guest.getId()).thenReturn(id);
-		lenient().when(guest.getName()).thenReturn(name);
-		lenient().when(guest.getSerialNumber()).thenReturn(serial);
-		lenient().when(guest.systemUUIDSuffix()).thenReturn("8d709bc972b1");
-		return guest;
+		return GuestServer.builder().id(id).systemUUID(UUID.fromString("0f4d2a10-7c1e-4b6a-9d3f-8d709bc972b1"))
+				.name(name).serialNumber(serial).build();
 	}
 
-	/** raidCardId null 은 "RAID 단계는 있으나 카드 미지정", hasRaid=false 는 "단계 없음". */
 	private static SettingAssignmentSnapshot snapshot(GuestServer guest, boolean hasRaid, Long raidCardId) {
 		SettingAssignmentSnapshot snapshot = mock(SettingAssignmentSnapshot.class);
 		lenient().when(snapshot.getGuestServer()).thenReturn(guest);

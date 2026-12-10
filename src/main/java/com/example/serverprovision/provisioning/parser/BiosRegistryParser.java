@@ -1,5 +1,8 @@
 package com.example.serverprovision.provisioning.parser;
 
+import com.example.serverprovision.provisioning.domain.vo.BiosMenuPath;
+import com.example.serverprovision.provisioning.domain.enums.BiosDependencyCondition;
+import com.example.serverprovision.provisioning.domain.enums.BiosDependencyCombinator;
 import com.example.serverprovision.provisioning.domain.BiosAttribute;
 import com.example.serverprovision.provisioning.domain.BiosDependency;
 import com.example.serverprovision.provisioning.domain.enums.BiosAttributeType;
@@ -90,37 +93,70 @@ public class BiosRegistryParser {
 			}
 		}
 
-		return new BiosAttribute(name, type, raw.displayName(), raw.helpText(), raw.menuPath(),
+		return new BiosAttribute(name, type, raw.displayName(), raw.helpText(), BiosMenuPath.ofNullable(raw.menuPath()),
 				raw.readOnly(), raw.resetRequired(), defaultValue, options, bounds, passwordLength);
 	}
 
+	/**
+	 * 의존 규칙 한 건을 읽는다. 평가할 수 없는 규칙은 만들지 않는다(잘못 숨기는 것보다 보이게 두는 쪽이 안전하다).
+	 * 항이 하나면 그 항이 평가돼야 한다. OR 는 평가할 수 있는 항만 남기고, AND 는 모든 항이 평가돼야 한다.
+	 */
 	private Optional<BiosDependency> toDependency(RawDependency raw, Map<BiosAttributeName, BiosAttribute> attrs) {
-		if (raw.dependency() == null) {
-			return Optional.empty();
-		}
 		RawDependencyBody body = raw.dependency();
-		if (body.mapFrom() == null || body.mapFrom().isEmpty()) {
+		if (body == null || body.mapFrom() == null || body.mapFrom().isEmpty() || body.mapToAttribute() == null) {
 			return Optional.empty();
 		}
-		RawMapFrom first = body.mapFrom().get(0);
-		if (first.mapFromAttribute() == null || body.mapToAttribute() == null) {
-			return Optional.empty();
-		}
-		BiosAttributeName from = BiosAttributeName.of(first.mapFromAttribute());
 		BiosAttributeName to = BiosAttributeName.of(body.mapToAttribute());
-		// dangling 참조(레지스트리에 없는 from/to) 는 조용히 skip — NPE 방지.
-		if (!attrs.containsKey(from) || !attrs.containsKey(to)) {
+		RedfishMapToProperty property = RedfishMapToProperty.from(body.mapToProperty());
+		// 속성 JSON 에 없는 대상을 가리키는 규칙과 모르는 동작의 규칙은 버린다.
+		if (!attrs.containsKey(to) || property == RedfishMapToProperty.UNKNOWN) {
 			return Optional.empty();
 		}
-		RedfishMapToProperty prop = RedfishMapToProperty.from(body.mapToProperty());
-		if (prop == RedfishMapToProperty.UNKNOWN) {
+		List<BiosDependency.Term> evaluable = body.mapFrom().stream()
+				.map(from -> toTerm(from, attrs))
+				.flatMap(Optional::stream)
+				.toList();
+		if (evaluable.isEmpty()) {
 			return Optional.empty();
 		}
-		String fromVal = first.mapFromValue() == null ? "" : String.valueOf(first.mapFromValue());
-		return Optional.of(new BiosDependency(from, fromVal, to, prop));
+		if (body.mapFrom().size() == 1) {
+			return Optional.of(BiosDependency.single(to, property, evaluable.getFirst()));
+		}
+		Optional<BiosDependencyCombinator> combinator = combinatorOf(body.mapFrom());
+		boolean everyTermEvaluable = evaluable.size() == body.mapFrom().size();
+		if (combinator.isEmpty() || (combinator.get() == BiosDependencyCombinator.AND && !everyTermEvaluable)) {
+			return Optional.empty();
+		}
+		return Optional.of(new BiosDependency(to, property, combinator.get(), evaluable));
 	}
 
-	// 일부 레지스트리는 Integer bound 에 long 범위를 넘는 sentinel(예: 2^64-1)을 넣는다. BigInteger 로 받아 long 으로 saturate.
+	/**
+	 * 항을 잇는 방식은 항마다 적혀 있다({@code MapTerms}). 적힌 것이 모두 같을 때만 그 방식을 쓴다.
+	 * 하나도 적혀 있지 않거나, 서로 다르거나, 모르는 방식이 섞여 있으면 빈 값이다.
+	 */
+	private static Optional<BiosDependencyCombinator> combinatorOf(List<RawMapFrom> terms) {
+		List<String> written = terms.stream()
+				.map(RawMapFrom::mapTerms)
+				.filter(raw -> raw != null && !raw.isBlank())
+				.toList();
+		List<Optional<BiosDependencyCombinator>> known = written.stream().map(BiosDependencyCombinator::from).distinct().toList();
+		return known.size() == 1 ? known.getFirst() : Optional.empty();
+	}
+
+	/** 평가할 수 있는 항만 돌려준다. 조절 설정이 속성 JSON 에 있고, 견줄 값이 있고, 조건을 평가할 수 있어야 한다. */
+	private static Optional<BiosDependency.Term> toTerm(RawMapFrom raw, Map<BiosAttributeName, BiosAttribute> attrs) {
+		if (raw.mapFromAttribute() == null || raw.mapFromValue() == null) {
+			return Optional.empty();
+		}
+		BiosAttributeName from = BiosAttributeName.of(raw.mapFromAttribute());
+		if (!attrs.containsKey(from)) {
+			return Optional.empty();
+		}
+		return BiosDependencyCondition.from(raw.mapFromCondition())
+				.filter(BiosDependencyCondition::evaluable)
+				.map(condition -> new BiosDependency.Term(from, condition, String.valueOf(raw.mapFromValue())));
+	}
+
 	private static long clampToLong(BigInteger v) {
 		if (v == null) {
 			return 0;
@@ -190,7 +226,8 @@ public class BiosRegistryParser {
 	private record RawMapFrom(
 			@JsonProperty("MapFromAttribute") String mapFromAttribute,
 			@JsonProperty("MapFromCondition") String mapFromCondition,
-			@JsonProperty("MapFromValue") Object mapFromValue
+			@JsonProperty("MapFromValue") Object mapFromValue,
+			@JsonProperty("MapTerms") String mapTerms
 	) {
 	}
 }

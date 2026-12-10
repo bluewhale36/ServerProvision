@@ -156,6 +156,8 @@
      * @param {object}  opts
      * @param {boolean=} opts.startDisabled    확인 버튼 초기 disabled
      * @param {function=} opts.afterInject     modal 표시 직후 추가 wiring.
+     *                                         인자의 close 로 창을 닫을 수 있고, 함수를 돌려주면 닫힐 때 불린다.
+     * @param {string=}   opts.initialFocus    창을 열 때 초점을 둘 요소의 선택자. 없거나 못 찾으면 확인 버튼.
      *                                          {modal, confirmBtn, expectedEl, typedInput, messageEl} 받음.
      *                                          cleanup 반환 (close 시 호출).
      * @param {function=} opts.beforeConfirm   확인 클릭 시 onConfirm 전에 호출. false 반환 시 close 안 됨.
@@ -227,10 +229,6 @@
         if (opts.confirmLabel) confirmBtn.textContent = opts.confirmLabel;
 
         let extraCleanup = null;
-        if (opts.afterInject) {
-            extraCleanup = opts.afterInject({modal, confirmBtn, expectedEl, typedInput, messageEl});
-        }
-
         const close = () => {
             confirmBtn.onclick = null;
             cancelEls.forEach(el => {
@@ -240,9 +238,16 @@
             if (typeof extraCleanup === 'function') extraCleanup();
             slot.innerHTML = '';
         };
+        // S25-8 — 창 안에 열린 작은 창(조회 조건 창 같은 popover)이 있으면 Esc 는 그 창만 닫는다. 닫는 일은 브라우저가 한다.
         const onKey = (ev) => {
-            if (ev.key === 'Escape') close();
+            if (ev.key !== 'Escape') return;
+            if (modal.querySelector(':popover-open')) return;
+            close();
         };
+        // close 를 넘기는 이유(S25-8) : 창 안에서 다시 받은 조각이 창을 통째로 바꿔야 할 때 호출부가 닫고 다시 연다.
+        if (opts.afterInject) {
+            extraCleanup = opts.afterInject({modal, confirmBtn, expectedEl, typedInput, messageEl, close});
+        }
 
         confirmBtn.onclick = () => {
             if (opts.beforeConfirm && opts.beforeConfirm() === false) return;
@@ -254,8 +259,12 @@
         });
         document.addEventListener('keydown', onKey);
 
+        // S25-8 — 검색칸이 있는 창은 열자마자 친 글자가 그 칸에 들어가야 한다. initialFocus 는 창 안의 선택자다.
+        const initial = opts.initialFocus ? modal.querySelector(opts.initialFocus) : null;
         if (typedInput) {
             setTimeout(() => typedInput.focus(), 0);
+        } else if (initial) {
+            initial.focus({preventScroll: true});
         } else {
             confirmBtn.focus();
         }

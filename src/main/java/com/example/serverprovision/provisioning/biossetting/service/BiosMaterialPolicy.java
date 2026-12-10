@@ -31,6 +31,16 @@ public final class BiosMaterialPolicy {
                 ? Optional.empty() : Optional.of(BiosMaterialBlock.CAPTURED_EXISTS);
     }
 
+    /**
+     * 어느 종류를 올려도 거절되는 사유. 올리기 버튼은 펌웨어마다 하나라, 두 종류가 모두 막힐 때만 막는다.
+     * 승인된 펌웨어이거나 자료 둘이 모두 올린 파일로 바꿀 수 없는 출처일 때다.
+     */
+    public static Optional<BiosMaterialBlock> uploadConflictForEveryKind(BoardBIOS bios, BiosMaterialOrigin registry,
+                                                                         BiosMaterialOrigin setupData) {
+        Optional<BiosMaterialBlock> registryBlock = uploadConflict(bios, registry);
+        return registryBlock.isPresent() && uploadConflict(bios, setupData).isPresent() ? registryBlock : Optional.empty();
+    }
+
     public static Optional<BiosMaterialBlock> deleteConflict(BoardBIOS bios, BiosMaterialOrigin origin) {
         if (bios.isApproved()) {
             return Optional.of(BiosMaterialBlock.APPROVED_LOCKED);

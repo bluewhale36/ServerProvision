@@ -42,11 +42,14 @@ public class BiosMaterialCommandService {
     private final BiosRegistryParser registryParser;
     private final BiosSetupDataParser setupDataParser;
     private final Clock clock;
+    private final com.example.serverprovision.management.bios.spi.BiosFirmwareUseProbe firmwareUseProbe;
     private final Map<BiosMaterialKind, BiosMaterialStore> stores = new EnumMap<>(BiosMaterialKind.class);
 
     public BiosMaterialCommandService(BoardModelRepository boardModelRepository, BiosRepository biosRepository,
                                       BiosRegistryParser registryParser, BiosSetupDataParser setupDataParser,
-                                      Clock clock, List<BiosMaterialStore> stores) {
+                                      Clock clock, List<BiosMaterialStore> stores,
+                                      com.example.serverprovision.management.bios.spi.BiosFirmwareUseProbe firmwareUseProbe) {
+        this.firmwareUseProbe = firmwareUseProbe;
         this.boardModelRepository = boardModelRepository;
         this.biosRepository = biosRepository;
         this.registryParser = registryParser;
@@ -83,9 +86,13 @@ public class BiosMaterialCommandService {
     private BoardBIOS liveBios(Long boardId, Long biosId) {
         boardModelRepository.findByIdAndIsDeletedFalse(boardId)
                 .orElseThrow(() -> new BoardModelNotFoundException(boardId));
-        return biosRepository.findByIdAndBoardModel_Id(biosId, boardId)
+        BoardBIOS bios = biosRepository.findByIdAndBoardModel_Id(biosId, boardId)
                 .filter(found -> !found.isDeleted())
                 .orElseThrow(() -> new BiosNotFoundException(boardId, biosId));
+        firmwareUseProbe.inUseReason(biosId).ifPresent(reason -> {
+            throw new com.example.serverprovision.management.bios.exception.BiosFirmwareInUseException(reason);
+        });
+        return bios;
     }
 
     private static void throwIfBlocked(Optional<BiosMaterialBlock> block) {
@@ -94,17 +101,20 @@ public class BiosMaterialCommandService {
         }
     }
 
-    /** 파일을 골랐는지, 확장자, 빈 파일, 크기를 본 뒤 형식을 실제 파서로 읽어 본다. */
+    /**
+     * 파일을 골랐는지, 확장자, 빈 파일, 크기를 본 뒤 형식을 실제 파서로 읽어 본다.
+     * 파서에는 저장할 본문을 넘긴다. 올린 바이트를 넘기면 파서가 읽은 글자와 저장한 글자가 달라질 수 있다.
+     */
     private BiosMaterialUpload inspect(BiosMaterialKind kind, MultipartFile file, String actor) {
         checkFile(kind, file);
-        byte[] content = read(file);
-        int items;
+        byte[] uploaded = read(file);
         try {
-            items = kind.inspect(content, registryParser, setupDataParser);
+            byte[] body = kind.storedBody(uploaded);
+            int items = kind.inspect(body, registryParser, setupDataParser);
+            return new BiosMaterialUpload(body, file.getOriginalFilename(), items, actor, LocalDateTime.now(clock));
         } catch (RuntimeException notThatFormat) {
             throw new BiosMaterialFormatException(kind.formatMessage(), BiosMaterialFormatException.FIELD_FILE);
         }
-        return new BiosMaterialUpload(content, file.getOriginalFilename(), items, actor, LocalDateTime.now(clock));
     }
 
     private static void checkFile(BiosMaterialKind kind, MultipartFile file) {

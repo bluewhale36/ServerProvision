@@ -20,4 +20,23 @@ public final class BoardBiosCatalog {
                 .filter(BoardBIOS::isUsable)
                 .findFirst();
     }
+
+    /** 그 펌웨어를 승인한 뒤의 굽기 목표. 승인하기 전에 미리 본다. */
+    public static Optional<BoardBIOS> latestUsableOnceApproved(List<BoardBIOS> rankOrdered, BoardBIOS candidate) {
+        return rankOrdered.stream()
+                .filter(bios -> bios.isUsable() || (isSame(bios, candidate) && bios.isUsableOnceApproved()))
+                .findFirst();
+    }
+
+    /** 그 펌웨어의 승인을 취소한 뒤의 굽기 목표. 남는 것이 없으면 빈 값이다. */
+    public static Optional<BoardBIOS> latestUsableWithout(List<BoardBIOS> rankOrdered, BoardBIOS revoked) {
+        return rankOrdered.stream()
+                .filter(bios -> !isSame(bios, revoked))
+                .filter(BoardBIOS::isUsable)
+                .findFirst();
+    }
+
+    private static boolean isSame(BoardBIOS one, BoardBIOS other) {
+        return one.getId().equals(other.getId());
+    }
 }

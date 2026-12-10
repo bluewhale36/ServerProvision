@@ -55,6 +55,8 @@ class BiosMaterialCommandServiceTest {
     private final BoardModelRepository boardModelRepository = mock(BoardModelRepository.class);
     private final BiosRepository biosRepository = mock(BiosRepository.class);
     private final BiosMaterialStore registryStore = mock(BiosMaterialStore.class);
+    private final com.example.serverprovision.management.bios.spi.BiosFirmwareUseProbe firmwareUseProbe =
+            org.mockito.Mockito.mock(com.example.serverprovision.management.bios.spi.BiosFirmwareUseProbe.class);
     private final BiosMaterialStore setupDataStore = mock(BiosMaterialStore.class);
     private final BoardModel board = board(5L, "MS04-CE0");
     private final BoardBIOS bios = firmware(7L, board, "F31");
@@ -72,7 +74,7 @@ class BiosMaterialCommandServiceTest {
         given(setupDataStore.existingOrigin(any())).willReturn(Optional.empty());
         service = new BiosMaterialCommandService(boardModelRepository, biosRepository, new BiosRegistryParser(),
                 new BiosSetupDataParser(), Clock.fixed(Instant.parse("2026-11-30T01:00:00Z"), ZoneId.of("Asia/Seoul")),
-                List.of(registryStore, setupDataStore));
+                List.of(registryStore, setupDataStore), firmwareUseProbe);
     }
 
     private static MockMultipartFile json(String body) {
@@ -104,6 +106,56 @@ class BiosMaterialCommandServiceTest {
         verify(setupDataStore).putUpload(eq(bios), upload.capture());
         assertThat(upload.getValue().itemCount()).isEqualTo(1);
         assertThat(upload.getValue().fileName()).isEqualTo("SetupData.xml");
+    }
+
+    private static MockMultipartFile jsonBytes(byte[] body) {
+        return new MockMultipartFile("file", "BiosAttributeRegistry.json", "application/json", body);
+    }
+
+    private static byte[] withBom(byte[] body, int... bom) {
+        byte[] out = new byte[bom.length + body.length];
+        for (int i = 0; i < bom.length; i++) {
+            out[i] = (byte) bom[i];
+        }
+        System.arraycopy(body, 0, out, bom.length, body.length);
+        return out;
+    }
+
+    @Test
+    @DisplayName("속성 JSON 올리기: UTF-16LE 로 저장한 파일은 BOM 이 있든 없든 UTF-8 본문으로 맞춰 넘긴다. 넘긴 본문은 파서가 다시 읽는다")
+    void uploadRegistry_utf16_isStoredAsTheTextTheParserRead() {
+        String json = registryJson("Disable", "Enable");
+        byte[] utf16 = json.getBytes(StandardCharsets.UTF_16LE);
+
+        service.upload(5L, 7L, BiosMaterialKind.REGISTRY, jsonBytes(withBom(utf16, 0xFF, 0xFE)), ADMIN, "ops");
+        service.upload(5L, 7L, BiosMaterialKind.REGISTRY, jsonBytes(utf16), ADMIN, "ops");
+
+        ArgumentCaptor<BiosMaterialUpload> upload = ArgumentCaptor.forClass(BiosMaterialUpload.class);
+        verify(registryStore, org.mockito.Mockito.times(2)).putUpload(eq(bios), upload.capture());
+        assertThat(upload.getAllValues()).allSatisfy(sent -> {
+            assertThat(new String(sent.content(), StandardCharsets.UTF_8)).isEqualTo(json);
+            assertThat(sent.itemCount()).isEqualTo(1);
+            assertThat(new BiosRegistryParser().parse(new java.io.ByteArrayInputStream(sent.content())).attributes()).hasSize(1);
+        });
+    }
+
+    @Test
+    @DisplayName("속성 JSON 올리기: UTF-8 BOM 은 떼어 넘긴다. 글자를 풀 수 없는 파일은 400 이고 저장소에 닿지 않는다")
+    void uploadRegistry_utf8Bom_andUndecodable() {
+        String json = registryJson("Disable", "Enable");
+
+        service.upload(5L, 7L, BiosMaterialKind.REGISTRY,
+                jsonBytes(withBom(json.getBytes(StandardCharsets.UTF_8), 0xEF, 0xBB, 0xBF)), ADMIN, "ops");
+
+        ArgumentCaptor<BiosMaterialUpload> upload = ArgumentCaptor.forClass(BiosMaterialUpload.class);
+        verify(registryStore).putUpload(eq(bios), upload.capture());
+        assertThat(new String(upload.getValue().content(), StandardCharsets.UTF_8)).isEqualTo(json);
+
+        byte[] broken = withBom(json.getBytes(StandardCharsets.UTF_8), '{', '"', 0xC3, '"');
+        assertThatThrownBy(() -> service.upload(5L, 7L, BiosMaterialKind.REGISTRY, jsonBytes(broken), ADMIN, "ops"))
+                .isInstanceOf(BiosMaterialFormatException.class)
+                .hasMessage("속성 JSON 파일이 아닙니다.");
+        verify(registryStore).putUpload(any(), any());
     }
 
     @Test
@@ -216,4 +268,19 @@ class BiosMaterialCommandServiceTest {
         assertThatThrownBy(() -> service.delete(5L, 7L, BiosMaterialKind.REGISTRY, ADMIN))
                 .isInstanceOf(BiosMaterialNotFoundException.class);
     }
+    @Test
+    @DisplayName("쓰이는 중인 펌웨어: 자료 올리기와 지우기를 그 사유로 409 로 거절한다. 저장소를 건드리지 않는다")
+    void inUse() {
+        given(firmwareUseProbe.inUseReason(7L)).willReturn(Optional.of("이 펌웨어로 BIOS 자료 수집이 진행 중입니다. 끝난 뒤 다시 시도해야 합니다."));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.upload(5L, 7L, BiosMaterialKind.REGISTRY,
+                        json(registryJson("Disable", "Enable")), ADMIN, "ops"))
+                .isInstanceOf(com.example.serverprovision.management.bios.exception.BiosFirmwareInUseException.class).hasMessage("이 펌웨어로 BIOS 자료 수집이 진행 중입니다. 끝난 뒤 다시 시도해야 합니다.");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.delete(5L, 7L, BiosMaterialKind.REGISTRY, ADMIN))
+                .isInstanceOf(com.example.serverprovision.management.bios.exception.BiosFirmwareInUseException.class);
+
+        verify(registryStore, org.mockito.Mockito.never()).putUpload(any(), any());
+        verify(registryStore, org.mockito.Mockito.never()).delete(any());
+    }
+
 }

@@ -5,17 +5,22 @@ import com.example.serverprovision.provisioning.biossetting.entity.BiosRegistryS
 import com.example.serverprovision.provisioning.biossetting.entity.BiosSetupDataSnapshot;
 import com.example.serverprovision.provisioning.biossetting.enums.BiosTemplateFirmwareBlock;
 import com.example.serverprovision.provisioning.biossetting.exception.BiosCatalogNotFoundException;
+import com.example.serverprovision.provisioning.biossetting.repository.BiosMaterialSummary;
 import com.example.serverprovision.provisioning.biossetting.repository.BiosRegistrySnapshotRepository;
+import com.example.serverprovision.provisioning.biossetting.repository.BiosRegistrySummary;
 import com.example.serverprovision.provisioning.biossetting.repository.BiosSetupDataSnapshotRepository;
+import com.example.serverprovision.provisioning.biossetting.repository.BiosSetupDataSummary;
 import com.example.serverprovision.provisioning.biossetting.vo.BiosVersion;
 import com.example.serverprovision.provisioning.biossetting.vo.ResolvedBiosRegistry;
 import com.example.serverprovision.provisioning.domain.BiosSetupMenu;
 import com.example.serverprovision.provisioning.exception.BiosResourceLoadException;
 import com.example.serverprovision.provisioning.service.BiosSetupLoader;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -25,6 +30,7 @@ import java.util.Optional;
  * 자료를 해석하지 못한 것은 조회의 실패이지 트랜잭션의 실패가 아니라서 롤백 사유에서 뺀다. 빼지 않으면 그 예외를 받아 사유로
  * 바꾸는 판정이 있어도 부른 쪽의 트랜잭션이 롤백 전용으로 표시되어, 서버 상세와 굽기 워커가 커밋할 때 실패한다.
  */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 @Transactional(readOnly = true, noRollbackFor = BiosResourceLoadException.class)
@@ -55,5 +61,29 @@ public class BiosRegistryResolver {
     public boolean hasMaterials(BoardBIOS bios) {
         return registryRepository.existsByBoardBios_Id(bios.getId())
                 && setupDataRepository.existsByBoardBios_Id(bios.getId());
+    }
+
+    /**
+     * 자료 두 가지가 있는데 읽을 수 없는가. 메뉴로 만들어 둔 적이 있는 자료면 본문을 다시 가져오지 않고 답한다.
+     * 처음 묻는 자료만 한 번 열어 본다. 예외는 이 메서드 안에서 받아 부른 쪽의 트랜잭션에 닿지 않는다.
+     */
+    public boolean hasUnreadableMaterials(BoardBIOS bios) {
+        List<Long> owner = List.of(bios.getId());
+        Optional<Long> registryId = rowIdOf(registryRepository.findByBoardBios_IdIn(owner, BiosRegistrySummary.class));
+        Optional<Long> menuId = rowIdOf(setupDataRepository.findByBoardBios_IdIn(owner, BiosSetupDataSummary.class));
+        if (registryId.isEmpty() || menuId.isEmpty() || loader.hasLoaded(registryId.get(), menuId.get())) {
+            return false;
+        }
+        try {
+            materialsOf(bios);
+            return false;
+        } catch (BiosResourceLoadException unreadable) {
+            log.debug("[bios-material] BIOS 자료를 읽을 수 없습니다. biosId={}, 사유={}", bios.getId(), unreadable.getMessage());
+            return true;
+        }
+    }
+
+    private static Optional<Long> rowIdOf(List<? extends BiosMaterialSummary> rows) {
+        return rows.stream().findFirst().map(BiosMaterialSummary::getId);
     }
 }

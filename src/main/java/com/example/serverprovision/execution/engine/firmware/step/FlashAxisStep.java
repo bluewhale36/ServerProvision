@@ -81,7 +81,7 @@ public class FlashAxisStep implements FlashStep {
     }
 
     /** 등가 비교 — 정규화만 한다(순서 비교가 아니다). */
-    static boolean sameVersion(String a, String b) {
+    public static boolean sameVersion(String a, String b) {
         return a != null && b != null && a.trim().equalsIgnoreCase(b.trim());
     }
 }

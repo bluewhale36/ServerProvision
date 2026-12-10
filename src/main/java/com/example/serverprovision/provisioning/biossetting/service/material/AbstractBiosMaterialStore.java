@@ -25,13 +25,25 @@ public abstract class AbstractBiosMaterialStore<T extends BiosMaterialRow> imple
         return repository.findByBoardBios_Id(boardBiosId).map(BiosMaterialRow::getOrigin);
     }
 
+    /** BMC 에서 받은 한 건을 이 종류의 새 행으로 만든다. */
+    protected abstract T newCapture(BoardBIOS bios, BiosMaterialCapture capture);
+
     @Override
     public void putUpload(BoardBIOS bios, BiosMaterialUpload upload) {
+        replace(bios, newUpload(bios, upload));
+    }
+
+    @Override
+    public void putCapture(BoardBIOS bios, BiosMaterialCapture capture) {
+        replace(bios, newCapture(bios, capture));
+    }
+
+    private void replace(BoardBIOS bios, T fresh) {
         repository.findByBoardBios_Id(bios.getId()).ifPresent(old -> {
             repository.delete(old);
             repository.flush();   // 펌웨어마다 한 행(UNIQUE)이라 새 행을 넣기 전에 지운 것을 반영한다
         });
-        repository.save(newUpload(bios, upload));
+        repository.save(fresh);
     }
 
     @Override

@@ -3,8 +3,12 @@ package com.example.serverprovision.provisioning.biossetting.service;
 import com.example.serverprovision.management.bios.entity.BoardBIOS;
 import com.example.serverprovision.management.board.entity.BoardModel;
 import com.example.serverprovision.provisioning.biossetting.entity.BiosSettingTemplate;
+import com.example.serverprovision.provisioning.biossetting.enums.BiosMaterialOrigin;
+import com.example.serverprovision.provisioning.biossetting.enums.BiosTemplateFirmwareBlock;
 import com.example.serverprovision.provisioning.biossetting.repository.BiosRegistrySnapshotRepository;
+import com.example.serverprovision.provisioning.biossetting.repository.BiosRegistrySummary;
 import com.example.serverprovision.provisioning.biossetting.repository.BiosSetupDataSnapshotRepository;
+import com.example.serverprovision.provisioning.biossetting.repository.BiosSetupDataSummary;
 import com.example.serverprovision.provisioning.biossetting.vo.BiosTemplateFitness;
 import com.example.serverprovision.provisioning.exception.BiosResourceLoadException;
 import com.example.serverprovision.provisioning.service.BiosSetupLoader;
@@ -25,10 +29,13 @@ import org.springframework.transaction.annotation.EnableTransactionManagement;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import javax.sql.DataSource;
+import java.util.List;
 import java.util.Optional;
 
 import static com.example.serverprovision.support.BiosMaterialFixtures.approvedFirmware;
 import static com.example.serverprovision.support.BiosMaterialFixtures.board;
+import static com.example.serverprovision.support.BiosMaterialFixtures.registrySummary;
+import static com.example.serverprovision.support.BiosMaterialFixtures.setupDataSummary;
 import static com.example.serverprovision.support.BiosMaterialFixtures.uploadedRegistry;
 import static com.example.serverprovision.support.BiosMaterialFixtures.uploadedSetupData;
 import static com.example.serverprovision.support.BiosTemplateFixtures.template;
@@ -92,6 +99,26 @@ class BiosTemplateFitnessTransactionTest {
         });
 
         assertThat(fitness.verdict()).isEqualTo(BiosTemplateFitness.Verdict.UNREADABLE_MATERIALS);
+    }
+
+    @Test
+    @DisplayName("읽을 수 없는 자료: 자격 판정도 예외 없이 고를 수 없다고 답하고, 부른 쪽의 트랜잭션은 롤백 전용이 되지 않는다")
+    void unreadableMaterials_eligibilityInsideCallersTransaction() {
+        given(registryRepository.existsByBoardBios_Id(46L)).willReturn(true);
+        given(setupDataRepository.existsByBoardBios_Id(46L)).willReturn(true);
+        given(registryRepository.findByBoardBios_IdIn(List.of(46L), BiosRegistrySummary.class))
+                .willReturn(List.of(registrySummary(100L, 46L, BiosMaterialOrigin.UPLOADED, 1)));
+        given(setupDataRepository.findByBoardBios_IdIn(List.of(46L), BiosSetupDataSummary.class))
+                .willReturn(List.of(setupDataSummary(101L, 46L, BiosMaterialOrigin.UPLOADED, 1)));
+        TransactionTemplate callersTransaction = new TransactionTemplate(transactionManager);
+
+        Optional<BiosTemplateFirmwareBlock> block = callersTransaction.execute(status -> {
+            Optional<BiosTemplateFirmwareBlock> judged = policy.eligibilityBlock(f46);
+            assertThat(status.isRollbackOnly()).isFalse();
+            return judged;
+        });
+
+        assertThat(block).contains(BiosTemplateFirmwareBlock.UNREADABLE_MATERIAL);
     }
 
     @Test

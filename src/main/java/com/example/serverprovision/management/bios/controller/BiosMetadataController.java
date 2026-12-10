@@ -11,6 +11,7 @@ import com.example.serverprovision.management.bios.enums.BiosAction;
 import com.example.serverprovision.management.bios.service.BiosFirmwareFilePolicy;
 import com.example.serverprovision.management.bios.service.BiosService;
 import com.example.serverprovision.management.bios.service.approval.BiosFirmwareApprovalQueryService;
+import com.example.serverprovision.management.bios.spi.BiosFirmwareCollectionStatusProvider;
 import com.example.serverprovision.management.board.dto.response.BoardModelResponse;
 import com.example.serverprovision.management.board.service.metadata.BoardModelMetadataService;
 import com.example.serverprovision.provisioning.biossetting.service.BiosMaterialQueryService;
@@ -45,6 +46,7 @@ public class BiosMetadataController {
 	private final BiosFirmwareFilePolicy biosFirmwareFilePolicy;
 	private final BiosFirmwareApprovalQueryService approvalQueryService;
 	private final BiosMaterialQueryService materialQueryService;
+	private final BiosFirmwareCollectionStatusProvider collectionStatusProvider;
 
 	// ==== 목록 ========================================================
 
@@ -63,7 +65,9 @@ public class BiosMetadataController {
 		model.addAttribute("boards", boards);
 		model.addAttribute("biosApprovals", approvalQueryService.forFirmwares(biosIds, CurrentActor.roles()));
 		model.addAttribute("biosMaterials", materialQueryService.forFirmwares(biosIds, CurrentActor.roles()));
+		model.addAttribute("biosCollections", collectionStatusProvider.statusOf(biosIds));
 		model.addAttribute("editBlockReason", BiosAction.EDIT.blockReason(CurrentActor.roles()).orElse(null));
+		model.addAttribute("collectBlockReason", BiosAction.COLLECT.blockReason(CurrentActor.roles()).orElse(null));
 		model.addAttribute("includeDeleted", query.includeDeleted());
 		model.addAttribute("links", links);   // S8-3 — 조건만 푸는 초기화 주소
 		model.addAttribute("selectId", selectId);

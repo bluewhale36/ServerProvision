@@ -39,6 +39,8 @@ import static org.mockito.Mockito.mock;
 @ExtendWith(MockitoExtension.class)
 class AssignmentQueryServiceFormTest {
 
+    @Mock com.example.serverprovision.execution.collection.service.BiosCollectionGuard biosCollectionGuard;   // 기본 mock 은 빈 값이라 BIOS 자료 수집의 잠금이 없다
+
     @Mock BiosSettingApplicability biosSettingApplicability;   // 기본 mock 은 빈 값이라 BIOS 설정 사유가 없다
     @Mock RaidCardRequirementReader raidCardReader;   // R20 — 기본 mock = RAID 단계 없음 · 인벤토리 미수집
 
@@ -239,4 +241,18 @@ class AssignmentQueryServiceFormTest {
         assertThat(service.plannedPhasesOf(GUEST).hardwareMismatchReason()).isEqualTo(
                 "본 게스트 서버의 RAID 카드(SAS3008, 1458:3008)와 정의서의 RAID 카드(MegaRAID 9361-8i, 1000:9361)가 호환되지 않습니다.");
     }
+    @Test
+    @DisplayName("BIOS 자료 수집이 막는 서버는 폼 자체를 닫는 사유가 나온다. 회수가 아닌 서버에서만 수집의 사유를 묻는다")
+    void form_biosCollection_closesTheForm() {
+        given(guestServerRepository.findById(GUEST)).willReturn(Optional.of(server(false)));
+        givenServerBoard(3L, "MS03-CE0");
+        given(biosCollectionGuard.assignAndStartBlockReason(GUEST))
+                .willReturn(Optional.of("BIOS 자료 수집이 진행 중입니다. 끝난 뒤 다시 시도해야 합니다."));
+
+        AssignmentFormResponse form = service.assignmentForm(GUEST, twoDefinitions());
+
+        assertThat(form.blocked()).isTrue();
+        assertThat(form.serverBlockReason()).isEqualTo("BIOS 자료 수집이 진행 중입니다. 끝난 뒤 다시 시도해야 합니다.");
+    }
+
 }

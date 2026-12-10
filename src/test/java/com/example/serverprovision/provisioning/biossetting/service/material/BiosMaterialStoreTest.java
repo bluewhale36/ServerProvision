@@ -35,14 +35,14 @@ class BiosMaterialStoreTest {
     private final BoardBIOS bios = firmware(7L, board(5L, "MS04-CE0"), "F31");
 
     @Test
-    @DisplayName("속성 JSON: 그 펌웨어의 기존 행을 지우고 flush 한 뒤 새 행을 넣는다. UTF-8 BOM 은 떼어 저장한다")
-    void registry_replacesAndStripsBom() {
+    @DisplayName("속성 JSON: 그 펌웨어의 기존 행을 지우고 flush 한 뒤 새 행을 넣는다. 올리기 서비스가 UTF-8 로 맞춘 본문을 글자 그대로 저장한다")
+    void registry_replacesAndStoresTheBodyAsText() {
         BiosRegistrySnapshotRepository repository = mock(BiosRegistrySnapshotRepository.class);
         BiosRegistrySnapshot old = uploadedRegistry(1L, bios, "{}");
         given(repository.findByBoardBios_Id(7L)).willReturn(Optional.of(old));
         RegistryMaterialStore store = new RegistryMaterialStore(repository);
 
-        store.putUpload(bios, new BiosMaterialUpload(("﻿{\"a\":1}").getBytes(StandardCharsets.UTF_8),
+        store.putUpload(bios, new BiosMaterialUpload("{\"a\":\"부팅\"}".getBytes(StandardCharsets.UTF_8),
                 "r.json", 3, "ops", AT));
 
         InOrder order = inOrder(repository);
@@ -50,7 +50,7 @@ class BiosMaterialStoreTest {
         order.verify(repository).flush();
         ArgumentCaptor<BiosRegistrySnapshot> saved = ArgumentCaptor.forClass(BiosRegistrySnapshot.class);
         order.verify(repository).save(saved.capture());
-        assertThat(saved.getValue().getRegistryJson()).isEqualTo("{\"a\":1}");
+        assertThat(saved.getValue().getRegistryJson()).isEqualTo("{\"a\":\"부팅\"}");
         assertThat(saved.getValue().getOrigin()).isEqualTo(BiosMaterialOrigin.UPLOADED);
         assertThat(saved.getValue().getUploadedBy()).isEqualTo("ops");
         assertThat(saved.getValue().getAttributeCount()).isEqualTo(3);
@@ -91,5 +91,51 @@ class BiosMaterialStoreTest {
         store.delete(7L);
         verify(repository).delete(row);
         assertThatThrownBy(() -> store.delete(8L)).isInstanceOf(BiosMaterialNotFoundException.class);
+    }
+
+    @Test
+    @DisplayName("채집: 있던 행을 지우고 flush 한 뒤 채집 행을 넣는다. 출처는 채집이고 받은 때, BMC 주소, 서버, 펌웨어의 버전을 든다")
+    void capture_replacesWithCapturedRow() {
+        BiosRegistrySnapshotRepository repository = mock(BiosRegistrySnapshotRepository.class);
+        BiosRegistrySnapshot old = uploadedRegistry(1L, bios, "{}");
+        given(repository.findByBoardBios_Id(7L)).willReturn(Optional.of(old));
+        java.util.UUID server = java.util.UUID.randomUUID();
+        var bmc = com.example.serverprovision.execution.vo.IpAddressVO.of("10.10.0.51");
+
+        new RegistryMaterialStore(repository).putCapture(bios,
+                new BiosMaterialCapture("{\"a\":1}".getBytes(StandardCharsets.UTF_8), 287, AT, bmc, server));
+
+        InOrder order = inOrder(repository);
+        order.verify(repository).delete(old);
+        order.verify(repository).flush();
+        ArgumentCaptor<BiosRegistrySnapshot> saved = ArgumentCaptor.forClass(BiosRegistrySnapshot.class);
+        order.verify(repository).save(saved.capture());
+        assertThat(saved.getValue().getOrigin()).isEqualTo(BiosMaterialOrigin.CAPTURED);
+        assertThat(saved.getValue().getRegistryJson()).isEqualTo("{\"a\":1}");
+        assertThat(saved.getValue().getAttributeCount()).isEqualTo(287);
+        assertThat(saved.getValue().getCapturedAt()).isEqualTo(AT);
+        assertThat(saved.getValue().getSourceBmcIp()).isEqualTo(bmc);
+        assertThat(saved.getValue().getGuestServerId()).isEqualTo(server);
+        assertThat(saved.getValue().getBiosVersion()).isEqualTo(BiosVersion.of("F31"));
+        assertThat(saved.getValue().getUploadedBy()).isNull();
+    }
+
+    @Test
+    @DisplayName("채집: 메뉴 XML 은 풀린 원본 바이트와 SHA-256, 페이지 수를 든다. 파일 이름은 없다")
+    void capture_setupDataKeepsBytes() {
+        BiosSetupDataSnapshotRepository repository = mock(BiosSetupDataSnapshotRepository.class);
+        given(repository.findByBoardBios_Id(7L)).willReturn(Optional.empty());
+        byte[] xml = setupDataUtf16();
+
+        new SetupDataMaterialStore(repository).putCapture(bios, new BiosMaterialCapture(xml, 750, AT,
+                com.example.serverprovision.execution.vo.IpAddressVO.of("10.10.0.51"), java.util.UUID.randomUUID()));
+
+        ArgumentCaptor<BiosSetupDataSnapshot> saved = ArgumentCaptor.forClass(BiosSetupDataSnapshot.class);
+        verify(repository).save(saved.capture());
+        assertThat(saved.getValue().getOrigin()).isEqualTo(BiosMaterialOrigin.CAPTURED);
+        assertThat(saved.getValue().getContent()).isEqualTo(xml);
+        assertThat(saved.getValue().getContentSha256()).hasSize(64);
+        assertThat(saved.getValue().getPageCount()).isEqualTo(750);
+        assertThat(saved.getValue().getFileName()).isNull();
     }
 }

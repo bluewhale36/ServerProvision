@@ -184,7 +184,13 @@
                             <!-- MK2 — Deprecated 토글. -->
 
 
-                            <form th:action="@{/management/board/{id}/delete(id=${board.id})}"
+                            <!--/* 하위 펌웨어로 BIOS 자료 수집이 진행 중이면 휴지통 이동을 먼저 막는다. 사유는 서버의 가드와 같은 문장이다. */-->
+                            <span th:if="${boardDeleteBlocks.get(board.id) != null}" class="n-btn-tooltip-wrap" data-tooltip-align="right"
+                                  th:data-tooltip="${boardDeleteBlocks.get(board.id)}">
+                                <button type="button" class="n-btn n-btn-outline-danger" disabled>삭제</button>
+                            </span>
+                            <form th:unless="${boardDeleteBlocks.get(board.id) != null}"
+                                  th:action="@{/management/board/{id}/delete(id=${board.id})}"
                                   method="post"
                                   data-confirm-soft-delete=""
                                   th:data-resource-label="|메인보드 모델 '${board.vendor.displayName} ${board.modelName}'|"

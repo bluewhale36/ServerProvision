@@ -21,6 +21,18 @@ import com.example.serverprovision.provisioning.biossetting.exception.BiosCatalo
 import com.example.serverprovision.provisioning.biossetting.exception.BiosSettingTemplateNotFoundException;
 import com.example.serverprovision.provisioning.biossetting.service.BiosSettingTemplateQueryService;
 import com.example.serverprovision.provisioning.biossetting.service.BiosTemplateAuthoringQueryService;
+import com.example.serverprovision.provisioning.domain.BiosAttribute;
+import com.example.serverprovision.provisioning.domain.BiosAttributeControl;
+import com.example.serverprovision.provisioning.domain.BiosDependency;
+import com.example.serverprovision.provisioning.domain.BiosPage;
+import com.example.serverprovision.provisioning.domain.BiosSetupMenu;
+import com.example.serverprovision.provisioning.domain.enums.BiosComplexHint;
+import com.example.serverprovision.provisioning.domain.enums.BiosDependencyCombinator;
+import com.example.serverprovision.provisioning.domain.enums.BiosDependencyCondition;
+import com.example.serverprovision.provisioning.domain.enums.RedfishMapToProperty;
+import com.example.serverprovision.provisioning.domain.vo.BiosAttributeName;
+import com.example.serverprovision.provisioning.domain.vo.BiosPageFlags;
+import com.example.serverprovision.provisioning.domain.vo.PageId;
 import com.example.serverprovision.provisioning.dto.response.BiosSetupPageResponse;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -32,8 +44,11 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.List;
 
+import static com.example.serverprovision.support.BiosTemplateFixtures.enumAttr;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
@@ -68,6 +83,30 @@ class BiosSettingTemplateControllerTest {
 
     private static BiosSetupPageResponse emptyMenu() {
         return new BiosSetupPageResponse("MS74-HB0", List.of(), List.of(), List.of());
+    }
+
+    /** 화면 둘. 첫 화면에는 조절 설정과 조건부 대상이 놓이고 설정 하나가 덧붙는다. 둘째 화면은 비어 있다. */
+    private static BiosSetupPageResponse menuWithAppended() {
+        BiosAttribute controller = enumAttr("EagleStream0088", "Power Performance Tuning", "OS Controls EPB",
+                "OS Controls EPB", "BIOS Controls EPB");
+        BiosAttribute target = enumAttr("EagleStream0089", "ENERGY_PERF_BIAS_CFG mode", "Balanced Performance",
+                "Performance", "Balanced Performance");
+        BiosAttribute extra = enumAttr("C2", "Hidden Knob", "Auto", "Auto", "Manual");
+        Map<BiosAttributeName, BiosAttribute> registry = new LinkedHashMap<>();
+        List.of(controller, target, extra).forEach(attr -> registry.put(attr.name(), attr));
+        PageId first = PageId.of("0x1");
+        PageId second = PageId.of("0x2");
+        Map<PageId, BiosPage> pages = new LinkedHashMap<>();
+        pages.put(first, new BiosPage(first, PageId.ROOT, "Advanced", BiosPageFlags.NONE,
+                List.of(new BiosAttributeControl(controller.name(), BiosComplexHint.NONE),
+                        new BiosAttributeControl(target.name(), BiosComplexHint.NONE)),
+                List.of(extra.name()), true));
+        pages.put(second, new BiosPage(second, PageId.ROOT, "Boot", BiosPageFlags.NONE, List.of(), List.of(), true));
+        BiosDependency rule = new BiosDependency(extra.name(), RedfishMapToProperty.HIDDEN, BiosDependencyCombinator.OR,
+                List.of(new BiosDependency.Term(controller.name(), BiosDependencyCondition.EQU, "OS Controls EPB"),
+                        new BiosDependency.Term(target.name(), BiosDependencyCondition.EQU, "Performance")));
+        return BiosSetupPageResponse.of(new BiosSetupMenu("MS74-HB0", List.of(first, second), pages, registry,
+                List.of(rule), List.of()), attr -> true, Map.of());
     }
 
     private String html(String url, Object... uriVars) throws Exception {
@@ -194,6 +233,41 @@ class BiosSettingTemplateControllerTest {
         assertThat(body).contains("기준 펌웨어").contains("<code>F33</code>").contains("2026-11-30 업로드");
         assertThat(body).doesNotContain("id=\"biosCompat\"").doesNotContain("bios-setting-compat");
         assertThat(body).contains("href=\"/provisioning/bios-setting/new/2\"");
+    }
+
+    @Test
+    @DisplayName("GET /new/{b}/firmware/{f}: 덧붙인 설정은 화면의 줄 끝에 제목을 단 묶음으로 실리고, 줄이 없는 화면만 빈 상태를 보인다")
+    void createForm_rendersAppendedGroup() throws Exception {
+        given(authoringQueryService.createView(2L, 31L, null)).willReturn(new BiosSettingTemplateCreateViewResponse(
+                2L, "MS74-HB0", fw(31L, "F33", LATEST), "2026-11-30 업로드", menuWithAppended(), null));
+
+        String body = html("/provisioning/bios-setting/new/{b}/firmware/{f}", 2L, 31L);
+
+        int group = body.indexOf("class=\"bios-appended\"");
+        assertThat(group).isGreaterThan(body.indexOf("data-attr=\"EagleStream0089\""));
+        assertThat(body.indexOf("BIOS 화면에 없던 설정")).isGreaterThan(group);
+        assertThat(body).doesNotContain("bios-appended-note");
+        assertThat(body.indexOf("data-attr=\"C2\"")).isGreaterThan(group);
+        assertThat(body.split("class=\"bios-appended\"", -1)).hasSize(2);
+        assertThat(body.split("이 페이지에 표시할 항목이 없습니다.", -1)).hasSize(2);
+    }
+
+    @Test
+    @DisplayName("GET /new/{b}/firmware/{f}: 놓인 조건부 대상은 한 줄이고 조절 설정과 강제값을 싣는다. 의존 규칙은 항마다 조건과 결합을 싣는다")
+    void createForm_rendersConditionalRowAndDependencyTerms() throws Exception {
+        given(authoringQueryService.createView(2L, 31L, null)).willReturn(new BiosSettingTemplateCreateViewResponse(
+                2L, "MS74-HB0", fw(31L, "F33", LATEST), "2026-11-30 업로드", menuWithAppended(), null));
+
+        String body = html("/provisioning/bios-setting/new/{b}/firmware/{f}", 2L, 31L);
+
+        assertThat(body.split("data-attr=\"EagleStream0089\"", -1)).hasSize(2);
+        assertThat(body).contains("data-enable-when=\"EagleStream0088\"").contains("data-enable-value=\"BIOS Controls EPB\"")
+                .contains("data-forced=\"Balanced Performance\"");
+        assertThat(body.split("class=\"bios-dep\"", -1)).hasSize(3);
+        assertThat(body).contains("data-rule=\"0\"").contains("data-to=\"C2\"").contains("data-prop=\"HIDDEN\"")
+                .contains("data-op=\"OR\"").contains("data-cond=\"EQU\"")
+                .contains("data-from=\"EagleStream0088\"").contains("data-fromval=\"OS Controls EPB\"")
+                .contains("data-from=\"EagleStream0089\"").contains("data-fromval=\"Performance\"");
     }
 
     @Test
@@ -325,7 +399,7 @@ class BiosSettingTemplateControllerTest {
     void editForm_rendersCompatibilitySection() throws Exception {
         given(queryService.editorViewFor(1L)).willReturn(new BiosSettingTemplateEditViewResponse(
                 1L, "Rocky9 표준", "설명", 6L, "MS73-HB1", fw(32L, "F32"), "2026-11-30 업로드", List.of(31L, 33L),
-                emptyMenu()));
+                4L, emptyMenu()));
 
         String body = mvc.perform(get("/provisioning/bios-setting/{id}/edit", 1L))
                 .andExpect(status().isOk())
@@ -341,6 +415,8 @@ class BiosSettingTemplateControllerTest {
         assertThat(body).contains("id=\"biosSaveWrap\" data-tooltip-align=\"right\"");
         assertThat(body).contains("data-preview-url=\"/provisioning/bios-setting/1/compatibility\"");
         assertThat(body).contains("data-initial-ids=\"31,33\"");
+        // 화면을 열 때의 템플릿 버전을 들고 있다가 저장에 싣는다(S25-6)
+        assertThat(body).contains("data-template-version=\"4\"");
         assertThat(body).contains("data-save-method=\"PUT\"");
         assertThat(body).contains("id=\"biosCompatRowTemplate\"").contains("id=\"biosCompatDifferenceTemplate\"");
         assertThat(body).contains("value=\"Rocky9 표준\"");
@@ -351,7 +427,7 @@ class BiosSettingTemplateControllerTest {
     @DisplayName("GET /{id}/edit: 호환 펌웨어가 없으면 지금의 호환 목록이 비어 실린다")
     void editForm_noCompatible() throws Exception {
         given(queryService.editorViewFor(1L)).willReturn(new BiosSettingTemplateEditViewResponse(
-                1L, "Rocky9 표준", "설명", 6L, "MS73-HB1", fw(32L, "F32"), "2026-11-30 업로드", List.of(), emptyMenu()));
+                1L, "Rocky9 표준", "설명", 6L, "MS73-HB1", fw(32L, "F32"), "2026-11-30 업로드", List.of(), 0L, emptyMenu()));
 
         String body = html("/provisioning/bios-setting/{id}/edit", 1L);
 
