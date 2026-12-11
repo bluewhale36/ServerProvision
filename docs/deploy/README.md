@@ -6,7 +6,7 @@ dev 에 병합됐지만 아직 운영에 적용하지 않은, 사람이 손으�
 
 | 환경 | 커밋 | 일자 | 비고 |
 |---|---|---|---|
-| 운영 (spv-01) | `d2d0307` | 2026-10-21 | HF22, HF23, S8-3 ~ S8-6, R17 포함. DDL 변경 없음 |
+| 운영 (spv-01) | `7960386` | 2026-12-11 | MA8, U7, HF26, HF30, HF32, HF35, HF39 ~ HF45, E4-1-b, E4-1-c, S23-1, S25 포함. DDL 14 개와 S25-1 전환 SQL 적용. 직전 배포본은 `d2d0307`(2026-10-21) |
 | 스테이징 VM | `2dc689e` | 2026-09-17 | 16차 재배포. 이후 VM 이 꺼져 있다(2026-09-23 확인) |
 | `main` 브랜치 | `e28d541` | 2026-07-22 | 갱신하지 않았다. E4-1-b(RHEL 설치) 구현이 끝나면 dev 를 병합해 배포하고 전면 시험을 한다 |
 
@@ -17,24 +17,16 @@ dev 에 병합됐지만 아직 운영에 적용하지 않은, 사람이 손으�
 항목 파일은 `pending/<단계 코드>.md` 이다. 등록을 빠뜨린 항목은 아래 비교로 찾는다. 결과에 나온 파일이 `pending/` 의 어느 항목에도 없으면 그 단계에 항목 파일을 만든다.
 
 ```bash
-git diff --name-status d2d0307 origin/dev -- ddl/ sql/ src/main/resources/application.properties
+git diff --name-status 7960386 origin/dev -- ddl/ sql/ src/main/resources/application.properties
 ```
 
 ## 대기 목록
 
 | 단계 | 종류 | 항목 |
 |---|---|---|
-| MA8 | DDL | [pending/MA8.md](pending/MA8.md) |
-| HF26 | 점검 SQL, DDL | [pending/HF26.md](pending/HF26.md) |
-| HF30-1 | 점검 SQL, DDL | [pending/HF30-1.md](pending/HF30-1.md) |
-| HF32 | 점검 SQL | [pending/HF32.md](pending/HF32.md) |
-| E4-1-b | 서버 준비, 환경 변수, DDL, 점검 SQL | [pending/E4-1-b.md](pending/E4-1-b.md) |
-| E4-1-c | DDL, DML, 점검 SQL, 환경 변수, 서버 준비, 사용자 결정 | [pending/E4-1-c.md](pending/E4-1-c.md) |
-| R17 | 자산 교체 확인 | [pending/R17.md](pending/R17.md) |
-| S23-1 | 점검 SQL, DDL, 사용자 결정 | [pending/S23-1.md](pending/S23-1.md) |
-| U7 | DDL, DML, 사용자 결정 | [pending/U7.md](pending/U7.md) |
-| HF39 | 점검 SQL | [pending/HF39.md](pending/HF39.md) |
-| S25 | 점검 SQL, 서버 준비, DDL, DML, 환경 변수, 사용자 결정 | [pending/S25.md](pending/S25.md) |
+| S23-1 | DDL(S23-1-a 만 남음) | [pending/S23-1.md](pending/S23-1.md) |
+| U7 | 배포 뒤 화면 동작, 환경 변수 정리 | [pending/U7.md](pending/U7.md) |
+| E4-1-c | 환경 변수, 서버 준비, 사용자 결정 | [pending/E4-1-c.md](pending/E4-1-c.md) |
 
 ## 항목 파일 쓰는 법
 
