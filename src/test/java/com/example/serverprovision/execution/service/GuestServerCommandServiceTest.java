@@ -108,6 +108,23 @@ class GuestServerCommandServiceTest {
     }
 
     @Test
+    @DisplayName("decommission — 커서 phase 의 실행기에 회수 사유로 뒷정리를 맡긴다(회수 시각과 같은 now) · 진행 신호는 그대로")
+    void decommission_notifiesHalted() {
+        UUID id = UUID.randomUUID();
+        GuestServer s = server(id);
+        ProvisioningProgress progress = seedProgress();
+        progress.start(LocalDateTime.now());
+        given(guestServerRepository.findById(id)).willReturn(Optional.of(s));
+        given(provisioningProgressRepository.findByGuestServer_Id(id)).willReturn(Optional.of(progress));
+
+        service.decommission(id);
+
+        verify(phaseExecutorRegistry).notifyHalted(s, progress,
+                com.example.serverprovision.execution.engine.phase.PhaseHaltCause.DECOMMISSIONED, s.getDecommissionedAt());
+        assertThat(progress.isFailed()).isFalse();
+    }
+
+    @Test
     @DisplayName("decommission — 펌웨어를 굽는 중이면 DisruptiveActionRejectedException(409, R13 후속)")
     void decommission_duringFlash_rejected() {
         UUID id = UUID.randomUUID();
@@ -430,7 +447,7 @@ class GuestServerCommandServiceTest {
     }
 
     @Test
-    @DisplayName("markFailedManually — 커서 phase 의 실행기에 onOperatorFailed 훅(E4-1-a-3 CP5 F-1) · 미등록 phase 는 조용히 지나간다")
+    @DisplayName("markFailedManually — 커서 phase 의 실행기에 운영자 실패 사유로 뒷정리를 맡긴다(E4-1-a-3 CP5 F-1)")
     void markFailedManually_callsPhaseHook() {
         UUID id = UUID.randomUUID();
         GuestServer server = GuestServer.builder().id(id).systemUUID(UUID.randomUUID()).build();
@@ -438,17 +455,14 @@ class GuestServerCommandServiceTest {
                 .currentStep(com.example.serverprovision.execution.enums.ProvisioningPhaseStep.OS_INSTALLING)
                 .lastTransitionAt(LocalDateTime.now()).build();
         progress.start(LocalDateTime.now());
-        var executor = org.mockito.Mockito.mock(com.example.serverprovision.execution.engine.phase.ProvisioningPhaseExecutor.class);
         given(guestServerRepository.existsById(id)).willReturn(true);
         given(provisioningProgressRepository.findByGuestServer_Id(id)).willReturn(Optional.of(progress));
-        given(phaseExecutorRegistry.find(com.example.serverprovision.execution.enums.ProvisioningPhase.OS_INSTALLING))
-                .willReturn(Optional.of(executor));
 
         service.markFailedManually(id);
 
         assertThat(progress.isFailed()).isTrue();
-        org.mockito.Mockito.verify(executor).onOperatorFailed(org.mockito.ArgumentMatchers.eq(server),
-                org.mockito.ArgumentMatchers.eq(progress), org.mockito.ArgumentMatchers.any());
+        verify(phaseExecutorRegistry).notifyHalted(server, progress,
+                com.example.serverprovision.execution.engine.phase.PhaseHaltCause.OPERATOR_FAILED, progress.getFailedAt());
     }
     @Test
     @DisplayName("decommission: BIOS 자료 수집이 진행 중이면 그 사유로 409 다. 회수 시각을 적지 않는다")

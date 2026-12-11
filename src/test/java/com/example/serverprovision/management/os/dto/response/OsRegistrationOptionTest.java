@@ -18,11 +18,11 @@ class OsRegistrationOptionTest {
         assertThat(options).extracting(OsRegistrationOption::label).containsExactly(
                 "Rocky Linux 8", "Rocky Linux 9", "Rocky Linux 10",
                 "Red Hat Enterprise Linux 8", "Red Hat Enterprise Linux 9", "Red Hat Enterprise Linux 10",
-                "Windows Server 2025", "Ubuntu");
+                "Windows Server 2025", "Ubuntu 22.04", "Ubuntu 24.04");
     }
 
     @Test
-    @DisplayName("RHEL 계열은 '메이저.' 을 채우고, Windows Server 2025 는 '2025' 를 잠가 채우고, Ubuntu 는 비운다")
+    @DisplayName("RHEL 계열은 '메이저.' 을 채우고, Windows Server 2025 는 '2025' 를 잠가 채우고, Ubuntu 는 'YY.04.' 을 채운다(E4-1-c-2)")
     void versionPrefillAndLock() {
         List<OsRegistrationOption> options = OsRegistrationOption.registrable();
 
@@ -30,7 +30,8 @@ class OsRegistrationOptionTest {
         assertThat(options.get(1).versionLocked()).isFalse();
         assertThat(options.get(6).versionPrefill()).isEqualTo("2025");
         assertThat(options.get(6).versionLocked()).isTrue();
-        assertThat(options.get(7).versionPrefill()).isEmpty();
-        assertThat(options.get(7).versionLocked()).isFalse();
+        assertThat(options.get(7).versionPrefill()).isEqualTo("22.04.");
+        assertThat(options.get(8).versionPrefill()).isEqualTo("24.04.");
+        assertThat(options.get(8).versionLocked()).isFalse();
     }
 }

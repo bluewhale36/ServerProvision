@@ -15,6 +15,8 @@ public record ServiceDirectiveRequest(
         // 역슬래시(systemd 이스케이프)는 kickstart 줄에 실을 수 없어 받지 않는다(E4-1-b-7).
         @jakarta.validation.constraints.Pattern(regexp = "^[A-Za-z0-9:_.@-]+$",
                 message = "서비스 이름에 허용되지 않는 문자가 있습니다.")
+        @jakarta.validation.constraints.Size(max = LinuxOSSettingRequest.MAX_NAME_LENGTH,
+                message = "서비스 이름은 {max}자 이하여야 합니다.")
         String name,
 
         ServiceAction action

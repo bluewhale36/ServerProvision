@@ -126,10 +126,12 @@ json() {
 }
 
 # Prints the ',"osSetting":{...}' member, or nothing when the definition had no OS setting step (E4-1-b-7).
+# SPV_SCRIPT_COUNT is always written for an OS setting step. SELinux is read only on RHEL, packages via dpkg-query on Debian family (/etc/debian_version), rpm otherwise (E4-1-c-6).
 # Only observations are sent. The server compares them with the definition.
 os_setting() {
-  [ "${SPV_CHECK_SELINUX:-}" = 1 ] || return 0
-  se=$(getenforce 2>/dev/null | tr 'A-Z' 'a-z')
+  [ -n "${SPV_SCRIPT_COUNT:-}" ] || return 0
+  se=""
+  if [ "${SPV_CHECK_SELINUX:-}" = 1 ]; then se=$(getenforce 2>/dev/null | tr 'A-Z' 'a-z'); fi
   services=""
   for s in ${SPV_CHECK_SERVICES:-}; do
     st=$(systemctl is-enabled "$s" 2>/dev/null | head -n 1)
@@ -137,7 +139,12 @@ os_setting() {
   done
   packages=""
   for p in ${SPV_CHECK_PACKAGES:-}; do
-    if rpm -q --whatprovides --quiet "$p" > /dev/null 2>&1; then inst=true; else inst=false; fi
+    inst=false
+    if [ -f "$R/etc/debian_version" ]; then
+      if dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q 'install ok installed'; then inst=true; fi
+    elif rpm -q --whatprovides --quiet "$p" > /dev/null 2>&1; then
+      inst=true
+    fi
     packages="$packages${packages:+,}{\"name\":\"$(json "$p")\",\"installed\":$inst}"
   done
   codes=""
@@ -160,13 +167,22 @@ send() {
     -H 'Content-Type: application/json' --data "$1" "$SPV_REPORT_URL" 2>/dev/null || true
 }
 
+mask_file() {
+  sed "s/$SPV_GUEST_TOKEN/REDACTED/g" "$1" > "$1.spv" && cat "$1.spv" > "$1"
+  rm -f "$1.spv"
+}
+
+# RHEL keeps the kickstart copy with the token masked. Ubuntu keeps an autoinstall copy whose report.env line
+# carries the token inside base64, so that copy is removed and the other installer logs are masked (E4-1-c-5).
 mask_token() {
   for f in "$R/root/anaconda-ks.cfg" "$R/root/original-ks.cfg"; do
-    if [ -f "$f" ]; then
-      sed "s/$SPV_GUEST_TOKEN/REDACTED/g" "$f" > "$f.spv" && cat "$f.spv" > "$f"
-      rm -f "$f.spv"
-    fi
+    [ -f "$f" ] && mask_file "$f"
   done
+  if [ -d "$R/var/log/installer" ]; then
+    rm -f "$R/var/log/installer/autoinstall-user-data"
+    grep -rlIF "$SPV_GUEST_TOKEN" "$R/var/log/installer" 2>/dev/null | while read -r f; do mask_file "$f"; done
+  fi
+  return 0
 }
 
 # $1 = last journal line. Leaves nothing of ServerProvision on the installed system but the journal.

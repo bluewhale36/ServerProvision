@@ -6,6 +6,7 @@ import org.springframework.context.annotation.Import;
 import com.example.serverprovision.provisioning.setting.dto.request.BasicSettingRequest;
 import com.example.serverprovision.provisioning.setting.dto.request.BasicUpdateRequest;
 import com.example.serverprovision.provisioning.setting.dto.request.RHELOSSettingRequest;
+import com.example.serverprovision.provisioning.setting.dto.request.UbuntuOSSettingRequest;
 import com.example.serverprovision.provisioning.setting.enums.OSFamily;
 import com.example.serverprovision.provisioning.setting.dto.request.BoardModelSelectionRequest;
 import com.example.serverprovision.provisioning.setting.dto.request.FirmwareSelectionRequest;
@@ -139,7 +140,7 @@ class SettingControllerViewTest {
     }
 
     @Test
-    @DisplayName("E4-1-b-7 GET /new — OS 후처리 카드가 서버 판정(계열 · 문장 · 상한)을 data-* 로 싣고 안내 넷을 보인다")
+    @DisplayName("E4-1-b-7 GET /new — OS 설정 카드가 서버 판정(계열 · 문장 · 상한)을 data-* 로 싣고 안내 넷을 보인다")
     void newForm_osSettingCard() throws Exception {
         given(queryService.findBoardOptions()).willReturn(List.of());
         given(queryService.findOSOptions()).willReturn(List.of());
@@ -148,13 +149,14 @@ class SettingControllerViewTest {
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
 
-        assertThat(html).contains("data-process-card=\"OS_SETTING\"", "data-os-setting-families=\"RHEL_BASED\"",
-                "data-os-setting-unsupported=\"OS 후처리는 RHEL 계열 OS 를 설치할 때만 쓸 수 있습니다.\"",
+        assertThat(html).contains("data-process-card=\"OS_SETTING\"", "data-os-setting-families=\"RHEL_BASED,DEBIAN_BASED\"",
+                "data-selinux-families=\"RHEL_BASED\"",
+                "data-os-setting-unsupported=\"OS 설정은 RHEL 계열과 Ubuntu 를 설치할 때만 쓸 수 있습니다.\"",
                 "data-script-max-count=\"10\"", "data-script-max-bytes=\"65536\"",
                 "data-script-limit=\"스크립트는 10 개까지 넣을 수 있습니다.\"",
                 "스크립트의 종료 코드가 0 이면 성공, 0 이 아니면 실패로 판정합니다.",
                 "systemctl enable 은 동작하고 systemctl start 는 동작하지 않습니다.",
-                "/root/anaconda-ks.cfg 에 남습니다", "<template id=\"tplScriptRow\">");
+                "설치 기록에 남을 수 있습니다", "<template id=\"tplScriptRow\">");
     }
 
     @Test
@@ -255,18 +257,42 @@ class SettingControllerViewTest {
 
     /**
      * HF33 O-2 — 카드의 리눅스 공통 갈래가 RHEL 전용 rootPassword 를 읽어 Ubuntu 정의서에서 렌더가 예외로 끝났다.
-     * Ubuntu 고유값(호스트명 · 패키지)은 Debian 조각이 그리고, root 비밀번호 행은 나오지 않아야 한다.
+     * Ubuntu 고유값(호스트명 · OpenSSH 두 항목, E4-1-c-2)은 Debian 조각이 그리고, root 비밀번호 행은 나오지 않아야 한다.
      */
     @Test
-    @DisplayName("HF33 GET /{id} — Ubuntu 설치 단계도 200 · 호스트명과 패키지를 그리고 root 비밀번호 행은 없다")
+    @DisplayName("HF33 GET /{id} — Ubuntu 설치 단계도 200 · 호스트명과 OpenSSH 두 행을 그리고 root 비밀번호 · 패키지 행은 없다")
     void detail_ubuntuInstallation_rendersDebianDetailWithoutRootPassword() throws Exception {
         given(queryService.findDetail(1L)).willReturn(UbuntuDefinitionFixture.detail(1L, "ubuntu-standard"));
 
         mvc.perform(get("/provisioning/setting/{id}", 1L))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString(UbuntuDefinitionFixture.HOSTNAME)))
-                .andExpect(content().string(containsString(UbuntuDefinitionFixture.PACKAGE)))
+                .andExpect(content().string(containsString("<th>OpenSSH 서버</th>")))
+                .andExpect(content().string(containsString("<th>비밀번호 로그인</th>")))
+                .andExpect(content().string(containsString(">차단</span>")))
+                .andExpect(content().string(not(containsString("추가 설치 패키지"))))
                 .andExpect(content().string(not(containsString("<th>root 비밀번호</th>"))));
+    }
+
+    @Test
+    @DisplayName("E4-1-c-6 GET /{id} — Ubuntu OS 설정 카드는 리눅스 공통 표를 그리고 SELinux 행이 없다. RHEL 카드는 SELinux 행을 그린다")
+    void detail_osSettingCard_selinuxRowFollowsFamily() throws Exception {
+        SettingDetailResponse ubuntu = UbuntuDefinitionFixture.detail(1L, "ubuntu-standard");
+        given(queryService.findDetail(1L)).willReturn(new SettingDetailResponse(1L, "ubuntu-standard", false, true, false, 0L,
+                List.of(UbuntuDefinitionFixture.installation(),
+                        new UbuntuOSSettingRequest(5L, List.of(), List.of("htop"), List.of())),
+                List.of(), List.of(), ubuntu.references(), LocalDateTime.now(), LocalDateTime.now()));
+        given(queryService.findDetail(2L)).willReturn(detailWithAllProcessTypes(2L));
+
+        mvc.perform(get("/provisioning/setting/{id}", 1L))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString(SettingProcessType.OS_SETTING.getDisplayName())))
+                .andExpect(content().string(containsString("htop")))
+                .andExpect(content().string(not(containsString("<th>SELinux 모드</th>"))))
+                .andExpect(content().string(not(containsString("OS 설정 표시는 아직 지원되지 않습니다"))));
+        mvc.perform(get("/provisioning/setting/{id}", 2L))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("<th>SELinux 모드</th>")));
     }
 
     @Test
@@ -281,7 +307,7 @@ class SettingControllerViewTest {
     }
 
     @Test
-    @DisplayName("HF33 GET /new — 작성 폼에 Debian 계열 패널(호스트명 · 추가 패키지)이 붙어 있다 (O-1)")
+    @DisplayName("HF33 GET /new — 작성 폼에 Debian 계열 패널(호스트명 · OpenSSH 두 항목, E4-1-c-2)이 붙어 있다 (O-1)")
     void newForm_includesDebianHostnamePane() throws Exception {
         given(queryService.findBoardOptions()).willReturn(List.of());
         given(queryService.findOSOptions()).willReturn(List.of());
@@ -290,7 +316,10 @@ class SettingControllerViewTest {
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("data-os-family=\"DEBIAN_BASED\"")))
                 .andExpect(content().string(containsString("id=\"oiHostname\"")))
-                .andExpect(content().string(containsString("id=\"oiPackages\"")));
+                .andExpect(content().string(containsString("id=\"oiInstallSshServer\"")))
+                .andExpect(content().string(containsString("id=\"oiAllowSshPassword\"")))
+                .andExpect(content().string(containsString("OpenSSH 서버를 설치할 때만 고를 수 있습니다.")))
+                .andExpect(content().string(not(containsString("id=\"oiPackages\""))));
     }
 
     @Test
@@ -422,13 +451,13 @@ class SettingControllerViewTest {
             "data-step-remove-blocked=\"{0} 단계가 있으면 제거할 수 없습니다.\"";
 
     /**
-     * 선행 단계 표지는 [+ BIOS 설정], [+ OS 설치], [+ OS 후처리 설정] 셋, [단계 제거] 5 개는 꺼진 tooltip 래퍼 안 · 숨은 곁 글자 옆,
+     * 선행 단계 표지는 [+ BIOS 설정], [+ OS 설치], [+ OS 설정] 셋, [단계 제거] 5 개는 꺼진 tooltip 래퍼 안 · 숨은 곁 글자 옆,
      * 사유 문구는 폼 data 속성 한 곳.
      */
     private static void assertStepDependencyMarkup(String html) {
         assertThat(html).contains("data-step-requires=\"BASIC_UPDATE\">+ BIOS 설정</button>");
         assertThat(html).contains("data-step-requires=\"RAID_CONFIGURATION\">+ OS 설치</button>");
-        assertThat(html).contains("data-step-requires=\"OS_INSTALLATION\">+ OS 후처리 설정</button>");
+        assertThat(html).contains("data-step-requires=\"OS_INSTALLATION\">+ OS 설정</button>");
         assertThat(html.split("data-step-requires=", -1)).hasSize(4);
         assertThat(html.split("data-step-remove-wrap", -1)).hasSize(6);
         assertThat(html.split("class=\"n-btn-tooltip-wrap\" data-tooltip-align=\"right\" data-tooltip-active=\"false\" data-step-remove-wrap>", -1)).hasSize(6);
@@ -438,7 +467,7 @@ class SettingControllerViewTest {
     }
 
     @Test
-    @DisplayName("GET /new: [+ BIOS 설정], [+ OS 설치], [+ OS 후처리 설정] 이 선행 단계를 싣고, [단계 제거] 5 개가 사유 tooltip 래퍼 안에 있다")
+    @DisplayName("GET /new: [+ BIOS 설정], [+ OS 설치], [+ OS 설정] 이 선행 단계를 싣고, [단계 제거] 5 개가 사유 tooltip 래퍼 안에 있다")
     void newForm_marksRequiredStepAndRemoveLocks() throws Exception {
         given(queryService.findBoardOptions()).willReturn(List.of());
         given(queryService.findOSOptions()).willReturn(List.of());

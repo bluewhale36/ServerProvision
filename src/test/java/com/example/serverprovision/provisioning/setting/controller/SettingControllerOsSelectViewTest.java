@@ -16,6 +16,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.List;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.mockito.BDDMockito.given;
@@ -39,6 +40,11 @@ class SettingControllerOsSelectViewTest {
     private static SettingOSOptionResponse os(long id, String name, String display, String version, String blockReason,
                                               boolean rootSsh, SettingOSOptionResponse.IsoOption... isos) {
         return new SettingOSOptionResponse(id, name, display, version, OSFamily.RHEL_BASED, blockReason, rootSsh,
+                false, null, null, List.of(isos));
+    }
+
+    private static SettingOSOptionResponse ubuntu(long id, String version, SettingOSOptionResponse.IsoOption... isos) {
+        return new SettingOSOptionResponse(id, "UBUNTU_24_04", "Ubuntu", version, OSFamily.DEBIAN_BASED, null, false,
                 false, null, null, List.of(isos));
     }
 
@@ -93,6 +99,24 @@ class SettingControllerOsSelectViewTest {
                 .andExpect(content().string(containsString("/isos/Rocky-10.0.iso")))
                 .andExpect(content().string(containsString("/css/miller.css")))
                 .andExpect(content().string(not(containsString("id=\"oiIsoSelect\""))));
+    }
+
+    @Test
+    @DisplayName("E4-1-c-4 GET /new — ISO 상세의 설치 환경 · 패키지 그룹 행은 comps 를 고르는 계열(RHEL)의 ISO 에만 있다")
+    void newForm_isoDetailCompsRowsFollowFamily() throws Exception {
+        given(queryService.findOSOptions()).willReturn(List.of(
+                new SettingOSOptionGroupResponse("Rocky Linux", List.of(
+                        os(1L, "ROCKY_LINUX", "Rocky Linux", "10.0", null, true, iso(10L, "Rocky-10.0.iso", null)))),
+                new SettingOSOptionGroupResponse("Ubuntu", List.of(
+                        ubuntu(2L, "24.04.5", iso(20L, "ubuntu-24.04.5-live-server-amd64.iso", null))))));
+
+        String html = mvc.perform(get("/provisioning/setting/new"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(html).contains("/isos/ubuntu-24.04.5-live-server-amd64.iso");
+        assertThat(html.split("<th>설치 환경</th>", -1)).hasSize(2);
+        assertThat(html.split("<th>패키지 그룹</th>", -1)).hasSize(2);
     }
 
     @Test

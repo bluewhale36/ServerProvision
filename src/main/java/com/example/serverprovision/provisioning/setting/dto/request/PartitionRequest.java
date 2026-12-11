@@ -15,7 +15,7 @@ import lombok.Getter;
  * autoinstall {@code storage} 의 표현이다. 필수 마운트포인트 등 OS 계열별 검증은 U2-3 의 책임).
  *
  * <p>파티션이 놓이는 곳은 언제나 <b>OS 영역 볼륨 하나</b>다(U4-1 토론 E8 · E14 — 설치기는 OS 영역만 파티셔닝하고
- * Data 영역은 설치 뒤 OS 후처리가 맡는다). 그래서 구 {@code diskName}(장치명 자유 문자열, U4-1-3 에서 제거)은 없다 —
+ * Data 영역은 설치 뒤 OS 설정이 맡는다). 그래서 구 {@code diskName}(장치명 자유 문자열, U4-1-3 에서 제거)은 없다 —
  * 구 payload 의 그 키는 역직렬화가 미지 속성으로 무시한다. 실제 장치 매핑은 실행(E)의 몫.</p>
  */
 @Getter

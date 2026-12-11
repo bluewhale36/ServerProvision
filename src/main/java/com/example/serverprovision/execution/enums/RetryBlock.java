@@ -18,10 +18,10 @@ public enum RetryBlock {
     /** 그 펌웨어를 굽지 못한 실패. 엔진이 그 펌웨어를 처리한 것으로 읽어 다시 시도해도 굽지 않는다. 판정은 RetryPolicy 가 한다. */
     FIRMWARE_NOT_FLASHED(null, "provisioning.retry.blocked.not-flashed", "provisioning.retry.blocked.hint.not-flashed",
             "펌웨어를 굽지 못한 채 실패한 서버는 다시 시도할 수 없습니다."),
-    /** OS 후처리는 설치 중에 적용되어 같은 할당으로 다시 해도 결과가 같고, 설치 뒤 서버는 PXE 를 타지 않아 되감을 곳이 없다. */
+    /** OS 설정은 설치 중에 적용되어 같은 할당으로 다시 해도 결과가 같고, 설치 뒤 서버는 설치된 OS 로 부팅해 되감을 곳이 없다(부팅 응답도 exit). */
     OS_SETTING_APPLIED(ProvisioningPhase.OS_SETTING, "provisioning.retry.blocked.os-setting",
             "provisioning.retry.blocked.hint.os-setting",
-            "OS 후처리는 설치 중에 적용되어 다시 시도해도 결과가 같습니다.");
+            "OS 설정은 설치 중에 적용되어 다시 시도해도 결과가 같습니다.");
 
     private final ProvisioningPhase failedPhase;
     private final String alertKey;

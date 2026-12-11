@@ -1,11 +1,11 @@
 package com.example.serverprovision.execution.engine.rhel.kickstart;
 
 import com.example.serverprovision.execution.engine.rhel.RhelInstallTarget;
-import com.example.serverprovision.execution.engine.rhel.ossetting.RhelOsSettingPlan;
-import com.example.serverprovision.execution.engine.rhel.ossetting.SelinuxMode;
-import com.example.serverprovision.execution.engine.rhel.ossetting.ServiceDirective;
-import com.example.serverprovision.execution.engine.rhel.ossetting.ServiceIntent;
-import com.example.serverprovision.execution.engine.rhel.ossetting.UserScript;
+import com.example.serverprovision.execution.engine.osinstall.ossetting.OsSettingPlan;
+import com.example.serverprovision.execution.engine.osinstall.ossetting.SelinuxMode;
+import com.example.serverprovision.execution.engine.osinstall.ossetting.ServiceDirective;
+import com.example.serverprovision.execution.engine.osinstall.ossetting.ServiceIntent;
+import com.example.serverprovision.execution.engine.osinstall.ossetting.UserScript;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -20,10 +20,10 @@ import static com.example.serverprovision.execution.engine.rhel.kickstart.Kickst
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** E4-1-b-7 — OS 후처리의 kickstart 배치(D-2). 없을 때 바이트 동일은 골든 테스트가 본다. */
+/** E4-1-b-7 — OS 설정의 kickstart 배치(D-2). 없을 때 바이트 동일은 골든 테스트가 본다. */
 class KickstartRendererOsSettingTest {
 
-    private static String render(RhelOsSettingPlan plan) {
+    private static String render(OsSettingPlan plan) {
         RhelInstallTarget base = KickstartFixtures.rocky9();
         RhelInstallTarget target = new RhelInstallTarget(base.release(), base.timezone(), base.utc(), base.partitions(),
                 base.rootCrypt(), base.allowSshRoot(), base.users(), base.environmentCode(), base.groupCodes(), base.kdump(),
@@ -31,8 +31,8 @@ class KickstartRendererOsSettingTest {
         return KickstartRenderer.render(target, RUNTIME).text();
     }
 
-    private static RhelOsSettingPlan plan(List<ServiceDirective> services, List<String> packages, List<UserScript> scripts) {
-        return new RhelOsSettingPlan(SelinuxMode.PERMISSIVE, services, packages, scripts);
+    private static OsSettingPlan plan(List<ServiceDirective> services, List<String> packages, List<UserScript> scripts) {
+        return new OsSettingPlan(java.util.Optional.of(SelinuxMode.PERMISSIVE), services, packages, scripts);
     }
 
     @Test

@@ -11,7 +11,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 /**
- * OS 후처리에서 설치 중 실행할 사용자 쉘 스크립트 하나(E4-1-b-7). 내용을 정의서 안에 그대로 담아 할당 스냅숏과 함께 동결한다.
+ * OS 설정에서 설치 중 실행할 사용자 쉘 스크립트 하나(E4-1-b-7). 내용을 정의서 안에 그대로 담아 할당 스냅숏과 함께 동결한다.
  * Windows 에서 만든 파일이 bash 에서 {@code $'\r'} 오류를 내지 않도록 줄 끝을 LF 로 맞춰 받는다.
  *
  * @param fileName 사용자가 올린 파일 이름. 화면 표시와 실행 기록 대조에만 쓴다

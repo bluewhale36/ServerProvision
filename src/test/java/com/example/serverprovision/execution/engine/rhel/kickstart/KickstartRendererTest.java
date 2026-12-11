@@ -1,6 +1,7 @@
 package com.example.serverprovision.execution.engine.rhel.kickstart;
+import com.example.serverprovision.execution.engine.osinstall.InstallDisk;
 
-import com.example.serverprovision.execution.engine.rhel.KickstartPartition;
+import com.example.serverprovision.execution.engine.osinstall.InstallPartition;
 import com.example.serverprovision.execution.engine.rhel.RhelInstallTarget;
 import com.example.serverprovision.management.os.enums.RhelRelease;
 import org.junit.jupiter.api.DisplayName;
@@ -119,7 +120,7 @@ class KickstartRendererTest {
                 t.rootCrypt(), false, t.users(), t.environmentCode(), t.groupCodes(), t.kdump());
         assertThatThrownBy(() -> render(bad)).isInstanceOf(IllegalStateException.class);
         RhelInstallTarget badMount = new RhelInstallTarget(t.release(), t.timezone(), t.utc(),
-                List.of(new KickstartPartition("/data dir", "xfs", 10, false)),
+                List.of(new InstallPartition("/data dir", "xfs", 10, false)),
                 t.rootCrypt(), false, t.users(), t.environmentCode(), t.groupCodes(), t.kdump());
         assertThatThrownBy(() -> render(badMount)).isInstanceOf(IllegalStateException.class);
     }

@@ -1,4 +1,6 @@
 package com.example.serverprovision.execution.engine.rhel.kickstart;
+import com.example.serverprovision.execution.engine.osinstall.firstboot.FirstBootReport;
+import com.example.serverprovision.execution.engine.osinstall.InstallDisk;
 
 import java.util.Objects;
 

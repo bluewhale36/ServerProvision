@@ -1,6 +1,7 @@
 package com.example.serverprovision.execution.engine.osinstall;
 
 import com.example.serverprovision.execution.engine.boot.IpxeScripts;
+import com.example.serverprovision.execution.engine.phase.PhaseHaltCause;
 import com.example.serverprovision.execution.engine.phase.PhaseReadiness;
 import com.example.serverprovision.execution.engine.phase.ProvisioningPhaseExecutor;
 import com.example.serverprovision.execution.engine.phase.ReadinessGrade;
@@ -62,12 +63,13 @@ public class OsInstallingExecutor implements ProvisioningPhaseExecutor {
         installerFor(server.getId(), progress).ifPresent(installer -> installer.onBootScriptServed(server, progress, now));
     }
 
-    /** 진행 신호는 호출자가 이미 실패로 바꿨다(커서는 STEP_RUNNING 이 아닐 수 있다) — 열린 행을 적은 설치기를 먼저 본다. */
+    /**
+     * 모든 계열 설치기에 알린다. 열린 행과 토큰은 계열마다 자기 것만 거두고, 설치 트리 보유는 서버 기준으로 놓으므로 여러 번 불려도 결과가 같다. 정의서가
+     * 바뀌어 맡는 계열이 없거나(claims 가 빔) 행 없이 트리만 잡고 있어도 남는 것이 없다.
+     */
     @Override
-    public void onOperatorFailed(GuestServer server, ProvisioningProgress progress, LocalDateTime now) {
-        openRows.latestOpen(server.getId()).flatMap(this::ownerOf)
-                .or(() -> claimer(server.getId()))
-                .ifPresent(installer -> installer.onOperatorFailed(server, progress, now));
+    public void onHalted(GuestServer server, ProvisioningProgress progress, PhaseHaltCause cause, LocalDateTime now) {
+        installers.forEach(installer -> installer.onHalted(server, progress, cause, now));
     }
 
     /** 스위퍼가 부른다 — 열린 행을 적은 설치기에 맡긴다. 주인 없는 행은 닫을 설치기가 없어 남으므로 경고를 남긴다. */

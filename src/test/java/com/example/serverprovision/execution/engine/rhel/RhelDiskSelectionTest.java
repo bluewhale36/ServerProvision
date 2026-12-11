@@ -1,4 +1,5 @@
 package com.example.serverprovision.execution.engine.rhel;
+import com.example.serverprovision.execution.engine.osinstall.InstallDiskSelection;
 
 import com.example.serverprovision.execution.engine.osinstall.OsVolume;
 import com.example.serverprovision.execution.engine.raid.DetectedRaidCard;
@@ -30,11 +31,11 @@ class RhelDiskSelectionTest {
     @Test
     @DisplayName("MPT IR — sas3ircu wwid(8바이트)를 뒤집어 NAA 6 접두를 붙인 값에 wwn-0x")
     void confident_irConversion() {
-        var selection = RhelDiskSelection.judge(new OsVolume.Materialized(
+        var selection = InstallDiskSelection.judge(new OsVolume.Materialized(
                 List.of(volume(PlannedVolumeRole.OS, RaidLevel.RAID1, "0123456789abcdef")), inventory(RaidChipFamily.MPT_IR)));
 
-        assertThat(selection).isInstanceOf(RhelDiskSelection.Selection.Confident.class);
-        assertThat(((RhelDiskSelection.Selection.Confident) selection).disk().byIdName())
+        assertThat(selection).isInstanceOf(InstallDiskSelection.Selection.Confident.class);
+        assertThat(((InstallDiskSelection.Selection.Confident) selection).disk().byIdName())
                 .isEqualTo("wwn-0x600508e000000000efcdab8967452301");
     }
 
@@ -43,36 +44,47 @@ class RhelDiskSelectionTest {
     void confident_unknownFamily() {
         RaidInventory noCard = new RaidInventory(null, List.of(),
                 List.of(new RaidExistingVolume("1", "RAID1", "446 GB", "Optl", "spvR1V1", List.of(), "x")));
-        var selection = RhelDiskSelection.judge(new OsVolume.Materialized(
+        var selection = InstallDiskSelection.judge(new OsVolume.Materialized(
                 List.of(volume(PlannedVolumeRole.OS, RaidLevel.RAID1, "0x5000C500A1B2C3D4")), noCard));
 
-        assertThat(((RhelDiskSelection.Selection.Confident) selection).disk().byIdName()).isEqualTo("wwn-0x5000c500a1b2c3d4");
+        assertThat(((InstallDiskSelection.Selection.Confident) selection).disk().byIdName()).isEqualTo("wwn-0x5000c500a1b2c3d4");
     }
 
     @Test
-    @DisplayName("막힘 — OS 볼륨 없음 · 인벤토리 없음 · 직결 디스크 · WWN 모름")
+    @DisplayName("막힘 — OS 볼륨 없음 · 인벤토리 없음 · OS 영역 직결 · WWN 모름")
     void blocked() {
         assertThat(wire(new OsVolume.Materialized(List.of(volume(PlannedVolumeRole.DATA, RaidLevel.RAID1, "aa")), inventory(RaidChipFamily.MEGARAID))))
                 .isEqualTo("os volume missing");
         assertThat(wire(new OsVolume.Materialized(List.of(volume(PlannedVolumeRole.OS, RaidLevel.RAID1, "aa")), null)))
                 .isEqualTo("raid inventory missing");
-        assertThat(wire(new OsVolume.Materialized(List.of(volume(PlannedVolumeRole.OS, RaidLevel.RAID1, "aa"),
-                volume(PlannedVolumeRole.DATA, null, "bb")), inventory(RaidChipFamily.MEGARAID))))
-                .isEqualTo("passthrough not supported");
+        assertThat(wire(new OsVolume.Materialized(List.of(volume(PlannedVolumeRole.OS, null, "aa")), inventory(RaidChipFamily.MEGARAID))))
+                .isEqualTo("os volume passthrough");
         assertThat(wire(new OsVolume.Materialized(List.of(volume(PlannedVolumeRole.OS, RaidLevel.RAID1, null)), inventory(RaidChipFamily.MEGARAID))))
                 .isEqualTo("os volume wwn missing");
     }
 
     @Test
+    @DisplayName("교차 검증 CV-1 — 데이터 영역 직결은 막지 않는다: OS RAID1 + DATA 직결이면 OS 볼륨으로 확정(HF32 합의)")
+    void dataPassthrough_doesNotBlock() {
+        var selection = InstallDiskSelection.judge(new OsVolume.Materialized(List.of(
+                volume(PlannedVolumeRole.OS, RaidLevel.RAID1, "0x5000C500A1B2C3D4"),
+                volume(PlannedVolumeRole.DATA, null, null),
+                volume(PlannedVolumeRole.NONE, null, null)), inventory(RaidChipFamily.MEGARAID)));
+
+        assertThat(selection).isInstanceOf(InstallDiskSelection.Selection.Confident.class);
+        assertThat(((InstallDiskSelection.Selection.Confident) selection).disk().byIdName()).isEqualTo("wwn-0x5000c500a1b2c3d4");
+    }
+
+    @Test
     @DisplayName("RAID 구성 전(미룸)과 계획 막힘은 그대로 옮긴다")
     void pendingPassesThrough() {
-        assertThat(RhelDiskSelection.judge(new OsVolume.Deferred("RAID 구성 뒤 정해집니다")))
-                .isEqualTo(new RhelDiskSelection.Selection.Deferred("RAID 구성 뒤 정해집니다"));
-        assertThat(RhelDiskSelection.judge(new OsVolume.Blocked("os volume missing in plan", "n")))
-                .isEqualTo(new RhelDiskSelection.Selection.Blocked("os volume missing in plan", "n"));
+        assertThat(InstallDiskSelection.judge(new OsVolume.Deferred("RAID 구성 뒤 정해집니다")))
+                .isEqualTo(new InstallDiskSelection.Selection.Deferred("RAID 구성 뒤 정해집니다"));
+        assertThat(InstallDiskSelection.judge(new OsVolume.Blocked("os volume missing in plan", "n")))
+                .isEqualTo(new InstallDiskSelection.Selection.Blocked("os volume missing in plan", "n"));
     }
 
     private static String wire(OsVolume located) {
-        return ((RhelDiskSelection.Selection.Blocked) RhelDiskSelection.judge(located)).wire();
+        return ((InstallDiskSelection.Selection.Blocked) InstallDiskSelection.judge(located)).wire();
     }
 }

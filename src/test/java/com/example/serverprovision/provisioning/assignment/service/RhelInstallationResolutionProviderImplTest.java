@@ -1,9 +1,9 @@
 package com.example.serverprovision.provisioning.assignment.service;
 
-import com.example.serverprovision.execution.engine.rhel.KickstartPartition;
-import com.example.serverprovision.execution.engine.rhel.RhelBlockReason;
+import com.example.serverprovision.execution.engine.osinstall.InstallPartition;
+import com.example.serverprovision.execution.engine.osinstall.InstallBlockReason;
 import com.example.serverprovision.execution.engine.rhel.RhelInstallTarget;
-import com.example.serverprovision.execution.engine.rhel.RhelResolution;
+import com.example.serverprovision.execution.engine.osinstall.InstallResolution;
 import com.example.serverprovision.execution.wininstall.vo.WindowsImageName;
 import com.example.serverprovision.management.os.entity.OSEnvironment;
 import com.example.serverprovision.management.os.entity.OSMetadata;
@@ -127,15 +127,15 @@ class RhelInstallationResolutionProviderImplTest {
     }
 
     private RhelInstallTarget ready() {
-        Optional<RhelResolution> resolution = provider.resolveFor(GUEST_ID);
-        assertThat(resolution).containsInstanceOf(RhelResolution.Ready.class);
-        return ((RhelResolution.Ready) resolution.orElseThrow()).target();
+        Optional<InstallResolution<RhelInstallTarget>> resolution = provider.resolveFor(GUEST_ID);
+        assertThat(resolution).containsInstanceOf(InstallResolution.Ready.class);
+        return ((InstallResolution.Ready<RhelInstallTarget>) resolution.orElseThrow()).target();
     }
 
-    private RhelResolution.Blocked blocked() {
-        Optional<RhelResolution> resolution = provider.resolveFor(GUEST_ID);
-        assertThat(resolution).containsInstanceOf(RhelResolution.Blocked.class);
-        return (RhelResolution.Blocked) resolution.orElseThrow();
+    private InstallResolution.Blocked<RhelInstallTarget> blocked() {
+        Optional<InstallResolution<RhelInstallTarget>> resolution = provider.resolveFor(GUEST_ID);
+        assertThat(resolution).containsInstanceOf(InstallResolution.Blocked.class);
+        return (InstallResolution.Blocked<RhelInstallTarget>) resolution.orElseThrow();
     }
 
     @Test
@@ -176,9 +176,9 @@ class RhelInstallationResolutionProviderImplTest {
         assertThat(target.users().get(1).crypt()).isEmpty();
         assertThat(target.users().get(1).sudoer()).isFalse();
         assertThat(target.partitions()).containsExactly(
-                new KickstartPartition("/boot/efi", "efi", 600, false),
-                new KickstartPartition("swap", "swap", 16384, false),
-                new KickstartPartition("/", "xfs", 1, true));
+                new InstallPartition("/boot/efi", "efi", 600, false),
+                new InstallPartition("swap", "swap", 16384, false),
+                new InstallPartition("/", "xfs", 1, true));
         assertThat(target.environmentCode()).isEqualTo("^server-product-environment");
         assertThat(target.groupCodes()).containsExactly("system-tools", "development");
         assertThat(target.kdump()).isTrue();
@@ -205,9 +205,9 @@ class RhelInstallationResolutionProviderImplTest {
         stubSnapshot(standard());
         given(osMetadataRepository.findById(1L)).willReturn(Optional.empty());
 
-        RhelResolution.Blocked b = blocked();
+        InstallResolution.Blocked<RhelInstallTarget> b = blocked();
 
-        assertThat(b.reason()).isEqualTo(RhelBlockReason.OS_METADATA_MISSING);
+        assertThat(b.reason()).isEqualTo(InstallBlockReason.OS_METADATA_MISSING);
         assertThat(b.message()).isEqualTo("정의서의 설치 OS(id 1)를 찾을 수 없습니다.");
     }
 
@@ -217,9 +217,9 @@ class RhelInstallationResolutionProviderImplTest {
         stubSnapshot(standard());
         stubOs("7.9");
 
-        RhelResolution.Blocked b = blocked();
+        InstallResolution.Blocked<RhelInstallTarget> b = blocked();
 
-        assertThat(b.reason()).isEqualTo(RhelBlockReason.UNSUPPORTED_RELEASE);
+        assertThat(b.reason()).isEqualTo(InstallBlockReason.UNSUPPORTED_RELEASE);
         assertThat(b.message()).isEqualTo("Rocky Linux 7.9 는 설치를 지원하는 OS 로 등록되지 않았습니다. 지원하는 OS 버전 아래에 등록한 ISO 를 정의서에서 골라야 합니다.");
     }
 
@@ -230,9 +230,9 @@ class RhelInstallationResolutionProviderImplTest {
         stubOs("9.6");
         given(environmentRepository.findById(12L)).willReturn(Optional.empty());
 
-        RhelResolution.Blocked b = blocked();
+        InstallResolution.Blocked<RhelInstallTarget> b = blocked();
 
-        assertThat(b.reason()).isEqualTo(RhelBlockReason.ENVIRONMENT_MISSING);
+        assertThat(b.reason()).isEqualTo(InstallBlockReason.ENVIRONMENT_MISSING);
         assertThat(b.message()).isEqualTo("설치 환경(id 12)을 카탈로그에서 찾을 수 없습니다.");
     }
 
@@ -244,14 +244,14 @@ class RhelInstallationResolutionProviderImplTest {
         stubEnvironment();
         stubGroups(31L);
 
-        RhelResolution.Blocked b = blocked();
+        InstallResolution.Blocked<RhelInstallTarget> b = blocked();
 
-        assertThat(b.reason()).isEqualTo(RhelBlockReason.PACKAGE_GROUP_MISSING);
+        assertThat(b.reason()).isEqualTo(InstallBlockReason.PACKAGE_GROUP_MISSING);
         assertThat(b.message()).isEqualTo("추가 패키지 그룹(id 32)을 카탈로그에서 찾을 수 없습니다.");
     }
 
     @org.junit.jupiter.api.Test
-    @org.junit.jupiter.api.DisplayName("E4-1-b-7 osSettingFor — 스냅숏의 RHEL 후처리를 목표로 푼다(SELinux enum · 서비스 지시 · 패키지 · 스크립트 순서)")
+    @org.junit.jupiter.api.DisplayName("E4-1-b-7 osSettingFor — 스냅숏의 RHEL OS 설정을 목표로 푼다(SELinux enum · 서비스 지시 · 패키지 · 스크립트 순서)")
     void osSettingFor_resolvesPlan() {
         stubSnapshot(new com.example.serverprovision.provisioning.setting.dto.request.RHELOSSettingRequest(1L, "permissive",
                 java.util.List.of(new com.example.serverprovision.provisioning.setting.dto.request.ServiceDirectiveRequest("firewalld",
@@ -262,16 +262,16 @@ class RhelInstallationResolutionProviderImplTest {
 
         var plan = provider.osSettingFor(GUEST_ID).orElseThrow();
 
-        assertThat(plan.selinux()).isEqualTo(com.example.serverprovision.execution.engine.rhel.ossetting.SelinuxMode.PERMISSIVE);
-        assertThat(plan.services()).containsExactly(new com.example.serverprovision.execution.engine.rhel.ossetting.ServiceDirective(
-                "firewalld", com.example.serverprovision.execution.engine.rhel.ossetting.ServiceIntent.DISABLE));
+        assertThat(plan.selinux()).contains(com.example.serverprovision.execution.engine.osinstall.ossetting.SelinuxMode.PERMISSIVE);
+        assertThat(plan.services()).containsExactly(new com.example.serverprovision.execution.engine.osinstall.ossetting.ServiceDirective(
+                "firewalld", com.example.serverprovision.execution.engine.osinstall.ossetting.ServiceIntent.DISABLE));
         assertThat(plan.packages()).containsExactly("vim");
         assertThat(plan.scripts()).extracting("fileName", "content")
                 .containsExactly(org.assertj.core.groups.Tuple.tuple("a.sh", "echo a\n"), org.assertj.core.groups.Tuple.tuple("b.sh", "echo b"));
     }
 
     @org.junit.jupiter.api.Test
-    @org.junit.jupiter.api.DisplayName("E4-1-b-7 osSettingFor — OS 후처리 단계가 없으면 비어 있다")
+    @org.junit.jupiter.api.DisplayName("E4-1-b-7 osSettingFor — OS 설정 단계가 없으면 비어 있다")
     void osSettingFor_emptyWithoutStep() {
         stubSnapshot();
 

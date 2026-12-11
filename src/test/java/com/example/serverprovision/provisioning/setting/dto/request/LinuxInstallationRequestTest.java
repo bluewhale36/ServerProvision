@@ -17,7 +17,7 @@ class LinuxInstallationRequestTest {
     }
 
     private static UbuntuInstallationRequest ubuntu(List<UserRequest> users) {
-        return new UbuntuInstallationRequest(2L, 20L, null, null, users, "node1", List.of());
+        return new UbuntuInstallationRequest(2L, 20L, null, null, users, "node1", null, null);
     }
 
     private static UserRequest user(String name, String password, boolean encrypted, boolean keep) {
@@ -116,5 +116,21 @@ class LinuxInstallationRequestTest {
         RHELInstallationRequest off = new RHELInstallationRequest(1L, 10L, null, null, null, List.of(), 1L, List.of(), false, null);
         org.assertj.core.api.Assertions.assertThat(missing.isKDumpEnabled()).isTrue();
         org.assertj.core.api.Assertions.assertThat(off.isKDumpEnabled()).isFalse();
+    }
+
+    @Test
+    @DisplayName("교차 검증 CV-7 — 비밀번호 없는 사용자는 유지 표시가 꺼진 채 미리 채워지고, 그 미리 채움을 그대로 저장 병합해도 400 이 나지 않는다")
+    void passwordlessUser_prefillRoundTrip() {
+        RHELInstallationRequest stored = rhel(new RootPasswordRequest("R00t!", null, false, false),
+                List.of(user("ops", "Op5!", false, false), user("guest", null, false, false)));
+
+        RHELInstallationRequest prefill = (RHELInstallationRequest) stored.withoutSecrets();
+        assertThat(prefill.getUsers().get(0).isKeepExistingPassword()).isTrue();
+        assertThat(prefill.getUsers().get(1).isKeepExistingPassword()).isFalse();
+
+        RHELInstallationRequest merged = (RHELInstallationRequest) prefill.withSecretsRetainedFrom(stored);
+        assertThat(merged.getUsers().get(0).hasPassword()).isTrue();
+        assertThat(merged.getUsers().get(1).hasPassword()).isFalse();
+        assertThat(merged.getUsers().get(1).isKeepExistingPassword()).isFalse();
     }
 }

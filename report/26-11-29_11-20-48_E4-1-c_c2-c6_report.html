@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>E4-1-c Report : 무중단 구간 정리 (c-2 ~ c-6)</title>
+<style>
+  :root {
+    --bg:#f6f8fa; --card:#fff; --text:#1f2328; --text-muted:#57606a;
+    --border:#d0d7de; --border-soft:#eaecef;
+    --blue:#0075de; --blue-bg:#e6f0ff; --orange:#dd5b00; --orange-bg:rgba(221,91,0,0.10);
+    --yellow:#C29343; --yellow-bg:#FAF3DD; --green:#1aae39; --green-bg:rgba(26,174,57,0.10);
+    --red:#bf2626; --red-bg:rgba(191,38,38,0.10); --purple:#6f4cdd; --purple-bg:rgba(111,76,221,0.10);
+    --code-kw:#cf222e; --code-str:#0a3069; --code-com:#6e7781; --code-ann:#8250df; --code-type:#953800; --code-key:#0550ae;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  }
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif;
+    margin:0; background:var(--bg); color:var(--text); line-height:1.65; font-size:14px; }
+
+  /* 헤더 (top sticky) */
+  header.page-header { background:var(--card);
+    border-bottom:1px solid var(--border); padding:18px 24px; position:sticky; top:0; z-index:100; }
+  header h1 { margin:0 0 6px; font-size:20px; font-weight:700; letter-spacing:-0.2px; }
+  .meta { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--text-muted); }
+  .meta strong { color:var(--text); font-weight:600; }
+  .meta a { color:var(--blue); }
+  .v2-badge { background:var(--blue-bg); color:var(--blue); font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; }
+
+  /* 2단 레이아웃 + ToC */
+  .layout { display:grid; grid-template-columns:220px 1fr; gap:24px; max-width:1680px; margin:0 auto; padding:24px; }
+  main { min-width:0; }
+  nav.toc { position:sticky; top:108px; align-self:start; background:var(--card); border:1px solid var(--border); border-radius:8px; padding:14px 16px; font-size:12px; max-height:calc(100vh - 130px); overflow-y:auto; }
+  nav.toc strong { display:block; margin-bottom:6px; font-size:11px; text-transform:uppercase; color:var(--text-muted); letter-spacing:0.5px; }
+  nav.toc ol { list-style:none; padding:0; margin:0 0 12px; }
+  nav.toc li { padding:3px 0; }
+  nav.toc a { color:var(--text-muted); text-decoration:none; display:block; padding:3px 6px; border-radius:4px; }
+  nav.toc a:hover { background:var(--bg); color:var(--blue); }
+  nav.toc .toc-actions { display:flex; gap:6px; flex-wrap:wrap; }
+  nav.toc button { border:1px solid var(--border); background:var(--card); padding:4px 8px; font-size:11px; border-radius:4px; cursor:pointer; flex:1; }
+
+  /* 검색 */
+  .filter-box { width:100%; padding:9px 12px; font-size:13px; border:1px solid var(--border); border-radius:6px; margin-bottom:14px; background:var(--card); }
+  .filter-box:focus { outline:2px solid var(--blue); outline-offset:-1px; border-color:var(--blue); }
+
+  /* 접이식 섹션 */
+  details.section { background:var(--card); border:1px solid var(--border); border-radius:8px; margin-bottom:14px; overflow:hidden; }
+  details.section > summary { cursor:pointer; padding:14px 18px; font-size:15px; font-weight:600; list-style:none; user-select:none; display:flex; align-items:center; gap:10px; }
+  details.section > summary::-webkit-details-marker { display:none; }
+  details.section > summary::before { content:'›'; color:var(--text-muted); font-size:18px; transition:transform 0.15s; display:inline-block; width:14px; }
+  details.section[open] > summary::before { transform:rotate(90deg); color:var(--blue); }
+  details.section .body { padding:0 18px 18px; border-top:1px solid var(--border-soft); padding-top:14px; }
+
+  /* 섹션 안 접이식 묶음 (단계별 결정 표) */
+  details.section .body details { border:1px solid var(--border-soft); border-radius:6px; margin:10px 0; background:var(--card); }
+  details.section .body details > summary { cursor:pointer; padding:9px 12px; font-size:13.5px; font-weight:600; color:var(--blue); }
+  details.section .body details[open] > summary { border-bottom:1px solid var(--border-soft); }
+  details.section .body details > .table-scroll { padding:0 10px 6px; }
+
+  /* 타이포 / 표 / 코드 */
+  h4 { margin:16px 0 6px; font-size:13.5px; color:var(--blue); }
+  h4:first-child { margin-top:0; }
+  p { margin:8px 0; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; font-size:13px; }
+  .table-scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  th,td { border-bottom:1px solid var(--border-soft); padding:7px 9px; text-align:left; vertical-align:middle; word-break:keep-all; overflow-wrap:break-word; min-width:10em; }
+  th:first-child, td:first-child { min-width:7em; }
+  th { background:var(--bg); font-weight:600; font-size:12px; color:var(--text-muted); }
+  tr:last-child td { border-bottom:none; }
+  td ul { margin:0; padding-left:18px; }
+  code { background:var(--bg); padding:1px 5px; border-radius:3px; font-size:0.92em; font-family:var(--mono); }
+  pre { background:var(--bg); padding:12px 14px; border-radius:6px; overflow-x:auto; font-size:12px; font-family:var(--mono); line-height:1.5; }
+  pre code { background:none; padding:0; }
+  ul,ol { padding-left:22px; } li { padding:2px 0; }
+
+  /* chip */
+  .chip { display:inline-block; white-space:nowrap; padding:1px 7px; border-radius:9px; font-size:11px; font-weight:600; letter-spacing:0.3px; }
+  .chip.cp1{background:var(--blue-bg);color:var(--blue);}  .chip.cp2{background:var(--green-bg);color:var(--green);}
+  .chip.cp3{background:var(--yellow-bg);color:var(--yellow);} .chip.cp4{background:var(--orange-bg);color:var(--orange);}
+  .chip.cp5{background:var(--red-bg);color:var(--red);} .chip.cp6{background:var(--purple-bg);color:var(--purple);}
+  .chip.cp7{background:var(--bg);color:var(--text-muted);}
+  .chip.new,.chip.add{background:var(--green-bg);color:var(--green);} .chip.mod{background:var(--yellow-bg);color:var(--yellow);} .chip.fact{background:var(--green-bg);color:var(--green);} .chip.guess{background:var(--yellow-bg);color:var(--yellow);}
+  .chip.move{background:var(--blue-bg);color:var(--blue);} .chip.del{background:var(--red-bg);color:var(--red);}
+  .chip.keep{background:var(--bg);color:var(--text-muted);} .chip.force{background:var(--red-bg);color:var(--red);}
+  .chip.opt{background:var(--blue-bg);color:var(--blue);}
+
+  /* callout */
+  .callout { border-left:3px solid var(--blue); background:var(--blue-bg); padding:10px 14px; border-radius:0 6px 6px 0; margin:10px 0; font-size:13px; }
+  .callout.warn { border-color:var(--yellow); background:var(--yellow-bg); }
+  .callout.success { border-color:var(--green); background:var(--green-bg); }
+  .callout.danger { border-color:var(--red); background:var(--red-bg); }
+
+  /* check-list (localStorage 동기화) */
+  ul.check-list { list-style:none; padding:0; }
+  ul.check-list li { padding:4px 0; }
+  ul.check-list label { cursor:pointer; display:inline-flex; align-items:flex-start; gap:8px; }
+  ul.check-list input[type="checkbox"] { margin-top:4px; cursor:pointer; flex:none; }
+  ul.check-list label.done span { color:var(--text-muted); text-decoration:line-through; }
+  .hidden { display:none !important; }
+
+  /* card (단계별 구현) */
+  .card { background:var(--card); border:1px solid var(--border-soft); border-radius:6px; padding:14px; }
+  .body > .card { margin:12px 0; }
+  .card h4 { margin:0 0 8px; font-size:14px; font-family:var(--mono); }
+  .card li { font-size:13px; line-height:1.6; }
+  .card code { overflow-wrap:break-word; }
+
+  /* 반응형 (명세 3장, 데스크톱 무변경) */
+  html { -webkit-text-size-adjust:100%; -moz-text-size-adjust:100%; text-size-adjust:100%; }
+  @media (max-width:1024px){
+    .layout { grid-template-columns:1fr; gap:16px; padding:16px; }
+    header.page-header { position:static; }
+    nav.toc { position:static; max-height:none; top:auto; }
+    code { overflow-wrap:break-word; }
+  }
+  @media (max-width:600px){
+    body { font-size:13.5px; line-height:1.6; }
+    header.page-header { padding:14px 16px; }
+    header h1 { font-size:17px; line-height:1.35; }
+    .meta { gap:6px 12px; font-size:11px; }
+    .layout { padding:12px; gap:12px; }
+    details.section > summary { padding:12px 14px; font-size:14px; }
+    details.section .body { padding:12px 12px 14px; }
+    pre { font-size:11.5px; }
+    table { display:block; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    th, td { padding:9px 13px; }
+    th:first-child, td:first-child { white-space:nowrap; }
+    th:not(:first-child), td:not(:first-child) { min-width:15em; }
+    table code { font-size:11px; padding:1px 4px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="page-header">
+  <h1>E4-1-c : 무중단 구간 정리 (c-2 ~ c-6) <span class="v2-badge">종합 report</span></h1>
+  <div class="meta">
+    <span><strong>상위 단계</strong> <a href="https://app.notion.com/p/420ef0e868f981478340ed7315583851">Notion E4-1-c</a></span>
+    <span><strong>브랜치</strong> <code>feat/E4-1-c_ubuntu-install</code> (커밋 전, 캠페인 PR #138)</span>
+    <span><strong>작성</strong> 2026-11-29 KST</span>
+    <span><strong>갱신</strong> 2026-12-07 KST (§5 F-1 ~ F-3 수정과 재검증 반영)</span>
+    <span><strong>상태</strong> c-2 ~ c-6 전부 CP6 완료(무중단 지시로 CP1 · CP4 · CP6 승인 생략), CP7 실기 일괄 대기</span>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc">
+    <strong>목차</strong>
+    <ol id="toc-list">
+      <li><a href="#s1">§1 요약</a></li>
+      <li><a href="#s2">§2 결정과 권장안</a></li>
+      <li><a href="#s3">§3 단계별 구현</a></li>
+      <li><a href="#s4">§4 샌드박스에서 볼 것</a></li>
+      <li><a href="#s5">§5 CP4 검증 결과</a></li>
+      <li><a href="#s6">§6 이후 단계</a></li>
+    </ol>
+    <div class="toc-actions">
+      <button id="btn-expand">전부 펴기</button>
+      <button id="btn-collapse">전부 접기</button>
+    </div>
+  </nav>
+
+  <main>
+    <div class="callout warn"><b>종합 보고</b> : 사용자 지시("코드나 테스트 수행 증거는 각 단계 report 에 있으니 남길 필요 없다")에 따라 스크린샷 · 증거 발췌 · CP5 항목별 수행 기록을 넣지 않는다. 각 단계의 plan · report 는 Notion 단계 페이지 탭에 있다. 명세의 CP5 판정 기준(항목 수만큼 사진)은 이 문서에 적용하지 않는다.</div>
+
+    <input type="text" class="filter-box" placeholder="섹션 / 단어 검색 …" id="filter">
+
+    <!-- ===== §1 요약 ===== -->
+    <details class="section" id="s1" open>
+      <summary>§1. 요약</summary>
+      <div class="body">
+        <div class="callout">2026-11-28 사용자 지시로 E4-1-c-2 부터 c-6 까지 CP1 ~ CP6 을 승인 없이 이어서 진행했다. 다섯 단계 모두 plan · report 를 내고 Notion 탭에 붙였으며 상태는 'CP6 완료' 다. 결과로 Ubuntu 22.04 · 24.04 Server 를 정의서에서 고르고, PXE 로 설치하고, 첫 부팅 보고와 설치 오류 보고로 설치 단계를 닫고, OS 설정(서비스 · 추가 패키지 · 사용자 스크립트)까지 적용할 수 있다. RHEL 설치 흐름을 계열 공통 기반으로 올려 두 계열이 같은 규칙을 쓴다. 2026-12-07 에 §5 의 CP4 기준 미충족 세 곳(F-1 ~ F-3)을 사용자 지시로 고치고 테스트 3 건을 더했다. 전체 테스트 4,225 건 실패 0 · 건너뜀 8, 코딩 규약 기준선은 1,082 줄 그대로다. 커밋은 하지 않았다.</div>
+
+        <div class="table-scroll"><table>
+          <thead><tr><th>단계</th><th>구현한 것</th><th>그 결과 가능해진 것</th><th>CP5 에서 고친 것</th></tr></thead>
+          <tbody>
+            <tr><td>c-2 정의서 Ubuntu 활성화</td><td><ul>
+              <li>OS 카탈로그에 Ubuntu 22.04 · 24.04 판 상수와 LTS 버전 규칙</li>
+              <li>ISO 판 대조를 연도까지에서 연도 · 월(YY.MM)까지로</li>
+              <li>Ubuntu 설치 계약에서 패키지 목록을 빼고 'OpenSSH 서버 설치' · '비밀번호 로그인 허용' 을 둠</li>
+              <li>정의서 단계 이름 'OS 후처리 설정' 을 'OS 설정' 으로 통일, 빈 호스트명 메시지 한 줄로</li>
+            </ul></td><td><ul>
+              <li>OS 등록에서 Ubuntu LTS 판을 고르면 버전이 미리 채워지고, 24.10 같은 비 LTS 판은 거절된다</li>
+              <li>24.04 OS 에 24.10 ISO 처럼 판이 다른 설치 원본을 설치 전에 가려낸다</li>
+              <li>정의서에 OpenSSH 설치 여부와 비밀번호 로그인 허용 여부를 저장한다(화면에서 고르는 것은 c-4 부터)</li>
+            </ul></td><td>버전 미리 채움(O-1), 거절 문장(O-2)</td></tr>
+            <tr><td>c-3 autoinstall 생성기</td><td><ul>
+              <li>정의서의 Ubuntu 설치 단계를 해석해 cloud-init NoCloud 의 user-data · meta-data 를 만드는 생성기(RHEL kickstart 생성기와 같은 세 겹)</li>
+              <li>RHEL 과 함께 쓰는 재료 7 개(사용자 · 파티션 · 디스크 · 토큰 · 해석 결과 · 막힘 사유 · 매체)를 공통으로 옮김</li>
+              <li>Ubuntu 미러 주소 환경 변수</li>
+            </ul></td><td><ul>
+              <li>정의서의 호스트명 · 시간대 · 파티션 · 사용자 · OpenSSH 설정이 Ubuntu 자동 설치 설정 파일로 바뀐다</li>
+              <li>RAID 계획의 OS 볼륨에만 설치하고, 그 장치가 없으면 디스크를 건드리기 전에 설치가 멈춘다</li>
+              <li>같은 정의서면 늘 같은 파일이 나온다(골든 파일로 고정). 아직 게스트에게 내지는 않는다</li>
+            </ul></td><td>첫 사용자 sudo 제거가 설치를 세울 수 있음(O-1)</td></tr>
+            <tr><td>c-4 Ubuntu 설치기</td><td><ul>
+              <li>Ubuntu 설치기: PXE 체인(casper 커널 · initrd · ISO), 설치 트리 확보, seed 서빙, 착수 기록, 재진입 · 시한 · 운영자 실패 처리</li>
+              <li>RHEL 설치 흐름을 공통 기반 <code>LinuxTreeInstaller</code> 로 올려 두 계열이 같은 규칙을 씀</li>
+              <li>정의서 화면의 Ubuntu 차단 해제(22.04 · 24.04 만), 서버 상세 OS 설치 카드 공통화</li>
+            </ul></td><td><ul>
+              <li>정의서에서 Ubuntu 22.04 · 24.04 를 골라 서버에 할당하면 PXE 부팅만으로 Ubuntu 설치가 시작된다</li>
+              <li>설치 트리 준비 중 · 판 불일치 · 디스크 미확정이면 설치 전에 기다리거나 사유와 함께 멈춘다</li>
+              <li>서버 상세에서 설치 OS · 디스크 · 상태를 본다</li>
+            </ul></td><td>ISO 정보 표의 RHEL 전용 행(O-4)</td></tr>
+            <tr><td>c-5 완료 보고 · 설치 오류 보고</td><td><ul>
+              <li>첫 부팅 완료 보고 창구와 설치 오류 보고 창구(<code>/agent/ubuntu/complete</code> · <code>/agent/ubuntu/install-failed</code>)</li>
+              <li>보고 스크립트를 설치된 Ubuntu 에 심는 late-commands, 오류 때 로그 끝을 보내는 error-commands</li>
+              <li>보고 계약 · 완료 처리를 RHEL 과 공통으로 옮김, 설치 기록에 남는 게스트 토큰 제거</li>
+            </ul></td><td><ul>
+              <li>설치가 끝나면 시한을 기다리지 않고 설치 단계가 성공으로 닫혀 다음 단계로 넘어간다</li>
+              <li>서버 상세에서 설치 결과(설치 OS · 커널 · 호스트명 · 루트 디스크 대조 · 대상 서버 대조)를 본다</li>
+              <li>설치 프로그램이 멈추면 바로 실패로 닫혀 운영자가 재시도를 고를 수 있다. RHEL 도 같은 창구에 이을 수 있다</li>
+            </ul></td><td>개요의 영문 로그(O-1), 설치 기록의 토큰(O-3)</td></tr>
+            <tr><td>c-6 Ubuntu OS 설정</td><td><ul>
+              <li>Ubuntu OS 설정 계약(서비스 · 추가 패키지 · 사용자 스크립트, SELinux 없음)과 계열 공통 추상 계약</li>
+              <li>autoinstall <code>packages</code> 키와 late-commands 로 설치 중 적용, 첫 부팅 관측에 dpkg-query</li>
+              <li>판정 · 원장 · 닫기 규칙을 RHEL 과 공통으로 옮김, 정의서 폼에서 Ubuntu 면 SELinux 칸 숨김</li>
+            </ul></td><td><ul>
+              <li>Ubuntu 정의서에 OS 설정 단계를 넣어 설치 중 서비스 켜기 · 끄기, 패키지 설치, 스크립트 실행을 한다</li>
+              <li>첫 부팅 보고로 항목별 성공 · 실패가 판정되어 서버 상세 OS 설정 패널에 보인다</li>
+              <li>이로써 Ubuntu 프로비저닝이 RHEL 과 같은 범위(설치 · 완료 판정 · OS 설정)까지 이어진다</li>
+            </ul></td><td>스크립트 안내의 RHEL 경로(O-1)</td></tr>
+          </tbody>
+        </table></div>
+
+        <div class="callout warn"><b>주의</b> : 무중단 구간에서 사용자에게 알림으로 멈춘 결정은 없다. §2 의 모든 결정에 권장안이 있었고, 전제가 틀린 것으로 드러난 결정 하나(c-4 D9)는 현행 정책을 유지하는 쪽으로 처리하고 정책 변경 여부를 §6 의 사용자 결정으로 넘겼다. §5 에서 이번 점검으로 찾은 CP4 기준 미충족 세 곳(F-1 ~ F-3)은 사용자 지시(2026-12-07)로 커밋 전에 고쳤다.</div>
+      </div>
+    </details>
+
+    <!-- ===== §2 결정과 권장안 ===== -->
+    <details class="section" id="s2" open>
+      <summary>§2. 결정과 권장안</summary>
+      <div class="body">
+        <h4>2-0 묻지 않은 근거의 분류</h4>
+        <p>단계별 결정 표의 '묻지 않은 근거' 칸은 아래 네 표지(가 ~ 라)와 한 구로 적는다.</p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>표지</th><th>뜻</th><th>예</th></tr></thead>
+          <tbody>
+            <tr><td>가</td><td>이미 정해진 것을 실행</td><td>E4-1-c 토론(Q1 ~ Q16) 결정, c-1 plan 에서 사용자가 수락한 Q19, 사용자의 이전 확정</td></tr>
+            <tr><td>나</td><td>규약 · 선례가 대안을 막음</td><td>CLAUDE.md 중복 금지 · 분기 확장 금지, 사용자 지시 "Rocky · Windows 로직 재활용", S23 카탈로그 원칙, RHEL 의 같은 자리</td></tr>
+            <tr><td>다</td><td>내부 구조이고 되돌리기 쉬움</td><td>외부 계약 · DB · 화면 동작이 바뀌지 않거나 나중에 바꿔도 비용이 작음</td></tr>
+            <tr><td>라</td><td>값은 배포 때 사용자가 정함</td><td>환경 변수 기본값 · 점검 SQL 결과에 따른 처리. <code>docs/deploy/pending/E4-1-c.md</code> '사용자 결정' 에 적음</td></tr>
+          </tbody>
+        </table></div>
+
+        <details>
+          <summary>2-1 c-2 정의서 Ubuntu 활성화</summary>
+          <div class="table-scroll"><table>
+            <thead><tr><th>ID</th><th>채택</th><th>비채택 대안</th><th>채택 근거</th><th>묻지 않은 근거</th></tr></thead>
+            <tbody>
+              <tr><td>D1</td><td>판마다 OS 상수 <code>UBUNTU_22_04</code> · <code>UBUNTU_24_04</code></td><td>(b) <code>UBUNTU</code> 하나에 버전 규칙만 좁힘 / (c) <code>UbuntuRelease</code> enum 지금</td><td>등록 화면이 Rocky 와 같은 사용감, (c) 는 판별 차이가 아직 없음</td><td>나: S23 원칙(상수가 메이저까지)</td></tr>
+              <tr><td>D2</td><td>새 버전 규칙 <code>UBUNTU_LTS</code>(상수별 메서드)</td><td><code>OsMajorVersion</code> 을 판 이름 VO 로 바꿈 / 기존 <code>MAJOR_PREFIX</code></td><td>VO 변경은 사용처 4 곳과 RHEL 정수 계약을 흔듦, <code>MAJOR_PREFIX</code> 는 24.10 같은 비 LTS 를 받음</td><td>가: 토론 Q3 · Q15 "LTS 만"의 구현 수단</td></tr>
+              <tr><td>D3</td><td>ISO 대조를 <code>TreeInfo.matches</code> 가 <code>acceptsVersion</code> 으로</td><td>Ubuntu 전용 대조 분기</td><td>계열이 늘 때마다 분기가 자람</td><td>나: 분기 확장 금지</td></tr>
+              <tr><td>D4</td><td>ENUM 합집합 + 22.04 · 24.04 행 이전, S23-1-a ENUM 목록도 갱신</td><td>드라이버를 버전으로 옮김</td><td>MariaDB 는 ENUM 에서 빠진 값을 가진 행을 빈 문자열로 바꿈, 드라이버 행에는 버전이 없음</td><td>라: 로컬 0 건, 운영 행은 점검 SQL ① ② 로 배포 때 판단</td></tr>
+              <tr><td>D5</td><td>OpenSSH 두 boolean(기본 켬) + 판정 <code>sshPasswordLoginOpen()</code> 하나 + 폼 잠금</td><td>중첩 객체 / 설치 프로그램 기본값(끔)</td><td>RHEL <code>allowSshRoot</code> 와 같은 평평한 모양, 기본 켬은 토론 결정</td><td>가: 토론 Q11</td></tr>
+              <tr><td>D6</td><td>패키지 목록 필드 삭제, 저장본 키는 읽을 때 무시</td><td>DML 로 키 삭제 / 화면만 숨김</td><td>로컬 0 건, 쓰지 않는 필드를 계약에 남기지 않음</td><td>가 · 라: 토론 Q7, 운영 행은 점검 SQL ③</td></tr>
+              <tr><td>D7</td><td>'OS 후처리' 를 'OS 설정' 으로 화면 9 곳 + 코드 · 테스트 이름까지</td><td>화면만 바꿈</td><td>코드와 화면의 어휘가 갈라짐</td><td>가: 토론 Q12. 화면 문구 원장 · 매뉴얼은 해당 세션에 알림</td></tr>
+              <tr><td>D8</td><td>HF33 F-2(빈 호스트명 메시지 두 줄) 고침, O-a 는 c-4 로</td><td>고르기 창에 정책을 지금 연결</td><td>c-4 에서 풀릴 차단을 두 번 배선함</td><td>나: HF33 이월 범위</td></tr>
+              <tr><td>D9</td><td>정의서 화면의 Ubuntu 차단을 c-4 끝까지 유지</td><td>지금 해제</td><td>설치기 없이 고를 수 있게 됨</td><td>가: c-1 plan Q19</td></tr>
+              <tr><td>Q20</td><td>옛 <code>UBUNTU</code> 상수는 배포 뒤 남은 행 0 확인 후 제거</td><td>c-2 에서 즉시 제거</td><td>운영 행 수를 모른 채 지우면 이전 못 한 행이 깨짐</td><td>가: 사용자 정책 "미지원 상수는 배포 직후 없앤다"</td></tr>
+              <tr><td>Q21</td><td>ISO 등록 때 <code>.disk/info</code> 판 검사는 하지 않음</td><td>c-2 에 포함</td><td>등록 파이프라인까지 범위가 커짐, 설치 전 준비도가 막음</td><td>다: 후속 후보로 남김(§6)</td></tr>
+              <tr><td>Q22</td><td>OpenSSH 폼 브라우저 검증을 c-4 CP5 로</td><td>OpenSSH 전체를 c-4 로</td><td>c-3 이 계약을 먼저 읽어야 함</td><td>다: 검증 순서 문제</td></tr>
+              <tr><td>CP5</td><td>O-1 OS 등록 폼이 판 이름("24.04.")을 미리 채우게 고침, O-2 거절 문장을 "OS 버전은 버전 칸에 미리 채운 값으로 시작해야 합니다." 로</td><td>그대로 둠</td><td>Ubuntu 판까지 맞춰야 하는 규칙을 옛 문장이 설명하지 못함</td><td>나: 결함 정정, 문장은 DESIGN.md 7 절 문체</td></tr>
+            </tbody>
+          </table></div>
+        </details>
+
+        <details>
+          <summary>2-2 c-3 autoinstall 생성기</summary>
+          <div class="table-scroll"><table>
+            <thead><tr><th>ID</th><th>채택</th><th>비채택 대안</th><th>채택 근거</th><th>묻지 않은 근거</th></tr></thead>
+            <tbody>
+              <tr><td>D1</td><td>해석 · 재료 · 순수 렌더러 세 겹(RHEL 과 같음)</td><td>렌더러가 스냅숏을 직접 읽음</td><td>렌더 테스트가 DB 를 타지 않음, 두 계열 모양이 같음</td><td>나: RHEL 선례</td></tr>
+              <tr><td>D2</td><td>공용 재료 7 개를 <code>osinstall</code> 로 옮겨 두 계열이 씀</td><td>Ubuntu 쪽 복제 / RHEL 이름 그대로 import</td><td>중복 금지, RHEL 이름이 거짓말이 됨</td><td>나: 재활용 지시. RHEL kickstart 골든 바이트 그대로</td></tr>
+              <tr><td>D3</td><td>YAML 은 SnakeYAML 로 <code>LinkedHashMap</code> 을 덤프</td><td>줄 이어 붙이기 / Jackson YAML 모듈</td><td>따옴표 · 이스케이프를 라이브러리가 맡음, 이미 클래스패스에 있음</td><td>다: 새 의존성 아님</td></tr>
+              <tr><td>D4</td><td>디스크 자리표시자 + early-commands 가 by-id 를 실제 장치로 풀어 고침</td><td>storage <code>match: path</code> / 자동 배치</td><td>22.04.3 by-id 매칭 실패 보고(Launchpad 2052846), 자동 배치는 데이터 디스크를 지울 수 있음</td><td>가: 토론 Q4</td></tr>
+              <tr><td>D5</td><td>파티션은 curtin 동작 목록, swap 파일 끔, 바이트 단위</td><td>plan 에서 비교한 대안 없음</td><td>E4-1-a · b 파티션 규칙을 그대로 옮김</td><td>나</td></tr>
+              <tr><td>D6</td><td>첫 사용자는 identity, 나머지는 late-commands useradd · usermod, root 는 잠금</td><td>전부 cloud-init users</td><td>첫 부팅 때 만들어져 첫 부팅 보고와 순서가 엇갈림</td><td>가: 토론 Q9, Ubuntu 계약에 root 비밀번호 없음(2026-07-05 사용자 확정)</td></tr>
+              <tr><td>D7</td><td>시간대는 autoinstall <code>timezone</code>, UTC 가 아니면 adjtime LOCAL</td><td>plan 에서 비교한 대안 없음</td><td>RHEL 의 utc 옵션과 같은 뜻</td><td>나</td></tr>
+              <tr><td>D8</td><td>미러는 환경 변수 <code>UBUNTU_INSTALL_MIRROR_URL</code>, geoip 끔</td><td>정의서 항목</td><td>토론이 전역 설정으로 정함</td><td>가 · 라: 토론 Q14</td></tr>
+              <tr><td>D9</td><td>22.04 · 24.04 차이가 없어 <code>UbuntuRelease</code> 를 만들지 않음</td><td>지금 만듦</td><td>갈라지는 시점에 분리</td><td>나</td></tr>
+              <tr><td>D10</td><td>해석 막힘 사유는 <code>InstallBlockReason</code> 셋 재사용</td><td>Ubuntu 전용 사유</td><td>같은 뜻</td><td>나</td></tr>
+              <tr><td>Q23</td><td>비밀번호 없는 첫 사용자는 <code>!</code> 로 잠근 계정</td><td>해석 막힘으로 설치를 세움</td><td>RHEL <code>--lock</code> 과 같은 결과, 정의서 저장을 막지 않음</td><td>나: 새 정책이 아님. 실기 T3 ②</td></tr>
+              <tr><td>Q24</td><td>미러 기본값 <code>http://archive.ubuntu.com/ubuntu</code></td><td>기본값 없이 준비도에서 막음</td><td>env 가 없어도 설치가 됨</td><td>라: 사내 미러는 배포 때 사용자가 정함</td></tr>
+              <tr><td>CP5</td><td>첫 사용자 sudo 제거를 <code>deluser … || true</code> 로</td><td>그대로 둠</td><td>판에 따라 identity 사용자가 첫 부팅 때 만들어지면 설치가 멈출 수 있음</td><td>나: 설치를 세우지 않는 쪽, T3 ⑥</td></tr>
+            </tbody>
+          </table></div>
+        </details>
+
+        <details open>
+          <summary>2-3 c-4 Ubuntu 설치기</summary>
+          <div class="table-scroll"><table>
+            <thead><tr><th>ID</th><th>채택</th><th>비채택 대안</th><th>채택 근거</th><th>묻지 않은 근거</th></tr></thead>
+            <tbody>
+              <tr><td>D1</td><td>설치 흐름을 추상 <code>LinuxTreeInstaller</code>(템플릿 메서드)로, 하위는 배치 · 렌더 · 체인 셋만</td><td><code>RhelInstaller</code> 복제(약 200 줄) / 조립형(흐름 객체 + 전략)</td><td>중복 금지, 조립형은 위임만 하는 껍데기가 둘 생김. Windows 는 트리가 없어 넣지 않음</td><td>나: 재활용 지시, RHEL 테스트 전부가 회귀 기준</td></tr>
+              <tr><td>D2</td><td>일반화 7 개, RHEL 동작 · 문구 · 원장 meta 형식 그대로</td><td>없음</td><td>회귀 기준 유지</td><td>나</td></tr>
+              <tr><td>D3</td><td>seed 는 설치 중(원장 RUNNING)일 때만 200</td><td>토큰 발급 즉시 늘 열림</td><td>실패로 닫힌 서버의 비밀번호 해시가 회수 전 틈에 열림</td><td>나: RHEL kickstart 와 같은 보호</td></tr>
+              <tr><td>D4</td><td>instance-id = <code>spv-&lt;토큰&gt;</code></td><td>게스트 id</td><td>재설치에도 같은 값이면 cloud-init 이 이전 실행으로 봄</td><td>다</td></tr>
+              <tr><td>D5</td><td>커널 인자 <code>ds=nocloud-net</code></td><td><code>nocloud</code></td><td>22.04 cloud-init 문서 형식, 24.04 는 경고만</td><td>다: 실기 T3</td></tr>
+              <tr><td>D6</td><td>판 대조를 RHEL 과 같은 자리에서</td><td>없음</td><td>같은 규칙</td><td>나</td></tr>
+              <tr><td>D7</td><td>서버 상세 카드 <code>LinuxInstall</code> 하나, 문구 키만 옮김(화면 글자 그대로)</td><td>Ubuntu 카드 복제</td><td>중복 금지</td><td>나</td></tr>
+              <tr><td>D8</td><td>정의서 차단 해제는 판 상수일 때만, 사유 문장은 카탈로그에서</td><td>계열 전체 해제</td><td>옛 Ubuntu 는 계속 막아야 함</td><td>가: c-1 Q19</td></tr>
+              <tr><td>D9 <span class="chip force">전제 오류</span></td><td>plan: "옛 Ubuntu 정의서는 준비도 BLOCKED 사유로 개시 가드가 막는다"</td><td>고르기 창에 판정 추가</td><td>실제 개시 가드는 '미할당' 과 '네트워크' 만 본다(<code>GuestServerController.populateStartBlockModel</code>). 옛 정의서는 개시가 통과하고 OS 설치 단계에서 HOLD 로 선다. 사유는 OS 설치 패널에 있다</td><td>처리: 정책을 바꾸지 않고 기록. 개시 가드에 준비도를 넣으면 Windows · RHEL 개시 정책까지 바뀌고 HOLD(자원을 되살리면 이어 감) 설계와 부딪친다. 옛 상수 정의서는 화면으로 새로 만들 수 없어 기존 데이터에서만 생긴다. <b>정책 변경 여부는 사용자 결정(§6)</b></td></tr>
+              <tr><td>D10</td><td>c-5 전에는 성공한 설치도 시한이 닫음</td><td>없음</td><td>c-5 가 해소</td><td>다: c-5 에서 해소됨</td></tr>
+              <tr><td>Q25</td><td>Ubuntu 설치 시한 60m · 재진입 5 회 · 유예 30m(RHEL 과 같음)</td><td>90m</td><td>실기에서 잰 뒤 조정</td><td>라: env 3 종</td></tr>
+              <tr><td>Q26</td><td>vendor-data 는 404</td><td>빈 200</td><td>cloud-init 선택 파일</td><td>다</td></tr>
+              <tr><td>구현 중</td><td>iPXE 준비 중 대기 문구가 계열 이름을 인자로 받음</td><td>그대로 둠</td><td>Ubuntu 에 "rhel install tree preparing" 이 나갈 자리였음, RHEL 문구는 바이트 그대로</td><td>나: 결함 정정</td></tr>
+              <tr><td>CP5</td><td>ISO 정보 표의 '설치 환경' · '패키지 그룹' 행을 RHEL 계열 ISO 에만</td><td>그대로 둠</td><td>Ubuntu ISO 에 없는 개념</td><td>나: 결함 정정(구현 방식은 §5 F-3)</td></tr>
+            </tbody>
+          </table></div>
+        </details>
+
+        <details>
+          <summary>2-4 c-5 완료 보고 · 설치 오류 보고</summary>
+          <div class="table-scroll"><table>
+            <thead><tr><th>ID</th><th>채택</th><th>비채택 대안</th><th>채택 근거</th><th>묻지 않은 근거</th></tr></thead>
+            <tbody>
+              <tr><td>D1</td><td>보고 계약 · 처리는 공통, 창구 경로만 계열별(<code>/agent/ubuntu/complete</code>)</td><td>공통 경로 하나 + 서버가 계열을 찾아 분배</td><td>분배 분기가 생기고 Windows · RHEL 의 창구 구조와 어긋남</td><td>나</td></tr>
+              <tr><td>D2</td><td>보고 재료 · 요청 · 완료 사실 · 완료 처리를 계열 공통으로 옮김</td><td>Ubuntu 쪽 복제</td><td>중복 금지</td><td>나</td></tr>
+              <tr><td>D3</td><td>late-commands 가 base64 로 <code>/target</code> 에 쓰고 <code>curtin in-target</code> 으로 유닛을 켬</td><td>cloud-init write_files / heredoc</td><td>유닛 등록 시점이 엇갈림, YAML 안 heredoc 은 들여쓰기에 깨짐</td><td>가: 토론 Q5 · Q9 와 같은 이유</td></tr>
+              <tr><td>D4</td><td>error-commands 가 로그 끝을 실어 한 번 보내고 서버는 INSTALLER_ERROR 로 바로 닫음</td><td>시한만 / reporting webhook</td><td>사용자가 토론에서 지금 만들기로 정함, webhook 은 범위가 큼</td><td>가: 토론 Q10</td></tr>
+              <tr><td>D5 <span class="chip mod">plan 차이</span></td><td>오류 보고를 기존 공용 기반 <code>OsInstallCompletionService.reportInstallerError</code> 메서드 하나로</td><td>plan 의 새 서비스 둘</td><td>열린 행 찾기 · 실패 표시 · 뒷정리 협력자를 다시 주입하지 않음. RHEL <code>%onerror</code> 는 경로 하나만 더하면 됨</td><td>다</td></tr>
+              <tr><td>D6</td><td>로그 끝은 원장 meta <code>installerLog</code>, 화면엔 사유 문장만</td><td>카드에 로그 표시</td><td>화면 설계가 필요</td><td>다: 화면 표시는 후속 후보. 구현 초안이 이 결정과 어긋나 CP5 O-1 로 고침</td></tr>
+              <tr><td>D7</td><td>전송 도구 curl, 없으면 wget</td><td>plan 에서 비교한 대안 없음</td><td>설치 환경의 curl 유무 미확인</td><td>다: T3</td></tr>
+              <tr><td>D8</td><td>토큰 보호: user-data 는 설치 중에만, <code>/etc/spv</code> 는 보고 뒤 삭제</td><td>없음</td><td>b-5 동작 그대로</td><td>나</td></tr>
+              <tr><td>D9</td><td>닫힌 행에 온 보고는 200 closed=false, 다른 phase 면 409</td><td>없음</td><td>공용 규칙</td><td>나</td></tr>
+              <tr><td>Q27</td><td>로그 끝 40 줄, 서버 4,000 자 상한</td><td>로그 전체 업로드</td><td>창구가 커지고 저장 자리가 필요</td><td>다</td></tr>
+              <tr><td>Q28</td><td>오류 보고를 받으면 바로 실패로 닫고 재시도는 운영자가</td><td>자동 재시도 1 회</td><td>원인이 같으면 결과도 같음</td><td>나: 기존 OS 설치 재시도 정책</td></tr>
+              <tr><td>CP5 O-3</td><td>보고 뒤 설치된 서버의 <code>/var/log/installer/autoinstall-user-data</code> 를 지우고 같은 폴더 다른 로그의 평문 토큰을 가림</td><td>가리기만</td><td>그 사본 안 토큰은 base64 안에도 있어 가리기로 다 못 지움</td><td>나: 토큰 잔류는 고칠 일, 지우는 파일은 설치 설정의 사본. 실기 T3 ⑤</td></tr>
+            </tbody>
+          </table></div>
+        </details>
+
+        <details>
+          <summary>2-5 c-6 Ubuntu OS 설정</summary>
+          <div class="table-scroll"><table>
+            <thead><tr><th>ID</th><th>채택</th><th>비채택 대안</th><th>채택 근거</th><th>묻지 않은 근거</th></tr></thead>
+            <tbody>
+              <tr><td>D1</td><td>계약 = 공통 추상 <code>LinuxOSSettingRequest</code> + 계열 하위</td><td>Ubuntu 계약 복제 / RHEL 계약의 SELinux 를 선택 값으로</td><td>판별자 계열과 클래스가 어긋나 해석기 규칙이 깨짐</td><td>나: 설치 계약 <code>LinuxInstallationRequest</code> 선례</td></tr>
+              <tr><td>D2</td><td>잠금 해제 = <code>OSFamily.DEBIAN_BASED.osSettingSupported = true</code> 한 곳</td><td>화면 · 저장 각각</td><td>저장 거절과 폼 잠금이 같은 값을 읽음(SSOT)</td><td>가: 토론 Q6</td></tr>
+              <tr><td>D3</td><td>실행 재료를 <code>osinstall.ossetting</code> 으로 옮기고 SELinux 를 <code>Optional</code> 로</td><td>Ubuntu 판정 복제</td><td>판정 · 원장 · 닫기 규칙 한 벌</td><td>나</td></tr>
+              <tr><td>D4</td><td>추가 패키지는 autoinstall <code>packages</code> 키(없는 패키지면 설치가 멈추고 오류 보고로 알려짐)</td><td>late-commands 에서 패키지마다 <code>apt-get install … || true</code></td><td>토론 채택안</td><td>가: 토론 Q13. RHEL(넘기고 관측으로 실패)과 실패 모양이 다름</td></tr>
+              <tr><td>D5</td><td>서비스는 late-commands <code>systemctl enable|disable … || true</code>, 판정은 관측</td><td>없음</td><td>RHEL 과 같은 판정</td><td>나</td></tr>
+              <tr><td>D6</td><td>스크립트는 RHEL 과 같은 순서 · 상한 · 종료 코드 파일 · 로그 경로, base64 로 실음</td><td>없음</td><td>내용과 무관하게 YAML 이 깨지지 않음</td><td>나</td></tr>
+              <tr><td>D7 <span class="chip mod">plan 차이</span></td><td>공통 보고 스크립트 하나, 패키지 도구는 <code>/etc/debian_version</code> 이 있으면 dpkg-query</td><td>plan: rpm 이 있으면 rpm / Ubuntu 전용 스크립트</td><td>rpm 이 깔린 Ubuntu 는 빈 rpm DB 를 조회해 전부 미설치로 판정됨</td><td>다: 같은 결정 안의 판정 수단 정정, plan 고쳐 다시 붙임</td></tr>
+              <tr><td>D8</td><td>Debian 계열이면 SELinux 칸을 숨기고 보내지 않음, 상세 SELinux 행은 RHEL 만</td><td>없음</td><td>Ubuntu 에 없는 항목</td><td>나(구현 방식은 §5 F-1 · F-2)</td></tr>
+              <tr><td>D9</td><td>RHEL 회귀 기준 = kickstart 골든 + RHEL OS 설정 테스트 전부</td><td>없음</td><td>공통화 영향 확인</td><td>나</td></tr>
+              <tr><td>구현 중</td><td>보고 스크립트의 OS 설정 진입 표지를 <code>SPV_SCRIPT_COUNT</code> 로</td><td>plan 문장 "SELinux 키가 없으면 그 항목만 건너뜀"</td><td>종전 스크립트는 SELinux 키가 없으면 관측 전체를 건너뛰었음(plan 의 전제 오류)</td><td>나: 결함 정정</td></tr>
+              <tr><td>CP5 O-1</td><td>스크립트 안내를 "스크립트 내용은 설치된 서버의 설치 기록에 남을 수 있습니다. 비밀번호 같은 값을 넣지 않아야 합니다." 로(계열 공통)</td><td>계열별 문장 둘</td><td>남는 자리가 계열마다 달라 구체 경로를 말하지 않음</td><td>나: 결함 정정</td></tr>
+              <tr><td>CP5 O-2</td><td>Ubuntu OS 설정 원장 표지 <code>rhel-first-boot</code> 유지</td><td>새 표지</td><td>이미 기록된 RHEL 행을 읽는 열쇠라 바꾸면 옛 행용 분기가 생김. 화면에 안 나옴</td><td>다</td></tr>
+              <tr><td>Q29</td><td>없는 서비스 이름을 저장 때 막지 않음</td><td>알려진 이름 목록 검사</td><td>서버마다 패키지가 다름, RHEL 과 같음</td><td>나</td></tr>
+              <tr><td>Q30</td><td>패키지 실패 모양 = <code>packages</code> 키(D4)</td><td><code>|| true</code> 로 RHEL 처럼</td><td>토론 채택안</td><td>가</td></tr>
+            </tbody>
+          </table></div>
+        </details>
+      </div>
+    </details>
+
+    <!-- ===== §3 단계별 구현 ===== -->
+    <details class="section" id="s3" open>
+      <summary>§3. 단계별 구현</summary>
+      <div class="body">
+        <div class="card">
+          <h4>c-2 정의서 Ubuntu 활성화</h4>
+          <p><b>Ubuntu 를 LTS 판 상수(22.04 · 24.04)로 나누고, 설치 계약에서 패키지 목록을 빼고 OpenSSH 두 항목을 두었다.</b></p>
+          <p>상세 요구사항</p>
+          <ul>
+            <li>R1 Ubuntu 22.04 · 24.04 Server 만 등록 · 선택한다. OS 등록 화면에서 "Ubuntu 24.04" 를 고르면 버전 칸에 "24.04." 이 미리 채워진다. 24.10 같은 비 LTS 는 거절한다.</li>
+            <li>R2 ISO 의 <code>.disk/info</code> 판이 OS 의 YY.MM 과 같아야 설치 원본으로 맞는다(c-1 은 YY 만 비교했다).</li>
+            <li>R3 Ubuntu 설치 계약에 'OpenSSH 서버 설치' · '비밀번호 로그인 허용'(둘 다 기본 켬). 앞을 끄면 뒤 상자는 비활성 + 곁 글자 사유. 패키지 목록은 없앴다.</li>
+            <li>R4 정의서 단계 이름 'OS 후처리 설정' 을 'OS 설정' 으로(화면 9 곳 + 코드 44 파일).</li>
+            <li>R5 HF33 F-2: 빈 호스트명이면 메시지 한 줄.</li>
+            <li>R6 DB: <code>ddl/E4-1-c-2_ubuntu_catalog.sql</code>(ENUM 합집합 + 행 이전), S23-1-a SQL 의 ENUM 목록 갱신. 로컬 3306 · 샌드박스 u9 적용.</li>
+          </ul>
+          <p><b>만든 것</b> : <code>OSName.UBUNTU_22_04</code> · <code>UBUNTU_24_04</code>, <code>OSVersionRule.UBUNTU_LTS</code>, <code>UbuntuInstallationRequest</code> 의 <code>installSshServer</code> · <code>allowSshPassword</code> · <code>sshPasswordLoginOpen()</code>, <code>TreeInfo.matches</code> 의 <code>acceptsVersion</code> 대조.</p>
+        </div>
+
+        <div class="card">
+          <h4>c-3 autoinstall 생성기</h4>
+          <p><b>활성 할당의 Ubuntu 설치 단계로 cloud-init NoCloud 의 user-data · meta-data 를 만드는 생성기를 RHEL kickstart 생성기와 같은 세 겹으로 붙였다.</b></p>
+          <p>상세 요구사항</p>
+          <ul>
+            <li>R1 user-data 는 <code>#cloud-config</code> + <code>autoinstall:</code> 키. 같은 입력이면 같은 출력(골든 <code>src/test/resources/autoinstall/ubuntu-golden.yaml</code>).</li>
+            <li>R2 설치 프로그램 자체 갱신 끔(<code>refresh-installer.update: false</code>), geoip 끔, 미러는 env, 설치 중 갱신은 security 만.</li>
+            <li>R3 디스크는 RAID 계획의 OS 영역 볼륨 WWN. early-commands 가 by-id 를 실제 장치로 풀어 storage 설정에 쓰고, 장치가 없으면 디스크를 건드리기 전에 멈춘다.</li>
+            <li>R4 첫 사용자 = identity, 나머지 = late-commands useradd · usermod. 비밀번호 없는 계정은 잠금. root 는 잠금.</li>
+            <li>R5 OpenSSH 두 항목 = <code>ssh.install-server</code> · <code>ssh.allow-pw</code>.</li>
+          </ul>
+          <p><b>만든 것</b> : <code>UbuntuAutoinstallRenderer</code> · <code>UbuntuInstallTarget</code> · <code>AutoinstallRuntime</code> · <code>AutoinstallDocument</code> · <code>UbuntuInstallationResolutionProvider</code>(SPI) · <code>UbuntuInstallationResolutionProviderImpl</code> · <code>LinuxInstallMaterials</code> · <code>UbuntuInstallProperties</code>, <code>osinstall</code> 로 옮긴 7 개(<code>InstallUser</code> · <code>InstallPartition</code> · <code>InstallDisk</code> · <code>InstallToken</code> · <code>InstallResolution</code> · <code>InstallBlockReason</code> · <code>InstallMedia</code>).</p>
+        </div>
+
+        <div class="card">
+          <h4>c-4 Ubuntu 설치기</h4>
+          <p><b>Ubuntu 정의서가 할당된 서버가 PXE 로 오면 casper 커널 · initrd · ISO · seed 를 내고 설치를 착수로 기록한다. RHEL 설치 흐름을 공통 기반으로 올렸다.</b></p>
+          <p>상세 요구사항</p>
+          <ul>
+            <li>R1 설치 체인: <code>kernel …/casper/vmlinuz … autoinstall ds=nocloud-net;s=&lt;seed 주소&gt; …</code>, <code>initrd …/casper/initrd</code>.</li>
+            <li>R2 RHEL 과 같은 규칙: 트리 확보 중 기다림, 확보 실패 · 판 불일치는 서빙 전 실패, 재진입 · 시한 · 운영자 실패 · 스윕, 행을 닫을 때 토큰 회수 · 트리 반납.</li>
+            <li>R3 seed(meta-data · user-data)는 설치 중일 때만 200, vendor-data 404.</li>
+            <li>R4 정의서 화면 차단 해제(판 상수만, 옛 Ubuntu 는 계속 막힘).</li>
+            <li>R5 서버 상세 OS 설치 카드(설치 OS · 디스크 · 상태), RHEL 과 같은 카드.</li>
+            <li>R6 통신 다이어그램 v9 에 Ubuntu 상호작용, 하네스 <code>ubuntu-install-cycle.sh</code> + 공통 <code>install-cycle-common.sh</code>.</li>
+          </ul>
+          <p><b>만든 것</b> : <code>LinuxTreeInstaller</code> · <code>TreeServing</code> · <code>InstallDiskSelection</code> · <code>LinuxInstallReadiness</code> · <code>LinuxInstallReadinessResolver</code> · <code>TreeInstallFailure</code> · <code>LinuxInstallLedger</code> · <code>UbuntuInstaller</code> · <code>UbuntuInstallChainload</code> · <code>UbuntuInstallLedger</code> · <code>UbuntuInstallTimeoutPolicy</code> · <code>UbuntuInstallReadinessResolver</code> · <code>LinuxInstallCardAssembler</code>, <code>RhelInstaller</code> 는 얇은 하위 클래스로.</p>
+        </div>
+
+        <div class="card">
+          <h4>c-5 완료 보고 · 설치 오류 보고</h4>
+          <p><b>설치가 끝나 첫 부팅하면 RHEL 과 같은 보고 스크립트가 알리고, 설치 프로그램이 멈추면 그 자리에서 로그 끝을 실어 알려 서버가 시한을 기다리지 않고 닫는다.</b></p>
+          <p>상세 요구사항</p>
+          <ul>
+            <li>R1 <code>POST /api/pxe/v1/agent/ubuntu/complete</code>(게스트 토큰, RHEL 과 같은 본문) 200 closed true/false · 400 · 401 · 409.</li>
+            <li>R2 <code>POST /api/pxe/v1/agent/ubuntu/install-failed</code>(<code>stage</code> · <code>logTail</code> 최대 4,000 자). 서버는 INSTALLER_ERROR 로 닫고 화면 문장 "설치 프로그램이 오류로 멈췄습니다. 서버의 설치 로그를 확인해야 합니다.", 단계 이름과 로그 끝은 원장 meta <code>installerLog</code>.</li>
+            <li>R3 서버 상세 카드에 설치 결과(설치 OS · 커널 · 호스트명 · 루트 디스크 대조 · 대상 서버 대조).</li>
+            <li>R4 설치된 서버에 게스트 토큰이 남지 않게: 설정 사본 삭제, 다른 설치 로그의 평문 토큰 가림.</li>
+          </ul>
+          <p><b>만든 것</b> : <code>UbuntuInstallReportRestController</code> · <code>UbuntuInstallCompletionService</code> · <code>LinuxInstallCompletionService</code> · <code>OsInstallErrorReportRequest</code> · <code>OsInstallLedger.failByInstaller</code> · 자원 <code>autoinstall/spv-install-failed.sh</code>, <code>osinstall.firstboot</code> 로 옮긴 <code>FirstBootReport</code> · <code>FirstBootReportAssets</code>, <code>LinuxInstallCompletionRequest</code>(이름 바꿈).</p>
+        </div>
+
+        <div class="card">
+          <h4>c-6 Ubuntu OS 설정</h4>
+          <p><b>Ubuntu 정의서에도 OS 설정 단계(서비스 · 추가 패키지 · 사용자 스크립트)를 두고, RHEL 의 판정 · 원장 · 닫기 규칙을 그대로 쓴다. SELinux 는 RHEL 에만 있다.</b></p>
+          <p>상세 요구사항</p>
+          <ul>
+            <li>R1 정의서 폼: OS 설치에서 Ubuntu 를 고르면 OS 설정 카드에 SELinux 칸이 없다. Windows 는 계속 잠금("OS 설정은 RHEL 계열과 Ubuntu 를 설치할 때만 쓸 수 있습니다.").</li>
+            <li>R2 적용: autoinstall <code>packages: [...]</code>(비면 키 없음), late-commands 의 <code>systemctl enable|disable</code>, 스크립트는 <code>/target/etc/spv/scripts/N.sh</code> 로 써서 차례로 실행하고 <code>/root/spv-script-N.log</code> · 종료 코드 파일을 남긴다.</li>
+            <li>R3 판정: 첫 부팅 보고의 관측(패키지는 dpkg-query)으로 <code>OsSettingVerdict</code> 를 그대로 쓰고 OS 설정 단계를 닫는다.</li>
+            <li>R4 화면: 정의서 상세 · 서버 상세 OS 설정 패널에 SELinux 항목이 없다.</li>
+          </ul>
+          <p><b>만든 것</b> : <code>LinuxOSSettingRequest</code>(추상) · <code>UbuntuOSSettingRequest</code> · <code>LinuxOSSettingFamilyInspector</code>(추상) 와 하위 둘, <code>osinstall.ossetting</code> 으로 옮긴 판정 묶음(<code>OsSettingPlan</code> 의 SELinux 는 <code>Optional</code>, <code>OsSettingCloser</code>), <code>UbuntuInstallationResolutionProvider.osSettingFor</code>, <code>UserScript.logPathOf</code>.</p>
+        </div>
+      </div>
+    </details>
+
+    <!-- ===== §4 샌드박스에서 볼 것 ===== -->
+    <details class="section" id="s4" open>
+      <summary>§4. 샌드박스에서 볼 것</summary>
+      <div class="body">
+        <p>샌드박스 u9(<code>http://localhost:7808</code>, 로그인 정보는 이 문서에 적지 않는다)에 c-6 까지 반영한 jar 가 떠 있다. 게스트 쪽 동작은 하네스(<code>scripts/mock-guest/ubuntu-install-cycle.sh</code>, 머리 주석에 모드와 env)로 재연한다. 아래는 이번 구간이 바꾼 것 가운데 사람이 화면에서 판단해야 하는 것과 회귀 위험이 큰 것을 우선순위로 고른 목록이다.</p>
+
+        <ul class="check-list" data-storage="E4-1-c-c2c6-sandbox">
+          <li><label><input type="checkbox" data-key="v1"> <span><span class="chip force">높음</span> <b>정의서 작성 → [+ OS 설치] Ubuntu 24.04 → [+ OS 설정]</b> : SELinux 칸이 없다. OS 설치의 OS 를 Rocky 로 바꾸면 SELinux 칸이 나타나고 다시 Ubuntu 로 바꾸면 사라진다. 저장 뒤 상세 표에 SELinux 행이 없다. 왜(위험): 칸 표시와 저장 요청을 서버 <code>OSFamily</code> 판정을 따르도록 고친 자리다(§5 F-1 · F-2, 세션 재검증 R7 ~ R12 통과).</span></label></li>
+          <li><label><input type="checkbox" data-key="v2"> <span><span class="chip force">높음</span> <b>같은 정의서를 수정 화면으로 다시 열어 저장</b> : 서비스 · 패키지 · 스크립트 값이 그대로이고 SELinux 없이 저장된다. 왜(위험): 수정 경로의 채움 · 수집 코드는 CP5 에서 덜 밟았다.</span></label></li>
+          <li><label><input type="checkbox" data-key="v3"> <span><span class="chip force">높음</span> <b>Ubuntu OS 설치 패널</b> : 빈 호스트명 메시지 한 줄, 'OpenSSH 서버 설치' 를 끄면 '비밀번호 로그인 허용' 이 비활성 + 곁 글자 사유. 1024 이상에서 두 상자가 한 줄로 붙는 배치가 괜찮은지 판단. 왜(위험): 종속 관계 표시는 디자인 판단(c-4 O-5)으로 남아 있다.</span></label></li>
+          <li><label><input type="checkbox" data-key="v4"> <span><span class="chip force">높음</span> <b>할당 → 개시 → 하네스 <code>serve</code> 로 OS 설치 서빙 → <code>complete</code>(OS 설정 관측 포함)</b> : 서버 상세 OS 설치 카드의 설치 결과 표와 OS 설정 패널(SELinux 없는 항목). 왜(위험): 이번 구간의 종단 흐름이다.</span></label></li>
+          <li><label><input type="checkbox" data-key="v5"> <span><span class="chip force">높음</span> <b>하네스 <code>failed</code></b> : 개요 경보가 한두 줄 화면 문장이고 영문 로그가 없다. OS 설치 패널 · 세부 단계 사유 칸도 같다. 이 문장만으로 다음 할 일을 알 수 있는지 판단. 왜(위험): 로그는 원장에만 있고 화면 표시는 후속 후보다.</span></label></li>
+          <li><label><input type="checkbox" data-key="v6"> <span><span class="chip force">높음</span> <b>RHEL 회귀</b> : Rocky 정의서 OS 설정의 SELinux 칸 · 저장 · 상세 행, <code>rhel-install-cycle.sh … complete</code> 뒤 RHEL 카드. 왜(위험): 설치기 · 완료 처리 · OS 설정 판정을 모두 공통 기반으로 옮겼다.</span></label></li>
+          <li><label><input type="checkbox" data-key="v7"> <span><span class="chip opt">보통</span> <b>OS 등록</b> : Ubuntu 22.04 · 24.04 를 고르면 버전 칸 미리 채움, 24.10 을 넣으면 새 거절 문장. 왜(위험): c-2 CP5 에서 고친 자리.</span></label></li>
+          <li><label><input type="checkbox" data-key="v8"> <span><span class="chip opt">보통</span> <b>정의서 작성의 ISO 정보 표</b> : Ubuntu ISO 면 '설치 환경' · '패키지 그룹' 행이 없고 Rocky ISO 면 있다.</span></label></li>
+          <li><label><input type="checkbox" data-key="v9"> <span><span class="chip opt">보통</span> <b>옛 Ubuntu 정의서(데이터로만 존재)를 할당 · 개시</b> : 개시가 통과하고 OS 설치 단계에서 HOLD, 사유가 OS 설치 패널에만 보인다. 왜(위험): §6 후속 후보 1 을 정할 때 직접 보는 것이 판단에 낫다.</span></label></li>
+          <li><label><input type="checkbox" data-key="v10"> <span><span class="chip opt">보통</span> <b>24.04 OS 아래 22.04 ISO 를 고른 정의서</b> : 첫 /boot 에서 판 불일치 실패 문장. 왜(위험): ISO 등록 단 대조(후속 후보 3)를 정할 근거.</span></label></li>
+          <li><label><input type="checkbox" data-key="v11"> <span><span class="chip opt">보통</span> <b>'OS 설정' 이름</b> : 정의서 카드 제목 · 단계 고르기 · 재시도 차단 문구에 'OS 후처리' 가 남지 않았다.</span></label></li>
+        </ul>
+
+        <div class="callout"><b>샌드박스로 볼 수 없는 것</b>(실기 T3, <code>docs/T3-checklist.md</code>) : casper 가 ISO 를 RAM 에 받고 seed 를 읽는지, early-commands 가 고친 설정을 설치 프로그램이 다시 읽는지, error-commands 실제 실행 시점과 curl 유무, <code>packages</code> 가 미러에서 받는지, late-commands 의 서비스 · 스크립트 적용, dpkg-query 관측, 설치된 서버의 토큰 잔류(평문 · base64). CP7 실기 일괄에서 본다.</div>
+      </div>
+    </details>
+
+    <!-- ===== §5 CP4 검증 결과 ===== -->
+    <details class="section" id="s5" open>
+      <summary>§5. CP4 검증 결과</summary>
+      <div class="body">
+        <p>무중단 지시로 CP4 사용자 검수는 생략했다. 각 단계는 CP4 시점에 전체 테스트(코딩 규약 검사 CH11 과 디자인 규약 검사 포함) green 을 확인하고 넘어갔다. 이 절의 판정은 이번 종합 보고를 쓰며 작업 트리의 diff 를 CLAUDE.md 세 기준(다형성 · 기존 코드 재사용 · Primitive Obsession 금지)으로 다시 본 결과다. 기계 검사는 이 세 기준을 대부분 판단하지 못하므로(CLAUDE.md 'CH11' 절) 판단 결과를 따로 적는다.</p>
+
+        <h4>표 A. 단계별 판정</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>단계</th><th>CP4 테스트</th><th>다형성</th><th>재사용</th><th>원시 값</th><th>판정</th></tr></thead>
+          <tbody>
+            <tr><td>c-2</td><td>4,182 통과</td><td>충족: 버전 규칙이 상수별 메서드(<code>UBUNTU_LTS</code>), ISO 대조가 규칙에 위임</td><td>충족: S23-1 카탈로그 방식 그대로</td><td>충족: 판 값은 <code>OsMajorVersion</code> VO + 규칙, OpenSSH 는 이름 있는 필드</td><td><span class="chip new">충족</span></td></tr>
+            <tr><td>c-3</td><td>4,195 통과</td><td>충족: 해석 SPI + 순수 렌더러</td><td>충족: 공용 재료 7 개 이동, kickstart 골든 바이트 그대로</td><td>부분: 디스크 · 사용자 · 파티션은 VO, 미러 주소 · instance-id 는 문자열(RHEL <code>KickstartRuntime.installSourceUrl</code> 과 같은 꼴)</td><td><span class="chip mod">대체로 충족</span> (F-5)</td></tr>
+            <tr><td>c-4</td><td>4,203 통과</td><td>충족: 템플릿 메서드 <code>LinuxTreeInstaller</code>, 해석 결과 · 디스크 선택은 sealed 타입 + 패턴 매칭</td><td>충족: RHEL 흐름 · 카드 · 하네스 공통화</td><td>부분: 호스트명 · 시간대 문자열(RHEL 과 같은 꼴)</td><td><span class="chip mod">대체로 충족</span> (F-5, F-3 은 수정 완료)</td></tr>
+            <tr><td>c-5</td><td>c-6 과 이어서 4,221 통과</td><td>충족: 완료 처리 공통 기반 + 계열 하위, 실패 사유는 enum 상수</td><td>충족: 보고 스크립트 · 계약 · 처리 한 벌, 오류 보고도 기존 서비스에 메서드 하나</td><td>충족: 게스트가 보내는 단계 이름 · 로그 끝은 경계 DTO 문자열</td><td><span class="chip new">충족</span></td></tr>
+            <tr><td>c-6</td><td>4,221 → CP5 수정 뒤 4,222</td><td>수정 뒤 충족: 계약 추상 + 판별자 맵, 잠금 · 표 표시 · SELinux 칸이 모두 <code>OSFamily</code> 판정. 점검 때는 화면 두 곳이 계열 이름 문자열 비교였다(F-1 · F-2)</td><td>충족: 판정 · 원장 · 닫기 이동, 보고 스크립트 한 벌</td><td>충족: SELinux 는 <code>Optional&lt;SelinuxMode&gt;</code></td><td><span class="chip mod">대체로 충족</span> (F-4, F-1 · F-2 는 수정 완료)</td></tr>
+          </tbody>
+        </table></div>
+
+        <h4>공통 사실</h4>
+        <ul>
+          <li>CH11 기준선 1,082 줄 변화 없음(새 위반을 기준선에 더하지 않았다).</li>
+          <li>새 예외 클래스 0.</li>
+          <li>전체 테스트 4,225 건 실패 0 · 건너뜀 8(F-1 ~ F-3 수정과 테스트 3 건 추가 뒤, 점검 때는 4,222 건).</li>
+        </ul>
+
+        <h4>표 B. 발견</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>ID</th><th>단계</th><th>자리</th><th>무엇이 기준에 어긋나는가</th><th>처리</th><th>크기</th></tr></thead>
+          <tbody>
+            <tr><td><span class="chip force">F-1</span></td><td>c-6</td><td><code>templates/fragments/provisioning/setting-process-cards.html</code> OS 설정 블록</td><td>'OS 설정을 표시할 계열' 판정을 <code>OSFamily.osSettingSupported</code>(이미 있는 SSOT) 대신 <code>'RHEL_BASED' or 'DEBIAN_BASED'</code> 문자열 비교로 다시 적었다. 기존 <code>th:switch</code> 에 계열 줄을 늘린 꼴이고, 새 리눅스 계열에서 저장은 되는데 상세가 "아직 지원되지 않습니다" 로 갈라진다. <code>docs/dev/maintenance-points.md</code> 새 계열 절에도 이 자리가 없다</td><td><span class="chip new">수정 완료</span> 표 표시를 <code>osSettingSupported</code> 로 읽는다. <code>maintenance-points.md</code> 새 계열 절에 자리를 적었다</td><td>작음</td></tr>
+            <tr><td><span class="chip force">F-2</span></td><td>c-6</td><td>같은 템플릿의 SELinux 행 <code>th:if</code>, <code>static/provisioning/setting-form.js</code> 의 <code>installOsFamily() === 'RHEL_BASED'</code> 두 곳</td><td>'SELinux 가 있는 계열' 이라는 뜻이 <code>OSFamily</code> 에 없고 화면 두 곳에 문자열로 흩어졌다. JS 파일 전체가 계열 문자열 비교 관례이지만 관례가 규칙 위반을 정당화하지 않는다</td><td><span class="chip new">수정 완료</span> <code>OSFamily.isSelinuxManaged</code>(RHEL 상수만 재정의)를 상세 행이 읽고, 폼은 <code>data-selinux-families</code> 로 받아 칸 노출과 <code>selinuxMode</code> 전송을 정한다(<code>osSettingFamilies</code> 와 같은 방식)</td><td>작음</td></tr>
+            <tr><td><span class="chip force">F-3</span></td><td>c-4</td><td><code>templates/provisioning/setting-new.html</code> ISO 정보 표 두 행</td><td>CP5 O-4 수정을 <code>os.osFamily.name() == 'RHEL_BASED'</code> 문자열 비교로 했다</td><td><span class="chip new">수정 완료</span> <code>OSFamily.isCompsSelectable</code>(RHEL 상수만 재정의)을 두 행이 읽는다. 값 유무로 가리면 설치 환경이 빈 RHEL ISO 의 행이 사라지므로 계열 판정으로 했다</td><td>작음</td></tr>
+            <tr><td>F-4</td><td>c-6</td><td><code>LinuxInstallCompletionService</code> 생성자</td><td>OS 설정 계획 공급을 <code>Function&lt;UUID, Optional&lt;OsSettingPlan&gt;&gt;</code> 로 받는다. RHEL · Ubuntu 공급자가 같은 <code>osSettingFor</code> 를 가지므로 공통 인터페이스가 더 분명하다</td><td>경미. 동작 · 테스트 문제 없음, 다음에 손댈 때</td><td>작음</td></tr>
+            <tr><td>F-5</td><td>c-3 · c-4</td><td><code>UbuntuInstallTarget</code> · <code>AutoinstallRuntime</code> · <code>UbuntuInstallProperties</code></td><td>호스트명 · 시간대 · 미러 주소 · instance-id · 오류 보고 주소가 문자열이다. RHEL 대응 타입(<code>RhelInstallTarget.timezone</code>, <code>KickstartRuntime.installSourceUrl</code>)과 같은 꼴을 따랐고, 한 계열만 VO 로 바꾸면 두 계열이 어긋나 새 VO 를 만들지 않았다. 엄밀히는 Primitive Obsession 금지에 걸리는 기존 꼴을 넓힌 것이다</td><td>두 계열을 함께 정비하는 후속 후보</td><td>중간</td></tr>
+            <tr><td>F-7</td><td>c-6</td><td><code>static/provisioning/setting-form.js</code> <code>installOsFamily</code></td><td>F-2 를 고치다 찾았다. c-6 이 같은 범위에 같은 이름 함수를 하나 더 선언해 원래 함수를 덮었다. 미선택일 때 <code>''</code> 대신 <code>null</code> 을 돌려줄 뿐이라 화면에 드러나지 않았지만 중복 금지에 어긋난다</td><td><span class="chip new">수정 완료</span> c-6 쪽 선언을 지우고 원래 함수 하나만 남겼다</td><td>작음</td></tr>
+            <tr><td>F-6</td><td>c-6</td><td><code>OsSettingLedger</code> 원장 표지</td><td>Ubuntu 기록도 <code>rhel-first-boot</code> 표지를 쓴다(c-6 O-2, 의도적 유지). 이름이 오해를 부른다</td><td>기록만</td><td>-</td></tr>
+          </tbody>
+        </table></div>
+
+        <h4>F-1 ~ F-3 수정과 재검증 (2026-12-07)</h4>
+        <p>F-1 ~ F-3 은 CLAUDE.md 의 '조건분기 확장 금지' 와 'UI 판정과 서버 판정의 SSOT 공유' 에 어긋나는 새 코드여서 사용자 지시로 커밋 전에 고쳤다. 판정 출처만 바꿨으므로 화면 동작은 그대로여야 한다. 그래서 테스트와 화면 재검증은 '전과 같은가' 를 본다.</p>
+        <ul>
+          <li>판정 자리: <code>OSFamily</code> 에 상수별 메서드 둘(<code>isSelinuxManaged</code> · <code>isCompsSelectable</code>)을 두고 RHEL 상수만 재정의했다. 생성자 boolean 을 더하면 인자 넷 중 셋이 이름 없는 <code>true</code> 가 되어 읽히지 않으므로 이 꼴을 골랐다.</li>
+          <li>테스트 3 건 추가: 계열별 판정 값(<code>OsSettingContractTest</code>), Ubuntu OS 설정 상세 카드에 SELinux 행이 없고 RHEL 에는 있음(<code>SettingControllerViewTest</code>), Ubuntu ISO 상세에 설치 환경 · 패키지 그룹 행이 없음(<code>SettingControllerOsSelectViewTest</code>).</li>
+          <li>화면 재검증 R7 ~ R15(샌드박스 u9, 스크린샷 20 장)는 아래 표와 같다. 실패 · 결함 0.</li>
+        </ul>
+        <div class="table-scroll"><table>
+          <thead><tr><th>ID</th><th>본 것</th><th>결과</th></tr></thead>
+          <tbody>
+            <tr><td>R7 · R8</td><td>작성 폼 OS 설치를 Ubuntu → Rocky → Ubuntu 로 바꿀 때 OS 설정 카드의 SELinux 칸</td><td><span class="chip new">통과</span> Ubuntu 에서 없고 Rocky 에서 나타남, 되돌리면 다시 사라짐</td></tr>
+            <tr><td>R9 · R10</td><td>Ubuntu 정의서 저장 요청 본문과 상세 카드</td><td><span class="chip new">통과</span> 201, 본문에 <code>selinuxMode</code> 없음, 상세는 리눅스 공통 표만</td></tr>
+            <tr><td>R11 · R12</td><td>Rocky 정의서 저장 · 상세, 두 정의서의 수정 폼</td><td><span class="chip new">통과</span> Rocky 는 permissive 유지, Ubuntu 수정 폼에 칸 없음</td></tr>
+            <tr><td>R13</td><td>ISO 고르기 창의 ISO 상세</td><td><span class="chip new">통과</span> 설치 환경 · 패키지 그룹 행이 Rocky 에만</td></tr>
+            <tr><td>R14</td><td>F-7 회귀: OS 미선택 안내, Windows 선택 때 잠금 사유와 계열 블록</td><td><span class="chip new">통과</span> 전과 같음, 콘솔 오류 0(Windows 는 막힌 선택지라 값을 강제로 넣어 봄)</td></tr>
+            <tr><td>R15</td><td>design-audit 1440 · 1024 · 360</td><td><span class="chip new">새 위반 0</span> 빈 구분선 3 줄은 c-6 에도 있던 기존 패턴</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- ===== §6 이후 단계 ===== -->
+    <details class="section" id="s6" open>
+      <summary>§6. 이후 단계</summary>
+      <div class="body">
+        <h4>6-1 사용자 결정</h4>
+        <ul class="check-list" data-storage="E4-1-c-c2c6-decisions">
+          <li><label><input type="checkbox" data-key="d1"> <span>1. 커밋 · push: c-2 ~ c-6 변경을 캠페인 PR #138 에 이어 붙일지(지시 대기).</span></label></li>
+          <li><label><input type="checkbox" data-key="d2"> <span>2. §5 F-1 ~ F-3 수정: 2026-12-07 사용자 지시로 고쳤다(재검증 R7 ~ R15 통과). 남은 결정 아님.</span></label></li>
+          <li><label><input type="checkbox" data-key="d3"> <span>3. 후속 후보를 단계로 등록할지(아래 6-2 표의 '후보' 행). 특히 1 번(개시 전 준비도)은 Windows · RHEL 개시 정책도 바뀌는 결정이다.</span></label></li>
+          <li><label><input type="checkbox" data-key="d4"> <span>4. 배포 때: 점검 SQL ① ② ③ 결과에 따른 처리, 사내 Ubuntu 미러 주소, 옛 <code>UBUNTU</code> 상수 제거 시점(<code>docs/deploy/pending/E4-1-c.md</code> '사용자 결정').</span></label></li>
+        </ul>
+
+        <h4>6-2 세션별 할 일</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>세션</th><th>할 일</th><th>근거</th><th>시점</th></tr></thead>
+          <tbody>
+            <tr><td>UE</td><td>CP7 실기 일괄: c-1 ~ c-6 와 T3 Ubuntu 항목(설치 매체 서빙 · 설치기 체인과 seed · 첫 부팅 보고 · 설치 오류 보고 · OS 설정 ① ~ ④)</td><td>E 단계 CP7 은 실기 일괄</td><td>실기 일정</td></tr>
+            <tr><td>UE</td><td>RHEL <code>%onerror</code> 를 같은 오류 창구(<code>reportInstallerError</code>)에 잇는 새 단계(E4-1-b 아래)</td><td>토론 Q10</td><td>Ubuntu 뒤</td></tr>
+            <tr><td>UE · 후보 1</td><td>옛 정의서를 고르기 창 · 개시 버튼에서 미리 막거나 OS 설치 준비도 사유를 보임</td><td>c-4 D9 전제 오류, O-1 · O-3</td><td>사용자 판단 뒤</td></tr>
+            <tr><td>UE · 후보 2</td><td>세부 단계 사유 칸의 내부 표지(<code>rhel-install</code> · <code>ubuntu-install</code>)를 화면 이름으로</td><td>c-4 O-2, CLAUDE.md 화면 문구</td><td>사용자 판단 뒤</td></tr>
+            <tr><td>UE · 후보 3</td><td>ISO 등록 때 OS 판과 ISO 판 대조</td><td>c-2 Q21, c-4 O-6, 패치 'OS 메이저버전 상세화' 와 묶음</td><td>사용자 판단 뒤(자원 등록 소관이라 M 세션 몫일 수 있음, 앵커가 배정)</td></tr>
+            <tr><td>UE · 후보 4</td><td>설치 로그 끝을 화면에서 보기</td><td>c-5 D6</td><td>사용자 판단 뒤</td></tr>
+            <tr><td>UE · 후보 5</td><td>앱 요청 로그가 서빙 토큰이 든 경로를 가리지 않고 남김(RHEL 도 같음)</td><td>c-5 범위 밖 관찰</td><td>사용자 판단 뒤</td></tr>
+            <tr><td>UE · 후보 6</td><td>설치 목표 원시 값 VO 정비(두 계열 함께)</td><td>§5 F-5</td><td>사용자 판단 뒤</td></tr>
+            <tr><td>UE · 후보 7</td><td>오류 보고 스크립트가 토큰을 명령 인자로 받음</td><td>c-5 O-4</td><td>T3 에서 노출 확인 뒤</td></tr>
+            <tr><td>UE</td><td>옛 <code>UBUNTU</code> 상수 · ENUM 값 제거</td><td>c-2 Q20</td><td>배포 뒤 점검 SQL 0 확인 후</td></tr>
+            <tr><td>앵커</td><td>PR #138 병합(CP7 뒤), dev 병합</td><td>통합은 앵커 몫</td><td>CP7 뒤</td></tr>
+            <tr><td>앵커</td><td>DDL <code>ddl/E4-1-c-2_ubuntu_catalog.sql</code> 운영 적용. S23-1 DDL 뒤, S23-1-a 보다 먼저</td><td>ENUM 순서(D4)</td><td>배포 때</td></tr>
+            <tr><td>앵커</td><td>S23-1-a SQL 의 ENUM 목록을 이 브랜치에서 고쳤다는 사실 확인(S23 쪽 파일)</td><td>D4</td><td>병합 때</td></tr>
+            <tr><td>앵커</td><td>env 4 종 배포 원장: <code>UBUNTU_INSTALL_MIRROR_URL</code> · <code>UBUNTU_INSTALL_TIMEOUT</code> · <code>UBUNTU_INSTALL_MAX_REENTRIES</code> · <code>UBUNTU_INSTALL_SWEEP_GRACE</code></td><td><code>docs/deploy/pending/E4-1-c.md</code></td><td>배포 때</td></tr>
+            <tr><td>앵커</td><td>점검 SQL ① ② ③ 운영 실행 뒤 결과를 사용자에게</td><td>같은 파일</td><td>배포 때</td></tr>
+            <tr><td>앵커</td><td>후보 3 의 담당 세션 배정</td><td>자원 등록 단</td><td>사용자 판단 뒤</td></tr>
+            <tr><td>디자인</td><td>화면 관찰 전달(이번 구간 마크업이 아닌 기존 화면):
+              <ul>
+                <li>준비도 행 안 경보 상자 아래 빈 구분선</li>
+                <li>사용자 안내 한 문장에 RHEL · Ubuntu 규칙이 함께</li>
+                <li>OpenSSH 두 상자 넓은 폭 한 줄 배치</li>
+                <li>세부 단계 표 머리 영문 "Step"</li>
+                <li>360 폭 OS 설정 서비스 표 '설정' 열 밀림 · 로그 경로 줄바꿈</li>
+                <li>OS 설정 패널의 enabled · disabled · installed 영문 표시</li>
+                <li>선택 불가 OS 옵션의 빈 묶음 머리 · 미지원 묶음 말풍선 잘림</li>
+                <li>Rocky 장면 line-scan 2 줄</li>
+                <li>상세 OS 설정 표의 빈 값 표기가 행마다 다름(서비스 지시 · 추가 패키지 '미지정', 추가 스크립트 '-')</li>
+              </ul></td><td>c-2 · c-4 · c-5 · c-6 report §8, F-1 ~ F-3 재검증 O-1</td><td>커밋 뒤</td></tr>
+            <tr><td>디자인</td><td>design-audit 스캐너에 절대 경로를 주면 저장소에 빈 디렉터리가 생기는 결함</td><td>c-5 O-5</td><td>커밋 뒤</td></tr>
+            <tr><td>디자인</td><td>화면 문구 원장 <code>docs/ui-copy/*.tsv</code> 의 'OS 후처리' 표기, c-2 의 새 OS 버전 거절 문장 · c-6 의 새 스크립트 안내 문장 검수</td><td>c-2 D7 · O-2, c-6 O-1</td><td>커밋 뒤</td></tr>
+            <tr><td>docs</td><td>매뉴얼의 'OS 후처리' → 'OS 설정', Ubuntu 22.04 · 24.04 설치 지원 · OpenSSH 항목 · Ubuntu OS 설정(SELinux 없음, 없는 패키지는 설치 중지) 반영, 운영자용 Ubuntu 미러 설정</td><td>c-2 D7, c-6 D4</td><td>병합 뒤</td></tr>
+          </tbody>
+        </table></div>
+
+        <h4>6-3 Notion</h4>
+        <p>c-2 ~ c-6 단계 페이지는 모두 'CP6 완료' 이고 plan · report 탭이 최신이다. 상위 E4-1-c 는 '진행 중' 이며 CP7 실기 통보 뒤 cp7-ship 으로 완료 처리한다.</p>
+      </div>
+    </details>
+
+  </main>
+</div>
+
+<script>
+  // ① ToC 클릭 → 해당 섹션 펼치고 부드럽게 스크롤
+  document.querySelectorAll('nav.toc a').forEach(a => {
+    a.addEventListener('click', e => {
+      const href = a.getAttribute('href');
+      if (!href || !href.startsWith('#')) return;
+      e.preventDefault();
+      const target = document.querySelector(href);
+      if (!target) return;
+      target.open = true;
+      window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - 108, behavior: 'smooth' });
+    });
+  });
+  // ② 전부 펴기 / 접기
+  document.getElementById('btn-expand').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = true));
+  document.getElementById('btn-collapse').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = false));
+  // ③ filter 입력 → 매칭 섹션만 표시 (.hidden 토글 + open)
+  document.getElementById('filter').addEventListener('input', e => {
+    const q = e.target.value.trim().toLowerCase();
+    document.querySelectorAll('details.section').forEach(d => {
+      if (!q) { d.classList.remove('hidden'); return; }
+      if (d.textContent.toLowerCase().includes(q)) { d.classList.remove('hidden'); d.open = true; }
+      else d.classList.add('hidden');
+    });
+  });
+  // ④ check-list localStorage 동기화 (+ .done 토글)
+  document.querySelectorAll('ul.check-list').forEach(ul => {
+    const key = ul.dataset.storage;
+    let stored = {};
+    try { stored = JSON.parse(localStorage.getItem(key) || '{}'); } catch (err) { stored = {}; }
+    ul.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      cb.checked = !!stored[cb.dataset.key];
+      cb.closest('label').classList.toggle('done', cb.checked);
+      cb.addEventListener('change', () => {
+        stored[cb.dataset.key] = cb.checked;
+        try { localStorage.setItem(key, JSON.stringify(stored)); } catch (err) { /* sandboxed iframe 에서 저장 불가 시 무시 */ }
+        cb.closest('label').classList.toggle('done', cb.checked);
+      });
+    });
+  });
+</script>
+</body>
+</html>

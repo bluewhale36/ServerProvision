@@ -1,6 +1,6 @@
 package com.example.serverprovision.execution.controller;
 
-import com.example.serverprovision.execution.dto.request.RhelInstallCompletionRequest;
+import com.example.serverprovision.execution.dto.request.LinuxInstallCompletionRequest;
 import com.example.serverprovision.execution.dto.response.OsInstallCompletionResponse;
 import com.example.serverprovision.execution.engine.rhel.RhelInstallCompletionService;
 import com.example.serverprovision.global.security.springsecurity.guest.GuestPrincipal;
@@ -28,7 +28,7 @@ public class RhelInstallReportRestController {
     @PostMapping("/complete")
     public OsInstallCompletionResponse complete(
             @CurrentGuest GuestPrincipal guest,
-            @Valid @RequestBody RhelInstallCompletionRequest request) {
+            @Valid @RequestBody LinuxInstallCompletionRequest request) {
         return completionService.complete(guest, request);
     }
 }

@@ -16,7 +16,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * OS_SETTING — {@link OSInstallationReferenceInspector} 와 동형: 공통(osMetadataId) 직접 +
+ * OS_SETTING — {@link OSInstallationReferenceInspector} 와 동형: 공통(osMetadataId 와 판별자 ↔ OS 계열 일치) 직접 +
  * 계열 고유는 {@link OSSettingFamilyInspector} 2단 맵 위임.
  */
 @Component
@@ -40,7 +40,7 @@ public class OSSettingReferenceInspector implements ProcessReferenceInspector {
     @Override
     public void validateReferences(AbstractProcessRequest process, ProcessValidationContext context) {
         OSSettingRequest request = (OSSettingRequest) process;
-        osMetadataChecker.requireEnabled(request.getOsMetadataId());
+        OsInstallTargetPolicy.requireFamilyMatches(request.osFamily(), osMetadataChecker.requireEnabled(request.getOsMetadataId()));
         OSSettingFamilyInspector family = familyInspectors.get(request.osFamily());
         if (family != null) {
             family.validateReferences(request);

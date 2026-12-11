@@ -69,7 +69,7 @@ class OSInstallationReferenceInspectorTest {
         return new UbuntuInstallationRequest(osMetadataId, 100L,
                 new TimezoneRequest("Asia/Seoul", true),
                 List.of(new PartitionRequest("/", FileSystem.EXT4, 0L, SizeUnit.GB, true)),
-                List.of(), "node-01", List.of());
+                List.of(), "node-01", null, null);
     }
 
     /** 유효한 ISO(선택 OS 소속·enabled) 스텁 — validate 의 ISO 가드 통과용. */

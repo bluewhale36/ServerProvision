@@ -251,7 +251,7 @@ class SettingRestControllerSaveFlowTest {
     }
 
     @Test
-    @DisplayName("POST — OS 설치·후처리의 대상 OS 불일치 → @AssertTrue 400 (UI 는 select 고정으로 1차 차단)")
+    @DisplayName("POST — OS 설치 · OS 설정의 대상 OS 불일치 → @AssertTrue 400 (UI 는 select 고정으로 1차 차단)")
     void create_osSelectionMismatch_returns400() throws Exception {
         String mismatch = """
                 {"name": "os 불일치", "processList": [
@@ -408,7 +408,7 @@ class SettingRestControllerSaveFlowTest {
     }
 
     @Test
-    @DisplayName("POST — OS_INSTALLATION/DEBIAN_BASED → 201 + Ubuntu concrete 필드 역직렬화")
+    @DisplayName("POST — OS_INSTALLATION/DEBIAN_BASED → 201 + Ubuntu 필드 역직렬화(E4-1-c-2: OpenSSH 두 항목, 옛 packages 키는 무시)")
     void create_ubuntuInstallation_returns201() throws Exception {
         given(commandService.create(any())).willReturn(saved(5L));
 
@@ -416,14 +416,16 @@ class SettingRestControllerSaveFlowTest {
                         .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
                         .content(body(withOsVolume("{\"type\": \"OS_INSTALLATION\", \"osFamily\": \"DEBIAN_BASED\","
                                 + LINUX_COMMON
-                                + ", \"hostname\": \"node-01\", \"packages\": [\"openssh-server\"]}"))))
+                                + ", \"hostname\": \"node-01\", \"installSshServer\": false, \"packages\": [\"openssh-server\"]}"))))
                 .andExpect(status().isCreated());
 
         ArgumentCaptor<SettingSaveRequest> captor = ArgumentCaptor.forClass(SettingSaveRequest.class);
         verify(commandService).create(captor.capture());
         assertThat(captor.getValue().processList().get(0)).isInstanceOfSatisfying(UbuntuInstallationRequest.class, ubuntu -> {
             assertThat(ubuntu.getHostname()).isEqualTo("node-01");
-            assertThat(ubuntu.getPackages()).containsExactly("openssh-server");
+            assertThat(ubuntu.isInstallSshServer()).isFalse();
+            assertThat(ubuntu.isAllowSshPassword()).isTrue();   // 빠진 항목은 기본 켬
+            assertThat(ubuntu.sshPasswordLoginOpen()).isFalse();
         });
     }
 
@@ -454,9 +456,114 @@ class SettingRestControllerSaveFlowTest {
         });
     }
 
-    /** E4-1-b-7 — OS 후처리는 RHEL 설치(와 그 선행인 RAID 구성)가 있어야 저장된다. */
+    /** E4-1-b-7 — OS 설정은 RHEL 설치(와 그 선행인 RAID 구성)가 있어야 저장된다. */
     private static final String RHEL_INSTALL_WITH_RAID = withOsVolume("{\"type\": \"OS_INSTALLATION\", \"osFamily\": \"RHEL_BASED\","
             + LINUX_COMMON + ", \"environmentId\": 1, \"packageGroupIds\": [], \"isKDumpEnabled\": false, \"allowSshRoot\": null}");
+
+    /** E4-1-c-6 — Ubuntu 설치 + Ubuntu OS 설정(SELinux 없음)은 저장된다. 판별자 DEBIAN_BASED 가 Ubuntu 계약으로 풀린다. */
+    @Test
+    @DisplayName("E4-1-c-6 POST — Ubuntu 설치 + Ubuntu OS 설정 → 201, OS 설정은 UbuntuOSSettingRequest(서비스 · 패키지 · 스크립트)")
+    void create_ubuntuOsSetting_returns201() throws Exception {
+        given(commandService.create(any())).willReturn(saved(7L));
+        String ubuntuInstall = withOsVolume("{\"type\": \"OS_INSTALLATION\", \"osFamily\": \"DEBIAN_BASED\","
+                + LINUX_COMMON + ", \"hostname\": \"node-01\"}");
+
+        mvc.perform(post("/provisioning/setting")
+                        .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
+                        .content(body("""
+                                {"type": "OS_SETTING", "osFamily": "DEBIAN_BASED", "osMetadataId": 1,
+                                 "services": [{"name": "chronyd"}], "additionalPackages": ["vim"],
+                                 "scripts": [{"fileName": "init.sh", "content": "echo a"}]},
+                                """ + ubuntuInstall)))
+                .andExpect(status().isCreated());
+
+        ArgumentCaptor<SettingSaveRequest> captor = ArgumentCaptor.forClass(SettingSaveRequest.class);
+        verify(commandService).create(captor.capture());
+        assertThat(captor.getValue().processList().get(0)).isInstanceOfSatisfying(
+                com.example.serverprovision.provisioning.setting.dto.request.UbuntuOSSettingRequest.class, os -> {
+                    assertThat(os.getServices().get(0).action()).isEqualTo(ServiceAction.ENABLE);
+                    assertThat(os.getAdditionalPackages()).containsExactly("vim");
+                    assertThat(os.getScripts()).hasSize(1);
+                });
+    }
+
+    @Test
+    @DisplayName("교차 검증 CV-5 — 서비스 · 패키지 개수와 이름 길이가 첫 부팅 보고 계약과 같은 상한을 넘으면 400(Layer A)")
+    void create_osSettingOverReportLimits_returns400() throws Exception {
+        String ubuntuInstall = withOsVolume("{\"type\": \"OS_INSTALLATION\", \"osFamily\": \"DEBIAN_BASED\","
+                + LINUX_COMMON + ", \"hostname\": \"node-01\"}");
+        int over = com.example.serverprovision.provisioning.setting.dto.request.LinuxOSSettingRequest.MAX_SERVICES + 1;
+        String services = java.util.stream.IntStream.range(0, over)
+                .mapToObj(i -> "{\"name\": \"svc" + i + "\"}").collect(java.util.stream.Collectors.joining(","));
+        String longPackage = "p".repeat(com.example.serverprovision.provisioning.setting.dto.request.LinuxOSSettingRequest.MAX_NAME_LENGTH + 1);
+
+        mvc.perform(post("/provisioning/setting")
+                        .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
+                        .content(body("{\"type\": \"OS_SETTING\", \"osFamily\": \"DEBIAN_BASED\", \"osMetadataId\": 1,"
+                                + " \"services\": [" + services + "], \"additionalPackages\": [\"" + longPackage + "\"], \"scripts\": []},"
+                                + ubuntuInstall)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[?(@.field == 'processList[0].services')].message")
+                        .value("서비스 지시는 200 개까지 넣을 수 있습니다."))
+                .andExpect(jsonPath("$.fieldErrors[?(@.field =~ /processList\\[0\\]\\.additionalPackages.*/)]").exists());
+        verify(commandService, org.mockito.Mockito.never()).create(any());
+    }
+
+    @Test
+    @DisplayName("교차 검증 CV-5 — 같은 서비스에 지시 둘(신규 예외 InvalidServiceDirectiveException) → 400 + fieldErrors[services]")
+    void create_duplicateService_returns400_fieldBound() throws Exception {
+        given(commandService.create(any())).willThrow(
+                com.example.serverprovision.provisioning.setting.exception.InvalidServiceDirectiveException.duplicateName("ssh"));
+
+        mvc.perform(post("/provisioning/setting")
+                        .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
+                        .content(body(ANY_VALID_STEP)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[?(@.field == 'services')].message")
+                        .value("서비스(ssh)가 두 번 있습니다. 같은 서비스는 켜기나 끄기 중 하나만 정해야 합니다."));
+    }
+
+    @Test
+    @DisplayName("교차 검증 CV-5 — 사용자 이름 중복 · root 이름 → 400 fieldErrors[users], 마운트 포인트 중복 → 400 fieldErrors[partitions]")
+    void create_duplicateAccountOrMount_returns400_fieldBound() throws Exception {
+        String anyBody = body(ANY_VALID_STEP);
+        given(commandService.create(any()))
+                .willThrow(com.example.serverprovision.provisioning.setting.exception.InvalidUserAccessException.duplicateUsername("ops"))
+                .willThrow(com.example.serverprovision.provisioning.setting.exception.InvalidUserAccessException.reservedUsername("root"))
+                .willThrow(com.example.serverprovision.provisioning.setting.exception.InvalidPartitionException.duplicateMountPoint("/"));
+
+        mvc.perform(post("/provisioning/setting").contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON).content(anyBody))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[?(@.field == 'users')].message").value("사용자 이름(ops)이 두 번 있습니다. 사용자 이름은 겹치지 않아야 합니다."));
+        mvc.perform(post("/provisioning/setting").contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON).content(anyBody))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[?(@.field == 'users')]").exists());
+        mvc.perform(post("/provisioning/setting").contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON).content(anyBody))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[?(@.field == 'partitions')]").exists());
+    }
+
+    @Test
+    @DisplayName("교차 검증 CV-4 — OS 설정 판별자와 OS 계열 불일치(RHEL 설치 + Debian OS 설정, 그 반대) → OS 설치와 같은 400 fieldErrors[osMetadataId]")
+    void create_osSettingFamilyMismatch_returns400() throws Exception {
+        given(commandService.create(any())).willThrow(new com.example.serverprovision.provisioning.setting.exception.UnsupportedOsInstallTargetException(
+                com.example.serverprovision.provisioning.setting.service.reference.os.OsInstallTargetPolicy.FAMILY_MISMATCH_REASON));
+        String rhelInstall = withOsVolume("{\"type\": \"OS_INSTALLATION\", \"osFamily\": \"RHEL_BASED\","
+                + LINUX_COMMON + ", \"environmentId\": 6, \"packageGroupIds\": [], \"isKDumpEnabled\": true}");
+        String debianSetting = "{\"type\": \"OS_SETTING\", \"osFamily\": \"DEBIAN_BASED\", \"osMetadataId\": 1,"
+                + " \"services\": [], \"additionalPackages\": [], \"scripts\": []},";
+        String ubuntuInstall = withOsVolume("{\"type\": \"OS_INSTALLATION\", \"osFamily\": \"DEBIAN_BASED\","
+                + LINUX_COMMON + ", \"hostname\": \"node-01\"}");
+
+        for (String processes : List.of(debianSetting + rhelInstall, osSetting("[]") + "," + ubuntuInstall)) {
+            mvc.perform(post("/provisioning/setting")
+                            .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
+                            .content(body(processes)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.fieldErrors[?(@.field == 'osMetadataId')].message")
+                            .value(com.example.serverprovision.provisioning.setting.service.reference.os.OsInstallTargetPolicy.FAMILY_MISMATCH_REASON));
+        }
+    }
 
     private static String osSetting(String scripts) {
         return "{\"type\": \"OS_SETTING\", \"osFamily\": \"RHEL_BASED\", \"osMetadataId\": 1, \"selinuxMode\": \"enforcing\","
@@ -464,7 +571,7 @@ class SettingRestControllerSaveFlowTest {
     }
 
     @Test
-    @DisplayName("E4-1-b-7 POST — OS 설치 없이 OS 후처리만 → 400 + fieldErrors[osSettingSupported]")
+    @DisplayName("E4-1-b-7 POST — OS 설치 없이 OS 설정만 → 400 + fieldErrors[osSettingSupported]")
     void create_osSettingWithoutInstall_returns400() throws Exception {
         mvc.perform(post("/provisioning/setting")
                         .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
@@ -475,7 +582,7 @@ class SettingRestControllerSaveFlowTest {
     }
 
     @Test
-    @DisplayName("E4-1-b-7 POST — Windows 설치 + OS 후처리 → 400 + fieldErrors[osSettingSupported]")
+    @DisplayName("E4-1-b-7 POST — Windows 설치 + OS 설정 → 400 + fieldErrors[osSettingSupported]")
     void create_osSettingWithWindows_returns400() throws Exception {
         mvc.perform(post("/provisioning/setting")
                         .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)

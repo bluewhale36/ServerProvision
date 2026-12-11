@@ -5,6 +5,7 @@ import com.example.serverprovision.provisioning.setting.enums.FileSystem;
 import com.example.serverprovision.provisioning.setting.exception.InvalidPartitionException;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -22,9 +23,11 @@ import java.util.stream.Collectors;
  */
 public final class LinuxPartitionRules {
 
+    private static final String SWAP = "swap";
+
     private static final Map<String, Set<FileSystem>> FIXED_MOUNT_FS = Map.of(
             "/boot/efi", Set.of(FileSystem.EFI, FileSystem.FAT32),
-            "swap", Set.of(FileSystem.SWAP));
+            SWAP, Set.of(FileSystem.SWAP));
 
     /** 일반 마운트포인트에서 금지 — 고정 마운트 전용(EFI/SWAP/FAT32) + 리눅스 설치 불가(NTFS). */
     private static final Set<FileSystem> RESERVED_FS =
@@ -40,6 +43,7 @@ public final class LinuxPartitionRules {
     }
 
     public static void validate(List<PartitionRequest> partitions) {
+        validateDistinctMounts(partitions);
         validateMandatoryMounts(partitions);
         for (PartitionRequest partition : partitions) {
             Set<FileSystem> allowed = FIXED_MOUNT_FS.get(partition.getMountPoint());
@@ -56,6 +60,17 @@ public final class LinuxPartitionRules {
             }
         }
         validateSingleGrow(partitions);
+    }
+
+    /** 마운트포인트는 한 번씩 — swap 은 마운트 자리가 아니라 여럿이어도 겹치지 않는다. */
+    private static void validateDistinctMounts(List<PartitionRequest> partitions) {
+        Set<String> seen = new HashSet<>();
+        for (PartitionRequest partition : partitions) {
+            String mount = partition.getMountPoint();
+            if (!SWAP.equals(mount) && !seen.add(mount)) {
+                throw InvalidPartitionException.duplicateMountPoint(mount);
+            }
+        }
     }
 
     private static void validateMandatoryMounts(List<PartitionRequest> partitions) {

@@ -2,6 +2,7 @@ package com.example.serverprovision.execution.engine.boot;
 
 import com.example.serverprovision.execution.engine.phase.HoldTtlPolicy;
 import com.example.serverprovision.execution.engine.phase.PhaseExecutorRegistry;
+import com.example.serverprovision.execution.engine.phase.PhaseHaltCause;
 import com.example.serverprovision.execution.engine.phase.PhaseReadiness;
 import com.example.serverprovision.execution.engine.ProvisioningHistoryRecorder;
 import com.example.serverprovision.execution.entity.GuestServer;
@@ -82,6 +83,8 @@ public class PhaseEntryGate {
         provisioningHistoryRecorder.recordInstant(server, progress.getCurrentStep(), ProvisioningStatus.FAILED,
                 ProvisioningHistory.holdTtlMeta(readiness.wire(), holdTtlPolicy.ttl()), now);
         progress.markFailed(now);
+        // 대기 전 확보한 설치 트리 등은 게스트가 보고하지 않으므로 실행기가 지금 거둔다(수동 실패 전환과 같은 훅).
+        phaseExecutorRegistry.notifyHalted(server, progress, PhaseHaltCause.HOLD_EXPIRED, now);
         log.warn("[gate] {} — 자원 결손 대기 시한({}) 만료, 실패 전환 : step={}, 사유={}",
                 server.getId(), holdTtlPolicy.ttl(), progress.getCurrentStep(), readiness.wire());
     }

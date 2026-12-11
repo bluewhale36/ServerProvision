@@ -16,7 +16,7 @@ class SettingProcessTypeTest {
     }
 
     @Test
-    @DisplayName("OS 후처리 설정은 OS 설치를 선행으로 둔다(E4-1-b-7) — 연쇄로 RAID 구성까지 이어진다")
+    @DisplayName("OS 설정은 OS 설치를 선행으로 둔다(E4-1-b-7) — 연쇄로 RAID 구성까지 이어진다")
     void osSettingRequiresOsInstallation() {
         assertThat(SettingProcessType.OS_SETTING.requiredStep()).contains(SettingProcessType.OS_INSTALLATION);
         assertThat(SettingProcessType.OS_SETTING.isPaletteExposed()).isTrue();

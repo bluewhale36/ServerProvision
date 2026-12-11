@@ -27,7 +27,8 @@ import java.util.UUID;
 /**
  * 게스트의 OS 영역 RAID 볼륨을 찾는다(E4-1-a-6 · HF15-5, E4-1-b-4-2 에서 계열 공통으로 옮김). 실물 볼륨이 있으면 그대로 넘기고,
  * RAID 구성 단계가 아직 남아 실물이 없으면(실기 3호 F-1) 실패가 아니라 "구성 뒤 확정" 이다 — 계획({@code RaidPlanner}
- * 미리보기와 같은 산출)의 OS 영역을 근거로 {@link OsVolume.Deferred} 를 내고, 계획에도 OS 영역이 없을 때만 미리 막는다.
+ * 미리보기와 같은 산출)의 OS 영역을 근거로 {@link OsVolume.Deferred} 를 내고, 계획에 OS 영역이 없거나 OS 영역이 직결이면
+ * RAID 구성이 기존 볼륨을 지우기 전에 미리 막는다(직결은 RAID 뒤 실물 판정과 같은 사유).
  */
 @Slf4j
 @Component
@@ -81,15 +82,16 @@ public class OsVolumeLocator {
 
     private static OsVolume byPlanVolumes(RaidPlan plan) {
         Optional<String> osName = plan.volumes().stream()
-                .filter(v -> v.role() == PlannedVolumeRole.OS).map(v -> v.name()).findFirst()
-                .or(() -> plan.passthroughs().stream()
-                        .filter(p -> p.role() == PlannedVolumeRole.OS).map(p -> "단독 디스크 " + p.slot()).findFirst());
-        if (osName.isEmpty()) {
-            String why = plan.osAbsenceReason() == null ? "" : " (" + plan.osAbsenceReason() + ")";
-            return new OsVolume.Blocked("os volume missing in plan",
-                    "RAID 계획에 OS 영역 볼륨이 없습니다" + why + ": 정의서의 디스크 묶음 규칙에서 OS 영역을 지정해야 합니다");
+                .filter(v -> v.role() == PlannedVolumeRole.OS).map(v -> v.name()).findFirst();
+        if (osName.isPresent()) {
+            return new OsVolume.Deferred(AFTER_RAID + "(OS 영역 " + osName.get() + ")");
         }
-        return new OsVolume.Deferred(AFTER_RAID + "(OS 영역 " + osName.get() + ")");
+        if (plan.passthroughs().stream().anyMatch(p -> p.role() == PlannedVolumeRole.OS)) {
+            return OsVolume.Blocked.OS_PASSTHROUGH;
+        }
+        String why = plan.osAbsenceReason() == null ? "" : " (" + plan.osAbsenceReason() + ")";
+        return new OsVolume.Blocked("os volume missing in plan",
+                "RAID 계획에 OS 영역 볼륨이 없습니다" + why + ": 정의서의 디스크 묶음 규칙에서 OS 영역을 지정해야 합니다");
     }
 
     private RaidInventory inventoryOf(Optional<GuestServerDetail> detail) {

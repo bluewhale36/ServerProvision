@@ -10,12 +10,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 class OSNameTest {
 
     @Test
-    @DisplayName("지원 상수는 등록할 수 있고 미지원 상수 넷은 등록할 수 없다")
+    @DisplayName("지원 상수는 등록할 수 있고 미지원 상수 다섯은 등록할 수 없다")
     void registrable() {
         assertThat(OSName.registrableValues()).containsExactly(
                 OSName.ROCKY_LINUX_8, OSName.ROCKY_LINUX_9, OSName.ROCKY_LINUX_10,
                 OSName.RHEL_8, OSName.RHEL_9, OSName.RHEL_10,
-                OSName.WINDOWS_SERVER_2025, OSName.UBUNTU);
+                OSName.WINDOWS_SERVER_2025, OSName.UBUNTU_22_04, OSName.UBUNTU_24_04);
+        assertThat(OSName.UBUNTU.registrable()).isFalse();   // E4-1-c-2 판 상수로 대체
         assertThat(OSName.ROCKY_LINUX.registrable()).isFalse();
         assertThat(OSName.CENTOS.registrable()).isFalse();
         assertThat(OSName.WINDOWS.registrable()).isFalse();
@@ -29,6 +30,9 @@ class OSNameTest {
         assertThat(OSName.ROCKY_LINUX_9.getDisplayName()).isEqualTo("Rocky Linux");
         assertThat(OSName.RHEL_10.label()).isEqualTo("Red Hat Enterprise Linux 10");
         assertThat(OSName.WINDOWS_SERVER_2025.label()).isEqualTo("Windows Server 2025");
+        assertThat(OSName.UBUNTU_22_04.label()).isEqualTo("Ubuntu 22.04");
+        assertThat(OSName.UBUNTU_24_04.label()).isEqualTo("Ubuntu 24.04");
+        assertThat(OSName.UBUNTU_24_04.getDisplayName()).isEqualTo("Ubuntu");
         assertThat(OSName.UBUNTU.label()).isEqualTo("Ubuntu");
         assertThat(OSName.CENTOS.label()).isEqualTo("CentOS");
         assertThat(OSName.ROCKY_LINUX_9.getMajor()).isEqualTo(OsMajorVersion.of(9));
@@ -41,13 +45,13 @@ class OSNameTest {
         assertThat(OSName.ROCKY_LINUX_9.extractable()).isTrue();
         assertThat(OSName.RHEL_8.extractable()).isTrue();
         assertThat(OSName.WINDOWS_SERVER_2025.extractable()).isFalse();
-        assertThat(OSName.UBUNTU.extractable()).isFalse();
+        assertThat(OSName.UBUNTU_24_04.extractable()).isFalse();
         assertThat(OSName.ROCKY_LINUX.extractable()).isFalse();
         assertThat(OSName.CENTOS.extractable()).isFalse();
     }
 
     @Test
-    @DisplayName("버전 규칙: RHEL 계열은 메이저로 시작, Windows Server 2025 는 2025 그대로, Ubuntu 는 자유")
+    @DisplayName("버전 규칙: RHEL 계열은 메이저로 시작, Windows Server 2025 는 2025 그대로, Ubuntu 는 YY.04 판으로 시작, 옛 Ubuntu 는 자유")
     void acceptsVersion() {
         assertThat(OSName.ROCKY_LINUX_9.acceptsVersion("9.6")).isTrue();
         assertThat(OSName.ROCKY_LINUX_9.acceptsVersion("9")).isTrue();
@@ -57,7 +61,15 @@ class OSNameTest {
         assertThat(OSName.WINDOWS_SERVER_2025.acceptsVersion(" 2025 ")).isTrue();
         assertThat(OSName.WINDOWS_SERVER_2025.acceptsVersion("2022")).isFalse();
         assertThat(OSName.WINDOWS_SERVER_2025.acceptsVersion("2025.1")).isFalse();
-        assertThat(OSName.UBUNTU.acceptsVersion("24.04")).isTrue();
+        assertThat(OSName.UBUNTU_24_04.acceptsVersion("24.04")).isTrue();
+        assertThat(OSName.UBUNTU_24_04.acceptsVersion("24.04.5")).isTrue();
+        assertThat(OSName.UBUNTU_24_04.acceptsVersion(" 24.04.1 ")).isTrue();
+        assertThat(OSName.UBUNTU_24_04.acceptsVersion("24.10")).isFalse();
+        assertThat(OSName.UBUNTU_24_04.acceptsVersion("24.4")).isFalse();
+        assertThat(OSName.UBUNTU_24_04.acceptsVersion("24.045")).isFalse();
+        assertThat(OSName.UBUNTU_24_04.acceptsVersion("22.04.5")).isFalse();
+        assertThat(OSName.UBUNTU_22_04.acceptsVersion("22.04.5")).isTrue();
+        assertThat(OSName.UBUNTU.acceptsVersion("20.04")).isTrue();
     }
 
     @Test

@@ -2,6 +2,7 @@ package com.example.serverprovision.provisioning.setting.service.reference.os;
 
 import com.example.serverprovision.management.os.entity.OSMetadata;
 import com.example.serverprovision.provisioning.setting.enums.OSFamily;
+import com.example.serverprovision.provisioning.setting.exception.UnsupportedOsInstallTargetException;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -28,6 +29,16 @@ public class OsInstallTargetPolicy {
     public OsInstallTargetPolicy(List<OSInstallationFamilyInspector> inspectors) {
         this.inspectors = inspectors.stream()
                 .collect(Collectors.toUnmodifiableMap(OSInstallationFamilyInspector::family, Function.identity()));
+    }
+
+    /**
+     * 요청 판별자(계약의 계열)와 OS 의 등록 계열이 같아야 한다. 다르면 계열 검사기와 실행이 엉뚱한 계약을 읽는다. OS 설치와 OS 설정
+     * 검사기가 함께 쓰는 직접 POST 안전망이다(화면은 판별자를 고른 OS 로 정한다).
+     */
+    static void requireFamilyMatches(OSFamily discriminator, OSMetadata os) {
+        if (discriminator != OSFamily.of(os.getOsName())) {
+            throw new UnsupportedOsInstallTargetException(FAMILY_MISMATCH_REASON);
+        }
     }
 
     /** 설치 허용 판정 — 허용이면 {@code null}, 차단이면 사유 문장. */

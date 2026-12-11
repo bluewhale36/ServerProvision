@@ -1,4 +1,5 @@
 package com.example.serverprovision.execution.engine.rhel.kickstart;
+import com.example.serverprovision.execution.engine.osinstall.firstboot.FirstBootReportAssets;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -100,6 +101,20 @@ class SpvReportScriptTest {
     }
 
     @Test
+    @DisplayName("E4-1-c-5 CP5 O-3 Ubuntu 설치 기록: autoinstall 사본은 지우고 다른 설치 로그의 토큰은 가린다, 토큰 없는 로그는 그대로")
+    void ubuntuInstallerLogs_maskedOrRemoved() throws Exception {
+        write("var/log/installer/autoinstall-user-data", "late-commands: [echo " + TOKEN + "]\n");
+        write("var/log/installer/subiquity-server-debug.log", "running sh /tmp/spv-install-failed.sh x " + TOKEN + "\n");
+        write("var/log/installer/curtin-install.log", "nothing secret\n");
+
+        assertThat(run("report", "200").exit).isZero();
+
+        assertThat(root.resolve("var/log/installer/autoinstall-user-data")).doesNotExist();
+        assertThat(read("var/log/installer/subiquity-server-debug.log")).contains("REDACTED").doesNotContain(TOKEN);
+        assertThat(read("var/log/installer/curtin-install.log")).isEqualTo("nothing secret\n");
+    }
+
+    @Test
     @DisplayName("409 · 401 같은 서버 거절도 끝으로 보고 지운다")
     void rejection_removesEverything() throws Exception {
         assertThat(run("report", "409").out).contains("report finished with HTTP 409");
@@ -139,7 +154,7 @@ class SpvReportScriptTest {
     }
 
     @Test
-    @DisplayName("E4-1-b-7 OS 후처리가 있으면 관측값(SELinux · 서비스 · 패키지 · 종료 코드)만 osSetting 으로 싣고, 스크립트 원문 · 종료 코드 파일도 지운다")
+    @DisplayName("E4-1-b-7 OS 설정이 있으면 관측값(SELinux · 서비스 · 패키지 · 종료 코드)만 osSetting 으로 싣고, 스크립트 원문 · 종료 코드 파일도 지운다")
     void osSetting_sendsObservations() throws Exception {
         fake("getenforce", "echo Enforcing\n");
         fake("systemctl", """
@@ -168,7 +183,37 @@ class SpvReportScriptTest {
     }
 
     @Test
-    @DisplayName("E4-1-b-7 정의서에 OS 후처리가 없으면(관측 키 없음) osSetting 을 싣지 않는다")
+    @DisplayName("E4-1-c-6 Ubuntu(debian_version 있음 · SELinux 키 없음)는 dpkg-query 로 패키지를 보고 selinux 를 비워 보낸다")
+    void osSetting_ubuntuUsesDpkgQuery() throws Exception {
+        fake("getenforce", "echo SHOULD_NOT_RUN\n");
+        fake("systemctl", """
+                if [ "$1" = is-enabled ]; then
+                  case "$2" in chronyd) echo enabled ;; *) exit 4 ;; esac
+                else
+                  echo "$*" >> "$SPV_ROOT/systemctl.log"
+                fi
+                """);
+        fake("dpkg-query", "case \"$3\" in vim) echo 'install ok installed' ;; tmux) echo 'deinstall ok config-files' ;; *) exit 1 ;; esac\n");
+        Files.writeString(root.resolve("etc/spv/report.env"), String.join("\n",
+                "SPV_CHECK_SERVICES='chronyd'", "SPV_CHECK_PACKAGES='vim tmux nosuchpkg'", "SPV_SCRIPT_COUNT='1'") + "\n",
+                StandardOpenOption.APPEND);
+        write("etc/spv/scripts/1.rc", "0\n");
+        write("etc/debian_version", "trixie/sid\n");
+        fake("rpm", "exit 0\n");   // rpm 꾸러미가 깔린 Ubuntu 라도 dpkg-query 쪽을 본다
+
+        Result r = run("report", "200");
+
+        assertThat(r.exit).isZero();
+        assertThat(read("curl.body")).contains("\"osSetting\":{\"selinux\":\"\","
+                + "\"services\":[{\"name\":\"chronyd\",\"state\":\"enabled\"}],"
+                + "\"packages\":[{\"name\":\"vim\",\"installed\":true},{\"name\":\"tmux\",\"installed\":false},"
+                + "{\"name\":\"nosuchpkg\",\"installed\":false}],"
+                + "\"scriptExitCodes\":[0]}}");
+        assertRemoved();
+    }
+
+    @Test
+    @DisplayName("E4-1-b-7 정의서에 OS 설정이 없으면(관측 키 없음) osSetting 을 싣지 않는다")
     void noOsSetting_omitsMember() throws Exception {
         run("report", "200");
 

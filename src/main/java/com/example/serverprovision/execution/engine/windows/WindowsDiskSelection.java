@@ -104,7 +104,7 @@ public final class WindowsDiskSelection {
      */
     public static DiskSelection judge(List<RaidVolume> allVolumes, RaidInventory inventory) {
         OsVolume.Materialized located = new OsVolume.Materialized(allVolumes, inventory);
-        Optional<OsVolume.Blocked> unusable = located.unusable();
+        Optional<OsVolume.Blocked> unusable = located.unusable().or(() -> passthroughMixed(located));
         if (unusable.isPresent()) {
             return DiskSelection.blocked(unusable.get().wire(), unusable.get().note());
         }
@@ -118,6 +118,13 @@ public final class WindowsDiskSelection {
         }
         return DiskSelection.blocked("os volume not in inventory",
                 "OS 볼륨을 디스크 목록에서 찾지 못했습니다: 재구성이 필요할 수 있습니다");
+    }
+
+    /** Windows 는 디스크 번호 순서를 실측하지 않아 직결이 하나라도 섞이면 OS 볼륨의 번호를 정하지 않는다. */
+    private static Optional<OsVolume.Blocked> passthroughMixed(OsVolume.Materialized located) {
+        return located.hasPassthrough()
+                ? Optional.of(new OsVolume.Blocked("passthrough not supported", "물리 디스크 직결 구성은 지원하지 않습니다"))
+                : Optional.empty();
     }
 
     /** 계열 순서 규칙으로 재배열한 인벤토리에서 OS 볼륨을 식별자(우선) · 이름으로 찾은 인덱스. */

@@ -1,8 +1,11 @@
 package com.example.serverprovision.execution.engine.phase;
 
+import com.example.serverprovision.execution.entity.GuestServer;
+import com.example.serverprovision.execution.entity.ProvisioningProgress;
 import com.example.serverprovision.execution.enums.ProvisioningPhase;
 import org.springframework.stereotype.Component;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -30,5 +33,14 @@ public class PhaseExecutorRegistry {
 
     public Optional<ProvisioningPhaseExecutor> find(ProvisioningPhase phase) {
         return Optional.ofNullable(executors.get(phase));
+    }
+
+    /**
+     * 게스트 보고 없이 진행이 멈췄을 때 커서 phase 의 실행기에 뒷정리를 맡긴다. 수동 실패 전환 · 회수 · 결손 대기 시한 만료가
+     * 함께 쓰는 진입점이다. 커서 phase 에 실행기가 없으면 조용히 지나간다.
+     */
+    public void notifyHalted(GuestServer server, ProvisioningProgress progress, PhaseHaltCause cause, LocalDateTime now) {
+        Optional.ofNullable(progress.currentPhase()).flatMap(this::find)
+                .ifPresent(executor -> executor.onHalted(server, progress, cause, now));
     }
 }

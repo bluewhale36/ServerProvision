@@ -38,6 +38,29 @@ public enum OSVersionRule {
 		}
 	},
 
+	/** Ubuntu LTS. 메이저(출시 연도)에 4 월 판 ".04" 를 붙인 줄이 버전의 머리다. 화면은 "24.04." 을 미리 채운다. */
+	UBUNTU_LTS {
+		@Override
+		public boolean accepts(OsMajorVersion major, String version) {
+			if (major == null || version == null) {
+				return false;
+			}
+			String line = releaseLine(major);
+			String v = version.strip();
+			return v.equals(line) || v.startsWith(line + ".");
+		}
+
+		@Override
+		public String prefill(OsMajorVersion major) {
+			return releaseLine(major) + ".";
+		}
+
+		@Override
+		public String releaseLine(OsMajorVersion major) {
+			return major + ".04";
+		}
+	},
+
 	/** 형식을 정하지 않는다. */
 	FREE {
 		@Override
@@ -56,6 +79,11 @@ public enum OSVersionRule {
 
 	/** 등록 화면 버전 칸에 미리 채울 값. */
 	public abstract String prefill(OsMajorVersion major);
+
+	/** 선택지 라벨에 붙는 판 이름. 기본은 메이저 그대로다("Rocky Linux 9"). */
+	public String releaseLine(OsMajorVersion major) {
+		return major.toString();
+	}
 
 	/** 미리 채운 값을 고칠 수 없게 두는가. */
 	public boolean locked() {
