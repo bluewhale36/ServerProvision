@@ -1,0 +1,163 @@
+/* ============================================================
+   그룹 상세 — 정의서 고르기 모달의 열기 · 고르기 (U3-5-c → U3-5-d 두 모드).
+   ─────────────────────────────────────────────────────────
+   이 파일은 고르는 일까지만 한다. 제출은 브라우저가 그대로 한다 — 폼에 data-native-submit 이 있어
+   전역 가로채기를 타지 않고, 서버가 redirect + flash 로 결과를 알린다(DEC-E). 여기서 fetch 로 보내면
+   그 flash 가 fetch 안에서 소비돼 화면에 도달하지 못한다.
+
+   두 모드가 한 모달을 나눠 쓴다(U3-5-d DEC-B)
+     · assign   — 지금 멤버들에게 붙인다. 붙는 대상이 0 이면 할 일이 없으므로 확정이 열리지 않는다.
+     · standard — 그룹이 기억할 정의서를 정한다. 지금 붙는 서버가 0 이어도 정할 수 있다.
+   고르는 동작 자체는 같으므로, 갈리는 값만 아래 표에 두고 함수는 공유한다. 모드가 늘어도
+   select() · applyMode() 안에 분기가 늘지 않는다.
+
+   받기 · 검색 · 행 고르기 · 내용 펼치기는 공용 definition-search-picker.js 가 한다(R20). 이 파일은 모드 표와 고른 뒤
+   처리(적용 대상 0 규칙 · '표준으로도 두기')만 맡는다.
+
+   아무에게도 안 붙는 정의서도 고를 수 있다 — 고르면 멤버별 사유가 펼쳐져 왜 그런지 볼 수 있다.
+   ============================================================ */
+(function () {
+    'use strict';
+
+    const PROMPT = '표에서 정의서 선택';
+
+    const MODES = {
+        assign: {
+            key: 'assign',
+            title: '정의서 골라 할당',
+            message: '이미 정의서가 할당된 서버는 건너뜁니다.',
+            submitLabel: '선택한 정의서 할당',
+            actionAttr: 'data-assign-action',
+            /* 붙는 대상이 0 이면 확정을 열지 않는다 — 아무 일도 일어나지 않을 제출이다. */
+            allowsEmptyTarget: false,
+            /* '고르는 김에 표준으로도 두기'(OQ-3) 는 할당 모드에서만 뜻이 있다. */
+            showStandardOption: true,
+            /* 이름은 펼침 머리가 이미 적는다 — 상태줄은 적용 요약만(서버 모달과 같은 규칙, R20) */
+            status: (name, count, summary) => summary
+        },
+        standard: {
+            key: 'standard',
+            title: '표준 정의서 지정',
+            message: '표준으로 지정해도 서버에 자동으로 할당되지 않습니다.',
+            submitLabel: '표준으로 지정',
+            actionAttr: 'data-standard-action',
+            /* 지금 붙는 서버가 없어도 표준은 정할 수 있다 — 빈 그룹에 정책부터 정해 두는 것이
+               이 기능의 출발점이다(DEC-B). 그래서 좌측이 '0 대' 여도 고를 수 있어야 한다. */
+            allowsEmptyTarget: true,
+            showStandardOption: false,
+            status: (name, count) => count > 0
+                ? '표준으로 지정합니다. 지정 뒤 ' + count + ' 대에 적용할 수 있습니다.'
+                : '표준으로 지정합니다. 지금 적용할 서버는 없습니다.'
+        }
+    };
+
+    function wire() {
+        const overlay = document.getElementById('groupDefinitionPicker');
+        const openers = document.querySelectorAll('[data-picker-mode]');
+        if (!overlay || openers.length === 0 || !window.DefinitionSearchPicker) return;
+
+        const form = document.getElementById('groupDefinitionPickerForm');
+        const title = document.getElementById('groupDefinitionPickerTitle');
+        const message = document.getElementById('groupDefinitionPickerMessage');
+        const body = document.getElementById('groupDefinitionPickerBody');
+        const status = document.getElementById('groupDefinitionPickerStatus');
+        const submit = document.getElementById('groupDefinitionPickerSubmit');
+        const choice = document.getElementById('groupDefinitionPickerChoice');
+        const standardOpt = document.getElementById('groupDefinitionPickerStandardOpt');
+        const alsoStandard = document.getElementById('groupDefinitionPickerAlsoStandard');
+
+        let mode = MODES.assign;
+
+        /* 모드가 바꾸는 것은 '고른 뒤에 무슨 일이 일어나는가' 뿐이다 — 제목 · 안내문 · 제출 대상 ·
+           버튼 문구, 그리고 잠긴 모양을 보일지. 목록과 미리보기는 서버가 한 벌만 내려주고 그대로 쓴다. */
+        function applyMode(next) {
+            mode = next;
+            title.textContent = next.title;
+            message.textContent = next.message;
+            submit.textContent = next.submitLabel;
+            form.setAttribute('action', form.getAttribute(next.actionAttr));
+            standardOpt.hidden = !next.showStandardOption;
+            alsoStandard.checked = false;
+            body.classList.toggle('n-picker-standard-mode', next.key === 'standard');
+        }
+
+        /**
+         * '고르는 김에 표준으로도 두기' 를 열고 닫는다 (CP5 F1).
+         *
+         * 붙을 대상이 0 대면 확정 버튼이 열리지 않으므로, 체크박스만 켜지게 두면 <b>사용자가 의사를
+         * 표현했는데 보낼 수단이 없는 상태</b>가 된다. 켤 수 없게 하되 왜 그런지 tooltip 으로 말한다 —
+         * 거절하는 것으로 끝내지 않고 다음 행동(위 절의 [표준 정하기])으로 유도한다.
+         */
+        function setStandardOption(enabled, reason) {
+            alsoStandard.disabled = !enabled;
+            if (!enabled) alsoStandard.checked = false;
+            standardOpt.classList.toggle('n-picker-standard-opt-blocked', !enabled);
+            if (reason) standardOpt.setAttribute('title', reason);
+            else standardOpt.removeAttribute('title');
+        }
+
+        /* 고른 행이 바뀔 때마다(풀릴 때 null). 붙는 대상이 0 이어도 선택 표시는 남긴다 — 어느 것을 보고 있는지가 사라지면
+           멤버별 사유를 읽는 동안 맥락을 잃는다. 할당 모드에서만 값을 싣지 않아 제출할 수 없게 한다.
+           상태줄 문구는 서버가 만든 요약 그대로다(화면과 서버가 같은 문장). */
+        function onSelect(row) {
+            if (!row) {
+                choice.value = '';
+                status.textContent = PROMPT;
+                status.classList.remove('n-picker-count-blocked');
+                submit.disabled = true;
+                submit.removeAttribute('title');
+                // 아직 고른 것이 없으면 '이 정의서를' 이 가리킬 대상도 없다 — 확정 버튼과 같이 잠가 둔다
+                setStandardOption(false, '먼저 표에서 정의서를 골라야 합니다.');
+                return;
+            }
+            const id = row.getAttribute('data-definition-id');
+            const name = row.getAttribute('data-definition-name');
+            const count = parseInt(row.getAttribute('data-assign-count') || '0', 10);
+            const summary = row.getAttribute('data-summary');
+            if (count === 0 && !mode.allowsEmptyTarget) {
+                choice.value = '';
+                status.textContent = summary;
+                status.classList.add('n-picker-count-blocked');
+                submit.disabled = true;
+                submit.setAttribute('title', summary);
+                /* 안내가 버튼 이름을 가리키지 않는 이유(CP5 재검증 N1) : 그 버튼의 문구는 표준이 있으면 [표준 바꾸기],
+                   없으면 [표준 정하기] 로 바뀐다. 상태와 무관하게 고정인 것 — 절 제목 — 을 가리킨다. */
+                setStandardOption(false,
+                    '할당할 서버가 없어 함께 지정할 수 없습니다. 표준만 정하려면 위 \'표준 세팅 정의서\' 절에서 지정해야 합니다.');
+                return;
+            }
+            choice.value = id;
+            status.textContent = mode.status(name, count, summary);
+            status.classList.remove('n-picker-count-blocked');
+            submit.disabled = false;
+            submit.removeAttribute('title');
+            setStandardOption(true, null);
+        }
+
+        const picker = window.DefinitionSearchPicker.attach(body, onSelect);
+
+        function close() {
+            overlay.hidden = true;
+            document.removeEventListener('keydown', onKeydown);
+        }
+
+        function onKeydown(e) {
+            // 조회 조건 창이 열려 있으면 Esc 는 그 창만 닫는다(브라우저 popover 기본 동작) — 모달은 남는다
+            if (e.key === 'Escape' && !overlay.querySelector(':popover-open')) close();
+        }
+
+        /* 모드는 화면 표기만 바꾼다. 내용은 열 때마다 처음 상태(검색 없음 · 기본 기간 · 고른 것 없음)로 받는다(R20). */
+        openers.forEach((opener) => opener.addEventListener('click', function () {
+            applyMode(MODES[opener.getAttribute('data-picker-mode')]);
+            overlay.hidden = false;
+            document.addEventListener('keydown', onKeydown);
+            picker.open(opener.getAttribute('data-fetch-url'));
+        }));
+
+        overlay.addEventListener('click', function (e) {
+            if (e.target.closest('[data-picker-close]')) close();
+        });
+    }
+
+    document.addEventListener('DOMContentLoaded', wire);
+})();

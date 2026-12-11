@@ -1,11 +1,20 @@
 package com.example.serverprovision.provisioning.controller;
 
+import com.example.serverprovision.support.FixedClockTestConfig;
+import org.springframework.context.annotation.Import;
 import com.example.serverprovision.execution.enums.ProvisioningPhaseStep;
 import com.example.serverprovision.execution.exception.GuestServerNotFoundException;
 import com.example.serverprovision.execution.exception.ProvisioningMarkFailedRejectedException;
 import com.example.serverprovision.execution.exception.ProvisioningRetryRejectedException;
 import com.example.serverprovision.execution.service.GuestServerCommandService;
 import com.example.serverprovision.execution.service.GuestServerQueryService;
+import com.example.serverprovision.provisioning.assignment.service.AssignmentCommandService;
+import com.example.serverprovision.provisioning.assignment.service.AssignmentQueryService;
+import com.example.serverprovision.provisioning.assignment.service.AssignmentStartService;
+import com.example.serverprovision.provisioning.assignment.service.ProvisioningStartBlocks;
+import com.example.serverprovision.provisioning.assignment.service.StartBlockVerdict;
+import com.example.serverprovision.provisioning.setting.service.SettingQueryService;
+import com.example.serverprovision.provisioning.group.service.GuestServerGroupQueryService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,9 +26,11 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.util.UUID;
 
 import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.flash;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -27,13 +38,40 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * 신규 예외({@code ProvisioningMarkFailedRejectedException}/{@code ProvisioningRetryRejectedException})의
  * 409 매핑과 404 forging 이 실경로다(테스트 규율 — 신규 예외는 실트리거 시나리오 동반).
  */
+@Import(FixedClockTestConfig.class)
 @WebMvcTest(controllers = GuestServerController.class)
 class GuestServerControllerActionTest {
 
     @Autowired MockMvc mvc;
 
     @MockitoBean GuestServerQueryService queryService;
+
+    @MockitoBean com.example.serverprovision.global.redfish.RedfishPowerService redfishPowerService;   // HF15-1 · HF24 — [재시도 후 전원 켜기]
     @MockitoBean GuestServerCommandService commandService;
+    // U3-1 — 컨트롤러 신규 협력자(할당 스냅샷). 본 액션(mark-failed·retry)은 소비하지 않으나 컨텍스트 로드에 필요.
+    @MockitoBean AssignmentCommandService assignmentCommandService;
+    @MockitoBean AssignmentQueryService assignmentQueryService;
+    @MockitoBean AssignmentStartService assignmentStartService;
+    @MockitoBean ProvisioningStartBlocks provisioningStartBlocks;   // S23-2-3
+    @MockitoBean com.example.serverprovision.execution.collection.service.BiosCollectionQueryService biosCollectionQueryService;
+    /** BIOS 자료 수집의 판 기본값: 버튼 없음, 수집 기록 없음. 수집 화면을 검사하는 테스트가 따로 덮는다. */
+    @org.junit.jupiter.api.BeforeEach
+    void noBiosCollectionByDefault() {
+        org.mockito.BDDMockito.given(biosCollectionQueryService.panelOf(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
+                .willReturn(new com.example.serverprovision.execution.collection.dto.response.BiosCollectionPanelResponse(
+                        false, java.util.List.of(), java.util.List.of(), false, null));
+    }
+
+    /** S23-2-3 — 개시 사유 판정 기본값: 막는 사유 없음. 개시 화면을 검사하는 테스트가 따로 덮는다. */
+    @org.junit.jupiter.api.BeforeEach
+    void openStartBlocksByDefault() {
+        org.mockito.BDDMockito.given(provisioningStartBlocks.of(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
+                .willReturn(new StartBlockVerdict(java.util.List.of(), false));
+    }
+    @MockitoBean SettingQueryService settingQueryService;
+    // U3-4 — 목록이 소속 그룹 배지를 합성하므로 컨트롤러가 이 빈을 요구한다.
+    @MockitoBean GuestServerGroupQueryService groupQueryService;
+    @MockitoBean com.example.serverprovision.execution.service.GuestServerLookupService lookupService;
     @MockitoBean JpaMetamodelMappingContext jpaMetamodelMappingContext;
 
     // ==== 성공 (PRG) ==================================================
@@ -56,6 +94,29 @@ class GuestServerControllerActionTest {
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/provisioning/server/" + id));
         verify(commandService).retry(id);
+    }
+
+    @Test
+    @DisplayName("HF15-1 · POST /{id}/retry-boot — 재시도 뒤 BMC 전원 켜기를 잇고 결과를 flash 로 알린다(302 PRG)")
+    void retryBoot_retriesThenNetworkBoots() throws Exception {
+        UUID id = UUID.randomUUID();
+        com.example.serverprovision.execution.dto.response.GuestServerDetailResponse detail =
+                org.mockito.Mockito.mock(com.example.serverprovision.execution.dto.response.GuestServerDetailResponse.class);
+        com.example.serverprovision.global.redfish.RedfishTarget target =
+                new com.example.serverprovision.global.redfish.RedfishTarget("192.168.1.111", "QG26");
+        given(detail.redfishTarget()).willReturn(target);
+        given(queryService.findDetail(id)).willReturn(detail);
+        given(redfishPowerService.powerOnOrRestart(target)).willReturn(
+                com.example.serverprovision.global.redfish.PowerControlResult.sent(
+                        com.example.serverprovision.global.redfish.RedfishPowerState.ON, "재시작(ForceRestart) 발행"));
+
+        mvc.perform(post("/provisioning/server/{id}/retry-boot", id))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/provisioning/server/" + id))
+                .andExpect(flash().attribute("flashMessage", org.hamcrest.Matchers.containsString("재시도")));
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(commandService, redfishPowerService);
+        order.verify(commandService).retry(id);
+        order.verify(redfishPowerService).powerOnOrRestart(target);
     }
 
     // ==== 409 — UI 1차 차단을 우회한 direct POST 안전망 =================
@@ -90,6 +151,16 @@ class GuestServerControllerActionTest {
                 .andExpect(status().isConflict());
     }
 
+    @Test
+    @DisplayName("E4-1-b-7 retry — OS 설정 실패 차단 → 409")
+    void retry_osSettingBlocked_conflict() throws Exception {
+        UUID id = UUID.randomUUID();
+        willThrow(ProvisioningRetryRejectedException.blocked(id, com.example.serverprovision.execution.enums.RetryBlock.OS_SETTING_APPLIED))
+                .given(commandService).retry(id);
+        mvc.perform(post("/provisioning/server/{id}/retry", id))
+                .andExpect(status().isConflict());
+    }
+
     // ==== 404 ========================================================
 
     @Test
@@ -101,5 +172,15 @@ class GuestServerControllerActionTest {
 
         mvc.perform(post("/provisioning/server/{id}/mark-failed", id)).andExpect(status().isNotFound());
         mvc.perform(post("/provisioning/server/{id}/retry", id)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("HF44 retry — 굽지 못한 펌웨어 실패 차단 → 409")
+    void retry_firmwareNotFlashedBlocked_conflict() throws Exception {
+        UUID id = UUID.randomUUID();
+        willThrow(ProvisioningRetryRejectedException.blocked(id, com.example.serverprovision.execution.enums.RetryBlock.FIRMWARE_NOT_FLASHED))
+                .given(commandService).retry(id);
+        mvc.perform(post("/provisioning/server/{id}/retry", id))
+                .andExpect(status().isConflict());
     }
 }

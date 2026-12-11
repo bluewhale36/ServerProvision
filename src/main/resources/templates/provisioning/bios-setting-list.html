@@ -10,6 +10,7 @@
                   · description    : String (nullable — 행에는 미표기, 명칭 셀 title 로만 노출)
                   · boardModelId   : Long (management BoardModel FK — 행에는 미표기)
                   · boardModelName : String (뱃지 — 대상 보드 모델명)
+                  · baseFirmware   : BiosTemplateFirmwareResponse (기준 펌웨어의 버전과 표지)
                   · attributeCount : int (기본값 대비 변경 속성 수)
                   · inUse          : boolean (세팅 정의서 BASIC_SETTING 단계에서 참조 중 — U2-2-3.
                                      목록엔 삭제 버튼이 없어 '사용 중' 뱃지만 표시, 삭제 차단은 상세 페이지)
@@ -37,7 +38,7 @@
     <div th:if="${#lists.isEmpty(templates)}" class="n-card">
         <div class="n-empty">
             <div class="n-empty-title">등록된 BIOS 세팅 템플릿이 없습니다.</div>
-            <div class="n-empty-desc">새 템플릿 작성 버튼을 눌러 보드를 선택하고 첫 번째 템플릿을 만들어보세요.</div>
+            <div class="n-empty-desc">새 템플릿 작성 버튼을 눌러 첫 번째 템플릿을 작성할 수 있습니다.</div>
         </div>
     </div>
 
@@ -49,6 +50,7 @@
                 <th>#</th>
                 <th>명칭</th>
                 <th>대상 보드</th>
+                <th>기준 펌웨어</th>
                 <th>변경 속성 수</th>
                 <th>수정일시</th>
             </tr>
@@ -66,6 +68,7 @@
                     <span th:if="${template.inUse}" class="n-badge n-badge-blue">사용 중</span>
                 </td>
                 <td><span class="n-badge n-badge-blue" th:text="${template.boardModelName}">MS74-HB0</span></td>
+                <td><th:block th:replace="~{fragments/provisioning/bios-firmware :: label(${template.baseFirmware})}"></th:block></td>
                 <td th:text="${template.attributeCount}">3</td>
                 <td>
                     <span th:if="${template.updatedAt != null}"
@@ -78,19 +81,6 @@
     </div>
 </div>
 
-<!-- 행 전체 클릭 → 상세 이동. 셀 내부 <a>(명칭 링크)는 자체 동작하므로 중복 내비게이션을 막는다.
-     (setting-list.html 과 동일한 페이지 내 최소 스크립트 — 전용 스크립트 파일을 늘리지 않는다) -->
-<script>
-    document.addEventListener('DOMContentLoaded', function () {
-        document.querySelectorAll('#biosSettingTable .n-row-clickable').forEach(function (row) {
-            row.addEventListener('click', function (e) {
-                if (e.target.closest('a')) return;
-                const href = row.getAttribute('data-href');
-                if (href) window.location.href = href;
-            });
-        });
-    });
-</script>
 
 </body>
 </html>

@@ -1,0 +1,35 @@
+package com.example.serverprovision.global.redfish;
+
+import lombok.Getter;
+
+/**
+ * {@code RedfishClient} 내부 전용 실패 신호 — 컨트롤러까지 새지 않는다. {@code RedfishPowerService} 가
+ * 전부 {@code PowerControlResult} 로 변환하므로 advice 매핑 대상이 아니다(E1.5 §7 — 신규 공개 예외 0).
+ */
+@Getter
+public class RedfishRequestException extends BmcRequestException {
+
+    private final RedfishError error;
+    private final RedfishRequestFate fate;
+
+    /** 요청이 적용됐는지 알 수 없는 실패로 만든다. 적용되지 않은 것이 확실할 때만 {@link RedfishRequestFate} 를 받는 쪽을 쓴다. */
+    public RedfishRequestException(RedfishError error, String message, Throwable cause) {
+        this(error, message, cause, RedfishRequestFate.UNKNOWN);
+    }
+
+    public RedfishRequestException(RedfishError error, String message, Throwable cause, RedfishRequestFate fate) {
+        super(message, cause);
+        this.error = error;
+        this.fate = fate;
+    }
+
+    @Override
+    public boolean authFailure() {
+        return error == RedfishError.AUTH_FAILED;
+    }
+
+    /** 요청이 BMC 에 적용되지 않은 것이 확실한가. 거짓이면 BMC 가 요청을 받아 처리했을 수 있다. */
+    public boolean notApplied() {
+        return fate == RedfishRequestFate.NOT_APPLIED;
+    }
+}

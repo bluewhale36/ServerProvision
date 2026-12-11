@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<!--
+  BIOS 자료 올리기 화면. BIOS 펌웨어 목록 셋째 칸의 [자료 올리기] 로 들어온다(OS 의 ISO 추가와 같은 꼴).
+  ─────────────────────────────────────────────────────────
+  Model:
+    form  : BiosMaterialUploadFormResponse (boardId, biosId, firmwareLabel)
+    kinds : BiosMaterialKind[]  (label, extension: 파일 고르기 창의 accept)
+  폼은 BindingResult 를 받지 않는다(성공 redirect, 실패 예외). 전역 가로채기가 거절을 안내 모달로 보인다.
+  종류를 바꾸면 bios-material-new.js 가 파일 고르기 창의 확장자를 그 종류로 바꾼다. 서버도 같은 확장자로 검사한다.
+  자료는 펌웨어 하나에 종류마다 한 벌이라, 이미 있는 종류를 올리면 그 자료를 바꾼다.
+-->
+<head>
+    <th:block th:replace="~{fragments/layout :: commonHead('BIOS 자료 올리기')}"></th:block>
+</head>
+<body>
+<nav th:replace="~{fragments/layout :: navbar('bios')}"></nav>
+
+<div class="n-page-md">
+    <div class="n-page-header">
+        <h1 class="n-page-title">BIOS 자료 올리기</h1>
+        <div class="n-header-actions">
+            <a th:href="@{/management/bios(selectId=${form.biosId})}" class="n-back-link"><svg th:replace="~{fragments/icon :: icon('arrow-left')}"></svg>목록으로</a>
+        </div>
+    </div>
+
+    <div class="n-card">
+        <div class="n-card-body">
+            <div class="n-alert n-alert-muted">
+                대상 BIOS 펌웨어: <strong th:text="${form.firmwareLabel}">Gigabyte MS04-CE0 F31</strong>
+            </div>
+
+            <form th:action="@{/management/bios/{boardId}/bios/{biosId}/materials(boardId=${form.boardId},biosId=${form.biosId})}"
+                  method="post" enctype="multipart/form-data" novalidate data-bios-material-upload>
+                <div class="n-form-group">
+                    <label class="n-label strong" for="kind">자료 종류</label>
+                    <select id="kind" name="kind" class="n-select" data-bios-material-kind>
+                        <option th:each="k : ${kinds}" th:value="${k.name()}" th:data-accept="${k.extension()}"
+                                th:text="|${k.label()} (${k.extension()})|">속성 JSON (.json)</option>
+                    </select>
+                    <div class="n-hint">같은 종류의 자료가 이미 있으면 올린 파일로 교체합니다.</div>
+                </div>
+                <div class="n-form-group">
+                    <label class="n-label strong" for="file">파일</label>
+                    <input id="file" name="file" type="file" class="n-input"
+                           th:accept="${kinds[0].extension()}" data-bios-material-file>
+                </div>
+                <div class="n-form-actions">
+                    <a th:href="@{/management/bios(selectId=${form.biosId})}" class="n-btn n-btn-secondary">취소</a>
+                    <button type="submit" class="n-btn n-btn-primary">올리기</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script th:src="@{/management/bios/bios-material-new.js}"></script>
+</body>
+</html>

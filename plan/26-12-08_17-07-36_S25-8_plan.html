@@ -1,0 +1,1240 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>S25-8 : BIOS 화면의 고르기 창을 조회 창으로</title>
+<style>
+  :root {
+    --bg:#f6f8fa; --card:#fff; --text:#1f2328; --text-muted:#57606a;
+    --border:#d0d7de; --border-soft:#eaecef;
+    --blue:#0075de; --blue-bg:#e6f0ff; --orange:#dd5b00; --orange-bg:rgba(221,91,0,0.10);
+    --yellow:#C29343; --yellow-bg:#FAF3DD; --green:#1aae39; --green-bg:rgba(26,174,57,0.10);
+    --red:#bf2626; --red-bg:rgba(191,38,38,0.10); --purple:#6f4cdd; --purple-bg:rgba(111,76,221,0.10);
+    --teal:#0f7f86; --teal-bg:rgba(15,127,134,0.10);
+    --code-kw:#cf222e; --code-str:#0a3069; --code-com:#6e7781; --code-ann:#8250df; --code-type:#953800; --code-key:#0550ae;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  }
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif;
+    margin:0; background:var(--bg); color:var(--text); line-height:1.65; font-size:14px; }
+
+  /* 헤더 (top sticky) */
+  header.page-header { background:linear-gradient(180deg,var(--card) 0%,var(--bg) 100%);
+    border-bottom:1px solid var(--border); padding:18px 24px; position:sticky; top:0; z-index:100; }
+  header h1 { margin:0 0 6px; font-size:20px; font-weight:700; letter-spacing:-0.2px; }
+  .meta { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--text-muted); }
+  .meta strong { color:var(--text); font-weight:600; }
+
+  /* 2단 레이아웃 + ToC */
+  .layout { display:grid; grid-template-columns:220px 1fr; gap:24px; max-width:1680px; margin:0 auto; padding:24px; }
+  main { min-width:0; }
+  nav.toc { position:sticky; top:108px; align-self:start; background:var(--card); border:1px solid var(--border); border-radius:8px; padding:14px 16px; font-size:12px; max-height:calc(100vh - 130px); overflow-y:auto; }
+  nav.toc strong { display:block; margin-bottom:6px; font-size:11px; text-transform:uppercase; color:var(--text-muted); letter-spacing:0.5px; }
+  nav.toc ol { list-style:none; padding:0; margin:0 0 12px; }
+  nav.toc li { padding:3px 0; }
+  nav.toc a { color:var(--text-muted); text-decoration:none; display:block; padding:3px 6px; border-radius:4px; }
+  nav.toc a:hover { background:var(--bg); color:var(--blue); }
+  nav.toc a.preview { color:var(--orange); font-weight:600; }
+  nav.toc .toc-actions { display:flex; gap:6px; flex-wrap:wrap; }
+  nav.toc button { border:1px solid var(--border); background:var(--card); padding:4px 8px; font-size:11px; border-radius:4px; cursor:pointer; flex:1; }
+
+  /* 검색 */
+  .filter-box { width:100%; padding:9px 12px; font-size:13px; border:1px solid var(--border); border-radius:6px; margin-bottom:14px; background:var(--card); }
+  .filter-box:focus { outline:2px solid var(--blue); outline-offset:-1px; border-color:var(--blue); }
+
+  /* 접이식 섹션 */
+  details.section { background:var(--card); border:1px solid var(--border); border-radius:8px; margin-bottom:14px; overflow:hidden; }
+  details.section > summary { cursor:pointer; padding:14px 18px; font-size:15px; font-weight:600; list-style:none; user-select:none; display:flex; align-items:center; gap:10px; }
+  details.section > summary::-webkit-details-marker { display:none; }
+  details.section > summary::before { content:'›'; color:var(--text-muted); font-size:18px; transition:transform 0.15s; display:inline-block; width:14px; }
+  details.section[open] > summary::before { transform:rotate(90deg); color:var(--blue); }
+  details.section .body { padding:0 18px 18px; border-top:1px solid var(--border-soft); padding-top:14px; }
+  details.section.preview > summary { background:linear-gradient(90deg,var(--orange-bg) 0%,transparent 60%); }
+
+  /* 타이포, 표, 코드 */
+  h3 { margin:20px 0 8px; font-size:14.5px; color:var(--text); }
+  h3:first-child { margin-top:0; }
+  h4 { margin:16px 0 6px; font-size:13.5px; color:var(--blue); }
+  h4:first-child { margin-top:0; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; font-size:13px; }
+  .table-scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  th,td { border-bottom:1px solid var(--border-soft); padding:7px 9px; text-align:left; vertical-align:middle; word-break:keep-all; overflow-wrap:break-word; min-width:10em; }
+  th:first-child, td:first-child { min-width:7em; }
+  th { background:var(--bg); font-weight:600; font-size:12px; color:var(--text-muted); }
+  tr:last-child td { border-bottom:none; }
+  code { background:var(--bg); padding:1px 5px; border-radius:3px; font-size:0.92em; font-family:var(--mono); }
+  pre { background:var(--bg); padding:12px 14px; border-radius:6px; overflow-x:auto; font-size:12px; font-family:var(--mono); line-height:1.5; }
+  pre code { background:none; padding:0; }
+  ul,ol { padding-left:22px; } li { padding:2px 0; }
+
+  /* chip */
+  .chip { display:inline-block; white-space:nowrap; padding:1px 7px; border-radius:9px; font-size:11px; font-weight:600; letter-spacing:0.3px; }
+
+  /* callout */
+  .callout { border-left:3px solid var(--blue); background:var(--blue-bg); padding:10px 14px; border-radius:0 6px 6px 0; margin:10px 0; font-size:13px; }
+  .callout.warn { border-color:var(--yellow); background:var(--yellow-bg); }
+  .callout.success { border-color:var(--green); background:var(--green-bg); }
+  .callout.danger { border-color:var(--red); background:var(--red-bg); }
+
+  .hidden { display:none !important; }
+
+  /* 카드 그리드 */
+  .card-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; margin:12px 0; }
+  .card { background:var(--card); border:1px solid var(--border-soft); border-radius:6px; padding:14px; min-width:0; }
+  .card h4 { margin:0 0 8px; font-size:14px; font-family:var(--mono); }
+
+  /* 🎬 인터랙티브 미리보기 */
+  .ux-wrap { border:1px solid var(--border); border-radius:8px; background:var(--bg); padding:16px; margin:12px 0; }
+  .ux-toolbar { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px; align-items:center; }
+  .ux-toolbar .group-label { font-size:11px; color:var(--text-muted); margin-right:4px; min-width:150px; }
+  .ux-toolbar .seg { padding:5px 12px; font-size:12px; font-weight:600; border:1px solid var(--border); background:var(--card); border-radius:6px; cursor:pointer; color:var(--text); }
+  .ux-toolbar .seg:hover { background:var(--blue-bg); }
+  .ux-toolbar .seg.active { background:var(--blue); color:var(--card); border-color:var(--blue); }
+  .ux-row { display:flex; align-items:center; flex-wrap:wrap; gap:10px; padding:9px 12px; background:var(--card); border:1px solid var(--border-soft); border-radius:6px; margin-bottom:6px; font-size:13px; }
+  .ux-row.muted { opacity:0.6; }
+  .ux-row .label { flex:1; min-width:0; }
+  .ux-row .badge { font-size:10px; padding:2px 7px; border-radius:8px; font-weight:600; white-space:nowrap; }
+  .ux-row .badge.on { background:var(--green-bg); color:var(--green); } .ux-row .badge.off { background:var(--bg); color:var(--text-muted); }
+  .ux-row .badge.dep { background:var(--yellow-bg); color:var(--yellow); } .ux-row .badge.del { background:var(--red-bg); color:var(--red); }
+  .n-demo-btn { padding:4px 11px; font-size:12px; border:1px solid var(--blue); color:var(--blue); background:var(--card); border-radius:5px; cursor:pointer; font-weight:600; }
+  .n-demo-btn:hover:not(:disabled) { background:var(--blue-bg); }
+  .n-demo-btn:disabled { opacity:1; cursor:not-allowed; background:var(--border-soft); border-color:transparent; color:var(--text-muted); }
+  .tip { position:relative; display:inline-block; }
+  .tip[data-tip]:hover::after { content:attr(data-tip); position:absolute; bottom:calc(100% + 7px); left:50%; transform:translateX(-50%);
+    background:var(--text); color:var(--card); font-size:11px; line-height:1.4; padding:7px 10px; border-radius:6px; width:240px; z-index:5; }
+  .tip[data-tip]:hover::before { content:''; position:absolute; bottom:calc(100% + 1px); left:50%; transform:translateX(-50%); border:6px solid transparent; border-top-color:var(--text); z-index:5; }
+  .ux-message { padding:10px 12px; border-radius:6px; font-size:12.5px; min-height:20px; border:1px solid var(--border-soft); background:var(--card); margin-top:10px; }
+  .ux-message.error { background:var(--red-bg); border-color:var(--red); color:var(--red); }
+  .ux-message.success { background:var(--green-bg); border-color:var(--green); color:var(--green); }
+
+  /* 데모의 펌웨어 칸과 창 (카탈로그 객체 .card, .ux-row, .ux-toolbar, .seg, .badge, .n-demo-btn, .table-scroll 을 id 와 data 속성으로 좁혀 쓴다) */
+  #s2-preview .ux-wrap { word-break:keep-all; overflow-wrap:break-word; }
+  #s2-preview .card h4 { font-family:inherit; }
+  #s2-preview [data-role="scenario-line"] { margin-top:6px; }
+  #s2-preview .badge { display:inline-block; font-size:10.5px; padding:2px 8px; border-radius:8px; font-weight:600; white-space:nowrap; border:1px solid transparent; }
+  #s2-preview .badge[data-rel="ADDABLE"] { background:var(--green-bg); color:var(--green); }
+  #s2-preview .badge[data-rel="MISMATCHED"], #s2-preview .badge[data-rel="UNJUDGED"] { background:var(--orange-bg); color:var(--orange); }
+  #s2-preview .badge[data-rel="COMPATIBLE"] { background:var(--teal-bg); color:var(--teal); }
+  #s2-preview .badge[data-rel="BASE"] { background:var(--card); color:var(--text-muted); border-color:var(--border); }
+  #s2-preview .badge[data-role="group"] { background:var(--bg); color:var(--text-muted); border-color:var(--border-soft); }
+  #demo-fw .ux-row { margin-bottom:0; }
+  #demo-fw .ux-row .label { flex:1 0 auto; white-space:nowrap; }
+  #demo-fw [data-role="fw-result"] { margin:6px 0 0; font-size:12px; color:var(--text-muted); }
+  #demo-dialog { border:2px solid var(--orange); margin:12px 0 0; max-width:880px; }
+  #demo-dialog [data-role="dlg-title"] { margin:0 0 6px; font-size:15px; color:var(--text); }
+  #demo-dialog p { margin:4px 0; font-size:12.5px; }
+  #demo-dialog .callout { margin:6px 0; font-size:12.5px; }
+  #demo-dialog input[type="text"], #demo-dialog input[type="date"] { font-size:12.5px; padding:4px 8px; border:1px solid var(--border); border-radius:5px; background:var(--card); color:var(--text); min-width:0; }
+  #demo-dialog input[data-role="q"] { flex:1 1 180px; }
+  #demo-dialog input:focus-visible, #demo-dialog button:focus-visible, #demo-dialog a:focus-visible { outline:2px solid var(--blue); outline-offset:1px; }
+  #demo-dialog [data-role="band"] { margin:8px 0 6px; }
+  #demo-dialog [data-role="filter-panel"] { border:1px solid var(--border); margin:0 0 8px; padding:10px 12px; }
+  #demo-dialog [data-role="filter-panel"] .ux-toolbar { margin-bottom:8px; }
+  #demo-dialog [data-role="filter-panel"] .group-label { min-width:72px; }
+  #demo-dialog [data-role="actions"] { margin:10px 0 0; justify-content:flex-end; }
+  #demo-dialog [data-role="prompt"] { flex:1 1 200px; font-size:12.5px; color:var(--text-muted); }
+  #demo-dialog [data-role="lookup"], #demo-dialog [data-role="option-list"] { max-height:480px; overflow:auto; border:1px solid var(--border-soft); border-radius:6px; background:var(--card); }
+  #demo-dialog [data-role="option-list"] { padding:6px; background:var(--bg); }
+  #demo-dialog table { margin:0; font-size:12.5px; }
+  #demo-dialog th, #demo-dialog td { min-width:7em; white-space:normal; }
+  #demo-dialog th:first-child, #demo-dialog td:first-child { min-width:11em; }
+  #demo-dialog td[colspan] { min-width:0; }
+  #demo-dialog thead th { position:sticky; top:0; z-index:1; }
+  #demo-dialog tr[data-picker-row] { cursor:pointer; }
+  #demo-dialog tr[data-picker-row]:hover td { background:var(--blue-bg); }
+  #demo-dialog tr[data-selected="1"] td { background:var(--blue-bg); }
+  #demo-dialog tr[data-selected="1"] td:first-child { box-shadow:inset 3px 0 0 var(--blue); }
+  #demo-dialog tr[data-selectable="0"] td { color:var(--text-muted); background:var(--bg); }
+  #demo-dialog tr[data-group-head] td { background:var(--bg); font-weight:600; font-size:12px; }
+  #demo-dialog tr[data-group-head] .n-demo-btn { margin-left:10px; padding:1px 8px; font-size:11.5px; }
+  #demo-dialog tr[data-role="empty-row"] td { color:var(--text-muted); text-align:center; }
+  #demo-dialog [data-line] { display:block; font-size:12px; color:var(--text-muted); }
+  #demo-dialog [data-line][data-level="reason"] { color:var(--text); }
+  #demo-dialog [data-role="cell-name"] { display:flex; align-items:flex-start; gap:8px; }
+  #demo-dialog input[type="checkbox"], #demo-dialog input[type="radio"] { width:16px; height:16px; margin:2px 0 0; flex:none; }
+  #demo-dialog .ux-row { align-items:flex-start; font-size:12.5px; margin-bottom:4px; }
+  #demo-dialog [data-role="guide"] { color:var(--text-muted); font-size:12px; }
+
+  /* 반응형 (명세 3장, 데스크톱 무변경) */
+  html { -webkit-text-size-adjust:100%; -moz-text-size-adjust:100%; text-size-adjust:100%; }
+  @media (max-width:1024px){
+    .layout { grid-template-columns:1fr; gap:16px; padding:16px; }
+    header.page-header { position:static; }
+    nav.toc { position:static; max-height:none; top:auto; }
+    code { overflow-wrap:break-word; }
+  }
+  @media (max-width:600px){
+    body { font-size:13.5px; line-height:1.6; }
+    header.page-header { padding:14px 16px; }
+    header h1 { font-size:17px; line-height:1.35; }
+    .meta { gap:6px 12px; font-size:11px; }
+    .layout { padding:12px; gap:12px; }
+    details.section > summary { padding:12px 14px; font-size:14px; }
+    pre { font-size:11.5px; }
+    .ux-toolbar .group-label { min-width:0; width:100%; margin:0 0 2px; }
+    .ux-wrap { padding:10px; }
+    table { display:block; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    th, td { padding:9px 13px; }
+    th:first-child, td:first-child { white-space:nowrap; }
+    th:not(:first-child), td:not(:first-child) { min-width:15em; }
+    table code { font-size:11px; padding:1px 4px; }
+    #demo-dialog { padding:10px; }
+    #demo-dialog table { display:table; }
+    #demo-dialog th, #demo-dialog td { padding:7px 9px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="page-header">
+  <h1>S25-8 : BIOS 화면의 고르기 창을 조회 창으로</h1>
+  <div class="meta">
+    <span><strong>작성</strong> 2026-12-08 (KST)</span>
+    <span><strong>브랜치</strong> <code>feat/S25_bios-fw-approval</code> (캠페인 브랜치)</span>
+    <span><strong>출처</strong> 사용자 지시(2026-12-08). "BIOS 화면에서 BIOS 자료 수집 클릭 후 서버 선택 시 단순 리스트 나열로 하지 말고 ecount 식 조회 화면으로 할 것." 과 "템플릿 일괄 추가도 마찬가지다." 과 "그냥 기존 조회 창과 비슷하게 만들되, 복수 개를 선택할 수 있도록 하고, 선택된 것을 조회 창 가운데의 표 윗부분에 나열하는 형태로 만들도록 화면 설계." 고른 것을 두는 자리는 세 꼴을 견주어 사용자가 '한 표의 맨 위에 모음' 으로 정했다</span>
+    <span>DDL 없음. 설정 키 없음</span>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc">
+    <strong>목차</strong>
+    <ol id="toc-list">
+      <li><a href="#s1">§1 배경</a></li>
+      <li><a href="#s2">§2 지금의 모습</a></li>
+      <li><a href="#s2-preview" class="preview">🎬 데모</a></li>
+      <li><a href="#s3">§3 설계</a></li>
+      <li><a href="#s4">§4 바꾸는 것</a></li>
+      <li><a href="#s5">§5 검증 계획</a></li>
+      <li><a href="#s6">§6 질문과 남는 것</a></li>
+    </ol>
+    <div class="toc-actions">
+      <button id="btn-expand">전부 펴기</button>
+      <button id="btn-collapse">전부 접기</button>
+    </div>
+  </nav>
+
+  <main>
+    <input type="text" class="filter-box" placeholder="섹션, 단어 검색" id="filter">
+
+    <!-- §1 배경 -->
+    <details class="section" id="s1" open>
+      <summary>§1. 배경</summary>
+      <div class="body">
+        <h3>이 단계가 하는 일</h3>
+        <p>BIOS 파일 관리 화면에는 여럿 가운데 골라야 하는 창이 둘 있다. 둘 다 후보를 위에서 아래로 늘어놓기만 한다. 이 단계는 두 창을 검색하고 조건으로 좁혀서 표에서 고르는 조회 창으로 바꾼다.</p>
+        <ul>
+          <li>서버 고르기 창. 관리자가 펌웨어 칸의 [BIOS 자료 수집] 을 누르면 뜬다. 그 메인보드의 개시 전 서버 가운데 하나를 골라 수집을 시작한다(S25-5-3 이 만들었다).</li>
+          <li>승인 창의 템플릿 목록. 최고 관리자가 펌웨어 칸의 [승인] 을 누르면 뜬다. 그 메인보드의 BIOS 세팅 템플릿 가운데 값이 맞는 것이 미리 골라져 있고, 승인하면 고른 템플릿에 이 펌웨어가 호환 펌웨어로 들어간다(S25-6 이 만들었다).</li>
+        </ul>
+
+        <h3>조회 창이라는 말</h3>
+        <p>이 프로젝트에서 'ecount 식 조회' 는 이미 있는 부품이다. <code>DESIGN.md</code> 5 절이 게스트 서버 목록의 검색 팝업을 "ecount '창고검색' 방식" 이라고 적었고(S8-6), 서버 상세의 세팅 정의서 고르기 창이 그것을 모달에 옮겼다(R20). 하나를 고르는 창의 꼴은 셋이다.</p>
+        <ul>
+          <li>검색 줄. 입력칸 하나와 [Search] 버튼이다. 입력칸에서 Enter 를 누르면 검색한다.</li>
+          <li>조회 조건 창. [Search] 가 여는 작은 창이다. 조건을 줄마다 고르고 아래의 [검색] 으로 한 번에 적용한다.</li>
+          <li>조회 표. 머리가 있는 표다. 줄을 눌러 고른다. 표만 제 높이 안에서 민다.</li>
+        </ul>
+        <p>여럿을 고르는 꼴은 사용자가 정했다. 하나를 고르는 조회 창과 같은 창 하나다. 달라지는 것은 둘이다.</p>
+        <ul>
+          <li>줄마다 체크 칸이 있어 여럿을 고른다.</li>
+          <li>고른 줄은 표의 맨 위에 모인다. 검색으로 표를 좁혀도 고른 줄은 그 자리에 남고, 그 아래에 검색 결과의 나머지 줄이 보인다.</li>
+        </ul>
+
+        <h3>운영 절차</h3>
+        <ul>
+          <li>서버 고르기. 메인보드 하나에 개시 전 서버가 수십 대일 수 있다(S25-5-3 의 검증은 40 대로 했다). 관리자는 수집에 쓸 서버를 이름이나 사내 시리얼 번호로 안다. 지금은 그 서버가 나올 때까지 줄을 내려 읽어야 한다. S25-5 토론의 Q61 에서 사용자가 펌웨어 칸에서 서버를 잘못 고를 우려를 적었다.</li>
+          <li>템플릿 일괄 추가. 메인보드 하나의 템플릿은 정의서의 용도만큼 는다. 최고 관리자는 승인하기 전에 어느 템플릿에 더해지는지, 어느 것이 빠지는지를 확인한다. 지금은 줄마다 문장이 서너 줄이라 템플릿이 열 개를 넘으면 한눈에 들어오지 않는다.</li>
+        </ul>
+      </div>
+    </details>
+
+    <!-- §2 지금의 모습 -->
+    <details class="section" id="s2" open>
+      <summary>§2. 지금의 모습</summary>
+      <div class="body">
+        <p><b>표 1. 지금의 두 창</b></p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>창</th><th>부품</th><th>고르는 수</th><th>후보를 받는 때</th><th>좁히는 수단</th></tr></thead>
+          <tbody>
+            <tr><td>서버 고르기</td><td>라디오가 든 줄(<code>n-option-row</code>)</td><td>하나</td><td>창을 열 때 조각으로</td><td>없음</td></tr>
+            <tr><td>승인 창의 템플릿</td><td>체크 상자가 든 줄(<code>n-option-row</code>)</td><td>여럿</td><td>창을 열 때 조각으로</td><td>없음</td></tr>
+          </tbody>
+        </table></div>
+        <ul>
+          <li>서버 고르기 창의 후보는 그 메인보드의 개시 전 서버 전부다. 고를 수 있는 서버가 먼저고 그 안에서 최근에 등록한 것이 먼저다. 고를 수 없는 서버는 빼지 않고 사유와 함께 보인다. 조회는 게스트 서버 목록과 같은 조건 객체(<code>ServerListQuery</code>)와 같은 술어(<code>GuestServerSpecifications</code>)를 쓴다.</li>
+          <li>승인 창의 줄은 관계 다섯 가지 순서로 보인다(추가할 수 있음, 값이 맞지 않음, 대 보지 못함, 이미 호환, 기준). 추가할 수 있는 줄만 체크를 바꿀 수 있다.</li>
+          <li>조회 부품의 CSS 는 서버 화면의 시트(<code>provisioning/server.css</code>)에, 스크립트는 정의서 전용 파일(<code>provisioning/definition-search-picker.js</code>)에 있다. BIOS 화면은 둘 다 싣지 않는다.</li>
+        </ul>
+      </div>
+    </details>
+
+    <!-- 🎬 데모 -->
+    <details class="section preview" id="s2-preview" open>
+      <summary>🎬 데모</summary>
+      <div class="body">
+        <p>두 창을 지금의 꼴과 새 꼴로 번갈아 열어 보는 시뮬레이터다. 위에 '지금' 과 '바꾼 뒤' 를 고르는 전환이 있고, 아래에 펌웨어 칸의 버튼 둘([BIOS 자료 수집], [승인])과 창이 있다.</p>
+        <ul>
+          <li>상태: 서버 후보 40 대(이름, 소속 그룹, 사내 시리얼 번호 자리의 가짜 값, 등록 시각, 고를 수 없는 사유), 템플릿 12 개(이름, 관계, 맞지 않는 값의 수, 정의서 수), 검색어, 조건, 고른 것.</li>
+          <li>조작: 검색 입력과 Enter, [Search] 와 조건 창의 칩과 [검색], 표의 줄, 승인 창의 줄 체크와 머리의 체크와 모두 해제, 창의 [수집 시작] 과 [승인] 과 [취소], 시나리오 버튼.</li>
+          <li>보이는 것: 바꾼 뒤의 창은 3 절의 표 3 과 표 5 의 구성 그대로다. 아래 줄의 문장은 3 절의 것을 그대로 쓴다. 서버와 템플릿의 이름은 지어낸 것만 쓴다(예: <code>srv-a01</code>, <code>표준 A</code>).</li>
+          <li>판정은 3 절의 D2, D3 그대로다.</li>
+          <li>시나리오 일곱(원클릭)
+            <ol>
+              <li>지금의 서버 고르기 창. 40 줄을 내려 읽어야 한다.</li>
+              <li>바꾼 뒤의 서버 고르기 창에서 이름 일부를 넣고 Enter. 표가 세 줄로 줄고, 줄을 누르면 [수집 시작] 이 열린다.</li>
+              <li>조건 창에서 '수집 가능한 것만' 을 고르고 [검색]. 고를 수 없는 줄이 빠진다. 고른 서버가 결과에서 빠지면 선택이 풀리고 [수집 시작] 이 닫힌다.</li>
+              <li>바꾼 뒤의 승인 창. 추가할 수 있는 템플릿 여덟이 표의 맨 위 '고른 템플릿 8개' 묶음에 미리 모여 있다. 그 아래 '검색 결과' 묶음에 추가할 수 없는 템플릿 넷이 배지와 함께 막힌 줄로 보인다. 불일치 줄에는 맞지 않는 값의 수가 이름 아래에 있다.</li>
+              <li>고른 묶음의 줄 둘의 체크를 푼다. 두 줄이 아래 묶음의 제자리로 내려가고 위 묶음의 수가 여섯이 된다. 아래 묶음에서 하나를 다시 체크하면 위 묶음의 끝에 붙는다.</li>
+              <li>검색칸에 이름 일부를 넣고 Enter. 위 묶음은 그대로 남고 아래 묶음만 그 글자에 맞는 나머지 줄로 줄어든다. 체크를 푼 줄이 그 글자에 맞지 않으면 아래 묶음에 보이지 않는다.</li>
+              <li>모두 해제를 누르고 승인한다. 승인만 되고 어느 템플릿에도 더해지지 않는다.</li>
+            </ol>
+          </li>
+        </ul>
+
+        <div class="ux-wrap" data-playing="0">
+          <div class="ux-toolbar" id="demo-scenarios">
+            <span class="group-label">원클릭 시나리오</span>
+            <button class="n-demo-btn" data-scenario="1">1 지금의 서버 고르기</button>
+            <button class="n-demo-btn" data-scenario="2">2 이름으로 찾기</button>
+            <button class="n-demo-btn" data-scenario="3">3 수집 가능한 것만</button>
+            <button class="n-demo-btn" data-scenario="4">4 바꾼 뒤의 승인 창</button>
+            <button class="n-demo-btn" data-scenario="5">5 체크 풀고 다시 체크</button>
+            <button class="n-demo-btn" data-scenario="6">6 검색해도 남는 위 묶음</button>
+            <button class="n-demo-btn" data-scenario="7">7 모두 해제하고 승인</button>
+          </div>
+          <div class="ux-toolbar" data-role="mode-bar">
+            <span class="group-label">창의 꼴</span>
+            <button class="seg" data-mode="now">지금</button>
+            <button class="seg" data-mode="new">바꾼 뒤</button>
+          </div>
+          <div class="ux-toolbar" data-role="board-bar">
+            <span class="group-label">메인보드의 후보</span>
+            <button class="seg" data-board="full">서버 40 대, 템플릿 12 개</button>
+            <button class="seg" data-board="empty">서버도 템플릿도 없음</button>
+          </div>
+          <div class="ux-toolbar">
+            <span class="group-label">손 조작</span>
+            <button class="n-demo-btn" data-reset="1">처음 상태로</button>
+          </div>
+          <div class="ux-message" data-role="message">시나리오 버튼을 누르거나, 펌웨어 칸의 [BIOS 자료 수집] 과 [승인] 을 눌러 창을 연다.</div>
+          <div class="callout hidden" data-role="scenario-line"></div>
+
+          <div class="card" id="demo-fw">
+            <h4>펌웨어 칸</h4>
+            <div data-role="fw-host"></div>
+          </div>
+
+          <div class="card hidden" id="demo-dialog">
+            <div data-role="dialog-host"></div>
+          </div>
+        </div>
+      </div>
+    </details>
+
+    <!-- §3 설계 -->
+    <details class="section" id="s3" open>
+      <summary>§3. 설계</summary>
+      <div class="body">
+        <h3>D1. 있는 부품을 공용 자리로 옮겨 다시 쓴다</h3>
+        <p>조회 한 벌(정의서 고르기 창의 것)을 복사하지 않고 옮겨서 네 창(정의서 단건, 정의서 그룹 일괄, 서버 고르기, 승인 창)이 함께 쓴다. 승인 창은 그 위에 여럿 고르기의 동작만 더한다.</p>
+        <p><b>표 2. 옮기는 것과 남는 것</b></p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>대상</th><th>옮기는 것</th><th>남는 것</th></tr></thead>
+          <tbody>
+            <tr><td>CSS(<code>provisioning/server.css</code> 에서 <code>css/confirm-modal.css</code> 로)</td><td>검색 줄의 치수, 줄의 손가락 커서와 초점 테두리, 고른 줄의 강조, 아래 줄의 배치와 글자와 사유 색, 넓은 판의 폭</td><td>정의서 창의 높이 값(목록 상자의 56vh 와 68vh, 표의 30vh)과 펼침. 표 아래에 펼침이 있는 창에 맞춘 값이다</td></tr>
+            <tr><td>스크립트(<code>definition-search-picker.js</code> 에서 새 파일 <code>global/picker-search.js</code> 로)</td><td>조각 받기, 검색, 결과 영역만 갈아끼우기, 기간 두 칸 맞추기, 입력칸의 Enter, 한 줄 고르기</td><td>정의서의 펼침, 정의서 문장</td></tr>
+            <tr><td>조각(<code>definition-picker-filter.html</code> 에서 새 조각 <code>fragments/ui/picker-filter :: band(q, ariaLabel, panelId, rows)</code> 로)</td><td>검색칸, [Search], 조회 조건 창의 껍데기</td><td>정의서의 조건 줄(대상 보드, 단계 구성, 할당 가능, 등록 시각). 껍데기에 줄만 넘긴다</td></tr>
+          </tbody>
+        </table></div>
+        <ul>
+          <li>클래스 이름과 <code>DefinitionSearchPicker.attach</code> 의 밖 계약은 바꾸지 않는다. 정의서 창 둘의 스크립트는 고치지 않는다. 정의서 창에서는 잠긴 줄도 골라져 사유가 펼쳐지는 지금의 동작이 남는다.</li>
+          <li>공용 스크립트가 줄을 고르는 기준은 표지(<code>data-picker-row</code>)다. 서버 고르기 창은 고를 수 없는 줄에 이 표지를 달지 않는다. 그래서 그 줄은 눌러도 골라지지 않고 손가락 커서도 뜨지 않는다. 판정 함수를 따로 받지 않는다.</li>
+          <li>옮기면서 공용 스크립트에 넣는 보호 넷. 늦게 온 응답은 여는 때와 검색하는 때 모두 버린다. 로그인 화면으로 돌려보내졌거나 거절된 응답은 실패 문장으로 보인다(문장은 창의 마크업이 갖는다). 다시 검색한 응답에 결과 영역이 없으면(그사이 막혔다) 창의 내용 전부를 응답으로 갈아끼우고 선택을 푼다. 한글을 조합하다 누른 Enter 도 한 번에 검색한다(목록 화면의 처리와 같다).</li>
+          <li>BIOS 두 창의 높이 규칙은 새로 한 줄 둔다. 조회 표가 든 고르기 창은 목록 상자를 밀지 않고 조회 표(<code>n-lookup-results</code>)만 남는 높이 안에서 민다(목록 상자의 변형 <code>n-picker-body-lookup</code>). 스크롤이 두 겹이 되지 않는다.</li>
+          <li>여럿 고르기의 동작은 새 스크립트 <code>global/picker-multi.js</code> 가 맡는다. 줄의 체크를 받아 고른 묶음과 검색 결과 묶음 사이에서 줄을 옮기고, 검색 결과가 갈아끼워질 때마다 고른 줄을 맞춘다. 조각 받기와 검색은 공용 스크립트(<code>picker-search.js</code>)의 것을 그대로 쓴다. 화면의 이름(BIOS, 템플릿)을 모르고 표지(<code>data-picker-*</code>)만 본다.</li>
+          <li>게스트 서버 목록의 검색 팝업(<code>global/list-lookup.js</code>)은 건드리지 않는다.</li>
+          <li>표 안의 묶음 머리 줄은 지금 부품이 없다. 전역 시트(<code>global/style.css</code>)에 한 줄 더하고 <code>DESIGN.md</code> 5 절에 행을 더한다(같은 커밋).</li>
+          <li>고르던 것이 클릭 한 번에 사라지지 않게 한다. BIOS 두 창은 바깥의 어두운 자리를 눌러도 닫히지 않는다([취소] 와 Esc 로 닫는다). Esc 는 조회 조건 창이 열려 있으면 그 창만 닫는다(서버 고르기 창의 스크립트와 지연 확인 창 <code>ConfirmModal.openLazy</code> 양쪽에 넣는다).</li>
+        </ul>
+
+        <h3>D2. 서버 고르기 창</h3>
+        <p><b>표 3. 서버 고르기 창의 구성</b></p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>자리</th><th>내용</th></tr></thead>
+          <tbody>
+            <tr><td>머리</td><td>제목 "BIOS 자료 수집", 펌웨어의 이름, 지금의 안내 문장. 승인된 펌웨어면 지금의 안내 한 줄</td></tr>
+            <tr><td>검색 줄</td><td>입력칸(안내 글자는 목록 화면과 같은 "입력 후 [Enter]")과 [Search]. 창을 열면 초점이 입력칸에 놓인다</td></tr>
+            <tr><td>조회 조건 창</td><td>'수집 가능' 줄(칩 하나 "수집 가능한 것만"), '등록 시각' 줄(기간, 기본은 최근 1 년)</td></tr>
+            <tr><td>표의 열</td><td>서버(이름. 고를 수 없으면 바로 아래에 사유), 그룹, 사내 시리얼 번호, SMBIOS UUID, 등록 시각</td></tr>
+            <tr><td>아래 줄</td><td>왼쪽에 "수집할 서버를 골라야 합니다."(고르면 "고른 서버: 이름" 으로 바뀐다), 오른쪽에 [취소] 와 [수집 시작]</td></tr>
+          </tbody>
+        </table></div>
+        <ul>
+          <li>판은 넓은 판(<code>cm-card-wide</code>)이다. 지금의 560px 판에는 열 다섯이 들어가지 않는다.</li>
+          <li>검색이 보는 것은 게스트 서버 목록의 검색과 같다. 같은 술어를 그대로 쓴다. 이 창만의 일치 규칙을 만들지 않는다.</li>
+          <li>후보의 바탕은 지금과 같다(그 메인보드, 개시 전, 회수되지 않음). 순서도 지금과 같다(고를 수 있는 서버 먼저, 그 안에서 최근 등록 먼저).</li>
+          <li>등록 시각의 기본 범위는 목록 화면과 같은 최근 1 년이다(<code>DateRange</code> 의 규칙). 조건 줄은 공용 조각 <code>fragments/ui/date-range-row</code> 를 쓴다.</li>
+          <li>'수집 가능한 것만' 은 서버마다 시작 가드에 물어야 알 수 있는 판정이라 DB 술어가 아니라 받은 줄에서 거른다(정의서 창의 '할당 가능한 것만' 과 같은 자리다).</li>
+          <li>줄을 누르면 그 줄이 강조되고 숨은 값 <code>guestServerId</code> 에 실린다. 고를 수 없는 줄은 흐리게 보이고 눌러도 골라지지 않는다. 사유는 이름 바로 아래에 보통 글자색(<code>n-option-reason</code>)으로 보인다.</li>
+          <li>다시 검색한 결과에 고른 서버가 고를 수 있는 줄로 있으면 선택이 남고, 없거나 고를 수 없는 줄이 됐으면 풀린다. 창을 닫았다 열면 처음 상태(검색어 없음, 기본 기간, 고른 것 없음)다.</li>
+          <li>빈 자리의 문장 둘을 가른다. 그 메인보드에 개시 전 서버가 하나도 없으면(검색어, 기간, 수집 가능 여부를 모두 걸지 않고 센다) 지금의 "수집할 수 있는 서버가 없습니다." 와 그 아래 문장을 보이고 검색 줄을 두지 않는다. 조건에 맞는 서버가 없을 뿐이면 표 안에 "검색 결과가 없습니다." 를 보인다.</li>
+          <li>펌웨어가 수집할 수 없는 상태면 지금처럼 그 사유만 보인다.</li>
+          <li>검색 줄과 조건 창과 표는 제출하는 폼 밖에 둔다. 폼에는 숨은 값과 버튼만 있다. 조건 창 안에서 누른 Enter 가 수집 시작으로 번지지 않고, 조건 값이 제출에 섞이지 않는다.</li>
+          <li>[수집 시작] 이 거절되면(창을 연 뒤 그 서버가 고를 수 없게 됐다) 안내 창이 사유를 보이고, 창은 지금 조건으로 표를 다시 받는다. 그 줄은 막힌 줄이 되고 [수집 시작] 이 닫힌다.</li>
+          <li>이 창의 스크립트는 새 파일로 뗀다. 서버 개요의 펌웨어 고르기 창(라디오)이 쓰는 <code>bios-collection.js</code> 에는 조각을 받는 갈래를 남기지 않는다.</li>
+        </ul>
+        <p><b>표 4. 서버 고르기의 요청</b></p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>요청</th><th>지금</th><th>바꾼 뒤</th></tr></thead>
+          <tbody>
+            <tr><td><code>GET /management/bios/{boardId}/bios/{biosId}/collection/servers</code></td><td>인자 없음</td><td><code>q</code>, <code>from</code>, <code>to</code>, <code>selectableOnly</code> 를 받는다. 처음 열 때와 다시 검색할 때 같은 조각을 받고 화면은 결과 영역만 갈아끼운다</td></tr>
+            <tr><td><code>POST /management/bios/{boardId}/bios/{biosId}/collection</code></td><td><code>guestServerId</code></td><td>그대로</td></tr>
+          </tbody>
+        </table></div>
+        <ul>
+          <li>조건은 새 record <code>BiosCollectionServerPickerRequest</code> 가 받는다(요청 패키지의 이름 규칙을 따른다). 이름, 기간은 <code>ServerListQuery</code> 로 넘겨 <code>GuestServerSpecifications</code> 가 DB 에서 거른다. 이 record 가 직접 거르는 것은 '수집할 수 있는 서버만' 하나다.</li>
+          <li>응답 <code>BiosCollectionServerPickerResponse</code> 에 조건을 걸기 전의 후보 수와 줄의 등록 시각을 더한다. 후보 수는 따로 세는 질의로 얻는다.</li>
+        </ul>
+
+        <h3>D3. 승인 창의 템플릿: 한 표에서 여럿 고르기</h3>
+        <p>승인 창은 서버 고르기 창과 같은 조회 창 하나다. 표가 하나이고, 고른 줄이 그 표의 맨 위에 모인다.</p>
+        <p><b>표 5. 승인 창의 구성(템플릿이 있을 때)</b></p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>자리</th><th>내용</th></tr></thead>
+          <tbody>
+            <tr><td>머리</td><td>지금과 같다(제목, 펌웨어의 이름, 굽기 목표의 문장, "고른 BIOS 세팅 템플릿에 이 펌웨어를 호환 펌웨어로 추가합니다.", 자료를 읽지 못했다는 주의)</td></tr>
+            <tr><td>검색 줄</td><td>입력칸("입력 후 [Enter]")과 [Search]. 창을 열면 초점이 입력칸에 놓인다</td></tr>
+            <tr><td>조회 조건 창</td><td>'상태' 줄(칩 다섯: 추가 가능, 불일치, 대조 불가, 호환, 기준. 여럿을 고를 수 있다)</td></tr>
+            <tr><td>표의 머리</td><td>열은 셋이다. BIOS 세팅 템플릿(앞에 전체를 고르는 체크 칸), 상태, 세팅 정의서 수</td></tr>
+            <tr><td>표의 위 묶음</td><td>묶음 머리 줄 "고른 템플릿 3개" 와 모두 해제. 그 아래에 고른 줄. 하나도 없으면 "고른 템플릿이 없습니다." 한 줄</td></tr>
+            <tr><td>표의 아래 묶음</td><td>묶음 머리 줄 "검색 결과". 그 아래에 조건에 맞는 줄 가운데 고르지 않은 것</td></tr>
+            <tr><td>줄</td><td>첫 칸에 체크 칸과 이름(이름 아래에 사유와 주의와 복제 화면 링크), 둘째 칸에 상태 배지, 셋째 칸에 세팅 정의서 수</td></tr>
+            <tr><td>표 아래</td><td>값이 맞지 않는 템플릿이 있으면 지금의 안내 한 줄("맞지 않는 템플릿은 승인한 뒤 이 펌웨어를 기준으로 복제할 수 있습니다.")</td></tr>
+            <tr><td>아래 줄</td><td>[취소] 와 [승인]</td></tr>
+          </tbody>
+        </table></div>
+        <p>움직임은 이렇다.</p>
+        <ol>
+          <li>[승인] 을 누르면 창이 뜬다. 조건 없이 그 메인보드의 템플릿 전부를 받는다. 추가할 수 있는 템플릿은 체크된 채 위 묶음에 모여 있다(S25-6 의 Q68). 이대로 [승인] 을 누르면 지금과 같은 결과다.</li>
+          <li>아래 묶음의 줄을 체크하면 그 줄이 위 묶음의 끝으로 올라간다. 위 묶음의 줄의 체크를 풀면 그 줄이 아래 묶음의 제자리로 내려간다. 줄의 어디를 눌러도 체크가 바뀐다(줄 안의 링크는 뺀다).</li>
+          <li>검색하면(입력칸의 Enter, 조건 창의 [검색]) 아래 묶음만 바뀐다. 위 묶음은 검색어와 조건에 상관없이 남는다.</li>
+          <li>서버는 조건에 맞는 줄 전부를 준다. 화면이 그 가운데 이미 고른 줄을 아래 묶음에서 숨긴다. 그래서 체크를 푼 줄은 지금 조건에 맞으면 아래 묶음의 제자리에 다시 보이고, 맞지 않으면 보이지 않는다. 체크를 바꿀 때 서버에 다시 묻지 않는다.</li>
+          <li>머리의 체크 칸을 누르면 아래 묶음에 보이는 고를 수 있는 줄이 모두 올라간다. 아래 묶음에 고를 수 있는 줄이 남아 있지 않고 고른 것이 있으면 체크된 모습이고, 그때 누르면 모두 해제와 같다. 고른 것이 있고 아래에 고를 수 있는 줄도 남아 있으면 중간 모습이다.</li>
+          <li>모두 해제는 위 묶음을 비운다.</li>
+          <li>[승인] 을 누르면 위 묶음의 템플릿이 폼의 숨은 값으로 옮겨져 승인과 함께 더해진다. 아래 묶음이 검색으로 좁혀져 있어도 위 묶음 전부가 실린다.</li>
+        </ol>
+        <ul>
+          <li>추가할 수 없는 줄(불일치, 대조 불가, 호환, 기준)은 아래 묶음에 막힌 줄로 남는다. 체크 칸이 체크 없이 비활성이고 눌러도 올라가지 않는다. 불일치 줄은 이름 아래에 맞지 않는 값의 수를 보인다. 대조 불가와 호환과 기준 줄은 배지가 사유를 대신한다(대조 불가는 표 위의 주의 한 줄이 한 번 말한다). 이미 호환이거나 기준인 줄은 지금은 체크된 채 막혀 있는데, 이 창에서는 체크를 뺀다(Q2).</li>
+          <li>체크와 위 묶음은 늘 같다. 서버는 어느 줄도 체크한 채로 그리지 않고, 고를 수 있는 줄에만 표지를 단다. 처음 고르기, 머리의 체크 칸, 묶음 머리의 수, 숨은 값은 그 표지가 달린 줄만 센다.</li>
+          <li>다시 검색한 결과에 고른 템플릿이 추가할 수 없는 줄로 왔으면(창을 연 뒤 값이 바뀌었다) 위 묶음에서 빼고 아래 묶음에 막힌 줄로 보인다.</li>
+          <li>아래 묶음이 비는 경우 둘을 가른다. 조건에 맞는 템플릿이 없으면 "검색 결과가 없습니다." 다. 맞는 템플릿이 모두 위 묶음에 있으면 "검색된 템플릿을 모두 골랐습니다." 다.</li>
+          <li>키보드로는 체크 칸에서 Space 로 바꾼다. 줄이 옮겨간 뒤 초점은 그 묶음에서 보이고 막히지 않은 다음 줄의 체크 칸에 놓인다. 그런 줄이 뒤에 없으면 앞의 그런 줄, 그것도 없으면 검색칸이다. 옮겨간 줄을 따라가지 않는다(아래 묶음에서 여럿을 이어 고를 수 있어야 한다).</li>
+          <li>검색은 템플릿 이름만 본다. 템플릿은 목록 화면에 검색이 없어 다시 쓸 술어가 없다. 창을 열 때 그 메인보드의 템플릿 전부를 이미 계산하므로(값을 펌웨어의 자료와 대 본다) 계산한 줄에서 이름과 상태로 거른다.</li>
+          <li>조건 창에 등록 시각을 두지 않는다(Q1).</li>
+          <li>템플릿이 하나도 없으면 지금의 한 줄("이 메인보드에는 BIOS 세팅 템플릿이 없습니다.")만 보이고 검색 줄과 표를 두지 않는다.</li>
+          <li>판은 넓은 판(<code>cm-card-wide</code>)이다. 이 창은 폼 밖에 뜨므로 검색칸과 조건 창의 Enter 가 승인으로 번지지 않는다.</li>
+          <li>다시 검색한 응답에 표가 없으면(그사이 다른 최고 관리자가 승인해 막혔다) 창을 같은 주소로 다시 연다. 창은 막힌 사유를 보이고 [승인] 이 닫힌다. 이 창의 버튼은 지연 확인 창의 장치가 창을 넣을 때 한 번 묶으므로, 내용만 갈아끼우면 버튼이 죽는다. 닫힌 창에 늦게 온 응답은 버린다.</li>
+          <li>창을 닫았다 열면 처음 상태(검색어 없음, 조건 없음, 추가할 수 있는 템플릿 전부가 위 묶음)다.</li>
+          <li>승인 취소 창은 고르는 것이 없어 바꾸지 않는다.</li>
+        </ul>
+        <p><b>표 6. 승인 창의 요청</b></p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>요청</th><th>지금</th><th>바꾼 뒤</th></tr></thead>
+          <tbody>
+            <tr><td><code>GET /management/bios/{boardId}/bios/{biosId}/approval/approve/confirm</code></td><td>인자 없음</td><td><code>q</code>, <code>relations</code> 를 받는다. 처음 열 때와 다시 검색할 때 같은 조각을 받고 화면은 아래 묶음만 갈아끼운다</td></tr>
+            <tr><td><code>POST /management/bios/{boardId}/bios/{biosId}/approval/approve</code></td><td><code>templateIds</code></td><td>그대로</td></tr>
+          </tbody>
+        </table></div>
+        <ul>
+          <li>조건은 새 record <code>BiosApprovalTemplatePickerRequest</code> 가 받는다(요청 패키지의 이름 규칙을 따른다).</li>
+          <li>응답 <code>BiosApprovalTemplateImpactResponse</code> 는 조건에 맞는 줄과 함께 조건을 걸기 전의 사실 셋을 싣는다. 템플릿이 하나라도 있는지, 추가할 수 있는 템플릿이 있는지, 값이 맞지 않는 템플릿이 있는지다. 머리의 문장과 표 아래의 안내와 빈 자리의 문장이 검색에 따라 흔들리지 않는다.</li>
+          <li>처음에 고를 것은 조건 없는 첫 응답의 줄에서 화면이 정한다(추가할 수 있는 줄 전부). 다시 검색한 응답은 고른 것을 바꾸지 않는다.</li>
+          <li>영향을 세는 창구(<code>BiosApprovalImpactProvider</code>)는 바꾸지 않는다. 창구는 전부를 주고, 창의 응답이 이름과 상태로 추린다.</li>
+          <li>배지의 이름과 색은 관계 enum(<code>BiosApprovalTemplateRelation</code>)이 갖는다. BIOS 세팅 템플릿 화면이 이미 쓰는 말과 색을 따른다(불일치는 주황, 호환은 청록, 기준은 회색 테두리). 추가 가능은 초록(정의서 고르기 창의 '가능' 과 같다), 대조 불가는 주황이다. 줄의 관계 문장("이미 호환 펌웨어입니다." 따위)은 배지가 대신하므로 뺀다. 맞지 않는 값의 수를 말하는 문장은 남는다. "이 템플릿을 쓰는 세팅 정의서 3개" 는 셋째 칸의 수가 대신한다.</li>
+          <li>승인 때의 판정은 그대로다. 고른 템플릿이 그 사이 맞지 않게 됐으면 지금처럼 서버가 거절한다.</li>
+        </ul>
+
+        <h3>D4. 권한과 예외</h3>
+        <ul>
+          <li>권한 판정은 바꾸지 않는다. 서버 고르기는 수집 등급, 승인 창은 최고 관리자다. 권한 원장에 고칠 것이 없다.</li>
+          <li>새 예외 클래스는 없다. 잘못된 조건 값(없는 관계 이름, 날짜 꼴이 아닌 기간)은 지금의 공용 처리가 400 으로 답한다.</li>
+          <li>화면이 막는 것과 서버가 막는 것의 정본은 지금과 같다. 서버 줄의 사유는 시작 가드의 첫 사유이고, 템플릿 줄의 관계는 승인 때의 판정과 같은 정책에서 온다.</li>
+        </ul>
+
+        <h3>비채택 대안</h3>
+        <p><b>표 7. 견준 길</b></p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>길</th><th>버린 까닭</th></tr></thead>
+          <tbody>
+            <tr><td>조회 부품을 BIOS 화면용으로 따로 만든다</td><td>같은 검색 줄과 표와 갈아끼우기가 두 벌이 된다. 한쪽만 고쳐지면 창마다 동작이 갈린다</td></tr>
+            <tr><td>서버 화면의 시트와 스크립트를 BIOS 화면이 그대로 싣는다</td><td>그 시트는 서버 화면의 사정을 함께 갖고 있다. 전역 부품은 전역 시트에 둔다는 규약(<code>DESIGN.md</code> 8 절)과 어긋난다</td></tr>
+            <tr><td>받은 줄을 화면의 스크립트가 거른다(서버에 다시 묻지 않는다)</td><td>서버 목록과 다른 일치 규칙이 화면에 하나 더 생긴다. 서버 고르기는 기간 밖의 서버를 처음부터 받지 않으므로 화면에서 넓힐 수도 없다</td></tr>
+            <tr><td>서버 고르기에 게스트 서버 목록의 검색 팝업(<code>lookup-field</code>)을 쓴다</td><td>그 부품은 조건 창 안에서 값을 칩으로 모으는 것이다. 하나를 골라 바로 제출하는 창과 쓰임이 다르다</td></tr>
+            <tr><td>승인 창을 선택 창과 검색 창 둘로 나눈다(ecount 의 순서)</td><td>사용자가 창 하나로 정했다. 창이 둘이면 고르는 데 누름이 늘고 Esc 와 초점의 겹이 하나 더 생긴다</td></tr>
+            <tr><td>고른 것을 표 위의 칩 줄로 모은다</td><td>사용자가 세 꼴을 견주어 한 표의 맨 위에 모으는 꼴을 골랐다. 칩에는 세팅 정의서 수와 주의를 실을 자리가 없다</td></tr>
+            <tr><td>고른 것만 든 표를 따로 두고 그 아래에 검색 결과 표를 둔다</td><td>사용자가 한 표를 골랐다. 표가 둘이면 머리가 두 번 나오고 스크롤이 갈린다</td></tr>
+            <tr><td>고른 줄을 위로 모으지 않고 체크만 한다</td><td>검색으로 가려진 줄이 고른 채 승인에 실린다. 무엇이 실리는지 한눈에 보이지 않는다</td></tr>
+            <tr><td>고른 줄을 위 묶음과 아래 묶음 양쪽에 보인다</td><td>같은 템플릿이 두 번 보여 표가 길어지고 어느 쪽을 눌러야 하는지 갈린다</td></tr>
+            <tr><td>체크를 풀 때마다 서버에 다시 검색한다</td><td>누를 때마다 요청과 깜박임이 생긴다. 응답이 조건에 맞는 줄 전부를 주면 화면이 숨기고 보이는 것으로 같은 결과가 된다</td></tr>
+            <tr><td>처음에 아무것도 고르지 않은 채 연다</td><td>미리 골라 둔다는 S25-6 의 결정(Q68)과 어긋난다</td></tr>
+            <tr><td>고를 수 없는 서버를 표에서 뺀다</td><td>왜 없는지 알 수 없다. 빼지 않고 사유와 함께 보인다는 규약(<code>DESIGN.md</code> 5 절)과 S25-5-3 의 결정을 따른다</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- §4 바꾸는 것 -->
+    <details class="section" id="s4" open>
+      <summary>§4. 바꾸는 것</summary>
+      <div class="body">
+        <p><b>표 8. 바꾸는 파일</b></p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>파일</th><th>바꾸는 것</th></tr></thead>
+          <tbody>
+            <tr><td><code>static/global/picker-search.js</code>(새 파일)</td><td>조회 창의 공용 동작</td></tr>
+            <tr><td><code>static/provisioning/definition-search-picker.js</code></td><td>공용 동작을 쓰고 정의서의 펼침만 남긴다</td></tr>
+            <tr><td><code>static/css/confirm-modal.css</code>, <code>static/provisioning/server.css</code></td><td>조회 창의 공통 규칙을 앞의 시트로 옮긴다</td></tr>
+            <tr><td><code>static/management/common/confirm-modal-base.js</code></td><td>창 안에 열린 작은 창이 있을 때의 Esc</td></tr>
+            <tr><td><code>static/provisioning/bios-collection.js</code></td><td>조각을 받는 갈래를 뺀다. 서버 개요의 펌웨어 고르기만 남는다</td></tr>
+            <tr><td><code>static/management/bios/bios-collection-server-picker.js</code>(새 파일)</td><td>서버 고르기 창을 여닫고, 고른 서버를 싣고, 거절 뒤 표를 다시 받는다</td></tr>
+            <tr><td><code>templates/fragments/ui/picker-filter.html</code>(새 조각), <code>fragments/provisioning/definition-picker-filter.html</code></td><td>검색칸과 조건 창의 껍데기를 공용으로. 정의서는 조건 줄만 넘긴다</td></tr>
+            <tr><td><code>static/global/picker-multi.js</code>(새 파일)</td><td>여럿 고르기. 묶음 사이에서 줄 옮기기, 검색 뒤 고른 줄 맞추기, 머리의 체크 칸, 모두 해제</td></tr>
+            <tr><td><code>static/management/bios/bios-approval-confirm.js</code></td><td>창을 연 뒤 공용 동작을 붙이고, 위 묶음의 템플릿을 폼의 숨은 값으로 옮긴다</td></tr>
+            <tr><td><code>templates/fragments/management/bios/collection-server-picker.html</code></td><td>검색 줄, 조건 창, 조회 표</td></tr>
+            <tr><td><code>templates/fragments/management/bios/approval-confirm.html</code></td><td>승인 창의 템플릿 자리를 검색 줄과 조건 창과 묶음이 둘인 표로</td></tr>
+            <tr><td><code>templates/management/bios/list.html</code></td><td>서버 고르기 창의 껍데기(넓은 판, 숨은 값, 아래 줄)와 공용 스크립트 둘 싣기</td></tr>
+            <tr><td><code>static/global/style.css</code></td><td>표 안의 묶음 머리 줄의 규칙</td></tr>
+            <tr><td><code>templates/provisioning/server-detail.html</code>, <code>server-group-detail.html</code></td><td>공용 스크립트 싣기</td></tr>
+            <tr><td><code>execution/collection/dto/request/BiosCollectionServerPickerRequest</code>(새 파일)</td><td>서버 고르기의 조건</td></tr>
+            <tr><td><code>execution/collection/dto/response/BiosCollectionServerPickerResponse</code></td><td>조건 전의 후보 수, 줄의 등록 시각</td></tr>
+            <tr><td><code>execution/collection/service/BiosCollectionQueryService</code></td><td>조건을 받아 조회한다</td></tr>
+            <tr><td><code>provisioning/controller/BiosFirmwareCollectionController</code></td><td>조건을 받고 기간의 기본값을 싣는다</td></tr>
+            <tr><td><code>management/bios/enums/BiosApprovalTemplateRelation</code></td><td>배지의 이름</td></tr>
+            <tr><td><code>management/bios/dto/request/BiosApprovalTemplatePickerRequest</code>(새 파일)</td><td>승인 창의 조건(이름, 상태)</td></tr>
+            <tr><td><code>management/bios/dto/response/BiosApprovalTemplateImpactResponse</code></td><td>조건에 맞는 줄과 조건 전의 사실 셋</td></tr>
+            <tr><td><code>management/bios/service/approval/BiosApprovalConfirmQueryService</code>, <code>management/bios/controller/BiosApprovalController</code></td><td>조건을 받는다</td></tr>
+            <tr><td><code>DESIGN.md</code></td><td>5 절 고르기 표와 고르기 창의 문단에 조회 창을 쓰는 때(하나 고르기, 여럿 고르기)와 표 안의 묶음 머리 줄을 적는다. 디자인 세션의 검수를 받는다</td></tr>
+            <tr><td>테스트</td><td>조건 record 의 단위 테스트, 영향 응답의 단위 테스트, 조회 서비스 둘의 단위 테스트, 컨트롤러 둘의 흐름 테스트(성공, 400, 403, 404)</td></tr>
+          </tbody>
+        </table></div>
+        <ul>
+          <li>배포 대기 문서, 관리 포인트, 권한 원장에 더할 것이 없다.</li>
+        </ul>
+      </div>
+    </details>
+
+    <!-- §5 검증 계획 -->
+    <details class="section" id="s5" open>
+      <summary>§5. 검증 계획</summary>
+      <div class="body">
+        <p>샌드박스 <code>sbx-s23-2-1</code> 을 다시 쓴다. DDL 은 없다. 서버 40 대와 템플릿 여럿은 앞 단계의 검증이 남긴 것과 하네스로 채운다.</p>
+        <p><b>표 9. 검증 항목</b></p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>식별자</th><th>확인하는 것</th></tr></thead>
+          <tbody>
+            <tr><td>A1</td><td>관리자가 [BIOS 자료 수집] 을 누르면 창이 뜨고 검색 줄과 표가 표 3 대로 보인다. 고를 수 있는 서버가 먼저다</td></tr>
+            <tr><td>A2</td><td>이름 일부를 넣고 Enter 를 누르면 표가 그 서버들로 줄어든다. 사내 시리얼 번호 일부로도 찾는다</td></tr>
+            <tr><td>A3</td><td>[Search] 로 조건 창을 열어 '수집 가능한 것만' 과 기간을 고르고 [검색] 을 누르면 적용된다</td></tr>
+            <tr><td>A4</td><td>줄을 눌러 고르고 [수집 시작] 을 누르면 수집이 시작되고 그 서버의 상세로 간다</td></tr>
+            <tr><td>A5</td><td>최고 관리자가 [승인] 을 누르면 창이 뜨고 표 5 대로 보인다. 추가할 수 있는 템플릿이 위 묶음에 체크된 채 모여 있고 묶음 머리의 수가 맞다. 추가할 수 없는 템플릿은 아래 묶음에 배지와 함께 체크 없이 막혀 있고, 불일치 줄에는 맞지 않는 값의 수가 보인다. 호환과 기준 줄은 위 묶음과 묶음 머리의 수에 들지 않는다</td></tr>
+            <tr><td>A6</td><td>위 묶음의 줄의 체크를 풀면 아래 묶음의 제자리로 내려가고, 아래 묶음의 줄을 체크하면 위 묶음의 끝에 붙는다. 묶음 머리의 수가 따라 바뀐다</td></tr>
+            <tr><td>A7</td><td>이름으로 검색하면 아래 묶음만 줄어들고 위 묶음은 남는다. 조건 창의 '상태' 로도 좁혀진다. 체크를 푼 줄이 조건에 맞지 않으면 아래에 보이지 않고, 검색어를 지우고 다시 검색하면 보인다</td></tr>
+            <tr><td>A8</td><td>머리의 체크 칸이 보이는 고를 수 있는 줄을 모두 올리고, 모두 고른 모습에서 누르면 모두 내린다. 일부만 골랐으면 중간 모습이다. 모두 해제가 위 묶음을 비운다</td></tr>
+            <tr><td>A9</td><td>[승인] 을 누르면 위 묶음의 템플릿에만 호환으로 들어간다. 검색으로 아래 묶음을 좁힌 채 승인해도 위 묶음 전부가 들어간다. 모두 해제하고 승인하면 승인만 된다</td></tr>
+            <tr><td>A10</td><td>정의서 고르기 창 둘(서버 상세, 그룹 상세)이 앞과 같이 움직인다. 검색, 조건, 줄 고르기, 펼침, 할당</td></tr>
+            <tr><td>A11</td><td>서버 개요의 펌웨어 고르기 창과 승인 취소 창이 앞과 같다</td></tr>
+            <tr><td>B1</td><td>고른 서버가 다시 검색한 결과에 없으면 선택이 풀리고 [수집 시작] 이 닫힌다</td></tr>
+            <tr><td>B2</td><td>고를 수 없는 서버의 줄은 눌러도 골라지지 않는다. 사유가 줄에 보인다</td></tr>
+            <tr><td>B3</td><td>창을 연 뒤 그 서버가 고를 수 없게 됐을 때 [수집 시작] 을 누르면 서버가 거절하고 사유가 보인다. 안내 창을 닫으면 그 줄이 막힌 줄로 바뀌어 있고 [수집 시작] 이 닫혀 있다</td></tr>
+            <tr><td>B4</td><td>잘못된 조건 값을 주소에 직접 넣으면 400 이다. 수집 등급이 아닌 사용자와 최고 관리자가 아닌 사용자는 조각을 받지 못한다</td></tr>
+            <tr><td>B5</td><td>검색 입력칸의 Enter 가 수집 시작이나 승인으로 번지지 않는다. 조건 창이 열려 있을 때 Esc 는 그 창만 닫는다. 두 창 모두</td></tr>
+            <tr><td>B6</td><td>연달아 빠르게 검색해도 마지막 검색의 결과가 남는다. 펌웨어 하나의 창에서 검색하고 곧 닫은 뒤 다른 펌웨어의 창을 열어도 앞의 결과가 섞이지 않는다</td></tr>
+            <tr><td>B7</td><td>승인 창의 추가할 수 없는 줄은 눌러도 체크가 바뀌지 않고 위 묶음으로 올라가지 않는다. 머리의 체크 칸으로도 올라가지 않는다. 주소에 값이 맞지 않는 템플릿이나 대 보지 못한 템플릿을 직접 넣어 승인하면 서버가 거절한다. 이미 호환이거나 기준인 템플릿을 넣으면 그 템플릿은 건너뛰고 승인만 된다</td></tr>
+            <tr><td>B8</td><td>창을 연 뒤 다른 탭에서 그 펌웨어를 수집할 수 없게 만들고 다시 검색하면 옛 표가 남지 않고 사유가 보인다. 로그아웃한 뒤 다시 검색하면 실패 문장이 보인다. 승인 창을 연 뒤 다른 탭에서 그 펌웨어를 승인하고 다시 검색하면 사유가 보이고 [승인] 이 닫혀 있으며 [취소] 가 듣는다</td></tr>
+            <tr><td>B9</td><td>고를 수 있는 서버를 고른 뒤 막힌 줄을 눌러도 앞의 선택이 남는다. 바깥의 어두운 자리를 눌러도 두 창이 닫히지 않는다</td></tr>
+            <tr><td>B10</td><td>조건 창의 칩에 초점을 두고 Enter 를 누르면 검색만 된다. 한글 이름을 넣고 Enter 를 한 번 누르면 검색된다</td></tr>
+            <tr><td>B11</td><td>승인 창을 연 뒤 다른 탭에서 고른 템플릿의 값을 맞지 않게 바꾸고 다시 검색하면 그 템플릿이 위 묶음에서 빠져 아래 묶음에 막힌 줄로 보인다. 검색하지 않고 그대로 승인하면 서버가 거절한다</td></tr>
+            <tr><td>C1</td><td>빈 자리의 문장이 갈린다. 서버 고르기는 둘(후보가 처음부터 없음, 검색 결과가 없음), 승인 창은 넷(템플릿이 없음, 고른 템플릿이 없음, 검색 결과가 없음, 검색된 템플릿을 모두 골랐음)</td></tr>
+            <tr><td>C2</td><td>창을 닫았다 열면 검색어, 조건, 고른 것이 처음 상태다. 승인 창은 추가할 수 있는 템플릿 전부가 다시 위 묶음에 있다</td></tr>
+            <tr><td>C3</td><td>1440, 1024, 360 세 폭에서 두 창이 넘치지 않고 표만 제 자리에서 민다. 360 폭에서 묶음 머리 줄과 체크 칸이 카드 꼴에서도 읽힌다. 디자인 점검 도구 셋을 돌린다</td></tr>
+            <tr><td>C4</td><td>키보드만으로 검색하고 줄을 고르고 제출할 수 있다. 초점 테두리가 보인다. 두 창 모두 열자마자 친 글자가 입력칸에 들어간다. 승인 창에서 Space 로 체크를 바꾼 뒤 초점이 그 묶음의 다음 고를 수 있는 줄에 놓인다. 아래 묶음의 마지막 고를 수 있는 줄을 Space 로 골라도 초점이 창 안에 남는다</td></tr>
+            <tr><td>C5</td><td>등록한 지 1 년이 넘은 개시 전 서버만 있는 메인보드에서 창을 열면 검색 줄이 보이고, 기간을 넓히면 그 서버가 보인다</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- §6 질문과 남는 것 -->
+    <details class="section" id="s6" open>
+      <summary>§6. 질문과 남는 것</summary>
+      <div class="body">
+        <ul>
+          <li><b>Q1.</b> 승인 창의 조건 창에 등록 시각 기간을 두지 않는다. 다른 조회 창은 기본 기간(최근 1 년)을 둔다. 승인 창은 그 메인보드의 템플릿 전부에 생기는 일을 확인하는 창이라, 기본 기간이 오래된 템플릿을 가리면 안 된다고 봤다. 권장안으로 진행한다(무중단 지시).</li>
+          <li><b>Q2.</b> 이미 호환이거나 기준인 템플릿은 아래 묶음에 체크 없이 막힌 줄로 둔다. 지금의 창은 그 줄을 체크된 채 막아 둔다(S25-6 의 디자인 판정). 이 창에서는 체크가 곧 위 묶음이라, 체크된 줄이 아래 묶음에 있으면 묶음 머리의 수와 머리의 체크 칸이 보이는 체크와 어긋난다. 이미 들어 있다는 사실은 배지(호환, 기준)가 말한다. 디자인 세션의 검수에서 다시 본다. 권장안으로 진행한다.</li>
+          <li><b>Q3.</b> 서버 고르기 창의 조건에 소속 그룹은 두지 않는다. 후보가 이미 한 메인보드의 개시 전 서버로 좁혀져 있고 소속 그룹은 표의 열로 보인다. 그룹 이름으로는 검색되지 않는다(서버 목록의 검색도 그렇다). 필요하면 뒤에 조건 줄을 더한다. 권장안으로 진행한다.</li>
+          <li>표의 열, 배지의 색, 묶음 머리 줄, 빈 자리의 문장, 아래 줄의 문장, 넓은 판의 폭, 조회 표 안의 사유 줄은 구현한 화면으로 디자인 세션의 검수를 받는다.</li>
+          <li>승인 창의 설계 검토(Opus 셋과 반박 검증 셋)의 지적 다섯을 반영했다. 체크와 위 묶음을 같게 두기, 고를 수 있는 줄의 표지, 초점이 막힌 줄로 가지 않기, 표가 없는 응답이면 창을 다시 열기, 서버가 거절하는 템플릿과 건너뛰는 템플릿의 구분이다.</li>
+          <li>앞선 설계 검토(Opus 셋)의 지적을 반영했다. 요청 record 의 이름, 공용 스크립트의 보호 넷, 스크롤이 두 겹이 되지 않는 높이 규칙, 검색칸과 조건 창 껍데기의 공용 조각, 폼 밖의 검색 줄, 거절 뒤 다시 받기, 바깥 클릭과 Esc, 처음 초점, 배지의 말과 색이다.</li>
+          <li>서버 검색은 표에 없는 값(대표 NIC 의 IP, BMC IP, 메인보드 모델 이름)으로도 맞는다. 게스트 서버 목록과 같은 술어를 그대로 쓰기 때문이다. 후보가 모두 같은 메인보드라 모델 이름의 일부를 넣으면 전부 나온다.</li>
+          <li>조건 창을 적용 없이 닫아도 바꾼 값이 남아 다음 검색에 실린다. 걸린 조건을 알리는 표지도 없다. 정의서 고르기 창이 지금 그렇다. 고르기 창에 걸린 조건의 표지를 둘지는 디자인 세션에 묻는다.</li>
+          <li>휴대폰 폭에서 표는 카드가 된다. 서버 표의 고를 수 없는 줄은 카드에서 회색 바탕을 잃고 사유 문장으로만 갈린다.</li>
+          <li>고른 템플릿이 많으면 검색 결과 묶음이 아래로 밀린다. 표가 제 높이 안에서 민다. 사용자가 세 꼴을 견주어 고른 꼴이다.</li>
+          <li>위 묶음의 줄은 고를 때 받은 모습 그대로다. 다시 검색한 응답에 그 템플릿이 올 때만 새로 맞춘다.</li>
+          <li>승인 창은 검색할 때마다 템플릿의 값을 펌웨어의 자료와 다시 대 본다. 한 메인보드의 템플릿 수만큼이다.</li>
+          <li>서버 고르기 창은 기본 기간 때문에 1 년보다 전에 등록하고 아직 개시하지 않은 서버를 처음에는 보이지 않는다. 기간을 넓히면 보인다. 게스트 서버 목록과 같은 규칙이다.</li>
+          <li>서버 개요의 펌웨어 고르기 창은 후보가 그 서버에 맞는 펌웨어 몇 개뿐이라 바꾸지 않는다.</li>
+          <li>조회 표는 쪽을 나누지 않는다. 한 메인보드의 개시 전 서버와 템플릿을 한 번에 받는다(정의서 고르기 창과 같다).</li>
+          <li>ecount 의 실제 화면은 확인하지 못했다. 사용자가 데모 사이트에서 비슷한 화면을 찾지 못해, 기존 조회 창을 바탕으로 한 이 꼴로 정했다.</li>
+          <li>이 단계는 S25-5-1 부터 S25-7 까지와 같은 작업 트리에서 만든다. 커밋은 사용자 지시가 있을 때 한다.</li>
+        </ul>
+      </div>
+    </details>
+
+  </main>
+</div>
+
+<script>
+  // 4 불가침 동작: ToC 클릭, 전부 펴기와 접기, filter, check-list localStorage
+  document.querySelectorAll('nav.toc a').forEach(a => {
+    a.addEventListener('click', e => {
+      const href = a.getAttribute('href');
+      if (!href || !href.startsWith('#')) return;
+      e.preventDefault();
+      const target = document.querySelector(href);
+      if (!target) return;
+      target.open = true;
+      window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - 108, behavior: 'smooth' });
+    });
+  });
+  document.getElementById('btn-expand').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = true));
+  document.getElementById('btn-collapse').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = false));
+  document.getElementById('filter').addEventListener('input', e => {
+    const q = e.target.value.trim().toLowerCase();
+    document.querySelectorAll('details.section').forEach(d => {
+      if (!q) { d.classList.remove('hidden'); return; }
+      if (d.textContent.toLowerCase().includes(q)) { d.classList.remove('hidden'); d.open = true; }
+      else d.classList.add('hidden');
+    });
+  });
+  document.querySelectorAll('ul.check-list').forEach(ul => {
+    const key = ul.dataset.storage;
+    let stored = {};
+    try { stored = JSON.parse(localStorage.getItem(key) || '{}'); } catch (err) { stored = {}; }
+    ul.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      cb.checked = !!stored[cb.dataset.key];
+      cb.closest('label').classList.toggle('done', cb.checked);
+      cb.addEventListener('change', () => {
+        stored[cb.dataset.key] = cb.checked;
+        try { localStorage.setItem(key, JSON.stringify(stored)); } catch (err) { /* 저장소가 막힌 환경 */ }
+        cb.closest('label').classList.toggle('done', cb.checked);
+      });
+    });
+  });
+
+  // 🎬 데모: 펌웨어 칸의 [BIOS 자료 수집] 과 [승인], 서버 고르기 창과 승인 창의 지금 꼴과 바꾼 뒤 꼴.
+  // 판정은 D2(표 3, 선택 맞추기, 빈 자리 문장 둘)와 D3(표 5, 움직임 1 ~ 7, 막힌 줄, 빈 자리 문장 넷)를 옮겼다.
+  // 서버 이름, 그룹 이름, 템플릿 이름, 등록 시각, 정의서 수, 맞지 않는 값의 수, 펌웨어 이름은 꾸민 값이다.
+  // 사내 시리얼 번호와 SMBIOS UUID 는 자리 표시다. 고를 수 없는 사유와 창의 문장은 지금의 화면 문장이다.
+  const TODAY = '2026-12-08';
+  const FROM0 = '2025-12-08';   // 기본 기간: 최근 1 년(DateRange 의 규칙)
+  const FW_NAME = '메인보드 1 BIOS F47';
+  const MSG = {
+    collectTitle: 'BIOS 자료 수집',
+    approveTitle: 'BIOS 펌웨어 승인',
+    collectGuide: '고른 서버에 이 펌웨어를 굽습니다. 서버 전원이 꺼졌다 켜지고, 끝날 때까지 그 서버의 할당, 개시, 전원, 회수가 잠깁니다.',
+    approvedNotice: '승인된 펌웨어입니다. 받은 속성 JSON 이 승인된 자료와 다르면 자료를 저장하지 않습니다.',
+    placeholder: '입력 후 [Enter]',
+    prompt: '수집할 서버를 골라야 합니다.',
+    picked: name => '고른 서버: ' + name,
+    noServers: '수집할 수 있는 서버가 없습니다.',
+    noServersDesc: '이 메인보드의 개시 전 서버가 없습니다.',
+    noResult: '검색 결과가 없습니다.',
+    burn: "승인하면 '최신 버전' 을 고른 세팅 정의서가 굽는 BIOS 펌웨어가 F46 버전에서 이 펌웨어로 바뀝니다.",
+    addHead: '고른 BIOS 세팅 템플릿에 이 펌웨어를 호환 펌웨어로 추가합니다.',
+    noTemplates: '이 메인보드에는 BIOS 세팅 템플릿이 없습니다.',
+    upper: n => '고른 템플릿 ' + n + '개',
+    upperEmpty: '고른 템플릿이 없습니다.',
+    lowerHead: '검색 결과',
+    allPicked: '검색된 템플릿을 모두 골랐습니다.',
+    guide: '맞지 않는 템플릿은 승인한 뒤 이 펌웨어를 기준으로 복제할 수 있습니다.',
+    mismatch: n => '값 ' + n + '건이 맞지 않습니다.',
+    defs: n => '이 템플릿을 쓰는 세팅 정의서 ' + n + '개',
+    already: '이미 호환 펌웨어입니다.',
+    base: '이 펌웨어가 기준입니다.',
+    approved: '승인했습니다.',
+    approvedAdded: n => '승인했습니다. BIOS 세팅 템플릿 ' + n + '개에 호환 펌웨어로 추가했습니다.'
+  };
+  const REASONS = {
+    NOT_DIAGNOSED: '진단 수집이 끝나지 않았습니다.',
+    NO_BMC: 'BMC 주소가 수집되지 않았습니다.',
+    UNSUPPORTED: '이 서버의 BMC 로는 펌웨어를 원격으로 구울 수 없습니다.'
+  };
+  const RELS = [
+    { key: 'ADDABLE', label: '추가 가능' }, { key: 'MISMATCHED', label: '불일치' }, { key: 'UNJUDGED', label: '대조 불가' },
+    { key: 'COMPATIBLE', label: '호환' }, { key: 'BASE', label: '기준' }
+  ];
+  const relLabel = key => RELS.find(r => r.key === key).label;
+
+  // 서버 후보 40 대: 이름, 소속 그룹, 자리 표시, 등록 시각(최근 1 년 안), 고를 수 없는 사유
+  const pad = n => String(n).padStart(2, '0');
+  function fmt(ms) { const d = new Date(ms); return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate()) + ' ' + pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes()); }
+  const BLOCKED = { 'srv-web-07': 'NOT_DIAGNOSED', 'srv-web-15': 'NO_BMC', 'srv-app-04': 'UNSUPPORTED', 'srv-app-11': 'NOT_DIAGNOSED', 'srv-db-03': 'NOT_DIAGNOSED', 'srv-gpu-02': 'NO_BMC' };
+  const GROUPS = ['그룹 1', '그룹 2', '그룹 3', null];
+  const SERVERS = (() => {
+    const names = [];
+    [['web', 20], ['app', 12], ['db', 3], ['gpu', 5]].forEach(p => { for (let n = 1; n <= p[1]; n += 1) names.push('srv-' + p[0] + '-' + pad(n)); });
+    const t0 = Date.UTC(2026, 11, 7, 17, 40);
+    const list = names.map((name, i) => {
+      const k = (i * 7) % 40;
+      const reason = BLOCKED[name] ? REASONS[BLOCKED[name]] : null;
+      return { id: name, name: name, group: GROUPS[i % 4], serial: '(가짜 시리얼 ' + pad(i + 1) + ')', uuid: '(가짜 UUID ' + pad(i + 1) + ')',
+        reg: fmt(t0 - k * (8 * 24 * 60 + 53) * 60000), selectable: !reason, reason: reason };
+    });
+    // 순서: 고를 수 있는 서버 먼저, 그 안에서 최근 등록 먼저(D2)
+    return list.sort((a, b) => (a.selectable === b.selectable ? (a.reg < b.reg ? 1 : a.reg > b.reg ? -1 : 0) : (a.selectable ? -1 : 1)));
+  })();
+
+  // 템플릿 12 개: 서버가 주는 순서(관계 순서) 그대로다. 대조 불가는 펌웨어의 자료를 읽지 못할 때만 생겨 이 펌웨어에는 없다.
+  const TEMPLATES = [
+    [1, '표준 A', 'ADDABLE', 0, 3], [2, '표준 B', 'ADDABLE', 0, 2], [3, '표준 C', 'ADDABLE', 0, 1], [4, '고성능 A', 'ADDABLE', 0, 4],
+    [5, '고성능 B', 'ADDABLE', 0, 0], [6, '저전력 A', 'ADDABLE', 0, 2], [7, '윈도 A', 'ADDABLE', 0, 1], [8, '윈도 B', 'ADDABLE', 0, 3],
+    [9, '저전력 B', 'MISMATCHED', 2, 1], [10, '윈도 C', 'MISMATCHED', 1, 2], [11, '고성능 C', 'COMPATIBLE', 0, 2], [12, '표준 D', 'BASE', 0, 5]
+  ].map(r => ({ id: r[0], name: r[1], rel: r[2], mis: r[3], defs: r[4] }));
+
+  function candidatesOf(s) { return s.board === 'empty' ? [] : SERVERS; }
+  function templatesOf(s) { return s.board === 'empty' ? [] : TEMPLATES; }
+  function tplOf(id) { return TEMPLATES.find(t => t.id === id); }
+  function serverOf(id) { return SERVERS.find(x => x.id === id); }
+
+  // D2: 검색은 이름과 사내 시리얼 번호(목록과 같은 술어의 일부), 기간은 DB 술어, '수집 가능한 것만' 은 받은 줄에서 거른다
+  function matchServer(x, a) {
+    const q = a.q.trim().toLowerCase();
+    if (q && x.name.toLowerCase().indexOf(q) < 0 && x.serial.toLowerCase().indexOf(q) < 0) return false;
+    const day = x.reg.slice(0, 10);
+    if (a.from && day < a.from) return false;
+    if (a.to && day > a.to) return false;
+    return !(a.only && !x.selectable);
+  }
+  function collectRows(s, d) { return d.mode === 'now' ? candidatesOf(s) : candidatesOf(s).filter(x => matchServer(x, d.applied)); }
+  // D3: 검색은 이름만, 조건은 상태(여럿). 고르지 않은 상태는 모두다
+  function matchTemplate(t, a) {
+    const q = a.q.trim().toLowerCase();
+    if (q && t.name.toLowerCase().indexOf(q) < 0) return false;
+    return a.rels.length === 0 || a.rels.indexOf(t.rel) >= 0;
+  }
+
+  function openCollect(mode) {
+    return { kind: 'collect', mode: mode, typed: '', only: false, from: FROM0, to: TODAY,
+      applied: { q: '', only: false, from: FROM0, to: TODAY }, filterOpen: false, selected: null, scrolled: false };
+  }
+  function openApprove(s, mode) {
+    // 처음 고르기: 조건 없는 첫 응답의 줄 가운데 표지가 달린 줄(추가 가능) 전부
+    return { kind: 'approve', mode: mode, typed: '', rels: [], applied: { q: '', rels: [] }, filterOpen: false,
+      upper: templatesOf(s).filter(t => t.rel === 'ADDABLE').map(t => t.id) };
+  }
+  function demoInitial() { return { mode: 'now', board: 'full', approved: false, added: null, collectedOn: null, dialog: null }; }
+
+  // 검색 한 번(Enter 또는 [검색]): 입력칸의 글자와 조건 창의 지금 값을 함께 싣는다
+  function runSearch(s, d) {
+    if (d.kind === 'collect') {
+      d.applied = { q: d.typed, only: d.only, from: d.from, to: d.to };
+      const rows = collectRows(s, d);
+      if (d.selected && !rows.some(x => x.id === d.selected && x.selectable)) d.selected = null;   // 없거나 고를 수 없는 줄이 되면 풀린다
+    } else {
+      d.applied = { q: d.typed, rels: d.rels.slice() };
+      d.upper = d.upper.filter(id => tplOf(id).rel === 'ADDABLE');   // 추가할 수 없는 줄로 온 것은 위 묶음에서 뺀다
+    }
+  }
+  function approveParts(s, d) {
+    const matched = templatesOf(s).filter(t => matchTemplate(t, d.applied));
+    const lower = matched.filter(t => d.upper.indexOf(t.id) < 0);
+    const lowerSelectable = lower.filter(t => t.rel === 'ADDABLE');
+    let head = 'unchecked';
+    if (d.upper.length > 0 && lowerSelectable.length === 0) head = 'checked';
+    else if (d.upper.length > 0) head = 'mixed';
+    return { matched: matched, lower: lower, lowerSelectable: lowerSelectable, head: head };
+  }
+
+  const R = (state, line, kind) => ({ state: state, line: line || '', kind: kind || '' });
+  // 조작 하나를 상태에 적용한다
+  function demoJudge(prev, a) {
+    const s = JSON.parse(JSON.stringify(prev));
+    const d = s.dialog;
+    if (a.type === 'preset') return R(demoInitial(), '처음 상태로 놓는다.');
+    if (a.type === 'mode') { s.mode = a.value; s.dialog = null; return R(s, (a.value === 'now' ? "'지금'" : "'바꾼 뒤'") + ' 의 창으로 바꾼다.'); }
+    if (a.type === 'board') { s.board = a.value; s.dialog = null; return R(s, a.value === 'empty' ? '서버 후보도 템플릿도 없는 메인보드로 바꾼다.' : '서버 40 대와 템플릿 12 개가 있는 메인보드로 바꾼다.'); }
+    if (a.type === 'open') {
+      if (d) return R(prev, '창이 이미 열려 있다.');
+      if (a.kind === 'collect') { s.dialog = openCollect(s.mode); return R(s, '[BIOS 자료 수집] 을 눌러 서버 고르기 창을 연다.'); }
+      if (s.approved) return R(prev, '이미 승인한 펌웨어다. [처음 상태로] 로 되돌린다.');
+      s.dialog = openApprove(s, s.mode);
+      return R(s, '[승인] 을 눌러 승인 창을 연다.');
+    }
+    if (!d) return R(prev, '');
+    if (a.type === 'scroll') { d.scrolled = true; return R(s, '목록을 맨 아래까지 내려 읽는다.'); }
+    if (a.type === 'type') { d.typed = a.value; return R(s, '검색칸에 "' + a.value + '" 를 넣는다.'); }
+    if (a.type === 'enter' || a.type === 'search') {
+      if (d.mode === 'now') return R(prev, '');
+      runSearch(s, d);
+      if (a.type === 'search') d.filterOpen = false;
+      return R(s, a.type === 'enter' ? 'Enter 를 눌러 검색한다.' : '[검색] 을 눌러 조건을 적용한다.');
+    }
+    if (a.type === 'filter') { if (d.mode === 'now') return R(prev, ''); d.filterOpen = !d.filterOpen; return R(s, d.filterOpen ? '[Search] 를 눌러 조회 조건 창을 연다.' : '[Search] 를 눌러 조회 조건 창을 닫는다.'); }
+    if (a.type === 'chip') {
+      if (d.kind === 'collect') { d.only = !d.only; return R(s, "'수집 가능한 것만' 을 " + (d.only ? '고른다.' : '푼다.')); }
+      const at = d.rels.indexOf(a.key);
+      if (at >= 0) d.rels.splice(at, 1); else d.rels.push(a.key);
+      return R(s, "'" + relLabel(a.key) + "' 칩을 " + (at >= 0 ? '푼다.' : '고른다.'));
+    }
+    if (a.type === 'from' || a.type === 'to') {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(a.value)) return R(prev, '');
+      d[a.type] = a.value;
+      if (d.from > d.to) { if (a.type === 'from') d.to = d.from; else d.from = d.to; }   // 기간 두 칸 맞추기
+      return R(s, "'등록 시각' 의 " + (a.type === 'from' ? '시작' : '끝') + '을 ' + a.value + ' 로 바꾼다.');
+    }
+    if (a.type === 'esc') {
+      if (d.filterOpen) { d.filterOpen = false; return R(s, 'Esc 를 눌러 조회 조건 창만 닫는다.'); }
+      s.dialog = null;
+      return R(s, 'Esc 를 눌러 창을 닫는다. 아무것도 바뀌지 않는다.');
+    }
+    if (a.type === 'cancel') { s.dialog = null; return R(s, '[취소] 를 눌러 창을 닫는다. 아무것도 바뀌지 않는다.'); }
+    if (a.type === 'pick') {
+      if (d.kind !== 'collect') return R(prev, '');
+      const row = collectRows(s, d).find(x => x.id === a.id);
+      if (!row || !row.selectable) return R(prev, row ? row.name + ' 는 고를 수 없는 줄이라 골라지지 않는다.' : '');
+      d.selected = row.id;
+      return R(s, row.name + ' 의 줄을 눌러 고른다.');
+    }
+    if (a.type === 'check') {
+      if (d.kind !== 'approve') return R(prev, '');
+      const t = tplOf(a.id);
+      if (!t || t.rel !== 'ADDABLE') return R(prev, '');
+      const at = d.upper.indexOf(a.id);
+      if (a.value && at < 0) d.upper.push(a.id);
+      else if (!a.value && at >= 0) d.upper.splice(at, 1);
+      else return R(prev, '');
+      return R(s, t.name + ' 의 체크를 ' + (a.value ? '넣는다.' : '푼다.'));
+    }
+    if (a.type === 'head') {
+      if (d.kind !== 'approve' || d.mode === 'now') return R(prev, '');
+      const p = approveParts(s, d);
+      if (p.head === 'checked') { d.upper = []; return R(s, '머리의 체크 칸을 눌러 모두 내린다.'); }
+      if (p.lowerSelectable.length === 0) return R(prev, '');
+      p.lowerSelectable.forEach(t => d.upper.push(t.id));
+      return R(s, '머리의 체크 칸을 눌러 아래 묶음에 보이는 고를 수 있는 줄을 모두 올린다.');
+    }
+    if (a.type === 'clear') { if (d.kind !== 'approve') return R(prev, ''); d.upper = []; return R(s, '모두 해제를 눌러 위 묶음을 비운다.'); }
+    if (a.type === 'clone') return R(prev, tplOf(a.id).name + ' 의 복제 화면을 새 탭으로 연다.');
+    if (a.type === 'confirm') {
+      if (d.kind === 'collect') {
+        if (!d.selected) return R(prev, '');
+        s.collectedOn = d.selected; s.dialog = null;
+        return R(s, d.selected + ' 에서 BIOS 자료 수집을 시작하고 그 서버의 상세로 간다.', 'success');
+      }
+      const ids = templatesOf(s).filter(t => d.upper.indexOf(t.id) >= 0 && t.rel === 'ADDABLE').map(t => t.id);
+      const order = d.mode === 'new' ? d.upper.filter(id => ids.indexOf(id) >= 0) : ids;   // 위 묶음 전부가 실린다
+      s.approved = true; s.added = order; s.dialog = null;
+      return R(s, order.length ? MSG.approvedAdded(order.length) : MSG.approved, 'success');
+    }
+    return R(prev, '');
+  }
+
+  function rowOfTemplate(t, inUpper) {
+    return { id: t.id, name: t.name, rel: t.rel, label: relLabel(t.rel), defs: t.defs, selectable: t.rel === 'ADDABLE', checked: inUpper,
+      lines: t.rel === 'MISMATCHED' ? [MSG.mismatch(t.mis)] : [], clone: t.rel === 'MISMATCHED' };
+  }
+  function dialogView(s, d) {
+    if (!d) return null;
+    if (d.kind === 'collect') {
+      const all = candidatesOf(s);
+      const v = { kind: 'collect', mode: d.mode, title: MSG.collectTitle, subject: FW_NAME,
+        notices: [MSG.collectGuide].concat(s.approved && all.length ? [MSG.approvedNotice] : []),
+        none: all.length === 0 ? { title: MSG.noServers, desc: MSG.noServersDesc } : null,
+        selected: d.selected, submit: !!d.selected, prompt: d.mode === 'new' && d.selected ? MSG.picked(serverOf(d.selected).name) : MSG.prompt };
+      v.rows = all.length ? collectRows(s, d).map(x => ({ id: x.id, name: x.name, group: x.group, serial: x.serial, uuid: x.uuid, reg: x.reg,
+        selectable: x.selectable, reason: x.reason, selected: x.id === d.selected })) : [];
+      if (d.mode === 'new') Object.assign(v, { typed: d.typed, only: d.only, from: d.from, to: d.to, filterOpen: d.filterOpen,
+        empty: all.length && v.rows.length === 0 ? MSG.noResult : null });
+      else v.scrolled = d.scrolled;
+      return v;
+    }
+    const all = templatesOf(s);
+    const v = { kind: 'approve', mode: d.mode, title: MSG.approveTitle, subject: FW_NAME, burn: MSG.burn,
+      noTemplates: all.length === 0 ? MSG.noTemplates : null,
+      addHead: all.some(t => t.rel === 'ADDABLE'), guide: all.some(t => t.rel === 'MISMATCHED') ? MSG.guide : null,
+      count: d.upper.length, submit: true };
+    if (d.mode === 'now') {
+      // 지금의 창: 체크 줄 나열. 추가할 수 있는 줄만 바꿀 수 있고, 이미 호환이거나 기준인 줄은 체크된 채 막혀 있다
+      v.rows = all.map(t => {
+        const r = rowOfTemplate(t, d.upper.indexOf(t.id) >= 0);
+        if (t.rel === 'COMPATIBLE' || t.rel === 'BASE') r.checked = true;
+        r.lines = (t.rel === 'MISMATCHED' ? [MSG.mismatch(t.mis)] : []).concat(t.rel === 'COMPATIBLE' ? [MSG.already] : t.rel === 'BASE' ? [MSG.base] : [MSG.defs(t.defs)]);
+        return r;
+      });
+      return v;
+    }
+    const p = approveParts(s, d);
+    return Object.assign(v, { typed: d.typed, rels: d.rels.slice(), filterOpen: d.filterOpen,
+      upper: d.upper.map(id => rowOfTemplate(tplOf(id), true)), lower: p.lower.map(t => rowOfTemplate(t, false)),
+      upperLabel: MSG.upper(d.upper.length), upperEmpty: d.upper.length ? null : MSG.upperEmpty,
+      lowerEmpty: p.lower.length ? null : (p.matched.length ? MSG.allPicked : MSG.noResult),
+      head: p.head, headDisabled: d.upper.length === 0 && p.lowerSelectable.length === 0, clearDisabled: d.upper.length === 0 });
+  }
+  function demoView(s) {
+    return { mode: s.mode, board: s.board, approved: s.approved, added: s.added ? s.added.map(id => tplOf(id).name) : null,
+      collectedOn: s.collectedOn, dialog: dialogView(s, s.dialog) };
+  }
+  function demoBlocks(s) { return demoView(s); }
+  function demoRunSteps(steps) { return steps.reduce((st, a) => demoJudge(st, a).state, demoInitial()); }
+
+  const P = { type: 'preset' };
+  const mode = v => ({ type: 'mode', value: v });
+  const open = k => ({ type: 'open', kind: k });
+  const SCENARIOS = {
+    1: { steps: [P, mode('now'), open('collect'), { type: 'scroll' }] },
+    2: { steps: [P, mode('new'), open('collect'), { type: 'type', value: 'db' }, { type: 'enter' }, { type: 'pick', id: 'srv-db-01' }] },
+    3: { steps: [P, mode('new'), open('collect'), { type: 'pick', id: 'srv-web-01' }, { type: 'filter' }, { type: 'chip', key: 'only' }, { type: 'search' },
+                 { type: 'type', value: 'db' }, { type: 'enter' }] },
+    4: { steps: [P, mode('new'), open('approve')] },
+    5: { steps: [P, mode('new'), open('approve'), { type: 'check', id: 2, value: false }, { type: 'check', id: 4, value: false }, { type: 'check', id: 2, value: true }] },
+    6: { steps: [P, mode('new'), open('approve'), { type: 'check', id: 2, value: false }, { type: 'type', value: '윈도' }, { type: 'enter' }] },
+    7: { steps: [P, mode('new'), open('approve'), { type: 'clear' }, { type: 'confirm' }] }
+  };
+  // 시나리오의 설명은 데모 절의 목록 문장 그대로다.
+  document.querySelectorAll('#s2-preview .body > ul > li > ol > li').forEach((li, i) => { if (SCENARIOS[i + 1]) SCENARIOS[i + 1].line = li.textContent.trim(); });
+  window.DEMO = { demoJudge: demoJudge, demoView: demoView, demoInitial: demoInitial, demoRunSteps: demoRunSteps, SCENARIOS: SCENARIOS, MSG: MSG,
+    SERVERS: SERVERS, TEMPLATES: TEMPLATES, FROM0: FROM0, TODAY: TODAY };
+
+  let demo = demoInitial();
+  let demoMessage = null, demoMessageKind = '', scenarioLine = null;
+  let playTimer = null, pendingFocus = null, keepScroll = true;
+  const wrap = document.querySelector('#s2-preview .ux-wrap');
+  function q(role, root) { return (root || wrap).querySelector('[data-role="' + role + '"]'); }
+  function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function lineEl(text, level) { const e = el('span', null, text); e.dataset.line = '1'; if (level) e.dataset.level = level; return e; }
+  function btn(text, act, disabled) { const b = el('button', 'n-demo-btn', text); b.type = 'button'; b.dataset.act = act; b.dataset.focus = 'act-' + act; b.disabled = !!disabled; return b; }
+  function seg(text, active, data) { const b = el('button', 'seg' + (active ? ' active' : ''), text); b.type = 'button'; Object.assign(b.dataset, data); b.setAttribute('aria-pressed', active ? 'true' : 'false'); return b; }
+
+  function renderHead(box, v) {
+    const h = el('h4', null, v.title); h.dataset.role = 'dlg-title'; box.appendChild(h);
+    const sub = el('p'); sub.appendChild(el('strong', null, v.subject)); box.appendChild(sub);
+  }
+  function renderBand(box, v) {
+    const band = el('div', 'ux-toolbar'); band.dataset.role = 'band';
+    const input = el('input'); input.type = 'text'; input.placeholder = MSG.placeholder; input.value = v.typed;
+    input.dataset.role = 'q'; input.dataset.focus = 'q'; input.setAttribute('aria-label', v.kind === 'collect' ? '서버 검색' : 'BIOS 세팅 템플릿 검색');
+    band.appendChild(input);
+    const sb = btn('Search', 'filter'); sb.setAttribute('aria-expanded', v.filterOpen ? 'true' : 'false'); band.appendChild(sb);
+    box.appendChild(band);
+    if (!v.filterOpen) return;
+    const panel = el('div', 'card'); panel.dataset.role = 'filter-panel';
+    if (v.kind === 'collect') {
+      const r1 = el('div', 'ux-toolbar'); r1.appendChild(el('span', 'group-label', '수집 가능'));
+      r1.appendChild(seg('수집 가능한 것만', v.only, { chip: 'only', focus: 'chip-only' }));
+      panel.appendChild(r1);
+      const r2 = el('div', 'ux-toolbar'); r2.appendChild(el('span', 'group-label', '등록 시각'));
+      ['from', 'to'].forEach((k, i) => {
+        if (i) r2.appendChild(el('span', null, '~'));
+        const di = el('input'); di.type = 'date'; di.value = v[k]; di.dataset.date = k; di.dataset.focus = 'date-' + k;
+        di.setAttribute('aria-label', k === 'from' ? '등록 시각 시작' : '등록 시각 끝'); r2.appendChild(di);
+      });
+      panel.appendChild(r2);
+    } else {
+      const r1 = el('div', 'ux-toolbar'); r1.appendChild(el('span', 'group-label', '상태'));
+      RELS.forEach(r => r1.appendChild(seg(r.label, v.rels.indexOf(r.key) >= 0, { chip: r.key, focus: 'chip-' + r.key })));
+      panel.appendChild(r1);
+    }
+    const r3 = el('div', 'ux-toolbar'); r3.appendChild(btn('검색', 'search')); panel.appendChild(r3);
+    box.appendChild(panel);
+  }
+  function renderActions(box, v, prompt, okText) {
+    const bar = el('div', 'ux-toolbar'); bar.dataset.role = 'actions';
+    if (prompt != null) { const p = el('span', null, prompt); p.dataset.role = 'prompt'; bar.appendChild(p); }
+    bar.appendChild(btn('취소', 'cancel'));
+    bar.appendChild(btn(okText, 'confirm', !v.submit));
+    box.appendChild(bar);
+  }
+
+  function renderCollect(box, v) {
+    renderHead(box, v);
+    v.notices.forEach(t => box.appendChild(el('p', null, t)));
+    if (v.none) {
+      const n = el('div', 'callout'); n.dataset.role = 'none';
+      n.appendChild(el('strong', null, v.none.title)); n.appendChild(el('p', null, v.none.desc)); box.appendChild(n);
+      renderActions(box, v, v.prompt, '수집 시작');
+      return;
+    }
+    if (v.mode === 'now') {
+      const list = el('div'); list.dataset.role = 'option-list';
+      v.rows.forEach(x => {
+        const r = el('label', 'ux-row' + (x.selectable ? '' : ' muted'));
+        r.dataset.row = x.id; r.dataset.selectable = x.selectable ? '1' : '0'; r.dataset.selected = x.selected ? '1' : '0';
+        const rd = el('input'); rd.type = 'radio'; rd.name = 'demo-collect-radio'; rd.dataset.pick = x.id; rd.dataset.focus = 'pick-' + x.id;
+        rd.checked = x.selected; rd.disabled = !x.selectable; r.appendChild(rd);
+        const lab = el('span', 'label');
+        lab.appendChild(el('strong', null, x.name));
+        if (x.group) { lab.appendChild(document.createTextNode(' ')); const g = el('span', 'badge', x.group); g.dataset.role = 'group'; lab.appendChild(g); }
+        if (x.reason) lab.appendChild(lineEl(x.reason, 'reason'));
+        lab.appendChild(lineEl('SMBIOS UUID ' + x.uuid));
+        lab.appendChild(lineEl('사내 시리얼 번호 ' + x.serial));
+        r.appendChild(lab);
+        list.appendChild(r);
+      });
+      box.appendChild(list);
+      renderActions(box, v, v.prompt, '수집 시작');
+      return;
+    }
+    renderBand(box, v);
+    const sc = el('div', 'table-scroll'); sc.dataset.role = 'lookup';
+    const tb = el('table');
+    const hr = el('tr'); ['서버', '그룹', '사내 시리얼 번호', 'SMBIOS UUID', '등록 시각'].forEach(h => hr.appendChild(el('th', null, h)));
+    const th = el('thead'); th.appendChild(hr); tb.appendChild(th);
+    const body = el('tbody');
+    if (v.empty) { const tr = el('tr'); tr.dataset.role = 'empty-row'; const td = el('td', null, v.empty); td.colSpan = 5; tr.appendChild(td); body.appendChild(tr); }
+    v.rows.forEach(x => {
+      const tr = el('tr'); tr.dataset.row = x.id; tr.dataset.selectable = x.selectable ? '1' : '0'; tr.dataset.selected = x.selected ? '1' : '0';
+      if (x.selectable) { tr.dataset.pickerRow = '1'; tr.tabIndex = 0; tr.dataset.focus = 'row-' + x.id; }
+      const c1 = el('td'); c1.appendChild(el('strong', null, x.name)); if (x.reason) c1.appendChild(lineEl(x.reason, 'reason')); tr.appendChild(c1);
+      tr.appendChild(el('td', null, x.group || '-')); tr.appendChild(el('td', null, x.serial)); tr.appendChild(el('td', null, x.uuid)); tr.appendChild(el('td', null, x.reg));
+      body.appendChild(tr);
+    });
+    tb.appendChild(body); sc.appendChild(tb); box.appendChild(sc);
+    const hid = el('input'); hid.type = 'hidden'; hid.name = 'guestServerId'; hid.value = v.selected || ''; hid.dataset.role = 'hidden-value'; box.appendChild(hid);
+    renderActions(box, v, v.prompt, '수집 시작');
+  }
+
+  function templateCell(r, live) {
+    const c = el('td'); const wrapName = el('label'); wrapName.dataset.role = 'cell-name';
+    const cb = el('input'); cb.type = 'checkbox'; cb.dataset.check = r.id; cb.dataset.focus = 'check-' + r.id;
+    cb.checked = r.checked; cb.disabled = !live || !r.selectable; cb.setAttribute('aria-label', r.name); wrapName.appendChild(cb);
+    const lab = el('span', 'label'); lab.appendChild(el('strong', null, r.name));
+    r.lines.forEach(t => lab.appendChild(lineEl(t, 'reason')));
+    if (r.clone) { const a = el('a', null, '복제 화면'); a.href = '#s2-preview'; a.dataset.clone = r.id; a.dataset.line = '1'; lab.appendChild(a); }
+    wrapName.appendChild(lab); c.appendChild(wrapName);
+    return c;
+  }
+  function groupHead(text, group, extra) {
+    const tr = el('tr'); tr.dataset.groupHead = group; const td = el('td'); td.colSpan = 3;
+    const sp = el('span', null, text); sp.dataset.role = group + '-label'; td.appendChild(sp); if (extra) td.appendChild(extra);
+    tr.appendChild(td); return tr;
+  }
+  function emptyRow(text, role) { const tr = el('tr'); tr.dataset.role = 'empty-row'; const td = el('td', null, text); td.colSpan = 3; td.dataset.role = role; tr.appendChild(td); return tr; }
+
+  function renderApprove(box, v) {
+    renderHead(box, v);
+    const burn = el('div', 'callout warn', v.burn); burn.dataset.role = 'burn'; box.appendChild(burn);
+    if (v.noTemplates) { const p = el('p', null, v.noTemplates); p.dataset.role = 'no-templates'; box.appendChild(p); renderActions(box, v, null, '승인'); return; }
+    if (v.addHead) box.appendChild(el('p', null, MSG.addHead));
+    if (v.mode === 'now') {
+      const list = el('div'); list.dataset.role = 'option-list';
+      let guided = false;
+      v.rows.forEach(r => {
+        if (r.rel === 'MISMATCHED' && !guided) { const g = el('p', null, MSG.guide); g.dataset.role = 'guide'; list.appendChild(g); guided = true; }
+        const row = el('label', 'ux-row'); row.dataset.tpl = r.id; row.dataset.selectable = r.selectable ? '1' : '0';
+        const cb = el('input'); cb.type = 'checkbox'; cb.dataset.check = r.id; cb.dataset.focus = 'check-' + r.id; cb.checked = r.checked; cb.disabled = !r.selectable; row.appendChild(cb);
+        const lab = el('span', 'label'); lab.appendChild(el('strong', null, r.name));
+        r.lines.forEach((t, i) => lab.appendChild(lineEl(t, i === 0 && r.rel === 'MISMATCHED' ? 'reason' : null)));
+        if (r.clone) { const a = el('a', null, '복제 화면'); a.href = '#s2-preview'; a.dataset.clone = r.id; a.dataset.line = '1'; lab.appendChild(a); }
+        row.appendChild(lab); list.appendChild(row);
+      });
+      box.appendChild(list);
+      renderActions(box, v, null, '승인');
+      return;
+    }
+    renderBand(box, v);
+    const sc = el('div', 'table-scroll'); sc.dataset.role = 'lookup';
+    const tb = el('table');
+    const hr = el('tr');
+    const h1 = el('th'); const hl = el('label'); hl.dataset.role = 'cell-name';
+    const hc = el('input'); hc.type = 'checkbox'; hc.dataset.head = '1'; hc.dataset.focus = 'head'; hc.setAttribute('aria-label', '검색 결과의 고를 수 있는 템플릿 모두');
+    hc.checked = v.head === 'checked'; hc.dataset.state = v.head; hc.disabled = v.headDisabled; hl.appendChild(hc); hl.appendChild(el('span', null, 'BIOS 세팅 템플릿')); h1.appendChild(hl); hr.appendChild(h1);
+    hr.appendChild(el('th', null, '상태')); hr.appendChild(el('th', null, '세팅 정의서 수'));
+    const thd = el('thead'); thd.appendChild(hr); tb.appendChild(thd);
+    const body = el('tbody');
+    body.appendChild(groupHead(v.upperLabel, 'upper', btn('모두 해제', 'clear', v.clearDisabled)));
+    if (v.upperEmpty) body.appendChild(emptyRow(v.upperEmpty, 'upper-empty'));
+    const addRow = (r, group) => {
+      const tr = el('tr'); tr.dataset.tpl = r.id; tr.dataset.group = group; tr.dataset.selectable = r.selectable ? '1' : '0';
+      if (r.selectable) tr.dataset.pickerRow = '1';
+      tr.appendChild(templateCell(r, true));
+      const c2 = el('td'); const b = el('span', 'badge', r.label); b.dataset.rel = r.rel; c2.appendChild(b); tr.appendChild(c2);
+      tr.appendChild(el('td', null, String(r.defs)));
+      body.appendChild(tr);
+    };
+    v.upper.forEach(r => addRow(r, 'upper'));
+    body.appendChild(groupHead(MSG.lowerHead, 'lower'));
+    if (v.lowerEmpty) body.appendChild(emptyRow(v.lowerEmpty, 'lower-empty'));
+    v.lower.forEach(r => addRow(r, 'lower'));
+    tb.appendChild(body); sc.appendChild(tb); box.appendChild(sc);
+    if (v.guide) { const g = el('p', null, v.guide); g.dataset.role = 'guide'; box.appendChild(g); }
+    renderActions(box, v, null, '승인');
+    hc.indeterminate = v.head === 'mixed';
+  }
+
+  function renderDialog(host, v) {
+    host.innerHTML = '';
+    if (!v) return;
+    const box = el('div'); box.dataset.role = 'dialog'; box.dataset.kind = v.kind; box.dataset.mode = v.mode;
+    if (v.kind === 'collect') renderCollect(box, v); else renderApprove(box, v);
+    host.appendChild(box);
+  }
+  function renderFirmware(v) {
+    const host = q('fw-host'); host.innerHTML = '';
+    const row = el('div', 'ux-row');
+    row.appendChild(el('span', 'label', FW_NAME));
+    row.appendChild(el('span', 'badge ' + (v.approved ? 'on' : 'off'), v.approved ? '승인' : '미승인'));
+    const opened = !!v.dialog;
+    const c = btn('BIOS 자료 수집', 'open-collect', opened); row.appendChild(c);
+    const ap = btn('승인', 'open-approve', opened || v.approved);
+    if (v.approved && !opened) { const tip = el('span', 'tip'); tip.dataset.tip = '승인한 펌웨어다. [처음 상태로] 로 되돌린다.'; tip.appendChild(ap); row.appendChild(tip); }
+    else row.appendChild(ap);
+    host.appendChild(row);
+    const res = el('p'); res.dataset.role = 'fw-result';
+    const parts = [];
+    if (v.added) parts.push('호환으로 더한 템플릿: ' + (v.added.length ? v.added.join(', ') : '-'));
+    if (v.collectedOn) parts.push('수집을 시작한 서버: ' + v.collectedOn);
+    res.textContent = parts.join('. ');
+    res.classList.toggle('hidden', !parts.length);
+    host.appendChild(res);
+  }
+
+  function demoRender() {
+    const v = demoView(demo);
+    // 다시 그려도 초점과 목록의 스크롤 자리를 잃지 않게 한다
+    const active = document.activeElement && wrap.contains(document.activeElement) ? document.activeElement.dataset.focus : null;
+    const scrollOf = role => { const e = q(role); return e ? e.scrollTop : 0; };
+    const kept = { lookup: scrollOf('lookup'), list: scrollOf('option-list') };
+    wrap.querySelectorAll('[data-mode]').forEach(b => { const on = b.dataset.mode === v.mode; b.classList.toggle('active', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+    wrap.querySelectorAll('[data-board]').forEach(b => { const on = b.dataset.board === v.board; b.classList.toggle('active', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+    renderFirmware(v);
+    const dlgCard = document.getElementById('demo-dialog');
+    dlgCard.classList.toggle('hidden', !v.dialog);
+    renderDialog(q('dialog-host', dlgCard), v.dialog);
+    if (keepScroll) { if (q('lookup')) q('lookup').scrollTop = kept.lookup; if (q('option-list')) q('option-list').scrollTop = kept.list; }
+    keepScroll = true;
+    if (v.dialog && v.dialog.scrolled && q('option-list')) q('option-list').scrollTop = q('option-list').scrollHeight;
+    const target = pendingFocus || active;
+    pendingFocus = null;
+    if (target) { const f = wrap.querySelector('[data-focus="' + target + '"]'); if (f && !f.disabled) f.focus({ preventScroll: true }); }
+    const msg = q('message');
+    if (demoMessage) { msg.textContent = demoMessage; msg.className = 'ux-message' + (demoMessageKind ? ' ' + demoMessageKind : ''); }
+    const sl = q('scenario-line');
+    sl.classList.toggle('hidden', !scenarioLine);
+    sl.textContent = scenarioLine || '';
+  }
+
+  function demoStop() { if (playTimer) { clearTimeout(playTimer); playTimer = null; } wrap.dataset.playing = '0'; }
+  function apply(action) {
+    const prevFilterOpen = !!(demo.dialog && demo.dialog.filterOpen);
+    const r = demoJudge(demo, action);
+    const opened = !demo.dialog && r.state.dialog;
+    demo = r.state;
+    if (r.line) { demoMessage = r.line; demoMessageKind = r.kind; }
+    if (opened) { pendingFocus = r.state.dialog.mode === 'new' ? 'q' : null; keepScroll = false; }
+    else if (r.state.dialog && prevFilterOpen && !r.state.dialog.filterOpen) pendingFocus = 'act-filter';   // 조건 창이 닫히면 초점은 [Search] 로
+    return r;
+  }
+  function demoApply(action) { demoStop(); apply(action); demoRender(); }
+  // 시나리오: 처음 상태에서 조작을 하나씩 재생한다. 창이 열린 차례는 오래 머문다.
+  function demoPlay(n) {
+    demoStop();
+    const sc = SCENARIOS[n];
+    let i = 0;
+    demo = demoInitial();
+    scenarioLine = '시나리오 ' + n + '. ' + sc.line;
+    wrap.dataset.playing = '1';
+    const tick = () => {
+      const r = apply(sc.steps[i]); i += 1;
+      demoMessage = '(' + i + '/' + sc.steps.length + ') ' + r.line;
+      demoRender();
+      if (i >= sc.steps.length) { playTimer = null; wrap.dataset.playing = '0'; return; }
+      playTimer = setTimeout(tick, sc.steps[i - 1].type === 'open' ? 1100 : 650);
+    };
+    tick();
+  }
+
+  // 승인 창에서 줄이 옮겨간 뒤의 초점: 그 묶음에서 보이고 막히지 않은 다음 줄, 없으면 앞의 줄, 그것도 없으면 검색칸
+  function focusAfterMove(group, index) {
+    const rows = [...wrap.querySelectorAll('#demo-dialog tr[data-group="' + group + '"]')];
+    const ok = r => r.dataset.selectable === '1';
+    let t = rows.slice(index).find(ok);
+    if (!t) t = rows.slice(0, index).reverse().find(ok);
+    const f = t ? t.querySelector('input[data-check]') : q('q');
+    if (f) f.focus({ preventScroll: true });
+  }
+  function checkTemplate(id, value) {
+    const tr = wrap.querySelector('#demo-dialog tr[data-tpl="' + id + '"]');
+    const group = tr ? tr.dataset.group : null;
+    const index = tr ? [...wrap.querySelectorAll('#demo-dialog tr[data-group="' + group + '"]')].indexOf(tr) : -1;
+    demoApply({ type: 'check', id: id, value: value });
+    if (group) focusAfterMove(group, index);
+  }
+
+  document.getElementById('demo-scenarios').addEventListener('click', e => {
+    const b = e.target.closest('[data-scenario]');
+    if (b) demoPlay(Number(b.dataset.scenario));
+  });
+  wrap.addEventListener('click', e => {
+    if (e.target.closest('#demo-scenarios')) return;
+    const link = e.target.closest('a[data-clone]');
+    if (link) { e.preventDefault(); demoApply({ type: 'clone', id: Number(link.dataset.clone) }); return; }
+    const b = e.target.closest('button');
+    if (b) {
+      if (b.disabled) return;
+      if (b.dataset.reset) { scenarioLine = null; demoApply({ type: 'preset' }); return; }
+      if (b.dataset.mode) { demoApply({ type: 'mode', value: b.dataset.mode }); return; }
+      if (b.dataset.board) { demoApply({ type: 'board', value: b.dataset.board }); return; }
+      if (b.dataset.chip) { demoApply({ type: 'chip', key: b.dataset.chip }); return; }
+      const act = b.dataset.act;
+      if (act === 'open-collect') { demoApply(open('collect')); return; }
+      if (act === 'open-approve') { demoApply(open('approve')); return; }
+      if (act === 'filter' || act === 'search') { const t = q('q'); if (t) apply({ type: 'type', value: t.value }); demoApply({ type: act }); return; }
+      if (act) demoApply({ type: act });
+      return;
+    }
+    if (e.target.closest('input, label')) return;   // 체크 칸과 라디오(와 그 label)는 change 에서 받는다
+    const tr = e.target.closest('#demo-dialog tr[data-row]');
+    if (tr) { demoApply({ type: 'pick', id: tr.dataset.row }); return; }
+    const tt = e.target.closest('#demo-dialog tr[data-tpl]');
+    if (tt && tt.dataset.selectable === '1') { const cb = tt.querySelector('input[data-check]'); checkTemplate(Number(tt.dataset.tpl), !cb.checked); }
+  });
+  wrap.addEventListener('change', e => {
+    const t = e.target;
+    if (t.matches('input[data-check]')) { checkTemplate(Number(t.dataset.check), t.checked); return; }
+    if (t.matches('input[data-head]')) { demoApply({ type: 'head' }); return; }
+    if (t.matches('input[data-pick]')) { demoApply({ type: 'pick', id: t.dataset.pick }); return; }
+    if (t.matches('input[data-date]')) demoApply({ type: t.dataset.date, value: t.value });
+  });
+  // 검색칸의 글자는 다시 그리지 않고 상태에만 싣는다(입력 중의 초점과 조합을 지킨다)
+  wrap.addEventListener('input', e => { if (e.target.matches('input[data-role="q"]') && demo.dialog) demo.dialog.typed = e.target.value; });
+  let composingEnter = false;
+  wrap.addEventListener('compositionend', e => {
+    if (!e.target.matches('input[data-role="q"]') || !composingEnter) return;
+    composingEnter = false;
+    demo.dialog.typed = e.target.value;
+    demoApply({ type: 'enter' });
+  });
+  wrap.addEventListener('keydown', e => {
+    if (!demo.dialog) return;
+    if (e.key === 'Escape') { e.preventDefault(); demoApply({ type: 'esc' }); return; }
+    if (e.key !== 'Enter') return;
+    const t = e.target;
+    if (t.matches('input[data-role="q"]')) {
+      e.preventDefault();
+      if (e.isComposing) { composingEnter = true; return; }   // 조합 중의 Enter 는 조합이 끝난 뒤 한 번만 검색한다
+      demo.dialog.typed = t.value;
+      demoApply({ type: 'enter' });
+      return;
+    }
+    if (t.closest('[data-role="filter-panel"]')) { e.preventDefault(); const qi = q('q'); if (qi) demo.dialog.typed = qi.value; demoApply({ type: 'search' }); return; }   // 칩의 Enter 는 검색만 한다
+    const tr = t.closest('#demo-dialog tr[data-picker-row][data-row]');
+    if (tr && t === tr) { e.preventDefault(); demoApply({ type: 'pick', id: tr.dataset.row }); }
+  });
+  demoRender();   // 불가침: 파일 끝에서 1회 호출
+</script>
+</body>
+</html>

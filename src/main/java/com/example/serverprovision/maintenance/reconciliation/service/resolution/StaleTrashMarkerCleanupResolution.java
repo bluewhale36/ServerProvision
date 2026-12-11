@@ -14,6 +14,7 @@ import org.springframework.stereotype.Component;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Optional;
 
 /**
  * TRASH_MARKER_STALE(잔여 마커 정리 필요) 해결 — 휴지통 실물 옆에 남은 마커 찌꺼기를 지운다.
@@ -35,7 +36,7 @@ public class StaleTrashMarkerCleanupResolution implements DriftResolution {
 	}
 
 	@Override
-	public void resolve(Drift drift, MarkableScanner scanner) {
+	public Optional<Path> resolve(Drift drift, MarkableScanner scanner) {
 		Markable resource = scanner.findTrashedById(drift.getResourceId())
 				.orElseThrow(DriftResolutionNotAllowedException::staleState);
 		if (!(resource instanceof LifecycleEntity lifecycle) || lifecycle.getTrashedPath() == null
@@ -48,9 +49,11 @@ public class StaleTrashMarkerCleanupResolution implements DriftResolution {
 		try {
 			Files.deleteIfExists(staleMarker);
 		} catch (IOException e) {
-			throw new IllegalStateException("잔여 마커 정리 실패 — 디스크 상태 점검 필요 : " + staleMarker, e);
+			throw new IllegalStateException("잔여 마커를 정리하지 못했습니다. 디스크 상태를 점검해야 합니다: " + staleMarker, e);
 		}
 		log.info("[reconciliation] 잔여 마커 정리 완료. {}#{} marker={}",
 				drift.getResourceType(), drift.getResourceId(), staleMarker);
+		// 잔여 마커는 옮기지 않고 지운다 — 되돌릴 도착지가 없다.
+		return Optional.empty();
 	}
 }

@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HF44 : 펌웨어 업데이트 단계의 재시도 판정</title>
+<style>
+  :root {
+    --bg:#f6f8fa; --card:#fff; --text:#1f2328; --text-muted:#57606a;
+    --border:#d0d7de; --border-soft:#eaecef;
+    --blue:#0075de; --blue-bg:#e6f0ff; --orange:#dd5b00; --orange-bg:rgba(221,91,0,0.10);
+    --yellow:#C29343; --yellow-bg:#FAF3DD; --green:#1aae39; --green-bg:rgba(26,174,57,0.10);
+    --red:#bf2626; --red-bg:rgba(191,38,38,0.10); --purple:#6f4cdd; --purple-bg:rgba(111,76,221,0.10);
+    --code-kw:#cf222e; --code-str:#0a3069; --code-com:#6e7781; --code-ann:#8250df; --code-type:#953800; --code-key:#0550ae;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  }
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif;
+    margin:0; background:var(--bg); color:var(--text); line-height:1.65; font-size:14px; }
+
+  /* ── 헤더 (top sticky) ── */
+  header.page-header { background:linear-gradient(180deg,#fff 0%,#fbfcfd 100%);
+    border-bottom:1px solid var(--border); padding:18px 24px; position:sticky; top:0; z-index:100; }
+  header h1 { margin:0 0 6px; font-size:20px; font-weight:700; letter-spacing:-0.2px; }
+  .meta { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--text-muted); }
+  .meta strong { color:var(--text); font-weight:600; }
+  .v2-badge { background:var(--blue-bg); color:var(--blue); font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; }
+
+  /* ── 2단 레이아웃 + ToC (sticky, 헤더 높이만큼 top offset) ── */
+  .layout { display:grid; grid-template-columns:220px 1fr; gap:24px; max-width:1680px; margin:0 auto; padding:24px; }
+  main { min-width:0; }
+  nav.toc { position:sticky; top:108px; align-self:start; background:var(--card); border:1px solid var(--border); border-radius:8px; padding:14px 16px; font-size:12px; max-height:calc(100vh - 130px); overflow-y:auto; }
+  nav.toc strong { display:block; margin-bottom:6px; font-size:11px; text-transform:uppercase; color:var(--text-muted); letter-spacing:0.5px; }
+  nav.toc ol { list-style:none; padding:0; margin:0 0 12px; }
+  nav.toc li { padding:3px 0; }
+  nav.toc a { color:var(--text-muted); text-decoration:none; display:block; padding:3px 6px; border-radius:4px; }
+  nav.toc a:hover { background:var(--bg); color:var(--blue); }
+  nav.toc a.preview { color:var(--orange); font-weight:600; }
+  nav.toc .toc-actions { display:flex; gap:6px; flex-wrap:wrap; }
+  nav.toc button { border:1px solid var(--border); background:var(--card); padding:4px 8px; font-size:11px; border-radius:4px; cursor:pointer; flex:1; }
+
+  /* ── 검색 ── */
+  .filter-box { width:100%; padding:9px 12px; font-size:13px; border:1px solid var(--border); border-radius:6px; margin-bottom:14px; background:var(--card); }
+  .filter-box:focus { outline:2px solid var(--blue); outline-offset:-1px; border-color:var(--blue); }
+
+  /* ── 접이식 섹션 (쉐브론 회전) ── */
+  details.section { background:var(--card); border:1px solid var(--border); border-radius:8px; margin-bottom:14px; overflow:hidden; }
+  details.section > summary { cursor:pointer; padding:14px 18px; font-size:15px; font-weight:600; list-style:none; user-select:none; display:flex; align-items:center; gap:10px; }
+  details.section > summary::-webkit-details-marker { display:none; }
+  details.section > summary::before { content:'›'; color:var(--text-muted); font-size:18px; transition:transform 0.15s; display:inline-block; width:14px; }
+  details.section[open] > summary::before { transform:rotate(90deg); color:var(--blue); }
+  details.section .body { padding:0 18px 18px; border-top:1px solid var(--border-soft); padding-top:14px; }
+  details.section.preview > summary { background:linear-gradient(90deg,var(--orange-bg) 0%,transparent 60%); }
+
+  /* ── 타이포 / 표 / 코드 ── */
+  h4 { margin:16px 0 6px; font-size:13.5px; color:var(--blue); }
+  h4:first-child { margin-top:0; }
+  h3 { margin:20px 0 8px; font-size:14.5px; color:var(--blue); }
+  h3:first-child { margin-top:0; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; font-size:13px; }
+  .table-scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  th,td { border-bottom:1px solid var(--border-soft); padding:7px 9px; text-align:left; vertical-align:middle; word-break:keep-all; overflow-wrap:break-word; min-width:10em; }
+  th:first-child, td:first-child { min-width:7em; }
+  th { background:var(--bg); font-weight:600; font-size:12px; color:var(--text-muted); }
+  tr:last-child td { border-bottom:none; }
+  code { background:var(--bg); padding:1px 5px; border-radius:3px; font-size:0.92em; font-family:var(--mono); }
+  pre { background:var(--bg); padding:12px 14px; border-radius:6px; overflow-x:auto; font-size:12px; font-family:var(--mono); line-height:1.5; }
+  pre code { background:none; padding:0; }
+  .tok-kw{color:var(--code-kw);font-weight:600;} .tok-str{color:var(--code-str);} .tok-com{color:var(--code-com);font-style:italic;} .tok-ann{color:var(--code-ann);} .tok-type{color:var(--code-type);} .tok-key{color:var(--code-key);}
+  ul,ol { padding-left:22px; } li { padding:2px 0; }
+
+  /* ── chip (CP 단계 + 변경 분류 + variant) ── */
+  .chip { display:inline-block; white-space:nowrap; padding:1px 7px; border-radius:9px; font-size:11px; font-weight:600; letter-spacing:0.3px; }
+  .chip.cp1{background:var(--blue-bg);color:var(--blue);}  .chip.cp2{background:var(--green-bg);color:var(--green);}
+  .chip.cp3{background:var(--yellow-bg);color:var(--yellow);} .chip.cp4{background:var(--orange-bg);color:var(--orange);}
+  .chip.cp5{background:var(--red-bg);color:var(--red);} .chip.cp6{background:var(--purple-bg);color:var(--purple);}
+  .chip.cp7{background:var(--bg);color:var(--text-muted);}
+  .chip.new,.chip.add{background:var(--green-bg);color:var(--green);} .chip.mod{background:var(--yellow-bg);color:var(--yellow);} .chip.fact{background:var(--green-bg);color:var(--green);} .chip.guess{background:var(--yellow-bg);color:var(--yellow);}
+  .chip.move{background:var(--blue-bg);color:var(--blue);} .chip.del{background:var(--red-bg);color:var(--red);}
+  .chip.keep{background:var(--bg);color:var(--text-muted);} .chip.force{background:var(--red-bg);color:var(--red);}
+  .chip.opt{background:var(--blue-bg);color:var(--blue);} .chip.v2{background:var(--orange-bg);color:var(--orange);}
+
+  /* ── callout 강조 박스 ── */
+  .callout { border-left:3px solid var(--blue); background:var(--blue-bg); padding:10px 14px; border-radius:0 6px 6px 0; margin:10px 0; font-size:13px; }
+  .callout.warn { border-color:var(--yellow); background:var(--yellow-bg); }
+  .callout.success { border-color:var(--green); background:var(--green-bg); }
+  .callout.danger { border-color:var(--red); background:var(--red-bg); }
+
+  /* ── 진행 체크리스트 (localStorage 동기화) ── */
+  ul.check-list { list-style:none; padding:0; }
+  ul.check-list li { padding:4px 0; }
+  ul.check-list label { cursor:pointer; display:inline-flex; align-items:flex-start; gap:8px; }
+  ul.check-list input[type="checkbox"] { margin-top:4px; cursor:pointer; }
+  ul.check-list label.done span { color:var(--text-muted); text-decoration:line-through; }
+  .hidden { display:none !important; }
+
+  /* ── split-grid : BEFORE(red) / AFTER(green) 코드, 도식 2열 비교 (보조) ── */
+  .split-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:12px; margin:12px 0; }
+  .split-card { background:var(--card); border:1px solid var(--border-soft); border-radius:6px; padding:14px; min-width:0; overflow:hidden; }
+  .split-card h4 { margin:0 0 8px; font-size:13px; font-family:var(--mono); }
+  .split-card.before { border-color:var(--red); border-width:2px; background:var(--red-bg); }
+  .split-card.before h4 { color:var(--red); }
+  .split-card.after { border-color:var(--green); border-width:2px; background:var(--green-bg); }
+  .split-card.after h4 { color:var(--green); }
+  .diff-add { background:var(--green-bg); color:var(--green); padding:0 3px; border-radius:3px; }
+  .diff-del { background:var(--red-bg); color:var(--red); padding:0 3px; border-radius:3px; text-decoration:line-through; }
+
+  /* ── state-flow : lifecycle 상태 전이 ASCII (보조, §4) ── */
+  .state-flow { font-family:var(--mono); font-size:11.5px; line-height:1.5; white-space:pre; overflow-x:auto;
+    background:var(--bg); border:1px solid var(--border-soft); border-radius:6px; padding:12px 14px; }
+
+  /* ── 🎬 인터랙티브 미리보기 (live demo), §2 직후 (불가침) ── */
+  .ux-wrap { border:1px solid var(--border); border-radius:8px; background:var(--bg); padding:16px; margin:12px 0; }
+  .ux-toolbar { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px; align-items:center; }
+  .ux-toolbar .group-label { font-size:11px; color:var(--text-muted); margin-right:4px; min-width:118px; }
+  .ux-toolbar .seg { padding:5px 12px; font-size:12px; font-weight:600; border:1px solid var(--border); background:var(--card); border-radius:6px; cursor:pointer; font-family:var(--mono); }
+  .ux-toolbar .seg:hover { background:var(--blue-bg); }
+  .ux-toolbar .seg.active { background:var(--blue); color:#fff; border-color:var(--blue); }
+  .ux-row { display:flex; align-items:center; gap:10px; padding:9px 12px; background:var(--card); border:1px solid var(--border-soft); border-radius:6px; margin-bottom:6px; font-size:13px; }
+  .ux-row.muted { opacity:0.6; } .ux-row.child { margin-left:26px; }
+  .ux-row .label { flex:1; }
+  .ux-row .badge { font-size:10px; padding:2px 7px; border-radius:8px; font-weight:600; }
+  .ux-row .badge.on { background:var(--green-bg); color:var(--green); } .ux-row .badge.off { background:rgba(0,0,0,0.06); color:var(--text-muted); }
+  .ux-row .badge.dep { background:var(--yellow-bg); color:var(--yellow); } .ux-row .badge.del { background:var(--red-bg); color:var(--red); }
+  .n-demo-btn { padding:4px 11px; font-size:12px; border:1px solid var(--blue); color:var(--blue); background:var(--card); border-radius:5px; cursor:pointer; font-weight:600; }
+  .n-demo-btn:hover:not(:disabled) { background:var(--blue-bg); }
+  .n-demo-btn:disabled { opacity:1; cursor:not-allowed; background:rgba(0,0,0,0.07); border-color:transparent; color:var(--text-muted); }
+  .tip { position:relative; display:inline-block; }
+  .tip[data-tip]:hover::after { content:attr(data-tip); position:absolute; bottom:calc(100% + 7px); left:50%; transform:translateX(-50%);
+    background:rgba(31,35,40,0.92); color:#fff; font-size:11px; line-height:1.4; padding:7px 10px; border-radius:6px; width:240px; z-index:5; box-shadow:0 4px 14px rgba(0,0,0,0.2); }
+  .tip[data-tip]:hover::before { content:''; position:absolute; bottom:calc(100% + 1px); left:50%; transform:translateX(-50%); border:6px solid transparent; border-top-color:rgba(31,35,40,0.92); z-index:5; }
+  .ux-caps { font-family:var(--mono); font-size:11.5px; background:var(--card); border:1px solid var(--border-soft); border-radius:6px; padding:10px 12px; margin-top:10px; white-space:pre; overflow-x:auto; }
+  .ux-caps .t { color:var(--red); font-weight:700; } .ux-caps .f { color:var(--green); font-weight:700; }
+  .ux-message { padding:10px 12px; border-radius:6px; font-size:12.5px; min-height:20px; border:1px solid var(--border-soft); background:var(--card); margin-top:10px; }
+  .ux-message.error { background:var(--red-bg); border-color:var(--red); color:var(--red); }
+  .ux-message.success { background:var(--green-bg); border-color:var(--green); color:var(--green); }
+
+  /* ── 부록 위젯 (필요 시 본문으로 복사 후 부록 details 삭제) ── */
+  /* .seq : N-actor 호출 흐름 (§3 데이터 흐름) */
+  .seq { display:grid; grid-template-columns:repeat(3,1fr); gap:0; background:var(--bg); border:1px solid var(--border-soft); border-radius:6px; margin:10px 0; overflow:hidden; }
+  .seq .actor { padding:8px 10px; font-family:var(--mono); font-size:11px; font-weight:700; text-align:center; color:var(--text-muted); background:var(--card); border-bottom:1px solid var(--border-soft); }
+  .seq .actor.a1 { color:var(--blue); } .seq .actor.a2 { color:var(--green); } .seq .actor.a3 { color:var(--orange); }
+  .seq .step { padding:6px 12px; font-size:12px; line-height:1.55; border-bottom:1px solid var(--border-soft); }
+  .seq .step:nth-last-child(-n+3) { border-bottom:none; }
+  .seq .step.a1 { background:rgba(0,117,222,0.04); } .seq .step.a2 { background:rgba(26,174,57,0.04); } .seq .step.a3 { background:rgba(221,91,0,0.04); }
+  /* .pkg-tree : 디렉토리/패키지 트리 (§3/§4) */
+  .pkg-tree { font-family:var(--mono); font-size:12px; line-height:1.7; background:var(--bg); border:1px solid var(--border-soft); border-radius:6px; padding:14px; white-space:pre; overflow-x:auto; }
+  /* card-grid : 정책/옵션 병렬 비교 (§3/§4) */
+  .card-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; margin:12px 0; }
+  .card { background:var(--card); border:1px solid var(--border-soft); border-radius:6px; padding:14px; }
+  .card h4 { margin:0 0 8px; font-size:14px; font-family:var(--mono); }
+  .card.v-blue { border-color:var(--blue); border-width:2px; background:var(--blue-bg); } .card.v-blue h4 { color:var(--blue); }
+  .card.v-orange { border-color:var(--orange); border-width:2px; background:var(--orange-bg); } .card.v-orange h4 { color:var(--orange); }
+  .card.v-purple { border-color:var(--purple); border-width:2px; background:var(--purple-bg); } .card.v-purple h4 { color:var(--purple); }
+  .card.v-red { border-color:var(--red); border-width:2px; background:var(--red-bg); } .card.v-red h4 { color:var(--red); }
+  .card.v-green { border-color:var(--green); border-width:2px; background:var(--green-bg); } .card.v-green h4 { color:var(--green); }
+  .card li { font-size:12px; line-height:1.55; }
+
+  /* ── 반응형 (명세 3장, 데스크톱 무변경) ── */
+  html { -webkit-text-size-adjust:100%; -moz-text-size-adjust:100%; text-size-adjust:100%; }
+  @media (max-width:1024px){
+    .layout { grid-template-columns:1fr; gap:16px; padding:16px; }
+    header.page-header { position:static; }
+    nav.toc { position:static; max-height:none; top:auto; }
+    .split-grid { grid-template-columns:1fr; }
+    code { overflow-wrap:break-word; }
+    .seq { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  }
+  @media (max-width:600px){
+    body { font-size:13.5px; line-height:1.6; }
+    header.page-header { padding:14px 16px; }
+    header h1 { font-size:17px; line-height:1.35; }
+    .meta { gap:6px 12px; font-size:11px; }
+    .layout { padding:12px; gap:12px; }
+    details.section > summary { padding:12px 14px; font-size:14px; }
+    pre { font-size:11.5px; }
+    .ux-toolbar .group-label { min-width:0; width:100%; margin:0 0 2px; }
+    table { display:block; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    th, td { padding:9px 13px; }
+    th:first-child, td:first-child { white-space:nowrap; }
+    th:not(:first-child), td:not(:first-child) { min-width:15em; }
+    table code { font-size:11px; padding:1px 4px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="page-header">
+  <h1>HF44 : 펌웨어 업데이트 단계의 재시도 판정</h1>
+  <div class="meta">
+    <span><strong>작성</strong> 2026-12-08 00:42 (KST)</span>
+    <span><strong>브랜치</strong> <code>fix/HF44_firmware-retry-verdict</code> (origin/dev <code>3a8c75cc</code> 기준)</span>
+    <span><strong>출처</strong> 사용자의 물음과 지시(2026-12-08)</span>
+    <span><strong>DDL</strong> 없음, 새 환경 변수 없음</span>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc">
+    <strong>목차</strong>
+    <ol id="toc-list">
+      <li><a href="#s1">§1 배경</a></li>
+      <li><a href="#s2">§2 실측</a></li>
+      <li><a href="#s3">§3 결론</a></li>
+      <li><a href="#s4">§4 바꾸는 것</a></li>
+      <li><a href="#s5">§5 검증 계획</a></li>
+      <li><a href="#s6">§6 질문과 남는 것</a></li>
+    </ol>
+    <div class="toc-actions">
+      <button id="btn-expand">전부 펴기</button>
+      <button id="btn-collapse">전부 접기</button>
+    </div>
+  </nav>
+
+  <main>
+    <input type="text" class="filter-box" placeholder="섹션 / 단어 검색 …" id="filter">
+
+    <!-- ===== §1 배경 ===== -->
+    <details class="section" id="s1" open>
+      <summary>§1. 배경</summary>
+      <div class="body">
+        <h3>무엇이 문제인가</h3>
+        <p>펌웨어 업데이트 단계에서 실패한 서버는 재시도가 막힌다. 예외는 둘뿐이다. 자원 대기 시한이 지난 실패와, 굽기를 마친 뒤 서버가 돌아오지 않은 실패다.</p>
+        <p>막는 까닭은 "원인을 모른 채 다시 구우면 장비가 부팅하지 못할 수 있다" 이다. 그런데 굽지 않은 채 난 실패도 같이 막힌다. BMC 의 랜선이 빠졌거나 주소가 틀려 굽기 전에 BMC 에 닿지 못한 서버는 아무것도 굽지 않았는데 재시도할 수 없고, 출구가 회수와 재등록뿐이다. 화면은 이런 서버에도 "펌웨어를 쓰는 도중 실패한 서버는 원인을 확인하기 전에 다시 시도할 수 없습니다." 라고 말한다.</p>
+        <h3>어떻게 정해졌나</h3>
+        <p>사용자가 "펌웨어 업데이트가 실패하면 무조건 재시도 불가로 판정하는 것 같다. 의도된 동작인지 확인하라" 고 물었다(2026-12-08). 메인 세션이 코드와 샌드박스의 기록으로 확인해 보고했고, 사용자가 보고의 권장안으로 핫픽스하라고 지시했다. 승인이 반드시 필요한 지점(커밋, push, PR, 병합)을 빼고는 멈추지 않고 진행한다.</p>
+        <p>권장안은 둘이다.</p>
+        <ul>
+          <li>굽기 전의 BMC 미도달과 BMC 신원 불일치는 재시도를 허용한다.</li>
+          <li>굽기 직전 펌웨어를 쓸 수 없게 된 실패와 BMC 가 굽기 요청을 거절한 실패는 재시도를 계속 막되, 화면 문장을 사실에 맞게 고친다.</li>
+        </ul>
+      </div>
+    </details>
+
+    <!-- ===== §2 실측 ===== -->
+    <details class="section" id="s2" open>
+      <summary>§2. 실측</summary>
+      <div class="body">
+        <h3>2-1 지금의 판정</h3>
+        <p>판정은 <code>RetryPolicy</code> 한 곳이 하고, 화면의 버튼과 재시도 요청의 409 가드가 같이 쓴다. 실패 지점이 펌웨어 굽기 step 이면 막고, 실패 시각과 종료 시각이 같은 실패 행의 사유가 <code>hold-ttl</code> 이거나 <code>return-timeout</code> 이면 막지 않는다.</p>
+        <p>샌드박스 DB 에 쌓인 펌웨어 단계 실패 15 건으로 예외가 실제로 동작하는 것을 확인했다. 시각 일치 조건은 15 건 모두에서 맞았다. 두 열의 정밀도는 샌드박스와 로컬 개발 DB 모두 <code>datetime(6)</code> 이다.</p>
+        <p><b>표 1. 실패 사유와 지금의 판정(샌드박스의 15 건)</b></p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>실패 사유</th><th>건수</th><th>지금</th></tr></thead>
+          <tbody>
+            <tr><td>자원 대기 시한 만료(<code>hold-ttl</code>)</td><td>1</td><td>재시도 가능</td></tr>
+            <tr><td>복귀 시한 만료(<code>return-timeout</code>)</td><td>4</td><td>재시도 가능</td></tr>
+            <tr><td>굽기 시한 초과(<code>flash-timeout</code>)</td><td>3</td><td>차단</td></tr>
+            <tr><td>버전 불일치(<code>verify-mismatch</code>)</td><td>2</td><td>차단</td></tr>
+            <tr><td>결과 불명(<code>flash-unsettled</code>)</td><td>1</td><td>차단</td></tr>
+            <tr><td>굽기 직전 펌웨어를 쓸 수 없게 됨(<code>resolve-blocked</code>)</td><td>3</td><td>차단</td></tr>
+            <tr><td>BMC 에 닿지 못함(<code>bmc-unreachable</code>)</td><td>1</td><td>차단</td></tr>
+          </tbody>
+        </table></div>
+        <h3>2-2 실패가 기록되는 자리</h3>
+        <p><b>표 2. 펌웨어 단계의 실패가 기록되는 자리</b></p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>사유</th><th>기록하는 자리</th><th>굽는 중인가</th><th>원장 행</th></tr></thead>
+          <tbody>
+            <tr><td><code>bmc-identity-mismatch</code></td><td>신원 확인(<code>BmcIdentityGuard</code>). 착수 전, 펌웨어 하나를 굽기 전, 전원 투입 전, 버전 확인 전에 부른다</td><td>아니다</td><td>그 자리에서 새로 적는 단발 행</td></tr>
+            <tr><td><code>bmc-unreachable</code></td><td>신원 확인(같은 자리). 시한까지 닿지 못했을 때</td><td>아니다</td><td>단발 행</td></tr>
+            <tr><td><code>bmc-unreachable</code></td><td>굽기 작업 확인(<code>PollFlashTaskStep</code>). 굽기를 시작한 뒤 BMC 가 굽기 시한까지 응답하지 않았을 때</td><td>굽는 중이다</td><td>열려 있던 굽기 기록을 닫은 행</td></tr>
+            <tr><td><code>resolve-blocked</code></td><td>펌웨어 하나를 굽기 직전(<code>FlashAxisStep</code>)</td><td>아니다</td><td>단발 행</td></tr>
+            <tr><td><code>flash-exception</code></td><td>굽기 요청의 정산(<code>FlashRequestSettlement.rejected</code>). BMC 가 요청을 받아들이지 않았을 때</td><td>아니다</td><td>굽기 기록을 닫은 행. 작업 경로가 비어 있다</td></tr>
+            <tr><td><code>flash-exception</code></td><td>굽기 작업 확인. BMC 가 작업을 실패로 끝냈을 때</td><td>굽는 중이다</td><td>굽기 기록을 닫은 행. 작업 경로가 있다</td></tr>
+            <tr><td><code>flash-timeout</code>, <code>flash-unsettled</code></td><td>굽기 작업 확인</td><td>굽는 중이다</td><td>굽기 기록을 닫은 행</td></tr>
+            <tr><td><code>verify-mismatch</code></td><td>버전 확인(<code>VerifyFlashStep</code>)</td><td>구운 뒤다</td><td>단발 행</td></tr>
+            <tr><td><code>return-timeout</code></td><td>전원 투입(<code>PowerOnStep</code>)</td><td>구운 뒤다</td><td>단발 행</td></tr>
+            <tr><td><code>hold-ttl</code></td><td>진입 게이트</td><td>굽기 전이다</td><td>단발 행</td></tr>
+          </tbody>
+        </table></div>
+        <p><b>사유 코드만으로는 가를 수 없다.</b> <code>bmc-unreachable</code> 과 <code>flash-exception</code> 은 굽기 전과 굽는 중의 두 자리에서 같은 코드로 적힌다. 둘을 가르는 사실은 행에 있다. 굽기 기록은 닫힌 뒤에도 목표 버전을 갖고, 단발 행에는 목표 버전이 없다(<code>ProvisioningHistory.flashTargetVersion</code>). 굽기 기록 가운데 요청이 받아들여진 것만 작업 경로를 갖는다(<code>flashTaskPath</code>).</p>
+        <h3>2-3 재시도한 뒤 엔진이 가는 길</h3>
+        <p>재시도는 실패 표지를 지우고 진행을 '부팅 대기' 로 돌린다(<code>ProvisioningProgress.clearFailed</code>). 굽기 엔진은 그 상태에서 착수 행부터 다시 탄다.</p>
+        <p><b>표 3. 굽기 엔진의 행과 재시도 뒤의 순서</b></p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>순서</th><th>행</th><th>맞는 조건</th><th>재시도 뒤</th></tr></thead>
+          <tbody>
+            <tr><td>2</td><td>굽기 작업 확인</td><td>열린 굽기 기록이 있다</td><td>없으므로 지나간다</td></tr>
+            <tr><td>4</td><td>착수</td><td>부팅 대기</td><td>BMC 신원을 다시 확인한 뒤 전원을 끈다</td></tr>
+            <tr><td>5</td><td>펌웨어 하나 굽기</td><td>처리하지 않은 펌웨어가 있다</td><td>처리하지 않은 것만 굽는다</td></tr>
+            <tr><td>6</td><td>전원 투입</td><td>모두 처리했고 서버가 돌아오지 않았다</td><td>전원을 켜고 기다린다</td></tr>
+            <tr><td>8</td><td>버전 확인</td><td>모두 처리했고 서버가 돌아왔다</td><td>버전을 확인하고 다음 단계로 간다</td></tr>
+          </tbody>
+        </table></div>
+        <p>복귀 시한 만료의 재시도가 지금 이 길로 돈다(2026-08-27 실기로 확인한 길이다).</p>
+        <p>"처리했다" 는 판정(<code>FlashContext.closedRowOf</code>)이 두 가지를 정한다.</p>
+        <ul>
+          <li>단계 전체의 사건으로 적힌 행(<code>bmc-unreachable</code>, <code>bmc-identity-mismatch</code>, <code>return-timeout</code>, <code>hold-ttl</code>, 전원 사건)은 어느 펌웨어의 결과도 아니라서 세지 않는다. 그래서 신원 확인에서 난 실패는 재시도하면 굽지 않은 펌웨어를 정상으로 굽는다.</li>
+          <li>그 펌웨어의 실패 행(<code>resolve-blocked</code>, <code>flash-exception</code>)은 "이 펌웨어는 처리했다" 로 센다. 재시도를 풀면 그 펌웨어를 굽지 않고 지나가 굽지 않은 채 성공으로 닫힐 수 있다. 이 둘의 재시도는 엔진을 고쳐야 열 수 있다.</li>
+        </ul>
+        <p>같은 판정 때문에 조심할 것이 하나 더 있다. 굽는 중의 BMC 미응답은 굽기 기록을 <code>bmc-unreachable</code> 로 닫는데, 이 코드는 단계 전체의 사건으로 분류되어 있다. 이 실패의 재시도를 풀면 엔진은 그 펌웨어를 처리하지 않은 것으로 읽어 다시 굽는다. 막아야 하는 경우다.</p>
+      </div>
+    </details>
+
+    <!-- ===== §3 결론 ===== -->
+    <details class="section" id="s3" open>
+      <summary>§3. 결론</summary>
+      <div class="body">
+        <h3>D1. 실패를 셋으로 가른다</h3>
+        <p><b>표 4. 실패의 종류와 재시도</b></p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>종류</th><th>드는 실패</th><th>재시도</th><th>화면 문장</th></tr></thead>
+          <tbody>
+            <tr><td>이어 갈 수 있음</td><td>자원 대기 시한 만료, 복귀 시한 만료, 굽기 기록이 아닌 행의 BMC 미도달과 BMC 신원 불일치</td><td>허용</td><td>없음(재시도 버튼이 열린다)</td></tr>
+            <tr><td>굽지 못함</td><td>굽기 직전 펌웨어를 쓸 수 없게 됨, BMC 가 굽기 요청을 거절함(작업 경로가 빈 굽기 기록의 <code>flash-exception</code>)</td><td>차단</td><td>새 문장</td></tr>
+            <tr><td>굽기 결과를 알 수 없음</td><td>그 밖의 모든 실패. 굽기 실패, 굽기 시한 초과, 결과 불명, 굽는 중의 BMC 미응답, 버전 불일치, 실패 행을 찾지 못한 경우</td><td>차단</td><td>종전 문장 그대로</td></tr>
+          </tbody>
+        </table></div>
+        <p>종전에 재시도할 수 있던 둘은 그대로 재시도할 수 있고, 종전에 막히던 것 가운데 굽기 전의 BMC 미도달과 신원 불일치만 새로 열린다.</p>
+        <h3>D2. 가르는 재료는 실패 행이다</h3>
+        <p>실패 시각과 종료 시각이 같은 실패 행을 찾아 그 행으로 가른다(지금과 같은 방식). 보는 것은 셋이다. 사유 코드, 그 행이 굽기 기록인가(목표 버전이 있는가), 작업 경로가 있는가.</p>
+        <p>같은 시각의 실패 행이 둘 이상이면 가장 엄한 종류를 따른다. 지금은 하나라도 안전하면 안전으로 읽는다. 한 주기가 실패 행을 둘 적는 길은 없지만, 재시도를 여는 쪽의 판정이라 엄한 쪽으로 둔다.</p>
+        <h3>D3. 코드의 자리</h3>
+        <ul>
+          <li>실패의 종류는 새 enum <code>FirmwareFailureKind</code>(이어 갈 수 있음, 굽지 못함, 굽기 결과를 알 수 없음)다. 종류가 자기 재시도 차단 사유를 가진다. <code>RetryPolicy</code> 는 종류마다 분기하지 않고 그 값을 읽는다.</li>
+          <li>행을 종류로 읽는 일은 <code>FlashLedger</code> 가 맡는다. 사유 코드의 어휘와 "단계 전체의 사건인가" 를 이미 이 클래스가 갖고 있다.</li>
+          <li><code>ProvisioningHistory</code> 에 "이 행이 굽기 기록인가" 를 답하는 메서드 하나를 더한다.</li>
+          <li><code>RetryBlock</code> 에 상수 <code>FIRMWARE_NOT_FLASHED</code> 를 더한다. 경보 띠의 문장, 안내 줄의 문장, 409 의 문장을 갖는다.</li>
+          <li><code>RetryPolicy</code> 의 허용 목록 판정(<code>isRetrySafeFailure</code>)을 종류 읽기로 바꾼다. 화면과 가드가 이 한 곳을 같이 쓰는 것은 그대로다.</li>
+        </ul>
+        <p>굽기 엔진의 행, 원장에 적는 사유 코드, 처리 판정은 고치지 않는다.</p>
+        <h3>D5. dev 와 S25 브랜치의 차이</h3>
+        <p>이 핫픽스는 dev 기준이다. 굽기 직전 펌웨어를 쓸 수 없게 된 실패(<code>resolve-blocked</code>)는 S25-4 가 S25 브랜치에 더한 것이라 dev 에는 없다. 2 절의 실측은 S25 브랜치의 코드와 그 샌드박스의 기록으로 했다.</p>
+        <p>그래서 둘로 나눈다. dev 에 넣는 핫픽스는 종류 셋의 구조와 BMC 미도달, 신원 불일치, 요청 거절의 분류를 갖는다. <code>resolve-blocked</code> 를 '굽지 못함' 으로 읽는 한 줄과 그 테스트는 dev 를 S25 브랜치에 받을 때 S25 쪽에서 더한다. 그때까지 S25 브랜치의 <code>resolve-blocked</code> 는 종전처럼 막히고 종전 문장을 쓴다.</p>
+        <p>검증은 S25 의 작업 상태에 이 핫픽스와 그 한 줄을 합친 jar 로 한다. 샌드박스의 DB 가 S25 의 스키마이기 때문이다.</p>
+        <h3>D4. 문장(초안)</h3>
+        <p><b>표 5. 굽지 못한 실패의 문장</b></p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>자리</th><th>문장</th></tr></thead>
+          <tbody>
+            <tr><td>경보 띠</td><td>펌웨어를 굽지 못한 채 실패한 서버는 다시 시도해도 그 펌웨어를 굽지 않습니다. 서버를 회수한 뒤 다시 투입해야 합니다.</td></tr>
+            <tr><td>다음 행동의 안내 줄</td><td>펌웨어를 굽지 못한 실패는 재시도할 수 없습니다.</td></tr>
+            <tr><td>재시도 요청의 409</td><td>펌웨어를 굽지 못한 채 실패한 서버는 다시 시도할 수 없습니다.</td></tr>
+          </tbody>
+        </table></div>
+        <p>구현한 뒤 디자인 세션의 검수를 받는다(Q1).</p>
+        <h3>비채택 대안</h3>
+        <p><b>표 6. 고르지 않은 길과 까닭</b></p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>대안</th><th>까닭</th></tr></thead>
+          <tbody>
+            <tr><td>허용 목록에 사유 코드 둘(<code>bmc-unreachable</code>, <code>bmc-identity-mismatch</code>)만 더한다</td><td>굽는 중의 BMC 미응답도 같은 코드라 함께 열린다. 엔진이 그 펌웨어를 처리하지 않은 것으로 읽어 다시 굽는다</td></tr>
+            <tr><td>굽는 중의 BMC 미응답에 새 사유 코드를 준다</td><td>이미 쌓인 기록의 코드는 바뀌지 않아 옛 실패가 그대로 열린다. 굽기 엔진과 화면의 사유 판독을 함께 고쳐야 한다</td></tr>
+            <tr><td>굽지 못한 실패(자원 불가, 요청 거절)의 재시도도 연다</td><td>처리 판정이 그 펌웨어를 끝난 것으로 읽어 굽지 않고 지나간다. 처리 판정을 고쳐야 하고 실기 확인 지점이 는다. 사용자가 이번 범위에서 뺐다</td></tr>
+            <tr><td>차단 문장 하나를 모든 실패에 맞게 뭉뚱그린다</td><td>굽지 못한 실패와 굽다가 난 실패는 운영자가 할 일이 다르다. 굽다가 난 실패는 장비 상태를 먼저 확인해야 한다</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- ===== §4 바꾸는 것 ===== -->
+    <details class="section" id="s4" open>
+      <summary>§4. 바꾸는 것</summary>
+      <div class="body">
+        <p><b>표 7. 바꾸는 파일</b></p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>파일</th><th>바꾸는 것</th></tr></thead>
+          <tbody>
+            <tr><td><code>execution/engine/firmware/FirmwareFailureKind</code> (새 파일)</td><td>실패의 종류 셋과 종류마다의 재시도 차단 사유</td></tr>
+            <tr><td><code>execution/engine/firmware/FlashLedger</code></td><td>실패 행을 종류로 읽는 메서드</td></tr>
+            <tr><td><code>execution/entity/ProvisioningHistory</code></td><td>굽기 기록인가를 답하는 메서드</td></tr>
+            <tr><td><code>execution/enums/RetryBlock</code></td><td>상수 <code>FIRMWARE_NOT_FLASHED</code>. 재시도 요청의 409 문장은 종전 상수처럼 이 상수가 갖는다</td></tr>
+            <tr><td><code>execution/service/RetryPolicy</code></td><td>허용 목록 판정을 종류 읽기로</td></tr>
+            <tr><td><code>messages.properties</code></td><td>경보 띠와 안내 줄의 문구 키 둘</td></tr>
+            <tr><td><code>docs/T3-checklist.md</code></td><td>실기 항목</td></tr>
+            <tr><td>(S25 브랜치에서, dev 를 받을 때) <code>FlashLedger</code>, <code>RetryPolicyTest</code>, <code>GuestServerControllerTest</code></td><td><code>resolve-blocked</code> 를 굽지 못함으로 읽는 한 줄과 그 테스트. 화면 테스트 도우미의 생성자 인자를 S25 의 꼴에 맞춘다</td></tr>
+          </tbody>
+        </table></div>
+        <p><b>표 8. 테스트</b></p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>묶음</th><th>고정하는 것</th></tr></thead>
+          <tbody>
+            <tr><td>종류 읽기(단위)</td><td>표 2 의 행마다 종류가 표 4 대로 나오는 것. 같은 <code>bmc-unreachable</code> 이 단발 행이면 이어 갈 수 있음, 굽기 기록이면 굽기 결과를 알 수 없음</td></tr>
+            <tr><td>재시도 판정(단위)</td><td>종류마다 차단 사유가 맞는 것, 같은 시각의 행이 둘이면 엄한 쪽, 행이 없으면 차단, 종전 테스트 일곱이 그대로 통과하는 것</td></tr>
+            <tr><td>재시도 요청(HTTP)</td><td>굽기 전 BMC 미도달로 실패한 서버의 재시도가 받아들여지는 것, 굽지 못한 실패의 재시도가 409 와 새 문장으로 거절되는 것, 굽다가 난 실패가 409 와 종전 문장으로 거절되는 것</td></tr>
+            <tr><td>서버 상세(화면)</td><td>굽지 못한 실패의 경보 띠와 안내 줄이 새 문장인 것, 이어 갈 수 있는 실패에 재시도 버튼이 열리는 것</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- ===== §5 검증 계획 ===== -->
+    <details class="section" id="s5" open>
+      <summary>§5. 검증 계획</summary>
+      <div class="body">
+        <p>샌드박스 <code>sbx-s23-2-1</code> 을 다시 쓴다. 모의 BMC 와 모의 게스트로 실패를 만들고 화면을 브라우저로 본다. 종전 검증이 남긴 실패 서버(자원 불가, 굽기 시한 초과, 결과 불명, 버전 불일치, 복귀 시한 만료, 자원 대기 시한 만료)는 화면만 본다.</p>
+        <p><b>표 9. 검증 항목</b></p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>식별자</th><th>확인하는 것</th></tr></thead>
+          <tbody>
+            <tr><td>A1</td><td>굽기 전에 BMC 에 닿지 못해 실패한 서버에 재시도 버튼이 열리고, BMC 를 되살린 뒤 재시도하면 끝까지 간다. 굽기 요청은 펌웨어마다 한 번이다</td></tr>
+            <tr><td>A2</td><td>BMC 신원 불일치로 실패한 서버에 재시도 버튼이 열리고, 바로잡은 뒤 재시도하면 끝까지 간다</td></tr>
+            <tr><td>A3</td><td>BIOS 를 구운 뒤 BMC 를 굽기 전에 BMC 에 닿지 못해 실패한 서버를 재시도하면 BIOS 를 다시 굽지 않고 BMC 만 굽는다</td></tr>
+            <tr><td>A4</td><td>종전에 재시도할 수 있던 실패(복귀 시한 만료, 자원 대기 시한 만료)는 그대로 재시도 버튼이 열려 있다</td></tr>
+            <tr><td>B1</td><td>굽는 중에 BMC 가 굽기 시한까지 응답하지 않아 실패한 서버는 재시도가 막혀 있고 문장이 종전 그대로다. 직접 보낸 재시도 요청은 409 다</td></tr>
+            <tr><td>B2</td><td>굽기 직전 펌웨어를 쓸 수 없게 된 실패의 서버는 재시도가 막혀 있고 경보 띠와 안내 줄이 새 문장이다. 직접 보낸 재시도 요청은 409 와 새 문장이다</td></tr>
+            <tr><td>B3</td><td>BMC 가 굽기 요청을 거절한 실패의 서버도 B2 와 같다</td></tr>
+            <tr><td>B4</td><td>굽기 시한 초과, 결과 불명, 버전 불일치의 서버는 재시도가 막혀 있고 문장이 종전 그대로다</td></tr>
+            <tr><td>B5</td><td>재시도가 열린 서버에 재시도 요청 둘을 동시에 보내면 하나만 받아들여진다</td></tr>
+            <tr><td>C1</td><td>재시도가 막힌 화면이 까닭과 다음에 할 일을 말한다. 굽지 못한 실패와 굽다가 난 실패의 문장이 다르다</td></tr>
+            <tr><td>C2</td><td>디자인 점검 도구 셋을 1440, 1024, 360 폭으로 돌린다</td></tr>
+          </tbody>
+        </table></div>
+        <p>실기 확인은 배포 뒤에 한다. 굽기 전 BMC 미도달로 실패한 실보드를 재시도해 굽기가 정상으로 이어지는지를 <code>docs/T3-checklist.md</code> 에 적는다.</p>
+      </div>
+    </details>
+
+    <!-- ===== §6 질문과 남는 것 ===== -->
+    <details class="section" id="s6" open>
+      <summary>§6. 질문과 남는 것</summary>
+      <div class="body">
+        <div class="callout"><b>Q1.</b> 굽지 못한 실패의 문장(표 5)은 구현한 뒤 디자인 세션의 검수를 받는다. 권장안으로 진행하고 답을 기다리지 않는다.</div>
+        <div class="callout warn"><b>남는 것</b>
+          <ul>
+            <li>굽지 못한 실패(자원 불가, 요청 거절)의 재시도 허용은 이번 범위가 아니다. 처리 판정을 고쳐야 한다.</li>
+            <li>버전 불일치는 굽기를 마친 뒤의 실패인데 "펌웨어를 쓰는 도중 실패한" 이라는 종전 문장이 그대로 쓰인다. 문장의 정비는 디자인 세션에 넘긴다.</li>
+            <li>굽는 중의 BMC 미응답으로 닫힌 굽기 기록은 단계 전체의 사건으로 분류되어 있어 화면의 굽기 판이 그 펌웨어를 실패로 보이지 않을 수 있다. 이번에 고치지 않고 관찰로 남긴다.</li>
+            <li>방금 만든 BIOS 자료 수집(S25-5-1)은 같은 종류의 실패에서 잠금을 푼다. 이 핫픽스로 본 프로비저닝도 굽기 전의 BMC 미도달과 신원 불일치에서 같은 쪽이 된다.</li>
+          </ul>
+        </div>
+      </div>
+    </details>
+
+  </main>
+</div>
+
+<script>
+  // ─────────────────────────────────────────────────────────────
+  //  4 불가침 로직 (ToC 클릭→open+scroll / 전부 펴기, 접기 / filter / check-list localStorage)
+  // ─────────────────────────────────────────────────────────────
+  // ① ToC 클릭 → 해당 섹션 펼치고 부드럽게 스크롤
+  document.querySelectorAll('nav.toc a').forEach(a => {
+    a.addEventListener('click', e => {
+      const href = a.getAttribute('href');
+      if (!href || !href.startsWith('#')) return;
+      e.preventDefault();
+      const target = document.querySelector(href);
+      if (!target) return;
+      target.open = true;
+      window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - 108, behavior: 'smooth' });
+    });
+  });
+  // ② 전부 펴기 / 접기
+  document.getElementById('btn-expand').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = true));
+  document.getElementById('btn-collapse').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = false));
+  // ③ filter 입력 → 매칭 섹션만 표시 (.hidden 토글 + open)
+  document.getElementById('filter').addEventListener('input', e => {
+    const q = e.target.value.trim().toLowerCase();
+    document.querySelectorAll('details.section').forEach(d => {
+      if (!q) { d.classList.remove('hidden'); return; }
+      if (d.textContent.toLowerCase().includes(q)) { d.classList.remove('hidden'); d.open = true; }
+      else d.classList.add('hidden');
+    });
+  });
+  // ④ check-list localStorage 동기화 (+ .done 토글)
+  document.querySelectorAll('ul.check-list').forEach(ul => {
+    const key = ul.dataset.storage;
+    const stored = JSON.parse(localStorage.getItem(key) || '{}');
+    ul.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      cb.checked = !!stored[cb.dataset.key];
+      cb.closest('label').classList.toggle('done', cb.checked);
+      cb.addEventListener('change', () => {
+        stored[cb.dataset.key] = cb.checked;
+        localStorage.setItem(key, JSON.stringify(stored));
+        cb.closest('label').classList.toggle('done', cb.checked);
+      });
+    });
+  });
+</script>
+</body>
+</html>

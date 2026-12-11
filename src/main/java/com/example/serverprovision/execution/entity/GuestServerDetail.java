@@ -18,7 +18,7 @@ import java.util.UUID;
  *
  * <p>{@code hardwareSpec} / {@code softwareSpec} (JSON 컬럼)은 컬럼만 미리 둔다 — 실제 수집·적재와 앱측
  * sealed record 매핑은 진단 리눅스 수집 슬라이스의 책임이다. 등록(U1) 시점엔 항상 {@code null} (DIAGNOSE_LINUX
- * 단계에서 채워짐). 저장 형식은 기존 {@code provisioning_progress.phaseMeta} / {@code setup_step.statusMeta} 관례와
+ * 단계에서 채워짐). 저장 형식은 기존 {@code provisioning_progress.phaseMeta} / {@code provisioning_history.statusMeta} 관례와
  * 동일하게 JSON 문자열이다.</p>
  */
 @Entity
@@ -39,11 +39,13 @@ public class GuestServerDetail extends BaseTimeEntity {
     private GuestServer guestServer;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @OnDelete(action = OnDeleteAction.CASCADE)
+    // HF26 — 보드 영구 삭제가 서버 하드웨어 기록을 연쇄로 지우지 않게 DB 는 RESTRICT(ddl/HF26_board_integrity.sql)
     @JoinColumn(name = "board_model_id", nullable = false)
     private BoardModel boardModel;
 
-    @Column(name = "board_serial", length = 128, unique = true)
+    /** 하드웨어 보고 보드 시리얼. DB UNIQUE 없음(U6) — 회수 행이 쥔 시리얼을 재시도 행이 다시
+     * 적재해야 하기 때문이다. 활성끼리의 중복은 앱 가드(활성 한정 existsBy)가 WARN 흡수한다. */
+    @Column(name = "board_serial", length = 128)
     private String boardSerial;
 
     @Enumerated(EnumType.STRING)
@@ -70,6 +72,15 @@ public class GuestServerDetail extends BaseTimeEntity {
     @Convert(converter = com.example.serverprovision.execution.converter.MacAddressConverter.class)
     @Column(name = "bmc_mac", length = 17)
     private com.example.serverprovision.execution.vo.MacAddressVO bmcMac;
+
+    /**
+     * RAID 인벤토리(E3.5-1) — 카드 뒤 물리 디스크 · 기존 볼륨은 lsblk(hardwareSpec)가 못 보므로
+     * 계열 CLI 보고를 별도 컬럼으로 적재한다({@code RaidInventory} JSON). RAID 구성 phase 진입 시
+     * 채워지며 그 전엔 null. hardwareSpec 에 합치지 않는 이유: 갱신 주기가 다르다(진단 = 등록 시 ·
+     * RAID = phase 진입 시, plan D-2).
+     */
+    @Column(name = "raid_inventory_json", columnDefinition = "longtext")
+    private String raidInventoryJson;
 
     @Version
     private Long version;
@@ -98,5 +109,50 @@ public class GuestServerDetail extends BaseTimeEntity {
             this.bmcMac = bmcMac;
         }
         this.discoveryStage = DiscoveryStage.DIAGNOSTIC_ENRICHED;
+    }
+
+    /**
+     * 하드웨어 스펙을 이미 수집해 두었는가 (U3-3 DEC-A).
+     *
+     * <p>판정 본문은 {@link DiscoveryStage#isSpecAvailable()} 이 갖고 이 메서드는 그 진입점이다 —
+     * 호출부가 매번 enum 을 꺼내 비교하지 않게 하려는 것이다. 엔진의 수집 지시 판단, 목록의 스펙 그룹 자격,
+     * 후속 U3-4 의 그룹 할당 가드가 이 하나를 공유한다.</p>
+     *
+     * <p>상세 행 자체가 없는 서버(등록 직후)는 여기 도달할 수 없으므로 <b>호출부가 부재를 흡수</b>한다
+     * — 엔진은 {@code Optional.map(...).orElse(false)}, 조회 서비스는 맵 조회의 null 검사다.</p>
+     */
+    /**
+     * BMC 주소 갱신(E2-2 D-11) — 진단이 적은 값에 이은 <b>두 번째 작성자</b>다.
+     *
+     * <p>BMC 는 펌웨어를 구운 뒤 스스로 재기동하며 사라졌다 돌아오고, DHCP 에 고정 예약이 없어 그때
+     * 다른 주소를 받을 수 있다. 집행이 lease 에서 같은 MAC 의 현재 주소를 찾아내면 여기로 갱신한다 —
+     * 그러지 않으면 다음 집행도 옛 주소를 두드린다.</p>
+     */
+    public void updateBmcIp(com.example.serverprovision.execution.vo.IpAddressVO bmcIp) {
+        if (bmcIp != null) {
+            this.bmcIp = bmcIp;
+        }
+    }
+
+    public boolean isDiagnosticEnriched() {
+        return discoveryStage.isSpecAvailable();
+    }
+
+    /**
+     * 하드웨어 스펙 갱신(HF15-5) — 진단이 적은 값에 이은 <b>두 번째 작성자</b>. RAID 구성이 볼륨을 만들면 OS 가 보는
+     * 디스크 목록이 바뀌므로(멤버 디스크 사라짐 · 볼륨 등장) 검증 재채집이 그 부분을 최신으로 덮는다. 호출자가
+     * 기존 스펙에 디스크 목록만 갈아 넣은 JSON 을 만들어 온다.
+     */
+    public void updateHardwareSpec(String hardwareSpec) {
+        if (hardwareSpec != null) {
+            this.hardwareSpec = hardwareSpec;
+        }
+    }
+
+    /** RAID 인벤토리 적재(E3.5-1) — 재수집 보고는 최신값으로 덮는다(멱등). */
+    public void enrichRaidInventory(String raidInventoryJson) {
+        if (raidInventoryJson != null) {
+            this.raidInventoryJson = raidInventoryJson;
+        }
     }
 }

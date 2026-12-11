@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<!--
+  E1-I-3-c → R16. PXE 네트워크 구성 폼(dnsmasq · 모드 2).
+  ─────────────────────────────────────────────────────────
+  관리자가 DHCP 모드(자체 DHCP · proxyDHCP)와 그 모드의 값을 정의 · 수정한다. 저장과 동시에 dnsmasq 조각을 렌더 · 적용한다
+  (스왑 → dnsmasq --test 게이트 → 재기동 → 검증). 성공은 302 PRG, 실패는 advice 가 400(문법 거절)/500 으로 처리한다.
+  proxyDHCP 모드에서는 주소 배정 필드 그룹이 disabled 된다(UI 1차 차단 — DhcpMode.requiresAddressing() 과 같은 판정을
+  pxe-network-form.js 가 화면에서 적용). 서버는 그 필드 값을 어차피 버린다.
+
+  Model:
+    pxeNetworkConfigRequest : PxeNetworkConfigRequest  @ModelAttribute (프리필 · 재렌더 바인딩)
+    allowedRange            : String  (시스템 설정의 프로비저닝 허용 대역, 없으면 null · HF35)
+    config                  : PxeNetworkConfigResponse  (저장된 구성이 있을 때만 — 적용 결과 · 드리프트 · 재적용 필요 표시)
+                                · dhcpModeLabel    : String  (자체 DHCP · proxyDHCP)
+                                · appliedResult    : String  (APPLIED/REJECTED/ROLLED_BACK/RESTORE_FAILED, nullable)
+                                · appliedAt        : LocalDateTime
+                                · driftFromServing : boolean  (저장 desired ≠ 현재 서빙 조각)
+                                · lastGateOutput   : String   (방금 적용 흐름에서만 채워짐, nullable)
+    flashMessage            : String  (적용 성공 후 PRG flash)
+-->
+<head>
+    <th:block th:replace="~{fragments/layout :: commonHead('PXE 네트워크 구성')}"></th:block>
+</head>
+<body>
+<nav th:replace="~{fragments/layout :: navbar('pxe-infra')}"></nav>
+
+<div class="n-page-md">
+    <div class="n-page-header">
+        <h1 class="n-page-title">PXE 네트워크 구성 (dnsmasq)</h1>
+        <div class="n-header-actions">
+            <a th:href="@{/system/pxe-infra}" class="n-back-link"><svg th:replace="~{fragments/icon :: icon('arrow-left')}"></svg>proxy DHCP</a>
+        </div>
+    </div>
+
+    <!--/* 적용 성공 flash */-->
+    <div th:if="${flashMessage}" class="n-alert n-alert-success" role="status" th:text="${flashMessage}"></div>
+
+    <!--/* 저장된 구성의 마지막 적용 결과 · 드리프트 안내 */-->
+    <th:block th:if="${config != null}">
+        <div class="n-hint">
+            <span class="n-badge n-badge-gray" th:text="${config.dhcpModeLabel}">자체 DHCP</span>
+            <span th:switch="${config.appliedResult}">
+                <span th:case="'APPLIED'" class="n-badge n-badge-green">적용 완료</span>
+                <span th:case="'REJECTED'" class="n-badge n-badge-yellow">문법 거절</span>
+                <span th:case="'ROLLED_BACK'" class="n-badge n-badge-yellow">재기동 실패(이전 구성 복원)</span>
+                <span th:case="'RESTORE_FAILED'" class="n-badge n-badge-red">복원 실패</span>
+                <span th:case="*" class="n-badge n-badge-gray">미적용</span>
+            </span>
+            <span th:if="${config.appliedAt != null}"
+                  th:text="'마지막 적용: ' + ${#temporals.format(config.appliedAt, 'yyyy-MM-dd HH:mm:ss')}"></span>
+        </div>
+        <!--/* S22-4 — 복원 실패는 서비스가 멈춘 상태라 경보, 그 밖의 적용 실패는 이전 구성이 살아 있어 주의로 낸다. */-->
+        <div th:if="${config.driftFromServing and config.appliedResult == 'RESTORE_FAILED'}" class="n-alert n-alert-danger" role="alert">
+            dnsmasq 가 정지했습니다. 이전 구성 복원에도 실패했습니다. 서버에서 dnsmasq 를 복구해야 합니다.
+        </div>
+        <div th:if="${config.driftFromServing and config.appliedResult != 'RESTORE_FAILED'}" class="n-alert n-alert-warning" role="status">
+            마지막 적용이 실패해 이전 구성으로 서빙 중입니다. 값을 확인하고 다시 저장해야 합니다.
+        </div>
+        <div th:if="${config.rangeChanged}" class="n-alert n-alert-warning" role="status">
+            프로비저닝 허용 대역이 바뀌었습니다. 저장 및 적용을 다시 해야 dnsmasq 에 반영됩니다.
+        </div>
+        <div th:if="${config.lastGateOutput != null}" class="n-form-group">
+            <label class="n-label">dnsmasq 문법 검사 결과</label>
+            <pre class="n-code-block" th:text="${config.lastGateOutput}"></pre>
+        </div>
+    </th:block>
+
+    <div class="n-card">
+        <div class="n-card-body">
+            <form id="pxeNetworkConfigForm"
+                  th:action="@{/system/pxe-infra/network}"
+                  th:object="${pxeNetworkConfigRequest}"
+                  method="post"
+                  novalidate
+                  data-native-submit="검증 실패 시 서버가 폼을 다시 렌더한다">
+
+                <div class="n-form-banner n-alert n-alert-danger" role="alert" hidden></div>
+
+                <div class="n-form-group">
+                    <label class="n-label strong">DHCP 모드</label>
+                    <!--/* R21-1 CP6 — 라벨은 모드 이름만 두고 설명은 그 아래 작은 글자로 흐른다. 이름과 설명을 한 줄에 쓰면 좁은 폭에서 라디오 곁이 문단이 됐다. */-->
+                    <div class="n-option-row">
+                        <input type="radio" id="dhcpModeAuthoritative" th:field="*{dhcpMode}" value="AUTHORITATIVE">
+                        <label for="dhcpModeAuthoritative">
+                            <span class="n-option-title">자체 DHCP</span>
+                            <span class="n-option-desc">이 서버가 IP, 라우터, DNS 를 배정합니다. 자체 서브넷에서 씁니다.</span>
+                        </label>
+                    </div>
+                    <div class="n-option-row">
+                        <input type="radio" id="dhcpModeProxy" th:field="*{dhcpMode}" value="PROXY">
+                        <label for="dhcpModeProxy">
+                            <span class="n-option-title">proxy DHCP</span>
+                            <span class="n-option-desc">사내 DHCP 가 IP 를 배정하고, 이 서버는 부팅 위치만 답합니다. 사내망에서 씁니다.</span>
+                        </label>
+                    </div>
+                    <div class="n-error" th:if="${#fields.hasErrors('dhcpMode')}" th:errors="*{dhcpMode}"></div>
+                </div>
+
+                <!--/* HF35 — 서브넷은 시스템 설정의 프로비저닝 허용 대역이다. 이 화면에서는 고치지 않는다. */-->
+                <div class="n-form-group">
+                    <label class="n-label strong">게스트 서브넷</label>
+                    <div th:if="${allowedRange != null}"><code th:text="${allowedRange}">10.1.1.0/24</code></div>
+                    <div th:if="${allowedRange == null}">-</div>
+                    <div class="n-hint">시스템 설정의 프로비저닝 허용 대역입니다. <a th:href="@{/system/settings}">시스템 설정</a></div>
+                </div>
+
+                <div class="n-form-group">
+                    <label class="n-label strong" for="bootServerIp">부트 서버 주소</label>
+                    <input id="bootServerIp" type="text" th:field="*{bootServerIp}" class="n-input"
+                           th:classappend="${#fields.hasErrors('bootServerIp')} ? 'is-invalid'"
+                           placeholder="예: 10.0.2.2">
+                    <div class="n-hint">이 서버의 TFTP 주소입니다. 이 주소가 붙은 NIC 에서만 응답합니다.</div>
+                    <div class="n-error" th:if="${#fields.hasErrors('bootServerIp')}" th:errors="*{bootServerIp}"></div>
+                </div>
+
+                <!--/* 주소 배정 필드 그룹 — 자체 DHCP 모드에서만 살아 있다. proxy DHCP 에서는 disabled(제출되지 않음) + 안내. */-->
+                <div class="n-hint" data-mode-hint hidden>
+                    proxy DHCP 모드에서는 아래 값을 쓰지 않습니다.
+                </div>
+                <fieldset class="n-fieldset" data-mode-group="AUTHORITATIVE">
+                    <div class="n-form-group">
+                        <label class="n-label strong" data-required="true" for="rangeStart">리스 시작 주소</label>
+                        <input id="rangeStart" type="text" th:field="*{rangeStart}" class="n-input"
+                               th:classappend="${#fields.hasErrors('rangeStart')} ? 'is-invalid'"
+                               placeholder="예: 10.0.2.100">
+                        <div class="n-error" th:if="${#fields.hasErrors('rangeStart')}" th:errors="*{rangeStart}"></div>
+                    </div>
+
+                    <div class="n-form-group">
+                        <label class="n-label strong" data-required="true" for="rangeEnd">리스 끝 주소</label>
+                        <input id="rangeEnd" type="text" th:field="*{rangeEnd}" class="n-input"
+                               th:classappend="${#fields.hasErrors('rangeEnd')} ? 'is-invalid'"
+                               placeholder="예: 10.0.2.200">
+                        <div class="n-hint">프로비저닝 허용 대역 안의 주소여야 하며, 시작 주소가 끝 주소보다 클 수 없습니다.</div>
+                        <div class="n-error" th:if="${#fields.hasErrors('rangeEnd')}" th:errors="*{rangeEnd}"></div>
+                    </div>
+
+                    <div class="n-form-group">
+                        <label class="n-label strong" data-required="true" for="routers">라우터(게이트웨이)</label>
+                        <input id="routers" type="text" th:field="*{routers}" class="n-input"
+                               th:classappend="${#fields.hasErrors('routers')} ? 'is-invalid'"
+                               placeholder="예: 10.0.2.1">
+                        <div class="n-error" th:if="${#fields.hasErrors('routers')}" th:errors="*{routers}"></div>
+                    </div>
+
+                    <div class="n-form-group">
+                        <label class="n-label strong" data-required="true" for="primaryDns">주 DNS</label>
+                        <input id="primaryDns" type="text" th:field="*{primaryDns}" class="n-input"
+                               th:classappend="${#fields.hasErrors('primaryDns')} ? 'is-invalid'"
+                               placeholder="예: 8.8.8.8">
+                        <div class="n-error" th:if="${#fields.hasErrors('primaryDns')}" th:errors="*{primaryDns}"></div>
+                    </div>
+
+                    <div class="n-form-group">
+                        <label class="n-label" for="secondaryDns">보조 DNS (선택)</label>
+                        <input id="secondaryDns" type="text" th:field="*{secondaryDns}" class="n-input"
+                               th:classappend="${#fields.hasErrors('secondaryDns')} ? 'is-invalid'"
+                               placeholder="예: 8.8.4.4">
+                        <div class="n-error" th:if="${#fields.hasErrors('secondaryDns')}" th:errors="*{secondaryDns}"></div>
+                    </div>
+
+                    <div class="n-form-group">
+                        <label class="n-label strong" data-required="true" for="leaseSeconds">임대 시간(초)</label>
+                        <input id="leaseSeconds" type="number" th:field="*{leaseSeconds}" class="n-input"
+                               th:classappend="${#fields.hasErrors('leaseSeconds')} ? 'is-invalid'"
+                               placeholder="예: 600">
+                        <div class="n-error" th:if="${#fields.hasErrors('leaseSeconds')}" th:errors="*{leaseSeconds}"></div>
+                    </div>
+
+                    <div class="n-form-group">
+                        <label class="n-label" for="domainName">도메인 이름 (선택)</label>
+                        <input id="domainName" type="text" th:field="*{domainName}" class="n-input"
+                               th:classappend="${#fields.hasErrors('domainName')} ? 'is-invalid'"
+                               placeholder="예: prov.example.com">
+                        <div class="n-error" th:if="${#fields.hasErrors('domainName')}" th:errors="*{domainName}"></div>
+                    </div>
+                </fieldset>
+
+                <div class="n-form-actions">
+                    <a th:href="@{/system/pxe-infra}" class="n-btn n-btn-secondary">취소</a>
+                    <button th:if="${allowedRange != null}" type="submit" class="n-btn n-btn-primary">저장 및 적용</button>
+                    <span th:if="${allowedRange == null}" class="n-btn-tooltip-wrap"
+                          data-tooltip="프로비저닝 허용 대역을 먼저 시스템 설정에서 저장해야 합니다.">
+                        <button type="button" class="n-btn n-btn-primary" disabled>저장 및 적용</button>
+                    </span>
+                    <span th:if="${allowedRange == null}" class="n-hint">프로비저닝 허용 대역을 먼저 시스템 설정에서 저장해야 합니다.</span>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<script th:src="@{/system/pxe-network-form.js}"></script>
+</body>
+</html>

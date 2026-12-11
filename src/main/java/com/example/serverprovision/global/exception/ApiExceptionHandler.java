@@ -9,7 +9,6 @@ import com.example.serverprovision.management.common.dto.response.DeleteRejectRe
 import com.example.serverprovision.management.common.exception.PathCorrectionFailedException;
 import com.example.serverprovision.management.common.nudge.dto.NudgeRequiredResponse;
 import com.example.serverprovision.management.common.nudge.exception.NudgeRequiredException;
-import com.example.serverprovision.management.common.nudge.exception.NudgeSessionExpiredException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.Ordered;
@@ -52,9 +51,16 @@ import java.util.List;
  *   v1 : Web @Order(HIGHEST_PRECEDENCE - 100) — Integer.MIN_VALUE underflow 로 사실상 LOWEST 가 되어 무효.
  *   v2 : Api @Order(HIGHEST_PRECEDENCE + 100) — Accept any 인 MockMvc 테스트 28건이 Web 의 HTML 응답으로 잡혀 회귀.
  *   v3 : 양 advice 모두 HIGHEST_PRECEDENCE. Spring 의 ExceptionHandlerExceptionResolver 가 핸들러의 produces 와
- *        request 의 Accept 호환성으로 자연 분리 — Accept: text/html 명시 흐름은 Web 의 produces=text/html 매처 우선,
- *        Accept: application/json 명시 흐름은 본 advice 의 produces=application/json 매처 우선. Accept any 는
- *        등록 순서 의존이지만 ApiExceptionHandler 의 핸들러가 더 구체적인 sub-class 매핑이 많아 자연스럽게 우선됨.
+ *        request 의 Accept 호환성으로 분리 — Accept: text/html 만 보내는 흐름은 Web 의 produces=text/html 매처가,
+ *        Accept: application/json 흐름은 본 advice 의 매처가 매칭된다.
+ *
+ * !!! v3 의 "자연 분리" 서술은 실제 브라우저에 대해 성립하지 않았다 (S10 실측으로 정정).
+ *     advice 선택은 Accept 의 선호도(q값)를 보지 않고 등록 순서대로 "받아줄 수 있는 형식이면 채택" 한다.
+ *     실제 브라우저는 Accept 에 "모든 형식 허용"(q=0.8) 항목을 항상 붙이므로 본 advice 가 무조건 먼저
+ *     합격했고, WebExceptionHandler 는 브라우저에서 도달 불가능했다
+ *     (페이지 이동 중 도메인 예외가 JSON 원문으로 노출).
+ *     S10 의 DocumentNavigationAcceptFilter 가 문서 이동 요청의 Accept 를 text/html 로 좁혀 이를 해소한다.
+ *     본 advice 의 로직은 그대로다 — 바뀐 것은 협상의 입력뿐이다.
  *
  * 적용 범위는 모든 controller (annotations 제한 없음) — hybrid controller (@Controller 가 @ResponseBody 메서드 보유)
  * 의 JSON 응답도 본 advice 가 처리.
@@ -67,6 +73,20 @@ public class ApiExceptionHandler {
 	// 양 advice 모두 HIGHEST. produces 와 Accept 헤더 호환성으로 자연 분리.
 
 	private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
+
+	/**
+	 * 검증 실패 문구의 사전({@code messages.properties}). Bean Validation 제약은 각자 메시지를 들고
+	 * 오지만, 값을 타입으로 바꾸다 실패하는 바인딩 오류(enum · 숫자 · 날짜)는 제약 이전 단계라
+	 * 메시지가 없어 Spring 이 만든 원문 영어 예외 문구가 그대로 응답에 실린다.
+	 * <p>사전을 거치면 그 자리가 사람 문장으로 채워진다. 오류 종류마다 여기에 분기를 두지 않는 이유는
+	 * {@code DefaultMessageCodesResolver} 가 이미 필드 · 타입 · 일반 순으로 후보 키를 만들어 주기
+	 * 때문이다 — 새 필드가 늘어도 사전의 마지막 자리가 받아 낸다.</p>
+	 */
+	private final org.springframework.context.MessageSource messageSource;
+
+	public ApiExceptionHandler(org.springframework.context.MessageSource messageSource) {
+		this.messageSource = messageSource;
+	}
 
 	/* ─────────────────────────── 도메인 (JSON variant) ─────────────────────────── */
 	// R2-3 — handleNotFound/handleConflict(plain-body)는 NotFoundException@404 / ConflictException@409 의
@@ -88,14 +108,14 @@ public class ApiExceptionHandler {
 	}
 
 	/**
-	 * R2-6/R2-5 — nudge_session TTL 만료(409). frontend 가 message 문자열이 아니라 안정 code 로 만료를
-	 * 판정하도록 {@code code="NUDGE_SESSION_EXPIRED"} 동봉. ConflictException 일반 매핑보다 구체적이라 우선 매핑.
+	 * 코드가 필요한 409(R2-5 · HF30-3). 화면이 메시지 문자열이 아니라 안정된 {@code code} 로 갈라 처리하도록 동봉한다.
+	 * ConflictException 일반 매핑보다 구체적이라 우선 매핑. 코드가 필요한 409 는 {@link CodedConflictException} 을 상속하면 되고 핸들러는 늘지 않는다.
 	 */
-	@ExceptionHandler(value = NudgeSessionExpiredException.class, produces = MediaType.APPLICATION_JSON_VALUE)
-	public ResponseEntity<ApiErrorResponse> handleNudgeSessionExpired(NudgeSessionExpiredException ex) {
-		log.info("[nudge] session expired : {}", ex.getMessage());
+	@ExceptionHandler(value = CodedConflictException.class, produces = MediaType.APPLICATION_JSON_VALUE)
+	public ResponseEntity<ApiErrorResponse> handleCodedConflict(CodedConflictException ex) {
+		log.info("[coded-conflict] code={}", ex.code());
 		return ResponseEntity.status(HttpStatus.CONFLICT)
-				.body(ApiErrorResponse.ofCode(NudgeSessionExpiredException.CODE, ex.getMessage()));
+				.body(ApiErrorResponse.ofCode(ex.code(), ex.getMessage()));
 	}
 
 	/**
@@ -194,7 +214,7 @@ public class ApiExceptionHandler {
 		log.warn("OptimisticLockingFailureException : {}", ex.getMessage());
 		return ResponseEntity.status(HttpStatus.CONFLICT)
 				.body(new ApiErrorResponse(
-						"다른 작업이 같은 항목을 동시에 수정했습니다. 페이지를 새로 고친 뒤 다시 시도해주세요."));
+						"다른 작업이 같은 항목을 동시에 수정했습니다. 페이지를 새로 고친 뒤 다시 시도해야 합니다."));
 	}
 
 	/**
@@ -226,17 +246,22 @@ public class ApiExceptionHandler {
 	@ExceptionHandler(MethodArgumentNotValidException.class)
 	public ResponseEntity<ApiErrorResponse> handleMethodArgumentNotValid(MethodArgumentNotValidException ex) {
 		List<ApiErrorResponse.FieldError> fieldErrors = ex.getBindingResult().getFieldErrors().stream()
-				.map(fe -> new ApiErrorResponse.FieldError(
-						fe.getField(),
-						fe.getDefaultMessage() != null ? fe.getDefaultMessage() : "유효하지 않은 값"
-				))
+				.map(fe -> new ApiErrorResponse.FieldError(fe.getField(), resolveMessage(fe)))
 				.toList();
-		String summary = fieldErrors.isEmpty()
-				? "유효하지 않은 입력입니다."
-				: "입력 값이 유효하지 않습니다 (" + fieldErrors.size() + "개 필드).";
 		log.warn("[validation] MethodArgumentNotValid : {} fields", fieldErrors.size());
 		return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-				.body(ApiErrorResponse.ofValidation(summary, fieldErrors));
+				.body(ApiErrorResponse.ofValidation("입력값이 올바르지 않습니다.", fieldErrors));
+	}
+
+	/**
+	 * 필드 오류 하나를 사용자 문구로. 사전에 항목이 있으면 그것을, 없으면 제약이 들고 온 메시지를 쓴다.
+	 * <p>{@code MessageSource} 가 후보 키를 모두 놓쳤을 때 {@code getDefaultMessage()} 로 돌아가는 것은
+	 * Spring 이 이미 하는 일이라 여기에 조건을 두지 않는다. 마지막 fallback 만 우리가 정한다.</p>
+	 */
+	private String resolveMessage(org.springframework.validation.FieldError fieldError) {
+		String resolved = messageSource.getMessage(
+				fieldError, org.springframework.context.i18n.LocaleContextHolder.getLocale());
+		return resolved != null ? resolved : "올바르지 않은 값입니다.";
 	}
 
 	/**
@@ -250,7 +275,7 @@ public class ApiExceptionHandler {
 		log.warn("[validation] HttpMessageNotReadable : {}", ex.getMessage());
 		return ResponseEntity.status(HttpStatus.BAD_REQUEST)
 				.body(ApiErrorResponse.ofCode("MALFORMED_REQUEST_BODY",
-						"요청 본문을 해석할 수 없습니다. JSON 형식과 type/osFamily 판별자 값을 확인해주세요."));
+						"요청 내용을 해석할 수 없습니다. 페이지를 새로 고친 뒤 다시 시도해야 합니다."));
 	}
 
 	/**
@@ -309,6 +334,6 @@ public class ApiExceptionHandler {
 		log.warn("MaxUploadSizeExceededException : {}", ex.getMessage());
 		return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
 				.body(new ApiErrorResponse(
-						"업로드 크기가 서버 설정 한도를 초과했습니다. 관리자에게 문의하세요. (" + ex.getMessage() + ")"));
+						"업로드 크기가 서버 설정 한도를 넘었습니다. 관리자에게 문의해야 합니다."));
 	}
 }

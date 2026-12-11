@@ -1,5 +1,8 @@
 package com.example.serverprovision.management.board.controller;
 
+import org.springframework.security.test.context.support.WithMockUser;
+import com.example.serverprovision.global.trash.service.UserPurgeService;
+import com.example.serverprovision.global.marker.ResourceType;
 import com.example.serverprovision.global.exception.TypedNameMismatchException;
 import com.example.serverprovision.management.board.enums.Vendor;
 import com.example.serverprovision.management.board.exception.BoardModelNotFoundException;
@@ -42,11 +45,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * restore 충돌 JSON 채널 = HF-5).</p>
  */
 @WebMvcTest(controllers = BoardModelLifecycleController.class)
+@WithMockUser(roles = "ADMIN")   // BIOS 펌웨어와 메인보드의 상태 변경은 관리자 이상이다(경로 가드)
 class BoardModelLifecycleControllerTest {
 
     @Autowired MockMvc mvc;
 
     @MockitoBean BoardModelLifecycleService boardModelService;
+    @MockitoBean UserPurgeService userPurgeService;   // HF31 — 영구 삭제 단일 진입점
     @MockitoBean JpaMetamodelMappingContext jpaMetamodelMappingContext;
 
     // ==== 성공 2xx ====================================================
@@ -94,8 +99,8 @@ class BoardModelLifecycleControllerTest {
     @Test
     @DisplayName("POST /{id}/purge — typedName 일치 → 302 redirect (includeDeleted 보존)")
     void purge_typedNameMatches_returns302() throws Exception {
-        willDoNothing().given(boardModelService)
-                .purgeWithTypedNameCheck(eq(3L), eq("Asus P13R-E"));
+        willDoNothing().given(userPurgeService)
+                .purge(eq(ResourceType.BOARD_MODEL), eq(3L), eq("Asus P13R-E"));
 
         mvc.perform(post("/management/board/3/purge").param("typedName", "Asus P13R-E"))
                 .andExpect(status().is3xxRedirection())
@@ -138,8 +143,8 @@ class BoardModelLifecycleControllerTest {
     @DisplayName("POST /{id}/purge — typedName 불일치 → TypedNameMismatch 400 (advice)")
     void purge_typedNameMismatch_returns400() throws Exception {
         willThrow(new TypedNameMismatchException("Asus P13R-E", "wrong"))
-                .given(boardModelService)
-                .purgeWithTypedNameCheck(eq(3L), eq("wrong"));
+                .given(userPurgeService)
+                .purge(eq(ResourceType.BOARD_MODEL), eq(3L), eq("wrong"));
 
         mvc.perform(post("/management/board/3/purge").param("typedName", "wrong"))
                 .andExpect(status().isBadRequest());
@@ -160,6 +165,19 @@ class BoardModelLifecycleControllerTest {
     // ==== 409 ========================================================
 
     @Test
+    @DisplayName("HF26 POST /{id}/purge — 서버 기록 · 템플릿이 남은 보드 direct POST → 409 + 남은 항목을 적은 사유")
+    void purge_referencesRemain_returns409WithReason() throws Exception {
+        String reason = "이 메인보드 모델을 참조하는 다음 항목이 남아 있어 영구 삭제할 수 없습니다: 등록된 서버 2 대, BIOS 세팅 템플릿 1 개.";
+        willThrow(new IllegalBoardModelStateException(reason))
+                .given(userPurgeService).purge(eq(ResourceType.BOARD_MODEL), eq(3L), eq("Asus P13R-E"));
+
+        mvc.perform(post("/management/board/3/purge").param("typedName", "Asus P13R-E")
+                        .accept(org.springframework.http.MediaType.APPLICATION_JSON))
+                .andExpect(status().isConflict())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.message").value(reason));
+    }
+
+    @Test
     @DisplayName("POST /{id}/restore — 이미 활성/부재 → IllegalBoardModelState 409 (advice)")
     void restore_illegalState_returns409() throws Exception {
         willThrow(new IllegalBoardModelStateException("이미 활성 상태이거나 존재하지 않는 메인보드 모델입니다. id=3"))
@@ -172,7 +190,7 @@ class BoardModelLifecycleControllerTest {
     @Test
     @DisplayName("POST /{id}/restore cascade=true — 활성 (vendor, modelName) 충돌 → Duplicate 409 (advice)")
     void restore_cascade_duplicate_returns409() throws Exception {
-        willThrow(new DuplicateBoardModelException(Vendor.ASUS, "P13R-E"))
+        willThrow(new DuplicateBoardModelException(Vendor.GIGABYTE, "P13R-E"))
                 .given(boardModelService).restore(eq(3L), eq(true));
 
         mvc.perform(post("/management/board/3/restore").param("cascade", "true"))
@@ -189,7 +207,7 @@ class BoardModelLifecycleControllerTest {
     @Test
     @DisplayName("POST /{id}/restore — Accept: application/json + 활성 (vendor, modelName) 충돌 → 409 + JSON message (HF-5 async 채널)")
     void restore_duplicate_xhr_returns409Json() throws Exception {
-        willThrow(new DuplicateBoardModelException(Vendor.ASUS, "P13R-E"))
+        willThrow(new DuplicateBoardModelException(Vendor.GIGABYTE, "P13R-E"))
                 .given(boardModelService).restore(eq(3L), eq(false));
 
         mvc.perform(post("/management/board/3/restore").accept(MediaType.APPLICATION_JSON))

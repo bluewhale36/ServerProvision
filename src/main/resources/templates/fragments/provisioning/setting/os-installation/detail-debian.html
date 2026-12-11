@@ -18,18 +18,22 @@
                 <td>
                     <code class="n-mono" th:if="${!#strings.isEmpty(inst.hostname)}"
                           th:text="${inst.hostname}">node-01</code>
-                    <span class="n-muted" th:if="${#strings.isEmpty(inst.hostname)}">미설정 (기본값: ubuntu-server)</span>
+                    <span class="n-muted" th:if="${#strings.isEmpty(inst.hostname)}">-</span>
                 </td>
             </tr>
             <tr>
-                <th>추가 설치 패키지 (APT)</th>
+                <th>OpenSSH 서버</th>
                 <td>
-                    <span th:if="${#lists.isEmpty(inst.packages)}" class="n-muted">없음 (기본 이미지 그대로 설치)</span>
-                    <span th:unless="${#lists.isEmpty(inst.packages)}" class="n-badge-list">
-                        <span class="n-badge n-badge-gray n-badge-mono"
-                              th:each="pkg : ${inst.packages}"
-                              th:text="${pkg}">openssh-server</span>
-                    </span>
+                    <span th:if="${inst.installSshServer}" class="n-badge n-badge-blue">설치</span>
+                    <span th:unless="${inst.installSshServer}" class="n-badge n-badge-gray">설치 안 함</span>
+                </td>
+            </tr>
+            <tr>
+                <th>비밀번호 로그인</th>
+                <td>
+                    <span th:if="${!inst.installSshServer}" class="n-muted">-</span>
+                    <span th:if="${inst.sshPasswordLoginOpen()}" class="n-badge n-badge-blue">허용</span>
+                    <span th:if="${inst.installSshServer and !inst.allowSshPassword}" class="n-badge n-badge-gray">차단</span>
                 </td>
             </tr>
             </tbody>

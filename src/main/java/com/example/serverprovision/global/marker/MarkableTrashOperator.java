@@ -51,7 +51,7 @@ public interface MarkableTrashOperator {
 	}
 
 	/**
-	 * S5-2-3+ — 메타 자원 (OS_IMAGE / BOARD_MODEL) 의 cascade 옵션 지원 복원.
+	 * S5-2-3+ — 메타 자원 (OS_IMAGE / BOARD_MODEL / RAID_CARD) 의 cascade 옵션 지원 복원.
 	 * default 는 cascade 무시하고 단순 restoreFromTrash 위임 — 파일 자원도 안전하게 작동.
 	 */
 	default void restoreFromTrash(Long resourceId, boolean cascade) {
@@ -59,11 +59,28 @@ public interface MarkableTrashOperator {
 	}
 
 	/**
-	 * S5-2+ — 메타 자원 (OS_IMAGE / BOARD_MODEL) 의 휴지통 내 자식 자원 이름 미리보기.
+	 * S5-2+ — 메타 자원 (OS_IMAGE / BOARD_MODEL — 자식 있는 것만) 의 휴지통 내 자식 자원 이름 미리보기.
 	 * 휴지통 페이지의 cascade 라디오 desc 에 "ISO: dvd.iso · minimal.iso" 형태로 노출하기 위함.
 	 * default 는 empty — 파일 자원 / 자식 없는 메타 자원은 cascade 라디오 자체 표시 안 됨.
 	 */
 	default List<String> findDeletedChildLabels(Long resourceId) {
+		return Collections.emptyList();
+	}
+
+	/**
+	 * HF26 — 영구삭제를 막는 사유(휴지통 [영구삭제] 사전 차단). 막지 않으면 {@code null}. 서버 가드(purgeFromTrash 의 위임 대상)와
+	 * 같은 판정을 써야 한다. default 는 null — 참조 때문에 영구삭제가 막히는 자원(메인보드)만 구현한다.
+	 */
+	default String purgeBlockReason(Long resourceId) {
+		return null;
+	}
+
+	/**
+	 * HF31 — 이 자원을 영구 삭제하면 DB 에서 함께 사라지는 하위 자원의 휴지통 실물 경로. 실행기(PurgeExecutor)가 도메인 purge 전에
+	 * 모아 두었다가 성공 뒤 자기 실물과 같은 가드로 지운다(행이 지워진 뒤에는 경로를 알 수 없다). default 는 빈 목록 — OS 버전만
+	 * 휴지통 하위 ISO 를 FK cascade 로 함께 지운다(메인보드는 하위가 남으면 영구 삭제가 막힌다).
+	 */
+	default List<String> dependentTrashedPaths(Long resourceId) {
 		return Collections.emptyList();
 	}
 

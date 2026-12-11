@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<!--
+  MA7. RAID 카드 관리 목록 페이지 (Miller Columns)
+  ─────────────────────────────────────────────────────────
+  Model:
+    raidCardGroups : List<RaidCardVendorGroupResponse>   C1/C2 데이터 소스
+                      · vendor        : RaidCardVendor enum
+                      · displayName   : String ("GIGABYTE" 등)
+                      · items         : List<RaidCardResponse> (C3 상세 포함)
+    selectId       : Long (nullable)                     토글/편집 후 초기 선택 복원
+    includeDeleted : boolean                             휴지통 모드 여부
+
+  CSS: A1 의 miller.css 재사용 (Board 목록과 동일 접근 — 클래스 이름은 원래 OS 용이지만
+       레이아웃만 쓰고 도메인 의미는 data-* 속성으로 구분).
+-->
+<head>
+    <th:block th:replace="~{fragments/layout :: commonHead('RAID 카드 관리')}"></th:block>
+    <link rel="stylesheet" th:href="@{/css/miller.css}">
+</head>
+<body>
+<nav th:replace="~{fragments/layout :: navbar('raidcard')}"></nav>
+
+<div class="n-page">
+    <div class="n-page-header">
+        <h1 class="n-page-title">RAID 카드 관리</h1>
+        <div class="n-header-actions">
+            <a th:href="@{/management/raidcard/new}"
+               class="n-btn n-btn-primary">+ RAID 카드 등록</a>
+        </div>
+    </div>
+
+    <!-- S8-3 — 조회 띠(검색 · 활성 · 사용 중단 · 삭제 포함). 조건은 C2 항목에 걸고 맞는 항목이 없는 묶음은 숨긴다. -->
+    <form th:replace="~{fragments/ui/resource-filter :: bar(@{/management/raidcard}, ${query}, ${raidCardGroups.isEmpty() ? 0 : #aggregates.sum(raidCardGroups.![items.size()])}, 'selectKey selectId', ${links.without('q','enabled','deprecated')})}"></form>
+
+    <!-- 빈 상태 -->
+    <th:block th:if="${#lists.isEmpty(raidCardGroups) and query.filtered}">
+        <div th:replace="~{fragments/ui/resource-filter :: emptyFiltered(${links.without('q','enabled','deprecated')})}"></div>
+    </th:block>
+
+    <div th:if="${#lists.isEmpty(raidCardGroups) and !query.filtered}" class="n-card">
+        <div class="n-empty">
+            <div class="n-empty-title"
+                 th:text="${includeDeleted} ? '등록된 RAID 카드가 없습니다 (휴지통 포함).' : '등록된 RAID 카드가 없습니다.'">등록된 RAID 카드가 없습니다.
+            </div>
+            <div class="n-empty-desc">[+ RAID 카드 등록] 으로 카드를 등록할 수 있습니다.</div>
+        </div>
+    </div>
+
+    <!-- Miller 3컬럼 : C1 제조사 → C2 카드 → C3 상세 -->
+    <div th:unless="${#lists.isEmpty(raidCardGroups)}"
+         class="n-miller"
+         th:data-initial-select-id="${selectId}"
+         th:data-initial-select-key="${selectKey}">
+
+        <!-- C1 : 제조사 그룹 -->
+        <div class="n-miller-col n-miller-col-names">
+            <div class="n-miller-col-header">제조사</div>
+            <button th:each="group : ${raidCardGroups}"
+                    type="button"
+                    class="n-miller-item"
+                    th:data-os-key="${group.vendor.name()}">
+                <span th:text="${group.displayName}">GIGABYTE</span>
+                <span class="n-note" th:if="${query.filtered}" th:text="|(${group.items.size()})|">(1)</span>
+            </button>
+        </div>
+
+        <!-- C2 : 해당 제조사의 카드 목록 -->
+        <div class="n-miller-col n-miller-col-versions">
+            <div class="n-miller-col-header">카드</div>
+            <div th:each="group : ${raidCardGroups}"
+                 class="n-miller-version-panel"
+                 th:data-os-key="${group.vendor.name()}">
+                <button th:each="card : ${group.items}"
+                        type="button"
+                        class="n-miller-item n-miller-item-split"
+                        th:classappend="${card.isDeleted} ? 'n-miller-item-disabled' : ''"
+                        th:data-os-id="${card.id}">
+                    <span class="n-miller-version-label">
+                        <span th:text="${card.modelName}">CRA3338</span>
+                        <span th:if="${card.isDeprecated and !card.isDeleted}"
+                              class="n-deprecated-dot"
+                              title="사용 중단"></span>
+                        <span class="n-note" th:if="${card.isDeleted}">(삭제)</span>
+                    </span>
+                    <span th:unless="${card.isDeleted}"
+                          class="n-miller-status-tag"
+                          th:classappend="${card.isEnabled} ? 'n-miller-status-tag-on' : 'n-miller-status-tag-off'"
+                          th:text="${card.isEnabled} ? '활성' : '비활성'">활성</span>
+                </button>
+                <!-- CP6 개정 — 현재 제조사를 프리셀렉트해 등록 폼 진입 (ISO osId · BIOS/BMC boardId 방식). -->
+                <div class="n-miller-col-foot">
+                    <a th:href="@{/management/raidcard/new(vendor=${group.vendor.name()})}"
+                       class="n-btn n-btn-sm n-btn-secondary n-btn-block">+ RAID 카드 등록</a>
+                </div>
+            </div>
+        </div>
+
+        <!-- C3 : 선택된 RAID 카드 상세 -->
+        <div class="n-miller-col n-miller-col-detail">
+            <div class="n-miller-empty" id="millerEmpty"
+                 data-empty-before="제조사를 선택하여 카드 보기"
+                 data-empty-after="카드를 선택하여 상세 보기"
+                 th:text="${selectKey != null or selectId != null} ? '카드를 선택하여 상세 보기' : '제조사를 선택하여 카드 보기'">제조사를 선택하여 카드
+                보기
+            </div>
+            <!-- S8-3 — 주소의 선택이 조건에 걸려 그려지지 않았을 때(os-list.js 가 연다). -->
+            <th:block th:replace="~{fragments/ui/resource-filter :: selectionFiltered(${query}, ${links.without('q','enabled','deprecated')})}"></th:block>
+
+            <th:block th:each="group : ${raidCardGroups}">
+                <div th:each="card : ${group.items}"
+                     class="n-miller-detail-panel"
+                     th:data-os-id="${card.id}">
+
+                    <!-- 기본 정보 테이블 -->
+                    <table class="n-detail-table">
+                        <tbody>
+                        <tr>
+                            <th>ID</th>
+                            <td th:text="${card.id}"></td>
+                        </tr>
+                        <tr>
+                            <th>제조사</th>
+                            <td class="n-strong" th:text="${group.displayName}"></td>
+                        </tr>
+                        <tr>
+                            <th>모델명</th>
+                            <td>
+                                <span th:text="${card.modelName}"></span>
+                            </td>
+                        </tr>
+                        <tr>
+                            <th>지원 RAID 레벨</th>
+                            <td>
+                                <span th:text="${card.supportedRaidLevelsDisplay}">RAID0, RAID1</span>
+                                <!-- HF32 — R17-2 이전 등록분의 계열이 만들 수 없는 레벨(정의서 폼에서 잠기는 이유) -->
+                                <div class="n-hint n-hint-warn" th:if="${card.uncreatableLevelsNotice != null}" th:text="${card.uncreatableLevelsNotice}"></div>
+                            </td>
+                        </tr>
+                        <tr>
+                            <th>캐시</th>
+                            <td th:text="${card.cacheCapacityDisplay}">미탑재</td>
+                        </tr>
+                        <tr>
+                            <th>PCI Subsystem ID</th>
+                            <td>
+                                <span th:if="${card.pciSubsystemIdDisplay != null}"
+                                      th:text="${card.pciSubsystemIdDisplay}">1458:0011</span>
+                                <!-- 미확인 = 게스트 관측으로 확정하기 전 — 수정 폼에서 직접 입력할 수도 있다(E3.5-5-b). -->
+                                <span th:if="${card.pciSubsystemIdDisplay == null}"
+                                      class="n-badge n-badge-gray"
+                                      th:title="#{management.raid-card.observation.unconfirmed-hint}">미확인</span>
+
+                                <!-- E3.5-5-b 관측 블록 — 판정 · 배지 · 버튼 · tooltip 은 RaidCardObservationStatus 하나를 본다.
+                                     삭제된 카드는 요약 자체가 없다(observationByCard 에 키 없음). -->
+                                <th:block th:with="obs=${observationByCard != null ? observationByCard[card.id] : null}">
+                                    <div th:if="${obs != null}" th:data-observation-status="${obs.status.name()}">
+                                        <div th:if="${obs.status.name() == 'NONE'}" class="n-hint"
+                                             th:text="#{management.raid-card.observation.none}">이 카드를 지정한 서버의 진단 결과가 아직 없습니다.</div>
+                                        <div th:if="${obs.status.name() == 'AGREED_UNCONFIRMED'}" class="n-hint">
+                                            <span class="n-badge" th:classappend="${obs.badgeClass}"
+                                                  th:text="'관측 ' + ${obs.agreedValue}">관측 1000:9361</span>
+                                            <span th:text="#{management.raid-card.observation.agreed(${obs.agreedValue}, ${obs.guestCount})}"></span>
+                                        </div>
+                                        <div th:if="${obs.status.name() == 'MATCHES_CONFIRMED'}" class="n-hint">
+                                            <span class="n-badge" th:classappend="${obs.badgeClass}"
+                                                  th:text="#{management.raid-card.observation.matches(${obs.agreedValue}, ${obs.guestCount})}">관측 일치</span>
+                                        </div>
+                                        <div th:if="${obs.status.name() == 'DIFFERS_FROM_CONFIRMED'}" class="n-alert n-alert-warning"
+                                             th:text="#{management.raid-card.observation.differs(${obs.agreedValue}, ${card.pciSubsystemIdDisplay})}">확정값과 다름</div>
+                                        <div th:if="${obs.status.name() == 'CONFLICTING'}" class="n-alert n-alert-warning"
+                                             th:text="#{management.raid-card.observation.conflicting(${#strings.listJoin(obs.distinctValues, ', ')})}">관측 상충</div>
+                                        <!--/* R21-1 CP6 — 관측값마다 서버 수만 보이고 서버 목록은 눌러 펼친다. 서버가 수십 대면 이름이 값 칸을 덮었다. */-->
+                                        <details th:each="v : ${obs.values}" class="n-disclosure">
+                                            <summary>
+                                                <code th:text="${v.value}">1000:9361</code>
+                                                <span th:text="#{management.raid-card.observation.value-guests(${#lists.size(v.guests)})}">서버 3대</span>
+                                            </summary>
+                                            <div class="n-disclosure-body">
+                                                <a th:each="g : ${v.guests}"
+                                                   th:href="@{/provisioning/server/{id}(id=${g.guestServerId})}" th:text="${g.guestLabel}">G1</a>
+                                            </div>
+                                        </details>
+                                        <form th:if="${obs.showsButton}"
+                                              th:action="@{/management/raidcard/{id}/confirm-observed(id=${card.id})}"
+                                              method="post">
+                                            <!--/* R21-1 — disabled 버튼의 title 은 브라우저가 띄우지 않는다. 사유는 감싸개가 버튼 아래 글자로 보인다. */-->
+                                            <span class="n-btn-tooltip-wrap"
+                                                  th:attr="data-tooltip=${!obs.confirmable} ? ${obs.blockReason} : null">
+                                            <button type="submit" class="n-btn n-btn-sm n-btn-primary"
+                                                    th:disabled="${!obs.confirmable}"
+                                                    th:text="#{action.confirm-observed}">관측값으로 확정</button>
+                                            </span>
+                                        </form>
+                                    </div>
+                                </th:block>
+                            </td>
+                        </tr>
+                        <tr>
+                            <th>설명</th>
+                            <td th:text="${card.description != null and !#strings.isEmpty(card.description)} ? ${card.description} : '-'"></td>
+                        </tr>
+                        <tr>
+                            <th>상태</th>
+                            <td>
+                                    <div th:replace="~{fragments/ui/lifecycle-actions :: statusActions(deleted=${card.isDeleted}, enabled=${card.isEnabled}, toggleUrl=@{/management/raidcard/{id}/toggle(id=${card.id})}, blockEnable=false, blockTip=null, toggleTitle=null, selectKey=null, includeDeleted=null)}"></div>
+                                </td>
+                        </tr>
+                        <!--/* 사용 중단 권고는 활성 여부와 다른 축이다(Deprecated ≠ 비활성).
+                               조작을 액션 줄에 두면 무엇이 바뀌는지 화면에서 보이지 않아 상태 옆으로 옮겼다. */-->
+                        <tr th:unless="${card.isDeleted}">
+                            <th>사용 중단 권고</th>
+                            <td>
+                                <div th:replace="~{fragments/ui/lifecycle-actions :: deprecateActions(deprecated=${card.isDeprecated}, deprecateUrl=@{/management/raidcard/{id}/deprecate(id=${card.id})}, undeprecateUrl=@{/management/raidcard/{id}/undeprecate(id=${card.id})}, deprecateConfirm=true, label=|RAID 카드 '${group.displayName} ${card.modelName}'|, extra=null, blockUndeprecate=false, blockTip=null, undeprecateConfirm=false, resourceType=null, resourceId=null, selectKey=null, includeDeleted=null, badgeOn='사용 중단', btnOn='사용 중단 권고', btnOff='사용 중단 권고 해제')}"></div>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+
+                    <!-- 수정/삭제/복구 : 우측 정렬 -->
+                    <div class="n-form-actions">
+                        <th:block th:unless="${card.isDeleted}">
+                            <a th:href="@{/management/raidcard/{id}/edit(id=${card.id})}"
+                               class="n-btn n-btn-secondary">수정</a>
+
+
+                            <form th:action="@{/management/raidcard/{id}/delete(id=${card.id})}"
+                                  method="post"
+                                  data-confirm-soft-delete=""
+                                  th:data-resource-label="|RAID 카드 '${group.displayName} ${card.modelName}'|">
+                                <button type="submit" class="n-btn n-btn-outline-danger">삭제</button>
+                            </form>
+                        </th:block>
+                        <th:block th:if="${card.isDeleted}">
+                            <form th:action="@{/management/raidcard/{id}/restore(id=${card.id})}"
+                                  method="post"
+                                  data-confirm-restore=""
+                                  th:data-resource-label="|RAID 카드 '${group.displayName} ${card.modelName}'|">
+                                <button type="submit" class="n-btn n-btn-outline-info">복구</button>
+                            </form>
+                            <!-- 영구 삭제 — typed-name expected 는 BE 가 modal trigger 시 응답 (S5-6-1). -->
+                            <form th:action="@{/management/raidcard/{id}/purge(id=${card.id})}"
+                                  method="post"
+                                  data-confirm-purge=""
+                                  data-resource-type="RAID_CARD"
+                                  th:data-resource-id="${card.id}"
+                                  th:data-resource-label="|RAID 카드 '${group.displayName} ${card.modelName}'|">
+                                <button type="submit" class="n-btn n-btn-danger">영구 삭제</button>
+                            </form>
+                        </th:block>
+                    </div>
+
+                </div>
+            </th:block>
+        </div>
+    </div>
+</div>
+
+<!-- 상태 변경 modal 묶음 + 공통 script (S5-2 · S5-6-1 lazy-load). -->
+<div th:replace="~{fragments/management/confirm-modals :: lazyShell}"></div>
+
+<!-- '삭제된 항목 포함' 토글 시 selectId 등 querystring 보존 (S5-4). -->
+<script th:src="@{/global/list-query.js}"></script>
+<!-- Miller 컬럼 상호작용 스크립트 : A1 의 os-list.js 를 그대로 재사용. -->
+<script th:src="@{/management/os/os-list.js}"></script>
+
+</body>
+</html>

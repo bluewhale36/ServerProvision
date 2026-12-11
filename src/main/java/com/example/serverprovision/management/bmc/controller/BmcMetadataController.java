@@ -1,5 +1,7 @@
 package com.example.serverprovision.management.bmc.controller;
 
+import com.example.serverprovision.global.lifecycle.dto.ResourceListQuery;
+import com.example.serverprovision.global.web.list.ListLinks;
 import com.example.serverprovision.management.bmc.dto.request.BmcUpdateRequest;
 import com.example.serverprovision.management.bmc.dto.response.BmcResponse;
 import com.example.serverprovision.management.bmc.service.BmcService;
@@ -8,6 +10,11 @@ import com.example.serverprovision.management.board.service.metadata.BoardModelM
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.ResponseBody;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.PatchMapping;
+import com.example.serverprovision.management.bmc.dto.request.BmcRankRequest;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.*;
@@ -30,15 +37,17 @@ public class BmcMetadataController {
 
 	@GetMapping
 	public String list(
-			@RequestParam(name = "includeDeleted", defaultValue = "false") boolean includeDeleted,
+			@ModelAttribute("query") ResourceListQuery query,
+			ListLinks links,
 			@RequestParam(name = "selectId", required = false) Long selectId,
 			@RequestParam(name = "selectBoardId", required = false) Long selectBoardId,
 			@RequestParam(name = "selectedBoardId", required = false) Long selectedBoardId,
 			Model model
 	) {
 		Long initialBoardId = selectBoardId != null ? selectBoardId : selectedBoardId;
-		model.addAttribute("boards", bmcService.findAllGrouped(includeDeleted));
-		model.addAttribute("includeDeleted", includeDeleted);
+		model.addAttribute("boards", bmcService.findAllGrouped(query));   // S8-3 — 조회 조건
+		model.addAttribute("includeDeleted", query.includeDeleted());
+		model.addAttribute("links", links);   // S8-3 — 조건만 푸는 초기화 주소
 		model.addAttribute("selectId", selectId);
 		model.addAttribute("selectBoardId", initialBoardId);
 		return "management/bmc/list";
@@ -83,5 +92,19 @@ public class BmcMetadataController {
 		}
 		bmcService.update(boardId, bmcId, request);
 		return BmcControllerSupport.redirectToListWithSelect(bmcId);
+	}
+
+	/**
+	 * 버전 순서 재정렬(E2-1-a) — 목록 드래그의 저장 XHR. 순수 JSON 계약이라 전역 폼 인터셉터 밖이며
+	 * (new-form.md — 페이지 전용 JS 처리), 성공은 204 로 조용히 끝난다(순서가 이미 화면에 보인다).
+	 */
+	@PatchMapping(path = "/{boardId}/rank", consumes = org.springframework.http.MediaType.APPLICATION_JSON_VALUE)
+	@ResponseBody
+	public org.springframework.http.ResponseEntity<Void> reorderRanks(
+			@PathVariable Long boardId,
+			@RequestBody @jakarta.validation.Valid BmcRankRequest request
+	) {
+		bmcService.reorderVersionRanks(boardId, request.orderedIds());
+		return org.springframework.http.ResponseEntity.noContent().build();
 	}
 }

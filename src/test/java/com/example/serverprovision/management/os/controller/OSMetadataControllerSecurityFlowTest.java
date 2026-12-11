@@ -1,5 +1,7 @@
 package com.example.serverprovision.management.os.controller;
 
+import com.example.serverprovision.global.trash.service.UserPurgeService;
+import com.example.serverprovision.global.lifecycle.dto.ResourceListQuery;
 import com.example.serverprovision.global.security.exception.PathOutsideAllowedRootsException;
 import com.example.serverprovision.global.security.exception.UploadLimitExceededException;
 import com.example.serverprovision.global.security.exception.ZipBombInspectionFailedException;
@@ -52,11 +54,11 @@ class OSMetadataControllerSecurityFlowTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper om;
 
+    @MockitoBean UserPurgeService userPurgeService;   // HF31 — 컨트롤러 의존성(영구 삭제 단일 진입점)
     @MockitoBean OSMetadataService osMetadataService;
     @MockitoBean IsoRegistrationService isoRegistrationService;
     @MockitoBean com.example.serverprovision.management.os.service.metadata.OSMetadataLifecycleService osMetadataLifecycleService;
     @MockitoBean OSNudgeService osNudgeService;
-    @MockitoBean com.example.serverprovision.management.os.service.metadata.OSMetadataNudgeService osMetadataNudgeService;
     @MockitoBean CompsExtractionLauncher compsExtractionLauncher;
     @MockitoBean IsoUploadIntentService isoUploadIntentService;
     @MockitoBean IsoVerificationLauncher isoVerificationLauncher;
@@ -141,15 +143,17 @@ class OSMetadataControllerSecurityFlowTest {
                 .andExpect(jsonPath("$.message").exists());
     }
 
-    // S5-4 — '삭제된 항목 포함' 체크박스의 마커 검증 + inline onchange 부재 회귀.
+    // S8-3 — '삭제된 항목 포함' 은 조회 띠 폼 필드다(토글 스크립트 폐기) · inline onchange 부재 회귀.
     @Test
-    @DisplayName("GET /management/os — '삭제된 항목 포함' 체크박스에 data-include-deleted-toggle 마커 + inline onchange 부재")
-    void renders_includeDeletedToggle_with_dataMarker() throws Exception {
-        given(osMetadataService.findAllGrouped(false)).willReturn(List.of());
+    @DisplayName("GET /management/os — '삭제된 항목 포함' 이 조회 띠 폼 필드 + 토글 스크립트 · inline onchange 부재")
+    void renders_includeDeleted_asListQueryField() throws Exception {
+        given(osMetadataService.findAllGrouped(ResourceListQuery.unfiltered(false))).willReturn(List.of());
 
         mvc.perform(get("/management/os"))
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString("data-include-deleted-toggle")))
+                .andExpect(content().string(containsString("name=\"includeDeleted\"")))
+                .andExpect(content().string(containsString("data-list-query")))
+                .andExpect(content().string(not(containsString("include-deleted-toggle"))))
                 .andExpect(content().string(not(containsString("onchange=\"window.location"))));
     }
 
@@ -167,7 +171,7 @@ class OSMetadataControllerSecurityFlowTest {
         var osGroup = com.example.serverprovision.management.os.dto.response.OSGroupResponse.of(
                 com.example.serverprovision.management.os.enums.OSName.ROCKY_LINUX,
                 java.util.List.of(os));
-        given(osMetadataService.findAllGrouped(false)).willReturn(java.util.List.of(osGroup));
+        given(osMetadataService.findAllGrouped(ResourceListQuery.unfiltered(false))).willReturn(java.util.List.of(osGroup));
 
         mvc.perform(get("/management/os"))
                 .andExpect(status().isOk())
@@ -176,21 +180,21 @@ class OSMetadataControllerSecurityFlowTest {
                 .andExpect(content().string(containsString("data-resource-id=\"12\"")));
     }
 
-    // S5-5 — miller-empty 가 data-empty-before / data-empty-after 2 상태 보유 + 외부 + 신규 OS 버전 등록 버튼.
+    // S5-5 — miller-empty 가 data-empty-before / data-empty-after 2 상태 보유 + 외부 + OS 버전 등록 버튼.
     @Test
-    @DisplayName("GET /management/os — miller-empty 2 상태 (data-empty-before/after) + 외부 '+ 신규 OS 버전 등록' 버튼")
+    @DisplayName("GET /management/os — miller-empty 2 상태 (data-empty-before/after) + 외부 '+ OS 버전 등록' 버튼")
     void miller_empty_has_two_state_data_attrs() throws Exception {
         // 빈 목록이면 miller 자체가 렌더 안 되므로 더미 1 그룹 주입.
         var osGroup = com.example.serverprovision.management.os.dto.response.OSGroupResponse.of(
                 com.example.serverprovision.management.os.enums.OSName.ROCKY_LINUX,
                 java.util.List.of()
         );
-        given(osMetadataService.findAllGrouped(false)).willReturn(java.util.List.of(osGroup));
+        given(osMetadataService.findAllGrouped(ResourceListQuery.unfiltered(false))).willReturn(java.util.List.of(osGroup));
 
         mvc.perform(get("/management/os"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("data-empty-before")))
                 .andExpect(content().string(containsString("data-empty-after")))
-                .andExpect(content().string(containsString("+ 신규 OS 버전 등록")));
+                .andExpect(content().string(containsString("+ OS 버전 등록")));
     }
 }

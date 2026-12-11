@@ -118,6 +118,21 @@ class GuestServerStreamServiceTest {
     }
 
     @Test
+    @DisplayName("배선 선언: 커밋 뒤에 받고, 트랜잭션 밖에서 낸 신호도 받는다")
+    void onChanged_wiringDeclared() throws NoSuchMethodException {
+        java.lang.reflect.Method listener = GuestServerStreamService.class
+                .getMethod("onChanged", GuestServerChangedEvent.class);
+
+        org.springframework.transaction.event.TransactionalEventListener annotation =
+                listener.getAnnotation(org.springframework.transaction.event.TransactionalEventListener.class);
+
+        assertThat(annotation).isNotNull();
+        assertThat(annotation.phase()).isEqualTo(org.springframework.transaction.event.TransactionPhase.AFTER_COMMIT);
+        // 진행 정지 신호는 워커의 주기가 되돌려진 뒤, 트랜잭션 밖에서 나온다. 이 값이 빠지면 그 신호가 조용히 버려진다.
+        assertThat(annotation.fallbackExecution()).isTrue();
+    }
+
+    @Test
     @DisplayName("heartbeat — 전 구독자에게 comment 프레임(ping) 송신")
     void heartbeat_sendsComment() throws IOException {
         SseEmitter emitter = mock(SseEmitter.class);

@@ -1,5 +1,7 @@
 package com.example.serverprovision.provisioning.setting.service.reference;
 
+import com.example.serverprovision.global.trash.ResourceKey;
+import com.example.serverprovision.global.marker.ResourceType;
 import com.example.serverprovision.global.entity.LifecycleEntity;
 import com.example.serverprovision.management.bios.exception.BiosNotFoundException;
 import com.example.serverprovision.management.bios.repository.BiosRepository;
@@ -11,6 +13,7 @@ import com.example.serverprovision.provisioning.setting.dto.request.AbstractProc
 import com.example.serverprovision.provisioning.setting.dto.request.BasicUpdateRequest;
 import com.example.serverprovision.provisioning.setting.enums.SettingProcessType;
 import com.example.serverprovision.provisioning.setting.exception.DisabledResourceReferenceException;
+import com.example.serverprovision.provisioning.setting.exception.UnapprovedFirmwareReferenceException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -56,6 +59,10 @@ public class BasicUpdateReferenceInspector implements ProcessReferenceInspector 
             if (!bios.isEnabled()) {
                 throw new DisabledResourceReferenceException("bios", "BIOS " + bios.getVersion());
             }
+            // 승인된 펌웨어만 굽기 목표가 된다. 화면은 미승인 펌웨어를 선택지로 그리지 않고, 여기는 직접 보낸 요청의 안전망이다.
+            if (!bios.isApproved()) {
+                throw new UnapprovedFirmwareReferenceException("bios", "BIOS " + bios.getVersion());
+            }
         }
         if (!firmware.getBmc().isLatest()) {
             Long bmcId = firmware.getBmc().firmwareId();
@@ -89,5 +96,24 @@ public class BasicUpdateReferenceInspector implements ProcessReferenceInspector 
                     .ifPresent(b -> names.add("BMC " + b.getVersion()));
         }
         return names;
+    }
+
+    /**
+     * MK4-2 — 이 단계가 지목한 BIOS · BMC 펌웨어 파일. 메인보드 모델은 파일 실체가 없어 담지 않는다.
+     *
+     * <p>버전을 고정하지 않은 선택(LATEST)은 참조로 세지 않는다. 어느 펌웨어 파일이 쓰일지는 실행
+     * 시점에 정해지므로 지금 특정 자원을 지정하고 있다고 말할 수 없다.</p>
+     */
+    @Override
+    public List<ResourceKey> referencedResources(AbstractProcessRequest process) {
+        BasicUpdateRequest firmware = (BasicUpdateRequest) process;
+        List<ResourceKey> keys = new ArrayList<>();
+        if (!firmware.getBios().isLatest()) {
+            keys.add(new ResourceKey(ResourceType.BIOS_BUNDLE, firmware.getBios().firmwareId()));
+        }
+        if (!firmware.getBmc().isLatest()) {
+            keys.add(new ResourceKey(ResourceType.BMC_FIRMWARE, firmware.getBmc().firmwareId()));
+        }
+        return keys;
     }
 }

@@ -1,42 +1,44 @@
 <!DOCTYPE html>
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <!--
-  A3 v3. BIOS 번들 메타 편집 폼.
+  R12-1. BIOS 펌웨어 메타 편집 폼.
   ─────────────────────────────────────────────
   Model:
     biosForm                : BiosUpdateRequest  @ModelAttribute (name/version/description)
     boardId / biosId        : Long
     contextLabel            : String  "Gigabyte · MS03-CE0"
-    treeRootPath            : String  번들 루트 (읽기 전용 표시)
-    entrypointRelativePath  : String  진입점 상대경로 (읽기 전용 표시)
+    treeRootPath            : String  펌웨어 파일이 놓인 디렉토리 (읽기 전용 표시 — 진입점과 합성해 파일 경로로 노출)
+    entrypointRelativePath  : String  펌웨어 파일명 (읽기 전용 표시)
+    versionLockReason       : String (nullable)  승인된 펌웨어면 버전 칸을 잠그는 사유
 
-  번들 내용(트리 자체) 교체는 지원하지 않는다. 파일을 바꾸려면 soft delete 후 새 번들로 재업로드.
+  파일 교체는 지원하지 않는다. 파일을 바꾸려면 soft delete 후 재등록.
 -->
 <head>
-    <th:block th:replace="~{fragments/layout :: commonHead('BIOS 메타 수정')}"></th:block>
+    <th:block th:replace="~{fragments/layout :: commonHead('BIOS 정보 수정')}"></th:block>
 </head>
 <body>
 <nav th:replace="~{fragments/layout :: navbar('bios')}"></nav>
 
 <div class="n-page-md">
     <div class="n-page-header">
-        <h1 class="n-page-title">BIOS 메타 수정</h1>
+        <h1 class="n-page-title">BIOS 정보 수정</h1>
         <div class="n-header-actions">
             <a th:href="@{/management/bios(selectId=${biosId})}"
-               class="n-back-link">← 목록으로</a>
+               class="n-back-link"><svg th:replace="~{fragments/icon :: icon('arrow-left')}"></svg>목록으로</a>
         </div>
     </div>
 
     <div class="n-card">
         <div class="n-card-body">
-            <div class="n-alert n-alert-muted" style="margin-bottom: 18px;">
-                대상 메인보드 : <strong th:text="${contextLabel}"></strong>
+            <div class="n-alert n-alert-muted">
+                대상 메인보드: <strong th:text="${contextLabel}"></strong>
             </div>
 
             <form th:action="@{/management/bios/{boardId}/bios/{biosId}/edit(boardId=${boardId},biosId=${biosId})}"
                   th:object="${biosForm}"
                   method="post"
-                  novalidate>
+                  novalidate
+                  data-native-submit="검증 실패 시 서버가 폼을 다시 렌더한다">
 
                 <!-- S4 폼 배너 슬롯 -->
                 <div class="n-form-banner n-alert n-alert-danger" role="alert" hidden></div>
@@ -52,27 +54,23 @@
 
                 <div class="n-form-group">
                     <label class="n-label strong" for="version">버전</label>
+                    <!--/* 승인된 펌웨어는 버전을 바꿀 수 없다. 칸을 읽기 전용으로 두고 사유를 보인다(서버 가드는 같은 판정). */-->
                     <input id="version" type="text" th:field="*{version}"
                            class="n-input"
                            data-error-field="version"
+                           th:readonly="${versionLockReason != null}"
                            th:classappend="${#fields.hasErrors('version')} ? 'is-invalid'">
-                    <div class="n-hint">같은 메인보드 내에서 버전은 유일해야 합니다.</div>
+                    <div class="n-hint" th:if="${versionLockReason == null}">같은 메인보드 안에서 버전은 유일해야 합니다.</div>
+                    <div class="n-hint" th:unless="${versionLockReason == null}" th:text="${versionLockReason}">승인된 펌웨어는 승인을 취소한 뒤에 바꿀 수 있습니다.</div>
                     <div class="n-error" th:if="${#fields.hasErrors('version')}" th:errors="*{version}"></div>
                 </div>
 
-                <!-- 트리 루트 : 읽기 전용 -->
+                <!-- R12-1 — 펌웨어 파일 경로 : 읽기 전용 (treeRootPath + 파일명 합성 표시). 교체 의도는 "삭제 후 재등록" 로 유도 -->
                 <div class="n-form-group">
-                    <label class="n-label">트리 루트 경로</label>
-                    <input type="text" th:value="${treeRootPath}" class="n-input" readonly>
-                </div>
-
-                <!-- 진입점 : 읽기 전용. 교체 의도는 "삭제 후 재업로드" 로 유도 -->
-                <div class="n-form-group">
-                    <label class="n-label">진입점 상대경로</label>
-                    <input type="text" th:value="${entrypointRelativePath}" class="n-input" readonly>
+                    <label class="n-label">펌웨어 파일 경로</label>
+                    <input type="text" th:value="${treeRootPath} + '/' + ${entrypointRelativePath}" class="n-input" readonly>
                     <div class="n-hint">
-                        진입점 또는 번들 내용을 바꾸려면 이 BIOS 를 삭제한 뒤 새 번들로 재등록하세요.
-                        실행 시 파라미터 등의 실행 로직은 향후 Execution 도메인에서 관장합니다.
+                        펌웨어 파일을 바꾸려면 이 BIOS 를 삭제한 뒤 재등록해야 합니다.
                     </div>
                 </div>
 

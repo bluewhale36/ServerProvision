@@ -2,38 +2,35 @@
    배경 작업 알림 센터 — 모든 페이지에 공통 로드된다 (layout.html)
    ─────────────────────────────────────────────────────────────
    · 트리거 버튼 : .n-nav-bgjob (서류가방 SVG + 뱃지 dot)
-   · 드롭다운    : .n-nav-bgjob-panel (navbar 오른쪽 밑에 fixed)
+   · 드롭다운    : .n-nav-bgjob-panel (사이드바 오른쪽 아래에 fixed)
    · 카드        : .n-bgjob-card (PENDING/RUNNING/COMPLETED/FAILED)
    ============================================================ */
 
-.n-nav-spacer {
-    flex: 1;
-}
-
 /* ---- 트리거 버튼 ------------------------------------------- */
+/* 사이드바(어두운 면) 맨 아래에 선다 — 링크와 같은 옅은 글자색, 올리면 밝아진다 */
 .n-nav-bgjob {
     position: relative;
     background: transparent;
     border: 1px solid transparent;
-    border-radius: 6px;
+    border-radius: var(--n-radius);
     padding: 6px;
     cursor: pointer;
-    color: var(--n-text-sec);
+    color: var(--n-side-text);
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    margin-right: 8px;
-    flex-shrink: 0;
+    align-self: flex-start;
+    margin: 0 12px;
 }
 
 .n-nav-bgjob:hover {
-    background: rgba(0, 0, 0, 0.04);
-    color: var(--n-text);
+    background: color-mix(in srgb, var(--n-side-on) 8%, transparent);
+    color: var(--n-side-on);
 }
 
 .n-nav-bgjob.is-open {
-    background: rgba(0, 0, 0, 0.06);
-    color: var(--n-text);
+    background: color-mix(in srgb, var(--n-side-on) 12%, transparent);
+    color: var(--n-side-on);
 }
 
 .n-nav-bgjob svg {
@@ -59,15 +56,17 @@
 }
 
 /* ---- 드롭다운 패널 ----------------------------------------- */
+/* 버튼이 사이드바 아래쪽에 있으므로 패널도 사이드바 오른쪽 아래에 붙인다(종전 상단 바 시절의 오른쪽 위가
+   아니다). 사이드바 폭 228 + 12 여백. */
 .n-nav-bgjob-panel {
     position: fixed;
-    top: 58px;
-    right: 20px;
+    bottom: 16px;
+    left: 240px;
     width: 380px;
     max-height: 70vh;
     background: var(--n-surface);
     border: 1px solid var(--n-border);
-    border-radius: 8px;
+    border-radius: var(--n-radius-lg);
     box-shadow: var(--n-shadow-card);
     z-index: 200;
     display: flex;
@@ -170,7 +169,7 @@
 }
 
 .n-bgjob-card-title {
-    font-size: 13px;
+    font-size: 14px;
     font-weight: 600;
     color: var(--n-text);
     line-height: 1.3;
@@ -179,25 +178,25 @@
 }
 
 .n-bgjob-card-type {
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 500;
     color: var(--n-blue-badge-text);
     background: var(--n-blue-badge-bg);
     padding: 2px 6px;
-    border-radius: 3px;
+    border-radius: var(--n-radius);
     flex-shrink: 0;
     white-space: nowrap;
 }
 
 .n-bgjob-card-subtitle {
-    font-size: 11px;
+    font-size: 12px;
     color: var(--n-text-muted);
     word-break: break-all;
-    font-family: 'SFMono-Regular', 'Menlo', 'Consolas', monospace;
+    font-family: var(--n-font-mono);
 }
 
 .n-bgjob-card-message {
-    font-size: 12px;
+    font-size: 13px;
     color: var(--n-text-sec);
     line-height: 1.4;
 }
@@ -218,15 +217,15 @@
 .n-bgjob-stage-chunk {
     flex: 1 1 0;
     min-width: 0;
-    border-radius: 2px;
-    background: rgba(0, 0, 0, 0.10);
+    border-radius: var(--n-radius);
+    background: color-mix(in srgb, var(--n-text) 10%, transparent);
     transition: background-color 0.3s ease;
     position: relative;
     overflow: hidden;
 }
 
 .n-bgjob-stage-chunk.is-pending {
-    background: rgba(0, 0, 0, 0.10);
+    background: color-mix(in srgb, var(--n-text) 10%, transparent);
 }
 
 .n-bgjob-stage-chunk.is-running {
@@ -240,7 +239,7 @@
 }
 
 .n-bgjob-stage-chunk.is-error {
-    background: #dc2626;
+    background: var(--n-red);
 }
 
 .n-bgjob-stage-label {
@@ -265,7 +264,9 @@
     }
 }
 
-/* ---- 서류가방 아래 토스트 (variant: info / success / error) ---
+/* ---- 서류가방 곁 토스트 (variant: info / success / error) ---
+   패널과 같은 자리에 뜬다. 넓은 폭은 사이드바 맨 아래 서류가방 오른쪽, 1024 이하는 머리 줄 아래 오른쪽(아래 미디어 쿼리).
+   상단 가로 nav 시절의 top: 60px; right: 48px 가 남아 페이지 머리의 버튼 위에 떴다(R21-1 CP6 사용자 검토).
    DESIGN.md 팔레트 :
      info    — Badge Blue  (bg #f2f9ff, text/border #097fe8)
      success — Notion Green (bg #e8f6eb, text #156f28, border #1aae39)
@@ -273,16 +274,16 @@
 -------------------------------------------------------------- */
 .n-bgjob-toast {
     position: fixed;
-    top: 60px;
-    right: 48px;
-    border-radius: 6px;
+    bottom: 16px;
+    left: 240px;
+    border-radius: var(--n-radius-lg);
     box-shadow: var(--n-shadow-card);
     padding: 8px 12px;
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 500;
     max-width: 320px;
     opacity: 0;
-    transform: translateY(-6px);
+    transform: translateY(6px);
     transition: opacity 0.2s ease, transform 0.2s ease;
     pointer-events: none;
     z-index: 210;
@@ -305,15 +306,15 @@
 }
 
 .n-bgjob-toast.is-success {
-    background: #e8f6eb;
+    background: color-mix(in srgb, var(--n-green) 10%, var(--n-surface));
     border-color: var(--n-green);
-    color: #156f28;
+    color: var(--n-green);
 }
 
 .n-bgjob-toast.is-error {
-    background: #fef2f2;
-    border-color: #fca5a5;
-    color: #b91c1c;
+    background: var(--n-red-bg);
+    border-color: color-mix(in srgb, var(--n-red) 35%, transparent);
+    color: var(--n-red);
 }
 
 .n-bgjob-card-footer {
@@ -324,10 +325,10 @@
 }
 
 .n-bgjob-card-status {
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 500;
     padding: 2px 6px;
-    border-radius: 3px;
+    border-radius: var(--n-radius);
     /* S5-8 — RUNNING/FAILED 시 단계 라벨이 길어질 수 있어 카드 폭이 깨지지 않도록 ellipsis */
     max-width: 60%;
     white-space: nowrap;
@@ -342,18 +343,18 @@
 }
 
 .n-bgjob-card.is-completed .n-bgjob-card-status {
-    color: #156f28;
-    background: #e8f6eb;
+    color: var(--n-green);
+    background: color-mix(in srgb, var(--n-green) 10%, var(--n-surface));
 }
 
 .n-bgjob-card.is-failed .n-bgjob-card-status {
-    color: #8f3600;
-    background: #fdeee2;
+    color: var(--n-orange);
+    background: color-mix(in srgb, var(--n-orange) 10%, var(--n-surface));
 }
 
 /* 완료 시 모든 단계가 DONE 으로 고정되어 자연스럽게 전체 green. 실패 시엔 ERROR 단계만 red. */
 .n-bgjob-card-time {
-    font-size: 11px;
+    font-size: 12px;
     color: var(--n-text-muted);
     flex: 1;
     text-align: right;
@@ -375,4 +376,31 @@
 
 .n-bgjob-card-close[hidden] {
     display: none;
+}
+
+/* R21-1 — 사이드바가 머리 줄이 되는 폭에서는 버튼이 머리 줄 오른쪽 끝에 서고, 패널은 머리 줄 아래 화면 폭으로 뜬다.
+   이 시트가 style.css 뒤에 실리므로 자리 규칙은 여기에 둔다(DESIGN.md 4절: 반응형 규칙은 그 컴포넌트를 소유한 파일). */
+@media (max-width: 1024px) {
+    /* 머리 줄에서는 메뉴 버튼과 같은 세로 가운데에 선다. 넓은 폭의 align-self: flex-start 는 세로 사이드바 맨 위에 붙이려던 것이다(R21-1 CP5 D1) */
+    .n-nav-bgjob {
+        align-self: center;
+        margin: 0 0 0 auto;
+    }
+
+    .n-nav-bgjob-panel {
+        top: calc(var(--n-bar-h) + 8px);
+        right: 8px;
+        bottom: auto;
+        left: 8px;
+        width: auto;
+    }
+
+    /* 토스트도 패널처럼 머리 줄 아래 오른쪽, 서류가방 바로 밑에 뜬다 */
+    .n-bgjob-toast {
+        top: calc(var(--n-bar-h) + 8px);
+        right: 8px;
+        bottom: auto;
+        left: auto;
+        transform: translateY(-6px);
+    }
 }

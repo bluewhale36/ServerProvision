@@ -1,400 +1,1451 @@
 <!DOCTYPE html>
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <!--
-  게스트 서버 상세 페이지
+  게스트 서버 상세 페이지 (S21-1 재설계 — 한 URL · 탭 4)
   ─────────────────────────────────────────────────────────
   Model:
-    server     : GuestServerDetailResponse  (execution.dto.response, 읽기 전용 표시 데이터)
-                  · 도메인 값은 VO / Enum / UUID 로 전달 — .value / .description / .displayName 으로 표시
-                  · status : GuestServerStatus (도출 — U1 §D4), decommissionedAt : LocalDateTime (nullable)
-                  · modelName / serialNumber : 운영자 입력 식별자 (guest_server 최상위 — U1 §D1, custom 흡수)
-                  · inventory.vendor : Vendor (boardModel 도출), inventory.discoveryStage : DiscoveryStage
-                  · nics[].macAddress : MacAddressVO, nics[].ipAddress : IpAddressVO, nics[].ipSource : IpSource
-                  · progress.currentPhase : ProvisioningPhase (현재 단계 커서 SSOT), steps[] : 단계 이력(엔진 적재 — 현재 빈 목록)
-    updateForm : UpdateGuestServerRequest    (인라인 수정 폼 — name / modelName / serialNumber / memo)
+    server         : GuestServerDetailResponse  (읽기 전용 표시 데이터 — 도메인 값은 VO / Enum / UUID)
+    updateForm     : UpdateGuestServerRequest    (관리 탭의 인라인 수정 폼 — name / modelName / serialNumber / memo)
+    assignmentForm : AssignmentFormResponse      (정의서 할당 가능성 · 선택지)
+    phaseRail      : PlannedPhaseRailResponse    (단계 rail — 암시 단계 2 + 계획 phase + 원장 phase, 상태 · 원장 행 · 시각)
+    groupBadge / groupStandard : 소속 그룹과 그 표준 정의서 (U3-4 · U3-5-d)
+    flashMessage   : PRG flash (optional)
+    flashTone      : flash 판의 색 class (optional, 없으면 성공 초록 — S22-3)
+    activeTab      : 재렌더 때 열어 둘 탭 (검증 실패 재렌더 = 'manage'). 없으면 개요.
 
-  수정 가능 필드 4개 모두 guest_server 한 테이블 → 단일 <form> 한 번의 저장으로 갱신.
-  회수(decommission)는 별도 <form> POST — 상태 변경 액션이라 수정 폼과 분리.
-  레이아웃 규약 : .n-card 는 패딩이 없으므로 내용은 항상 .n-card-body 로 감싼다.
+  구획 규칙 (S21-1) — 구획은 구현 슬라이스가 아니라 운영자의 질문으로 나눈다:
+    · 개요        — 지금 상태 · 다음 행동 · 진행 경로. 다른 탭의 요약과 링크만, 원본 표는 되풀이하지 않는다.
+    · 하드웨어    — 관측된 사실만 (시스템 · 저장장치 · 네트워크). 계획 · 집행 · 결과는 여기 없다.
+    · 프로비저닝  — 계획(정의서) + 단계 패널. 단계마다 계획 · 집행 · 결과 · 세부 단계가 한 판에 있다.
+                    완료한 단계만 기본 접힘(사용자 결정 2026-09-13), 현재 · 예정 · 실패는 펼침.
+    · 관리        — 운영자 입력 · 전원 · 회수 · 영구 삭제.
+
+  실시간 갱신(S7) — [data-live] 는 탭 패널 "안" 에만 둔다. 패널 자체를 교체하면 n-tab.js 가 붙인 is-active 가
+  사라져 보던 탭이 비어 버린다. 입력 폼과 직접 바인딩되는 요소(#powerControlSection 은 HF15-7 부터 위임)는 종전 규약대로.
+  단계 패널(<details>)의 열림 상태는 server-stream.js 가 id 로 보존한다.
+
+  탭 상태는 URL hash 다(n-tab.js). 관리 탭의 네이티브 폼은 PRG 에서 hash 를 잃으므로 컨트롤러가 #manage 로 돌려보내고,
+  검증 실패 재렌더는 activeTab 으로 그 탭을 연다.
 -->
 <head>
     <th:block th:replace="~{fragments/layout :: commonHead('게스트 서버 상세')}"></th:block>
+    <!--/* U3-5-b — 정의서 선택 모달의 우측 패널이 정의서 상세 화면과 같은 카드 조각을 쓴다(DEC-A). 그 카드의 스타일은
+           setting.css 에만 있으므로 함께 싣는다. 빌려온 둘을 server.css 앞에 두는 이유 : 이 화면의 주인은 server.css 이고,
+           빌려온 시트가 주인을 덮으면 주인 쪽 수정이 조용히 먹지 않는다. */-->
+    <link rel="stylesheet" th:href="@{/provisioning/setting.css}">
+    <link rel="stylesheet" th:href="@{/css/miller.css}">
     <link rel="stylesheet" th:href="@{/provisioning/server.css}">
+    <!--/* confirm-modal.css 는 여기서 싣지 않는다. commonHead 가 이미 싣는다. 넓은 판(.cm-card-wide)도 그 시트에 있다(S25-8). */-->
 </head>
 <body>
 <nav th:replace="~{fragments/layout :: navbar('server')}"></nav>
 
 <!-- S7 — 실시간 상태 스트림 선언부: 상세 페이지는 자기 서버 id 의 신호에만 반응한다 (클라이언트 필터) -->
-<div class="n-page n-page-md" data-stream-scope="detail"
-     th:data-server-id="${server.id}" th:data-stream-url="@{/provisioning/server/stream}">
-    <!-- S7 — [data-live] = 실시간 교체 영역(읽기 전용·액션 버튼). 수정 폼은 미마킹 = 입력 보존 규약 -->
+<div class="n-page n-page-lg" data-stream-scope="detail"
+     th:data-server-id="${server.id}" th:data-stream-url="@{/provisioning/server/stream}"
+     th:with="activeTabName=${activeTab != null ? activeTab : 'overview'}">
+
+    <!-- PRG flash(HF15-1 CP5 F-1) — [재시도 후 전원 켜기] 의 전원 결과(실패도 결과)를 리다이렉트 뒤 한 번 보인다. -->
+    <div th:if="${flashMessage}" class="n-alert" th:classappend="${flashTone != null} ? ${flashTone} : 'n-alert-success'" role="status"
+         th:text="${flashMessage}">재시도를 접수했습니다.</div>
+
+    <!-- ① 머리 띠 — 탭과 무관하게 항상 보이는 신원 · 상태 (실시간 교체) -->
     <div class="n-page-header" data-live="header">
         <div>
-            <a th:href="@{/provisioning/server}" class="n-back-link">← 목록으로</a>
-            <h1 class="n-page-title" style="margin-top: 12px;"
+            <h1 class="n-page-title"
                 th:text="${server.name != null} ? ${server.name} : '(이름 미지정)'">srv-01</h1>
-            <code class="n-mono" th:text="${server.systemUuid}">uuid</code>
-            <span th:if="${server.status != null}" th:switch="${server.status.name()}" style="margin-left: 10px;">
-                <span th:case="'REGISTERED'"     class="n-badge n-badge-blue"  th:text="${server.status.description}">등록됨</span>
-                <span th:case="'PROVISIONING'"   class="n-badge n-badge-green" th:text="${server.status.description}">프로비저닝 중</span>
-                <span th:case="'PROVISIONED'"    class="n-badge n-badge-teal"  th:text="${server.status.description}">완료</span>
-                <span th:case="'FAILED'"         class="n-badge n-badge-red"   th:text="${server.status.description}">실패</span>
-                <span th:case="'DECOMMISSIONED'" class="n-badge n-badge-gray"  th:text="${server.status.description}">회수됨</span>
+            <!-- SMBIOS UUID = id 미노출 체제의 실질 식별자 — 눈에 들어오게 칩으로 강조(실기 2026-09-01 검수) -->
+            <span class="n-uuid-chip"><span class="n-uuid-chip-label">SMBIOS UUID</span><code class="n-mono" th:text="${server.systemUuid}">uuid</code></span>
+            <span th:replace="~{fragments/provisioning/server-badges :: statusBadge(${server})}"></span>
+            <!-- 현재 단계 (S21-1) — 목록의 '현재 단계' 열과 같은 값. 종단 · 회수 뒤에는 운영 상태(완료 · 회수됨)가 말하므로 생략(CP5 F-1) -->
+            <span class="n-meta" th:if="${server.progress != null and server.progress.currentPhase != null
+                                          and server.progress.completedAt == null and server.decommissionedAt == null}">
+                <span th:if="${server.progress.failedAt != null}" class="n-badge n-badge-red"
+                      th:text="${server.progress.currentPhase.description} + ' 실패'">RAID 구성 실패</span>
+                <span th:unless="${server.progress.failedAt != null}" class="n-badge n-badge-blue"
+                      th:text="${server.progress.currentPhase.description}">펌웨어 업데이트</span>
             </span>
-            <!-- E1-2 (DEC-32) — 게스트 접촉 관찰: 판정이 아닌 표시(연결 중 / 끊어짐).
-                 data-contact-remaining(S7) = 끊어짐 전이 예정 시각의 rollover 재조회 예약 입력 -->
-            <span th:if="${server.contact != null}" style="margin-left: 6px;">
-                <span th:if="${server.contact.active}" class="n-badge n-badge-teal"
-                      th:data-contact-remaining="${server.contact.remainingSeconds}"
-                      th:text="'연결 중 · ' + ${server.contact.secondsSince} + '초 전'">연결 중</span>
-                <!-- Thymeleaf 3.1+ 는 T() 타입 참조를 금지 — 분 하한(최소 1분)은 SpEL 삼항으로 계산 -->
-                <span th:unless="${server.contact.active}" class="n-badge n-badge-gray"
-                      th:text="'끊어짐 · ' + ${server.contact.secondsSince < 120 ? 1 : server.contact.secondsSince / 60} + '분 전'">끊어짐</span>
-            </span>
+            <!-- S22-3 — 끊어짐은 현재 상황 표의 연결 행에만 둔다(머리 띠는 연결 중 · 집행 중만). -->
+            <span th:replace="~{fragments/provisioning/server-badges :: contactBadge(${server}, true)}"></span>
+            <!-- 소속 그룹(U3-4) — 그룹 상세로 가는 칩 -->
+            <a th:if="${groupBadge != null}" class="n-group-badge n-meta"
+               th:href="@{/provisioning/server-group/{gid}(gid=${groupBadge.id})}"
+               th:text="${groupBadge.name}">8월 2차</a>
+        </div>
+        <!--/* '목록으로' 는 조각이 만든다 — 실제 목적지는 화면 이력 스택이 정한다. */-->
+        <div th:replace="~{fragments/common/back-link :: backLink('/provisioning/server')}"></div>
+    </div>
+
+    <!-- S22-3 경보 띠(탭 밖) — 긴급 실패만, 어느 탭에서도 보인다. 실시간 갱신(server-stream.js)은 있던 영역만 바꿔 끼우므로
+         실패가 나중에 생겨도 띠가 나타나도록 틀은 늘 그린다(경보가 없으면 빈 틀이라 자리를 차지하지 않는다). -->
+    <div data-live="alert-band">
+        <div th:if="${server.decommissionedAt == null and server.progress != null and server.progress.failedAt != null}"
+             class="n-alert n-alert-danger" role="alert">
+            <strong th:text="${server.progress.currentPhase != null} ? |${server.progress.currentPhase.description} 실패| : '프로비저닝 실패'">OS 설치 실패</strong>
+            <div class="n-block-gap-sm" th:text="${server.failedStepNote() != null} ? ${server.failedStepNote()} : '운영자가 실패 처리했습니다.'">재부팅이 상한을 넘겨 반복됐습니다.</div>
+            <div class="n-block-gap-sm" th:if="${server.progress.retryBlock != null}" th:text="#{${server.progress.retryBlock.alertKey}}">재시도 차단 안내</div>
+            <div class="n-block-gap-sm"><a href="#provisioning">실패한 단계 보기</a></div>
+        </div>
+        <!--/* 진행 정지: 시스템이 이 서버의 처리를 연달아 끝내지 못하고 있다. 실패 상태가 아닌 채 멈춰 있어 따로 알린다. */-->
+        <div th:if="${server.stall != null}" class="n-alert n-alert-danger" role="alert">
+            <strong th:text="${server.progress != null and server.progress.currentPhase != null} ? |${server.progress.currentPhase.description} #{provisioning.stall.title}| : |프로비저닝 #{provisioning.stall.title}|">펌웨어 업데이트 진행 불가</strong>
+            <div class="n-block-gap-sm" th:text="#{provisioning.stall(${#temporals.format(server.stall.since, 'yyyy-MM-dd HH:mm:ss')})}">시스템 오류로 이 단계를 진행하지 못하고 있습니다.</div>
+            <div class="n-block-gap-sm"><a href="#provisioning">멈춘 단계 보기</a></div>
+        </div>
+        <!--/* BIOS 자료 수집이 굽는 도중 실패했다. BIOS 의 상태를 알 수 없어 사람이 확인해야 한다. */-->
+        <div th:if="${server.decommissionedAt == null and biosCollection.lockedByFailure}" class="n-alert n-alert-danger" role="alert">
+            <strong>BIOS 자료 수집 실패</strong>
+            <div class="n-block-gap-sm" th:text="${biosCollection.current.closedSentence}">BIOS 굽기가 실패했습니다.</div>
+            <div class="n-block-gap-sm" th:text="${biosCollection.lockedReason()}">서버를 회수한 뒤 다시 등록해야 합니다.</div>
+        </div>
+        <!-- 자원 결손 대기 — 사람이 자원을 되살려야 풀리고 시한이 지나면 실패한다(S22-3 SD-198 ~ 200 · 356). -->
+        <div th:with="fwHold=${server.firmwarePlan != null and server.firmwarePlan.holding},
+                      osHold=${server.osInstall != null and server.osInstall.holding}">
+            <div th:if="${fwHold or osHold}" th:with="remain=${fwHold ? server.firmwarePlan.holdRemainingMinutes : server.osInstall.holdRemainingMinutes}"
+                 class="n-alert n-alert-warning" role="status">
+                <strong th:text="${fwHold} ? #{provisioning.firmware.plan.holding.title} : #{provisioning.os.install.holding.title}">자원 대기</strong>
+                <div class="n-block-gap-sm" th:if="${remain > 0}"
+                     th:text="|#{provisioning.firmware.plan.holding} #{provisioning.firmware.plan.remaining} ${remain}분|">자원이 갖춰지기를 기다리는 중입니다.</div>
+                <div class="n-block-gap-sm" th:unless="${remain > 0}" th:text="#{provisioning.firmware.plan.expired}">대기 시한이 지났습니다.</div>
+                <div class="n-block-gap-sm"><a href="#provisioning">대기 중인 단계 보기</a></div>
+            </div>
         </div>
     </div>
 
-    <!-- ===== 인라인 수정 폼 (운영자 입력 4필드 — 모두 guest_server) ===== -->
-    <form th:object="${updateForm}"
-          th:action="@{/provisioning/server/{id}/edit(id=${server.id})}"
-          method="post" novalidate>
+    <!-- ② 탭 — 활성 탭은 n-tab.js 가 hash 로 기억 · 복원한다. 스트립은 교체 영역이 아니다(aria-selected 가 화면 상태). -->
+    <div class="n-tabs" role="tablist">
+        <button type="button" class="n-tab" role="tab" data-panel="overview"
+                th:aria-selected="${activeTabName == 'overview'}">개요</button>
+        <button type="button" class="n-tab" role="tab" data-panel="hardware"
+                th:aria-selected="${activeTabName == 'hardware'}">하드웨어</button>
+        <button type="button" class="n-tab" role="tab" data-panel="provisioning"
+                th:aria-selected="${activeTabName == 'provisioning'}">프로비저닝
+            <span class="n-badge n-badge-red"
+                  th:if="${server.progress != null and server.progress.failedAt != null and server.decommissionedAt == null}">실패</span>
+        </button>
+        <button type="button" class="n-tab" role="tab" data-panel="manage"
+                th:aria-selected="${activeTabName == 'manage'}">관리</button>
+    </div>
 
-        <div class="n-detail-section">
-            <div class="n-section-title">기본 정보 (운영자 입력)</div>
-            <!-- DEC-11 (2026-07-12): 하드웨어 각인은 보류 — 사내 식별자는 운영자 입력 필드로만 관리한다. -->
-            <div class="n-section-hint">이름·메모와 사내 식별자(모델명·시리얼)는 운영자가 부여합니다.</div>
-            <div class="n-card">
+    <!-- ════════════════ 탭 1 · 개요 ════════════════ -->
+    <div class="n-tab-panel" id="overview" th:classappend="${activeTabName == 'overview'} ? 'is-active'">
+        <div class="n-overview">
+            <!-- 지금 상태 + 다음 행동 (실시간 교체 — 액션 폼은 문서 위임 제출이라 교체돼도 동작한다) -->
+            <div class="n-card n-overview-status" data-live="overview-status">
+                <div class="n-card-head">
+                    <div class="n-card-head-group"><h2 class="n-card-head-title">현재 상황</h2></div>
+                    <a class="n-card-head-link" href="#provisioning">단계별 상세<svg th:replace="~{fragments/icon :: icon('arrow-right')}"></svg></a>
+                </div>
                 <div class="n-card-body">
                     <table class="n-detail-table">
                         <tbody>
                         <tr>
-                            <th>이름</th>
+                            <th>운영 상태</th>
                             <td>
-                                <input type="text" th:field="*{name}" class="n-input"
-                                       maxlength="128" placeholder="운영자 식별 이름 (미지정 가능)"
-                                       th:classappend="${#fields.hasErrors('name')} ? 'is-invalid'">
-                                <div class="n-error" th:if="${#fields.hasErrors('name')}" th:errors="*{name}"></div>
+                                <span th:replace="~{fragments/provisioning/server-badges :: statusBadge(${server})}"></span>
+                                <span th:if="${server.decommissionedAt != null}" class="n-meta n-muted"
+                                      th:text="${#temporals.format(server.decommissionedAt, 'yyyy-MM-dd HH:mm:ss')} + ' 회수'">회수</span>
                             </td>
                         </tr>
                         <tr>
-                            <th>사내 모델명</th>
+                            <th>연결</th>
                             <td>
-                                <input type="text" th:field="*{modelName}" class="n-input"
-                                       maxlength="32" placeholder="예: RE2108"
-                                       th:classappend="${#fields.hasErrors('modelName')} ? 'is-invalid'">
-                                <div class="n-error" th:if="${#fields.hasErrors('modelName')}" th:errors="*{modelName}"></div>
+                                <span th:replace="~{fragments/provisioning/server-badges :: contactBadge(${server}, false)}"></span>
+                                <span th:if="${server.contact == null}" class="n-muted">미접촉</span>
+                            </td>
+                        </tr>
+                        <!--/* BIOS 자료 수집. 서버의 운영 상태와 따로다. 수집한 적이 있을 때만 가장 최근 한 건을 보인다. */-->
+                        <tr th:if="${biosCollection.current != null}" th:with="bc=${biosCollection.current}">
+                            <th>BIOS 자료 수집</th>
+                            <td>
+                                <span th:if="${bc.running}" class="n-badge n-badge-blue" th:text="${bc.stageLabel}">굽는 중</span>
+                                <span th:if="${bc.succeeded}" class="n-badge n-badge-teal" th:text="${bc.stageLabel}">버전 확인 완료</span>
+                                <span th:if="${bc.failed}" class="n-badge n-badge-red">실패</span>
+                                <span th:if="${bc.needsReview}" class="n-badge n-badge-orange">확인 필요</span>
+                                <!--/* 펌웨어 이름은 BIOS 파일 관리의 그 펌웨어 칸으로 간다. 수집을 마친 뒤 자료를 보고 승인하러 가는 길이다. */-->
+                                <a th:if="${bc.firmwareLink != null}"
+                                   th:href="@{/management/bios(selectBoardId=${bc.firmwareLink.boardId},selectId=${bc.firmwareLink.biosId})}"
+                                   th:text="|${bc.firmwareName} ${bc.targetVersion}|">MS73-HB1 BIOS F47</a>
+                                <span th:unless="${bc.firmwareLink != null}" th:text="|${bc.firmwareName} ${bc.targetVersion}|">MS73-HB1 BIOS F47</span>
+                                <span class="n-meta n-muted"
+                                      th:text="${#temporals.format(bc.finishedAt != null ? bc.finishedAt : bc.startedAt, 'yyyy-MM-dd HH:mm:ss')}">-</span>
+                                <div class="n-block-gap-sm" th:if="${bc.closedSentence != null}"
+                                     th:text="${bc.closedSentence}">BMC 가 굽기 요청을 받아들이지 않았습니다.</div>
+                                <div class="n-block-gap-sm" th:if="${bc.nextStep != null}"
+                                     th:text="${bc.nextStep}">자료를 바꾸려면 최고 관리자가 승인을 취소한 뒤 재시도해야 합니다.</div>
+                            </td>
+                        </tr>
+                        <!-- 현재 단계 — 회수 · 미시작 · 실패 · 종단 · 진행 중 가운데 하나. 회수가 맨 앞이다(CP5 F-1 — 회수된 서버는 진행 중일 수 없다) -->
+                        <tr th:if="${server.decommissionedAt != null}">
+                            <th>현재 단계</th>
+                            <td>
+                                <span class="n-badge n-badge-gray">중단</span>
+                            </td>
+                        </tr>
+                        <tr th:if="${server.decommissionedAt == null and server.progress == null}">
+                            <th>현재 단계</th>
+                            <td><span class="n-muted"><strong>프로비저닝 미시작</strong></span></td>
+                        </tr>
+                        <tr th:if="${server.decommissionedAt == null and server.progress != null and server.progress.failedAt != null}">
+                            <th>실패</th>
+                            <td>
+                                <span class="n-badge n-badge-red"
+                                      th:text="${server.progress.currentPhase != null} ? ${server.progress.currentPhase.description} : '실패'">RAID 구성</span>
+                                <!-- failedStepCode null = 운영자 수동 전환 (E1-2, plan Q6) -->
+                                <!-- 세부 단계 이름이 단계 이름과 같으면(OS 설치) 되풀이하지 않는다 -->
+                                <span th:if="${server.progress.failedStepCode == null or server.progress.currentPhase == null
+                                               or server.progress.failedStepCode.description != server.progress.currentPhase.description}"
+                                      th:text="${server.progress.failedStepCode != null} ? ${server.progress.failedStepCode.description} : '운영자가 실패 처리'">RAID 구성 적용</span>
+                                <span class="n-meta n-muted" th:text="${#temporals.format(server.progress.failedAt, 'yyyy-MM-dd HH:mm:ss')}">-</span>
+                                <!-- 실패 사유는 경보 띠로 옮겼다(S22-3) — 이 행은 어느 단계 · 어디서 · 언제만 말한다. -->
+                            </td>
+                        </tr>
+                        <tr th:if="${server.decommissionedAt == null and server.progress != null and server.progress.failedAt == null and server.progress.completedAt != null}">
+                            <th>현재 단계</th>
+                            <td><span class="n-badge n-badge-teal">완료</span></td>
+                        </tr>
+                        <tr th:if="${server.decommissionedAt == null and server.progress != null and server.progress.failedAt == null and server.progress.completedAt == null}"
+                            th:with="currents=${phaseRail.entries.?[runState.name() == 'CURRENT']},
+                                     openStep=${#lists.isEmpty(currents) ? null : currents[0].openStep()},
+                                     stage=${server.currentStageText()}">
+                            <th>현재 단계</th>
+                            <td>
+                                <span th:if="${server.progress.currentPhase != null}" class="n-badge n-badge-blue"
+                                      th:text="${server.progress.currentPhase.description}">펌웨어 업데이트</span>
+                                <span th:unless="${server.progress.currentPhase != null}" class="n-muted">-</span>
+                                <span th:if="${openStep != null}" th:text="${openStep.step.description}">BMC 굽기</span>
+                                <span class="n-meta n-muted" th:if="${stage != null}" th:text="${stage}">BMC 굽는 중(남은 시간 12분)</span>
                             </td>
                         </tr>
                         <tr>
-                            <th>사내 시리얼 번호</th>
+                            <th>개시 시각</th>
+                            <td th:text="${server.progress != null and server.progress.startedAt != null} ? ${#temporals.format(server.progress.startedAt, 'yyyy-MM-dd HH:mm:ss')} : '개시 전'">개시 전</td>
+                        </tr>
+                        <tr th:if="${server.progress != null and server.progress.completedAt != null}">
+                            <th>완료 시각</th>
+                            <td th:text="${#temporals.format(server.progress.completedAt, 'yyyy-MM-dd HH:mm:ss')}">-</td>
+                        </tr>
+                        <tr th:if="${server.progress != null}">
+                            <th>마지막 전이</th>
+                            <td th:text="${server.progress.lastTransitionAt != null} ? ${#temporals.format(server.progress.lastTransitionAt, 'yyyy-MM-dd HH:mm:ss')} : '-'">-</td>
+                        </tr>
+                        </tbody>
+                    </table>
+
+                    <!-- 다음 행동 (S21-1) — 개시 · 재시도 · 실패 전환 · 할당이 한 자리에 선다. 노출 판정은 종전과 같은 도메인 SSOT
+                         (startable · retryable · retryBlocked · markFailable · phaseRail.assigned · assignBlockReason)이고 자리만 옮겼다. -->
+                    <!-- 흐름의 다음 행동이 하나도 없으면(예: 개시된 서버가 끊어졌을 때) 제목 · 버튼 줄 · 안내를 통째로 숨긴다 —
+                         빈 제목 아래 점선만 남는 것을 막는다(S21-1 검수). 조건은 아래 버튼 · 안내의 th:if 를 합친 것이다. -->
+                    <div class="n-next"
+                         th:with="hasNext=${server.decommissionedAt != null
+                                            or (server.progress != null and (server.progress.startable or server.progress.failedAt != null
+                                                                            or server.progress.disruptionBlocked or server.progress.completedAt != null))
+                                            or (!phaseRail.assigned and !assignmentForm.blocked and !#lists.isEmpty(assignmentForm.options))
+                                            or (phaseRail.assigned and phaseRail.reassignBlockReason == null and assignmentForm.hasSelectable)
+                                            or biosCollection.offered or biosCollection.running or biosCollection.retryOffered}">
+                        <th:block th:if="${hasNext}">
+                        <div class="n-next-title"
+                             th:text="${biosCollection.running} ? 'BIOS 자료 수집 중' : (${server.progress != null and server.progress.disruptionBlocked} ? '집행 중' : (${server.progress != null and server.progress.completedAt != null} ? '작업 완료' : '다음 행동'))">다음 행동</div>
+                        <div class="n-next-actions">
+                            <!-- 회수됨 → 영구 삭제는 관리 탭 -->
+                            <a th:if="${server.decommissionedAt != null}" class="n-btn n-btn-outline" href="#manage">관리 탭에서 영구 삭제</a>
+
+                            <!-- 정의서 할당(U3-5-b 모달) — 문서 위임으로 열리므로 교체 영역 안에 둘 수 있다. 계획 판의 버튼과 같은 모달을 연다. -->
+                            <button th:if="${!phaseRail.assigned and !assignmentForm.blocked and !#lists.isEmpty(assignmentForm.options)}"
+                                    type="button" class="n-btn n-btn-primary" data-picker-opener
+                                    data-picker-title="세팅 정의서 할당"
+                                    data-picker-submit-label="이 서버에 할당"
+                                    th:data-submit-url="@{/provisioning/server/{id}/assignment(id=${server.id})}">
+                                정의서 할당
+                            </button>
+
+                            <!-- 개시(DEC-26) — startable SSOT. 막는 이유(U3-6 미할당 · S23-2-3 보드 · U7 네트워크)가 하나라도 있으면 disabled + 감싸개 사유 -->
+                            <!--/* S23-2-3 — 최고 관리자가 미검증 보드를 검증 개시로 넘길 때는 확인 창을 거친다(startVerificationStart). */-->
+                            <form th:if="${server.progress != null and server.progress.startable and #lists.isEmpty(startBlockReasons)}"
+                                  th:action="@{/provisioning/server/{id}/start(id=${server.id})}" method="post"
+                                  th:attr="data-confirm-verification-start=${startVerificationStart} ? 'true' : null,
+                                           data-board-label=${startVerificationStart and server.inventory != null} ? ${server.inventory.boardModelName} : null">
+                                <button type="submit" class="n-btn n-btn-primary">프로비저닝 개시</button>
+                            </form>
+                            <!--/* 막힌 사유(미할당 · 보드 · 네트워크)는 비활성 버튼의 감싸개가 말한다. PC 는 tooltip, 터치 기기는 버튼 아래 글자(사용자 결정 11-22).
+                                   종전에는 아래 안내 줄(n-next-hint)로 이유마다 한 줄을 그렸다. 검증 개시 경고만 안내 줄에 노란 글자로 남긴다. */-->
+                            <span th:if="${server.progress != null and server.progress.startable and !#lists.isEmpty(startBlockReasons)}"
+                                  class="n-btn-tooltip-wrap" th:data-tooltip="${#strings.listJoin(startBlockReasons, ' ')}">
+                                <button type="button" class="n-btn n-btn-secondary" disabled>프로비저닝 개시</button>
+                            </span>
+
+                            <!-- 재할당(U3-2-a) — 미개시 활성일 때만 -->
+                            <button th:if="${phaseRail.assigned and phaseRail.reassignBlockReason == null and assignmentForm.hasSelectable}"
+                                    type="button" class="n-btn n-btn-outline" data-picker-opener
+                                    data-picker-title="다른 정의서로 재할당"
+                                    data-picker-submit-label="재할당"
+                                    th:data-submit-url="@{/provisioning/server/{id}/assignment/reassign(id=${server.id})}">
+                                다른 정의서로 재할당
+                            </button>
+
+                            <!--/* BIOS 자료 수집. 버튼을 둘지와 막힌 사유는 BiosCollectionEligibility 하나에서 온다(시작 가드와 같다).
+                                   고르는 창은 문서 위임으로 열리므로 교체 영역 안에 둘 수 있다. */-->
+                            <button th:if="${biosCollection.offered and biosCollection.startable}"
+                                    type="button" class="n-btn n-btn-outline" data-collection-opener>BIOS 자료 수집</button>
+                            <span th:if="${biosCollection.offered and !biosCollection.startable}"
+                                  class="n-btn-tooltip-wrap" th:data-tooltip="${biosCollection.blockSentence()}">
+                                <button type="button" class="n-btn n-btn-secondary" disabled>BIOS 자료 수집</button>
+                            </span>
+                            <!--/* 구운 뒤에 멈춘 수집은 다시 굽지 않고 전원 확인부터 다시 한다. */-->
+                            <form th:if="${biosCollection.retryOffered}"
+                                  th:action="@{/provisioning/server/{id}/bios-collection/{cid}/retry(id=${server.id},cid=${biosCollection.current.id})}"
+                                  method="post">
+                                <button type="submit" class="n-btn n-btn-outline-info">BIOS 자료 수집 재시도</button>
+                            </form>
+                            <!-- 실패 뒤 재시도(E1-2 DEC-4) — retryable · retryBlocked SSOT -->
+                            <th:block th:if="${server.progress != null and server.progress.failedAt != null}">
+                                <form th:if="${server.progress.retryable}"
+                                      th:action="@{/provisioning/server/{id}/retry(id=${server.id})}" method="post">
+                                    <button type="submit" class="n-btn n-btn-primary">재시도</button>
+                                </form>
+                                <!-- HF15-1 (O-10) · HF24 — 재시도는 전원 중립. BMC 가 있으면 "재시도 + On/ForceRestart" 를 한 번에 잇는 선택지를 준다(다음 부팅 무장 없음). -->
+                                <form th:if="${server.progress.retryable and server.inventory != null and server.inventory.bmcIp != null}"
+                                      th:action="@{/provisioning/server/{id}/retry-boot(id=${server.id})}" method="post">
+                                    <button type="submit" class="n-btn n-btn-secondary"
+                                            title="재시도를 접수한 뒤 BMC 로 전원을 켭니다. 꺼져 있으면 켜고, 켜져 있으면 재시작합니다.">재시도 후 전원 켜기</button>
+                                </form>
+                                <!--/* 막힌 사유는 아래 안내 줄(n-next-hint)과 경보 띠가 이미 말한다(R21-1, 7절 표기 3). */-->
+                                <button th:if="${server.progress.retryBlocked}" type="button" class="n-btn n-btn-secondary" disabled>재시도(차단)</button>
+                                <a class="n-btn n-btn-outline" href="#provisioning">실패한 단계 보기</a>
+                            </th:block>
+
+                        </div>
+
+                        <!-- 안내 — 조건별 한 줄. 문구는 종전 화면의 것을 그대로 옮겼다. -->
+                        <p class="n-next-hint" th:if="${server.decommissionedAt != null}">
+                            회수된 서버는 프로비저닝 대상이 아닙니다. 다시 프로비저닝하려면 물리 서버를 PXE 로 재등록해야 합니다.</p>
+                        <!-- E1-2 (UC-3) → R13 — 진단(수집)은 자동 진행이므로 개시 안내는 "수집 이후 단계" 로 한정. -->
+                        <!-- U7 — 막는 이유가 없을 때만 개시 안내(미할당도 막는 이유 목록이 대신한다). 문구는 S22-3 정리본. -->
+                        <p class="n-next-hint" th:if="${server.progress != null and server.progress.startable and server.contact != null and server.contact.active and #lists.isEmpty(startBlockReasons)}">
+                            <strong>[프로비저닝 개시]</strong> 를 누르면 진행합니다.</p>
+                        <p class="n-next-hint" th:if="${!phaseRail.assigned and groupStandard != null and server.decommissionedAt == null}">
+                            이 서버가 속한 <a th:href="@{/provisioning/server-group/{gid}(gid=${groupBadge.id})}" th:text="${groupBadge.name}">8월 2차</a>
+                            그룹의 표준 정의서는 <b th:text="${groupStandard.name}">web-standard</b> 입니다.
+                            <span th:unless="${groupStandard.usable}" class="n-badge n-badge-yellow">사용 불가</span></p>
+                        <!--/* S23-2-3 — 미검증 보드의 검증 개시(최고 관리자). 다른 사유가 남아 있어도 보드가 미검증이라는 사실을 알린다(CP5 O-1).
+                               막는 사유는 버튼 감싸개로 옮겼고 이 경고만 버튼 아래 노란 글자로 둔다(사용자 결정 11-22). */-->
+                        <p class="n-next-hint n-hint-warn" th:if="${server.progress != null and server.progress.startable and startVerificationStart}">
+                            이 서버의 메인보드는 아직 지원으로 승인되지 않았습니다. 최고 관리자는 검증 개시로 진행할 수 있습니다.</p>
+                        <!-- E2-4 Q3 — 펌웨어 단계 재시도의 전원 사이클은 의도다. 미리 알린다. -->
+                        <!-- S22-3 — 막힘과, 재시도가 전원을 움직인다는 사실만 남긴다(동작 설명은 문서 몫). -->
+                        <p class="n-next-hint" th:if="${server.progress != null and server.progress.failedAt != null and server.progress.retryBlock != null}"
+                           th:text="#{${server.progress.retryBlock.hintKey}}">펌웨어 실패는 원인 확인 전 재시도할 수 없습니다.</p>
+                        <p class="n-next-hint" th:if="${server.progress != null and server.progress.failedAt != null and !server.progress.retryBlocked
+                                                      and server.progress.failedStepCode != null and server.progress.failedStepCode.phaseType.name() == 'FIRMWARE_UPDATING'}">
+                            재시도하면 서버 전원을 껐다 켭니다.</p>
+                        <p class="n-next-hint" th:if="${biosCollection.running}">
+                            BIOS 자료를 수집하는 중입니다. 끝날 때까지 할당, 개시, 전원, 회수가 잠깁니다.</p>
+                        <p class="n-next-hint" th:if="${server.progress != null and server.progress.disruptionBlocked}">
+                            펌웨어를 굽는 중입니다. 끝날 때까지 전원, 회수, 실패 처리가 잠깁니다.</p>
+                        <p class="n-next-hint" th:if="${server.progress != null and server.progress.completedAt != null and server.decommissionedAt == null}">
+                            모든 단계를 마쳤습니다. 회수는 관리 탭에서 합니다.</p>
+                        </th:block>
+
+                        <!-- 운영자 개입(E1-2 DEC-4 · 무보고 침묵 대응) — 수동 실패 전환은 흐름의 다음 단계가 아니라 운영자의 판단이라
+                             다음 행동 줄과 갈라 둔다(S21-1 검수). 노출 판정 markFailable 은 서버 가드와 같은 SSOT. -->
+                        <div class="n-next-intervene" th:if="${server.progress != null and server.progress.markFailable}">
+                            <form th:action="@{/provisioning/server/{id}/mark-failed(id=${server.id})}" method="post">
+                                <button type="submit" class="n-btn n-btn-danger">수동 실패 전환</button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 이 서버 — 신원 요약 (하드웨어 탭의 원본을 되풀이하지 않고 식별에 필요한 것만) -->
+            <div class="n-card" data-live="overview-identity">
+                <div class="n-card-head">
+                    <div class="n-card-head-group"><h2 class="n-card-head-title">서버 정보</h2></div>
+                    <a class="n-card-head-link" href="#hardware">하드웨어 전체<svg th:replace="~{fragments/icon :: icon('arrow-right')}"></svg></a>
+                </div>
+                <div class="n-card-body"
+                     th:with="primaryNics=${server.nics.?[primary]},
+                              hostNic=${#lists.isEmpty(primaryNics) ? (#lists.isEmpty(server.nics) ? null : server.nics[0]) : primaryNics[0]}">
+                    <table class="n-detail-table">
+                        <tbody>
+                        <tr>
+                            <th>제조사, 보드</th>
+                            <td th:if="${server.inventory != null}"
+                                th:text="${server.inventory.vendor.displayName} + ' ' + ${server.inventory.boardModelName}">Gigabyte MD72-HB3</td>
+                            <td th:unless="${server.inventory != null}" class="n-muted">미수집</td>
+                        </tr>
+                        <tr>
+                            <th>보드 시리얼</th>
                             <td>
-                                <input type="text" th:field="*{serialNumber}" class="n-input"
-                                       maxlength="32" placeholder="예: RE210826510512"
-                                       th:classappend="${#fields.hasErrors('serialNumber')} ? 'is-invalid'">
-                                <div class="n-error" th:if="${#fields.hasErrors('serialNumber')}" th:errors="*{serialNumber}"></div>
+                                <code class="n-mono" th:if="${server.inventory != null and server.inventory.boardSerial != null}" th:text="${server.inventory.boardSerial}">GJ24A100123</code>
+                                <span class="n-muted" th:unless="${server.inventory != null and server.inventory.boardSerial != null}">-</span>
                             </td>
                         </tr>
                         <tr>
-                            <th>메모</th>
+                            <th>BMC 주소</th>
                             <td>
-                                <textarea th:field="*{memo}" class="n-textarea" rows="3"
-                                          maxlength="2000" placeholder="자유 메모 (선택)"
-                                          th:classappend="${#fields.hasErrors('memo')} ? 'is-invalid'"></textarea>
-                                <div class="n-error" th:if="${#fields.hasErrors('memo')}" th:errors="*{memo}"></div>
+                                <code class="n-mono" th:if="${server.inventory != null and server.inventory.bmcIp != null}" th:text="${server.inventory.bmcIp.value}">192.168.0.201</code>
+                                <span class="n-meta n-hint-warn" th:unless="${server.inventory != null and server.inventory.bmcIp != null}">미검출: 전원 제어, 펌웨어 업데이트, BIOS 설정을 쓸 수 없습니다</span>
                             </td>
                         </tr>
                         <tr>
-                            <th>SMBIOS UUID</th>
-                            <td><code class="n-mono" th:text="${server.systemUuid}">uuid</code></td>
+                            <th>호스트 IP</th>
+                            <td>
+                                <th:block th:if="${hostNic != null}">
+                                    <code class="n-mono" th:text="${hostNic.ipAddress != null} ? ${hostNic.ipAddress.value} : '-'">192.168.1.150</code>
+                                    <span th:if="${hostNic.primary}" class="n-badge n-badge-green">Primary</span>
+                                </th:block>
+                                <span class="n-muted" th:unless="${hostNic != null}">NIC 미등록</span>
+                            </td>
+                        </tr>
+                        <tr>
+                            <th>사내 식별자</th>
+                            <td>
+                                <th:block th:if="${server.modelName != null or server.serialNumber != null}">
+                                    <code class="n-mono" th:text="${server.modelName != null} ? ${server.modelName} : '-'">RE2108</code> /
+                                    <code class="n-mono" th:text="${server.serialNumber != null} ? ${server.serialNumber} : '-'">RE210826510512</code>
+                                </th:block>
+                                <span class="n-muted" th:unless="${server.modelName != null or server.serialNumber != null}">미입력</span>
+                            </td>
+                        </tr>
+                        <tr>
+                            <th>그룹</th>
+                            <td>
+                                <a th:if="${groupBadge != null}" class="n-group-badge"
+                                   th:href="@{/provisioning/server-group/{gid}(gid=${groupBadge.id})}" th:text="${groupBadge.name}">8월 2차</a>
+                                <span class="n-muted" th:unless="${groupBadge != null}">미소속</span>
+                            </td>
                         </tr>
                         <tr>
                             <th>등록 시각</th>
-                            <td th:text="${server.createdAt != null} ? ${#temporals.format(server.createdAt, 'yyyy-MM-dd HH:mm:ss')} : '—'">2026-06-26 12:00:00</td>
+                            <td th:text="${server.createdAt != null} ? ${#temporals.format(server.createdAt, 'yyyy-MM-dd HH:mm:ss')} : '-'">2026-06-26 12:00:00</td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- 진행 경로 — 가로 스테퍼. 단계(phase)가 1층, 그 아래 한 줄 국면이 2층이다. -->
+        <div class="n-card" data-live="overview-rail">
+            <div class="n-card-head">
+                <div class="n-card-head-group">
+                    <h2 class="n-card-head-title">자동화 계획</h2>
+                    <!-- 판의 배지는 진행의 결말을 말한다(CP5 O-1 — 할당 상태 '개시됨' 은 완료 서버에서 시제가 어긋났다).
+                         결말이 나지 않았을 때만 할당 상태(개시 전 · 개시됨 · 미할당)를 보인다. -->
+                    <span th:if="${server.decommissionedAt != null}" class="n-badge n-badge-gray">회수</span>
+                    <span th:if="${server.decommissionedAt == null and server.progress != null and server.progress.completedAt != null}" class="n-badge n-badge-teal">종단</span>
+                    <span th:if="${server.decommissionedAt == null and server.progress != null and server.progress.completedAt == null and server.progress.failedAt != null}" class="n-badge n-badge-red">실패</span>
+                    <th:block th:if="${server.decommissionedAt == null and (server.progress == null or (server.progress.completedAt == null and server.progress.failedAt == null))}">
+                        <span th:if="${phaseRail.assigned}" class="n-badge" th:classappend="${phaseRail.badgeClass}"
+                              th:text="${phaseRail.state.description}">개시 전</span>
+                        <span th:unless="${phaseRail.assigned}" class="n-badge n-badge-orange">미할당</span>
+                    </th:block>
+                </div>
+                <span class="n-phase-time"
+                      th:text="${phaseRail.assigned} ? '정의서: ' + ${phaseRail.definitionName} : ''">정의서: web-standard</span>
+            </div>
+            <div class="n-card-body">
+                <ol class="n-steps">
+                    <li th:each="entry, it : ${phaseRail.entries}" class="n-step"
+                        th:classappend="|is-${#strings.toLowerCase(entry.runState.name())}|"
+                        th:with="startHm=${entry.startedAt != null ? #temporals.format(entry.startedAt, 'HH:mm') : null},
+                                 endHm=${entry.finishedAt != null ? #temporals.format(entry.finishedAt, 'HH:mm') : null},
+                                 stage=${server.currentStageText()},
+                                 openStep=${entry.openStep()}">
+                        <span class="n-step-no" th:text="${entry.runState.name() == 'DONE'} ? '✓' : ${it.count}">1</span>
+                        <span class="n-step-name" th:text="${entry.description}">부트스트래핑</span>
+                        <span class="n-step-sub" th:switch="${entry.runState.name()}">
+                            <th:block th:case="'DONE'" th:text="${startHm != null} ? |${startHm} → ${endHm != null ? endHm : '-'}| : '완료'">09:21 → 09:21</th:block>
+                            <th:block th:case="'CURRENT'" th:text="${stage != null} ? ${stage} : (${openStep != null} ? ${openStep.step.description} : '진행 중')">진행 중</th:block>
+                            <th:block th:case="'FAILED'" th:text="${server.progress != null and server.progress.failedStepCode != null} ? ${server.progress.failedStepCode.description} + ' 실패' : '실패'">실패</th:block>
+                            <th:block th:case="'STOPPED'" th:text="${startHm != null} ? '회수로 중단' : '미진행'">회수로 중단</th:block>
+                            <th:block th:case="*">예정</th:block>
+                        </span>
+                    </li>
+                    <li th:if="${!phaseRail.assigned and server.decommissionedAt == null}" class="n-step is-ghost">
+                        <span class="n-step-no">?</span>
+                        <span class="n-step-name">이후 단계</span>
+                        <span class="n-step-sub">정의서를 할당하면 정해집니다</span>
+                    </li>
+                </ol>
+                <p class="n-hint n-block-gap-sm" th:if="${server.decommissionedAt == null and !phaseRail.assigned}">하드웨어 수집은 자동으로 진행되며, 수집이 끝나면 이 자리에서 멈춰 기다립니다.</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- ════════════════ 탭 2 · 하드웨어 — 관측된 사실만 ════════════════ -->
+    <div class="n-tab-panel" id="hardware" th:classappend="${activeTabName == 'hardware'} ? 'is-active'">
+        <div class="n-detail-section n-flush" data-live="inventory">
+            <div class="n-section-title">시스템</div>
+            <div class="n-card">
+                <div class="n-card-body">
+                    <table th:if="${server.inventory != null}" class="n-detail-table">
+                        <tbody>
+                        <tr>
+                            <th>제조사</th>
+                            <td th:text="${server.inventory.vendor.displayName}">Gigabyte</td>
                         </tr>
                         <tr>
-                            <th>수정 시각</th>
-                            <td th:text="${server.updatedAt != null} ? ${#temporals.format(server.updatedAt, 'yyyy-MM-dd HH:mm:ss')} : '—'">2026-06-26 12:00:00</td>
+                            <th>보드 모델</th>
+                            <td th:text="${server.inventory.boardModelName}">MS03-CE0</td>
+                        </tr>
+                        <tr>
+                            <th>보드 시리얼</th>
+                            <td th:text="${server.inventory.boardSerial != null} ? ${server.inventory.boardSerial} : '-'">-</td>
+                        </tr>
+                        <tr>
+                            <th>BIOS 버전</th>
+                            <td th:text="${server.inventory.softwareSpec != null and server.inventory.softwareSpec.biosVersion != null} ? ${server.inventory.softwareSpec.biosVersion} : '-'">-</td>
+                        </tr>
+                        <tr>
+                            <th>CPU</th>
+                            <!--/* U3-3 DEC-C — 소켓 단위 인벤토리. 개수는 별도 필드가 아니라 행 수가 말한다. */-->
+                            <td th:with="sockets=${server.inventory.hardwareSpec != null} ? ${server.inventory.hardwareSpec.cpuSockets} : null">
+                                <div th:if="${sockets != null and !sockets.isEmpty()}">
+                                    <div th:each="c : ${sockets}">
+                                        <span th:if="${c.slot != null}" class="n-muted" th:text="${c.slot} + ' '">CPU1 </span>
+                                        <span th:text="${(c.manufacturer != null ? c.manufacturer + ' ' : '') + (c.model != null ? c.model : '')}">Intel Xeon Gold 6338</span>
+                                    </div>
+                                    <span class="n-badge n-badge-gray" th:text="'소켓 ' + ${sockets.size()} + '개'">소켓 2개</span>
+                                </div>
+                                <span th:unless="${sockets != null and !sockets.isEmpty()}"
+                                      class="n-muted">-</span>
+                            </td>
+                        </tr>
+                        <tr>
+                            <th>수집 단계</th>
+                            <td><span class="n-badge n-badge-blue" th:text="${server.inventory.discoveryStage.description}">iPXE 등록</span></td>
                         </tr>
                         </tbody>
                     </table>
+
+                    <th:block th:if="${server.inventory != null and server.inventory.hardwareSpec != null}">
+                        <!-- 메모리 — DIMM 슬롯별 1행 (몇 개 꽂혔는지 = 행 수) -->
+                        <th:block th:if="${not #lists.isEmpty(server.inventory.hardwareSpec.memoryModules)}">
+                            <div class="n-section" th:text="'메모리 (DIMM ' + ${#lists.size(server.inventory.hardwareSpec.memoryModules)} + '개)'">메모리 (DIMM 8개)</div>
+                            <div class="n-table-scroll">
+                                <table class="n-table">
+                                    <thead><tr><th>슬롯</th><th>제조사</th><th>용량</th></tr></thead>
+                                    <tbody>
+                                    <tr th:each="m : ${server.inventory.hardwareSpec.memoryModules}">
+                                        <td><code class="n-mono" th:text="${m.slot != null} ? ${m.slot} : '-'">DIMM_A1</code></td>
+                                        <td th:text="${m.manufacturer != null} ? ${m.manufacturer} : '-'">Samsung</td>
+                                        <td th:text="${m.size != null} ? ${m.size} : '-'">32 GB</td>
+                                    </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </th:block>
+
+                        <!-- PCIe 장치 — RAID·LAN·10G(UTP/SFP+)·FC(16/32Gb)·GPU. 미분류(ETC)도 원문 유지.
+                             장착 열은 BMC 시스템 인벤토리가 진단 뒤 비동기로 채운다(HF15-6) — 온보드 · 보드 슬롯 표기 · 미확인(—) -->
+                        <th:block th:if="${not #lists.isEmpty(server.inventory.hardwareSpec.pcieDevices)}">
+                            <div class="n-section">PCIe 장치</div>
+                            <div class="n-table-scroll">
+                                <table class="n-table">
+                                    <thead><tr><th>PCI 주소</th><th>장착</th><th>종류</th><th>제조사</th><th>모델</th></tr></thead>
+                                    <tbody>
+                                    <tr th:each="pc : ${server.inventory.hardwareSpec.pcieDevices}">
+                                        <td><code class="n-mono" th:text="${pc.slot != null} ? ${pc.slot} : '-'">01:00.0</code></td>
+                                        <td>
+                                            <span th:if="${pc.mount != null and pc.mount.name() == 'ONBOARD'}" class="n-badge n-badge-gray"
+                                                  th:text="${pc.mount.label}">온보드</span>
+                                            <code th:if="${pc.mount != null and pc.mount.name() == 'ADD_IN'}" class="n-mono"
+                                                  th:text="${pc.slotDesignation != null} ? ${pc.slotDesignation} : ${pc.mount.label}">PCIE_1</code>
+                                            <span th:if="${pc.mount == null or pc.mount.name() == 'UNKNOWN'}" class="n-muted"
+    >-</span>
+                                        </td>
+                                        <td><span class="n-badge n-badge-gray" th:text="${pc.kind != null} ? ${pc.kind} : 'ETC'">RAID</span></td>
+                                        <td th:text="${pc.vendor != null} ? ${pc.vendor} : '-'">Broadcom</td>
+                                        <td th:text="${pc.model != null} ? ${pc.model} : '-'">MegaRAID 9560-8i</td>
+                                    </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </th:block>
+                    </th:block>
+
+                    <p th:unless="${server.inventory != null}" class="n-detail-empty">인벤토리 정보가 아직 없습니다.</p>
                 </div>
             </div>
         </div>
 
-        <!-- 저장 액션 (4 필드 일괄 저장) -->
-        <div class="n-form-actions">
-            <a th:href="@{/provisioning/server/{id}(id=${server.id})}" class="n-btn n-btn-secondary">변경 취소</a>
-            <button type="submit" class="n-btn n-btn-primary">변경 사항 저장</button>
-        </div>
-    </form>
+        <!-- 저장장치 — OS 가시 디스크(lsblk) + RAID 카드 보고(E3.5-1). 계획 · 결과는 프로비저닝 탭의 RAID 구성 단계에 있다. -->
+        <div class="n-detail-section" data-live="raid-inventory">
+            <div class="n-section-title">저장장치</div>
+            <div class="n-section-hint"></div>
+            <div class="n-card">
+                <div class="n-card-body">
+                    <!-- 디스크 — lsblk 가시분(HF15-5 · F-9): RAID 볼륨 행은 종류 · 전송 대신 볼륨 이름, 가상 미디어(USB · 0B)는 숨김. -->
+                    <th:block th:if="${server.inventory != null and not #lists.isEmpty(server.inventory.osVisibleDisks)}">
+                        <div class="n-section">OS 가시 디스크 (lsblk)</div>
+                        <div class="n-table-scroll">
+                            <table class="n-table">
+                                <thead><tr><th>장치</th><th>종류</th><th>전송</th><th>용량</th></tr></thead>
+                                <tbody>
+                                <tr th:each="d : ${server.inventory.osVisibleDisks}">
+                                    <td><code class="n-mono" th:text="${d.device}">nvme0n1</code></td>
+                                    <td>
+                                        <span th:if="${d.raidVolumeName != null}" class="n-badge n-badge-gray"
+                                              th:text="'RAID 볼륨 ' + ${d.raidVolumeName}">RAID 볼륨 spvR1V1</span>
+                                        <span th:if="${d.raidVolumeName == null}" th:text="${d.type != null} ? ${d.type} : '-'">SSD</span>
+                                    </td>
+                                    <td th:text="${d.transport != null} ? ${d.transport} : '-'">NVME</td>
+                                    <td th:text="${d.size != null} ? ${d.size} : '-'">1.9T</td>
+                                </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </th:block>
 
-    <!-- 하드웨어 인벤토리 (읽기 전용) -->
-    <div class="n-detail-section" data-live="inventory">
-        <div class="n-section-title">하드웨어 인벤토리</div>
-        <div class="n-card">
-            <div class="n-card-body">
-                <table th:if="${server.inventory != null}" class="n-detail-table">
-                    <tbody>
-                    <tr>
-                        <th>제조사</th>
-                        <td th:text="${server.inventory.vendor.displayName}">Gigabyte</td>
-                    </tr>
-                    <tr>
-                        <th>보드 모델</th>
-                        <td th:text="${server.inventory.boardModelName}">MS03-CE0</td>
-                    </tr>
-                    <tr>
-                        <th>보드 시리얼</th>
-                        <td th:text="${server.inventory.boardSerial != null} ? ${server.inventory.boardSerial} : '— (진단 단계에서 수집)'">—</td>
-                    </tr>
-                    <tr>
-                        <th>BIOS 버전</th>
-                        <td th:text="${server.inventory.softwareSpec != null and server.inventory.softwareSpec.biosVersion != null} ? ${server.inventory.softwareSpec.biosVersion} : '— (진단 단계에서 수집)'">—</td>
-                    </tr>
-                    <tr>
-                        <th>BMC 신원</th>
-                        <td>
-                            <span th:if="${server.inventory.bmcIp != null or server.inventory.bmcMac != null}">
-                                <code class="n-mono" th:text="${server.inventory.bmcIp != null} ? ${server.inventory.bmcIp.value} : '—'">192.168.0.201</code>
-                                /
-                                <code class="n-mono" th:text="${server.inventory.bmcMac != null} ? ${server.inventory.bmcMac.value} : '—'">b4:2e:99:aa:bb:cc</code>
+                    <!-- RAID 카드 뒤 — 계열 CLI 보고(E3.5-1 · 진단 시점 사전 파악 E3.5-5-a) -->
+                    <th:block th:if="${server.inventory != null and server.inventory.raidInventory != null}"
+                              th:with="raid=${server.inventory.raidInventory}">
+                        <div class="n-section">RAID 카드</div>
+                        <table class="n-detail-table">
+                            <tbody>
+                            <tr>
+                                <th>감지 카드</th>
+                                <td>
+                                    <span th:if="${raid.card != null}">
+                                        <span th:text="${raid.card.model != null} ? ${raid.card.model} : '모델 미상'">AVAGO MegaRAID SAS 9361-8i</span>
+                                        <code class="n-mono" th:if="${raid.card.pciSubsystemId != null}"
+                                              th:text="'[' + ${raid.card.pciSubsystemId} + ']'">[1000:9361]</code>
+                                        <span class="n-badge n-badge-gray" th:text="${raid.card.chipFamily}">MEGARAID</span>
+                                        <span class="n-muted" th:if="${raid.card.firmware != null}"
+                                              th:text="'FW ' + ${raid.card.firmware}">FW 4.680.00-8577</span>
+                                    </span>
+                                    <span th:unless="${raid.card != null}" class="n-muted">카드 미감지</span>
+                                </td>
+                            </tr>
+                            </tbody>
+                        </table>
+
+                        <th:block th:if="${not #lists.isEmpty(raid.disks)}">
+                            <div class="n-section">RAID 물리 디스크</div>
+                            <div class="n-table-scroll">
+                                <table class="n-table">
+                                    <thead><tr><th>슬롯</th><th>종류</th><th>전송</th><th>용량</th><th>상태</th><th>소속</th></tr></thead>
+                                    <tbody>
+                                    <tr th:each="d : ${raid.disks}">
+                                        <td><code class="n-mono" th:text="${d.slot}">252:0</code></td>
+                                        <td th:text="${d.type != null} ? ${d.type} : '-'">SSD</td>
+                                        <td th:text="${d.transport != null} ? ${d.transport} : '-'">SATA</td>
+                                        <td th:text="${d.size != null} ? ${d.size} : '-'">446.625 GB</td>
+                                        <td th:text="${d.state != null} ? ${d.state} : '-'">Onln</td>
+                                        <td th:text="${d.volumeRef != null} ? ${d.volumeRef} : '미소속'">DG0</td>
+                                    </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </th:block>
+
+                        <div class="n-section">기존 볼륨</div>
+                        <div class="n-table-scroll" th:if="${not #lists.isEmpty(raid.volumes)}">
+                            <table class="n-table">
+                                <thead><tr><th>ID</th><th>레벨</th><th>용량</th><th>상태</th><th>이름</th></tr></thead>
+                                <tbody>
+                                <tr th:each="v : ${raid.volumes}">
+                                    <td><code class="n-mono" th:text="${v.id}">VD0</code></td>
+                                    <td th:text="${v.level != null} ? ${v.level} : '-'">RAID1</td>
+                                    <td th:text="${v.size != null} ? ${v.size} : '-'">446.625 GB</td>
+                                    <td th:text="${v.state != null} ? ${v.state} : '-'">Optl</td>
+                                    <td th:text="${v.name != null and !#strings.isEmpty(v.name)} ? ${v.name} : '(빈 값)'">(빈 값)</td>
+                                </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <p th:if="${#lists.isEmpty(raid.volumes)}" class="n-detail-empty">기존 볼륨이 없습니다.</p>
+                    </th:block>
+
+                    <!-- HF22 · R17 — 카드는 보이는데 카드 뒤 인벤토리가 없음. 원인(커널 드라이버 관측)별 안내를 카드마다 보인다. -->
+                    <th:block th:with="uncollected=${server.inventory == null ? null : server.inventory.uncollectedRaidCards()}">
+                        <div th:if="${uncollected != null and !uncollected.isEmpty()}" class="n-banner n-banner-warn" data-raid-uncollected>
+                            <div>
+                                <div th:each="c : ${uncollected}" th:data-raid-notice="${c.notice.name()}">
+                                    <div th:text="${#messages.msgWithParams(c.notice.messageKey(), c.device.kernelDriver == null ? null : c.device.kernelDriver.driver)}">RAID 카드가 장착돼 있지만 카드 뒤 디스크 정보를 채집하지 못했습니다.</div>
+                                    <div class="n-muted">
+                                        <code class="n-mono" th:text="${c.device.slot}">ae:00.0</code>
+                                        <span th:text="${c.device.model}">Broadcom / LSI MegaRAID 12GSAS/PCIe Secure SAS39xx</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <p th:if="${(server.inventory == null or server.inventory.raidInventory == null) and (uncollected == null or uncollected.isEmpty())}"
+                           class="n-detail-empty" th:text="#{execution.raid-inventory.empty}">RAID 인벤토리가 아직 없습니다.</p>
+                    </th:block>
+                </div>
+            </div>
+        </div>
+
+        <!-- 네트워크 — BMC 신원(관리망) + 호스트 NIC -->
+        <div class="n-detail-section" data-live="nics">
+            <div class="n-section-title">네트워크</div>
+            <div class="n-card">
+                <div class="n-card-body">
+                    <div class="n-section">BMC 네트워크 정보</div>
+                    <table class="n-detail-table">
+                        <tbody>
+                        <tr>
+                            <th>IP / MAC</th>
+                            <td>
+                                <span th:if="${server.inventory != null and (server.inventory.bmcIp != null or server.inventory.bmcMac != null)}">
+                                    <code class="n-mono" th:text="${server.inventory.bmcIp != null} ? ${server.inventory.bmcIp.value} : '-'">192.168.0.201</code>
+                                    /
+                                    <code class="n-mono" th:text="${server.inventory.bmcMac != null} ? ${server.inventory.bmcMac.value} : '-'">b4:2e:99:aa:bb:cc</code>
+                                </span>
+                                <span th:unless="${server.inventory != null and (server.inventory.bmcIp != null or server.inventory.bmcMac != null)}"
+                                      class="n-muted">미검출</span>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+
+                    <div class="n-section">호스트 NIC</div>
+                    <div class="n-table-scroll" th:if="${not #lists.isEmpty(server.nics)}">
+                        <table class="n-table">
+                            <thead>
+                            <tr>
+                                <th>MAC</th>
+                                <th>IP</th>
+                                <th>IP 출처</th>
+                                <th>호스트네임</th>
+                                <th>Primary</th>
+                                <th>Bond 그룹</th>
+                                <th>바인딩 시각</th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            <tr th:each="nic : ${server.nics}">
+                                <td><code class="n-mono" th:text="${nic.macAddress.value}">00:11:22:33:44:55</code></td>
+                                <td><code class="n-mono" th:text="${nic.ipAddress != null} ? ${nic.ipAddress.value} : '-'">192.168.1.1</code></td>
+                                <td th:text="${nic.ipSource != null} ? ${nic.ipSource} : '-'">DHCP</td>
+                                <td th:text="${nic.hostname != null} ? ${nic.hostname} : '-'">-</td>
+                                <td>
+                                    <span th:if="${nic.primary}" class="n-badge n-badge-green">Primary</span>
+                                    <span th:unless="${nic.primary}" class="n-muted">-</span>
+                                </td>
+                                <td th:text="${nic.bondGroup != null} ? ${nic.bondGroup} : '-'">-</td>
+                                <td th:text="${nic.createdAt != null} ? ${#temporals.format(nic.createdAt, 'yyyy-MM-dd HH:mm:ss')} : '-'">2026-06-26 12:00:00</td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <p th:if="${#lists.isEmpty(server.nics)}" class="n-detail-empty">등록된 NIC 이 없습니다.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ════════════════ 탭 3 · 프로비저닝 — 계획 → 단계 패널 ════════════════ -->
+    <div class="n-tab-panel" id="provisioning" th:classappend="${activeTabName == 'provisioning'} ? 'is-active'">
+        <!-- 계획 (U3-1 · U3-2-a · U3-5-b) — data-live 미마킹(§S7 규약): 여는 버튼 · 조각이 이 판을 기준으로 놓인다. -->
+        <div class="n-detail-section n-flush">
+            <div class="n-section-title">계획</div>
+            <div class="n-section-hint"></div>
+            <div class="n-card">
+                <div class="n-card-body">
+                    <!--/* U3-5-d R6 — 소속 그룹이 표준 정의서를 두고 있으면 알린다. 강제하지 않는다 : 선택지를 잠그지도,
+                           기본값을 바꾸지도 않고 사실만 한 줄로 놓는다. 그룹명 뒤에 조사가 아니라 명사('그룹의')를 놓는다 —
+                           그룹명은 한글로 끝날 수도 영문으로 끝날 수도 있어 조사를 이으면 띄어쓰기 규칙이 값에 따라 갈린다. */-->
+                    <!-- 그룹 표준 정의서 알림은 개요 다음 행동 칸으로 옮겼다(S22-3 SD-167). -->
+
+                    <!--/* U3-5-a — 이미 든 스냅샷이 이 서버의 하드웨어와 맞지 않을 때의 경고. 소급 무효화는 하지 않는다.
+                           개시(start)는 이 경고와 무관하게 통과한다 — 그래서 문구가 "진행할 수 없습니다" 가 아니라
+                           "개시하면 실행 단계에서 실패합니다" 다(화면이 사실과 다른 말을 하지 않게 한다). */-->
+                    <div th:if="${phaseRail.hardwareMismatchReason != null}" class="n-alert n-alert-danger" role="alert">
+                        <b>이대로 개시하면 실행 단계에서 실패합니다.</b>
+                        <div class="n-block-gap-sm" th:text="${phaseRail.hardwareMismatchReason}">
+                            본 게스트 서버의 메인보드(X11SPM)와 정의서의 메인보드(MS03-CE0)가 호환되지 않습니다.</div>
+                        <div class="n-section-hint n-block-gap-sm">
+                            개시는 막지 않습니다. 이 서버에 맞는 정의서로 재할당한 뒤 개시해야 합니다.
+                        </div>
+                    </div>
+
+                    <!-- 현재 할당(있을 때) — 미개시면 재할당 폼 개방, 개시됐으면 disabled + tooltip(UI 1차 차단, DA4). -->
+                    <div th:if="${phaseRail.assigned}">
+                        <table class="n-detail-table">
+                            <tbody>
+                            <tr>
+                                <th>할당된 정의서</th>
+                                <td>
+                                    <strong th:text="${phaseRail.definitionName}">web-standard</strong>
+                                    <span class="n-badge n-meta" th:classappend="${phaseRail.badgeClass}"
+                                          th:text="${phaseRail.state.description}">개시 전</span>
+                                </td>
+                            </tr>
+                            </tbody>
+                        </table>
+
+                        <!--/* 재할당(미개시 활성) — reassignBlockReason == null 이면 개방. 고르는 일은 모달이 맡는다(U3-5-b). */-->
+                        <div class="n-block-gap" th:if="${phaseRail.reassignBlockReason == null}">
+                            <p th:unless="${assignmentForm.hasSelectable}" class="n-detail-empty">
+                                재할당할 수 있는 세팅 정의서가 없습니다.
+                                <span th:if="${!#lists.isEmpty(assignmentForm.options)}">
+                                    등록된 정의서는 있으나 이 서버의 하드웨어와 맞지 않습니다.</span>
+                            </p>
+                            <div th:if="${assignmentForm.hasSelectable}">
+                                <button type="button" class="n-btn n-btn-primary" id="openReassignPicker"
+                                        data-picker-title="다른 정의서로 재할당"
+                                        data-picker-submit-label="재할당"
+                                        th:data-submit-url="@{/provisioning/server/{id}/assignment/reassign(id=${server.id})}">
+                                    다른 정의서로 재할당
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- 재할당 차단(개시된 활성) — disabled + 사유(reassignBlockReason SSOT = 서버 가드와 동일).
+                             사유는 감싸개가 버튼 아래 글자로 보인다. 버튼 곁에 이으면 좁은 폭에서 버튼 밑으로 꺾여 흐른다(R21-1 CP6 사용자 검토) -->
+                        <div class="n-block-gap" th:if="${phaseRail.reassignBlockReason != null}">
+                            <span class="n-btn-tooltip-wrap" th:data-tooltip="${phaseRail.reassignBlockReason}">
+                                <button type="button" class="n-btn n-btn-secondary" disabled>재할당(차단)</button>
                             </span>
-                            <span th:unless="${server.inventory.bmcIp != null or server.inventory.bmcMac != null}"
-                                  class="n-muted">— (진단 단계에서 수집 · BMC 미검출 시 비어 있음)</span>
-                        </td>
-                    </tr>
-                    <tr>
-                        <th>CPU</th>
-                        <td>
-                            <span th:if="${server.inventory.hardwareSpec != null and server.inventory.hardwareSpec.cpu != null}"
-                                  th:text="${(server.inventory.hardwareSpec.cpu.manufacturer != null ? server.inventory.hardwareSpec.cpu.manufacturer + ' ' : '') + (server.inventory.hardwareSpec.cpu.model != null ? server.inventory.hardwareSpec.cpu.model : '')}">Intel Xeon Gold 6338</span>
-                            <span th:unless="${server.inventory.hardwareSpec != null and server.inventory.hardwareSpec.cpu != null}"
-                                  class="n-muted">— (진단 단계에서 수집)</span>
-                        </td>
-                    </tr>
-                    <tr>
-                        <th>수집 단계</th>
-                        <td>
-                            <span class="n-badge n-badge-blue" th:text="${server.inventory.discoveryStage.description}">iPXE 등록</span>
-                        </td>
-                    </tr>
-                    </tbody>
-                </table>
+                        </div>
+                    </div>
 
-                <!-- 메모리 — DIMM 슬롯별 1행 (몇 개 꽂혔는지 = 행 수) -->
-                <th:block th:if="${server.inventory != null and server.inventory.hardwareSpec != null}">
-                    <table th:if="${not #lists.isEmpty(server.inventory.hardwareSpec.memoryModules)}" class="n-table" style="margin-top: 16px;">
-                        <thead>
-                        <tr><th colspan="3">메모리 (DIMM <span th:text="${#lists.size(server.inventory.hardwareSpec.memoryModules)}">8</span>개)</th></tr>
-                        <tr><th>슬롯</th><th>제조사</th><th>용량</th></tr>
-                        </thead>
-                        <tbody>
-                        <tr th:each="m : ${server.inventory.hardwareSpec.memoryModules}">
-                            <td><code class="n-mono" th:text="${m.slot != null} ? ${m.slot} : '—'">DIMM_A1</code></td>
-                            <td th:text="${m.manufacturer != null} ? ${m.manufacturer} : '—'">Samsung</td>
-                            <td th:text="${m.size != null} ? ${m.size} : '—'">32 GB</td>
-                        </tr>
-                        </tbody>
-                    </table>
-
-                    <!-- 디스크 — SSD/HDD + 전송(SAS/SATA/NVMe). RAID 카드 뒤 물리 디스크는 OS 불가시(OPEN-1 확장 예정) -->
-                    <table th:if="${not #lists.isEmpty(server.inventory.hardwareSpec.disks)}" class="n-table" style="margin-top: 16px;">
-                        <thead>
-                        <tr><th colspan="4">디스크 (OS 가시분 — RAID 카드 뒤 물리 디스크는 별도)</th></tr>
-                        <tr><th>장치</th><th>종류</th><th>전송</th><th>용량</th></tr>
-                        </thead>
-                        <tbody>
-                        <tr th:each="d : ${server.inventory.hardwareSpec.disks}">
-                            <td><code class="n-mono" th:text="${d.device}">nvme0n1</code></td>
-                            <td th:text="${d.type != null} ? ${d.type} : '—'">SSD</td>
-                            <td th:text="${d.transport != null} ? ${d.transport} : '—'">NVME</td>
-                            <td th:text="${d.size != null} ? ${d.size} : '—'">1.9T</td>
-                        </tr>
-                        </tbody>
-                    </table>
-
-                    <!-- PCIe 슬롯 — RAID·LAN·10G(UTP/SFP+)·FC(16/32Gb)·GPU. 미분류(ETC)도 원문 유지 -->
-                    <table th:if="${not #lists.isEmpty(server.inventory.hardwareSpec.pcieDevices)}" class="n-table" style="margin-top: 16px;">
-                        <thead>
-                        <tr><th colspan="4">PCIe 슬롯 장착물</th></tr>
-                        <tr><th>슬롯</th><th>종류</th><th>제조사</th><th>모델</th></tr>
-                        </thead>
-                        <tbody>
-                        <tr th:each="pc : ${server.inventory.hardwareSpec.pcieDevices}">
-                            <td><code class="n-mono" th:text="${pc.slot != null} ? ${pc.slot} : '—'">01:00.0</code></td>
-                            <td><span class="n-badge n-badge-gray" th:text="${pc.kind != null} ? ${pc.kind} : 'ETC'">RAID</span></td>
-                            <td th:text="${pc.vendor != null} ? ${pc.vendor} : '—'">Broadcom</td>
-                            <td th:text="${pc.model != null} ? ${pc.model} : '—'">MegaRAID 9560-8i</td>
-                        </tr>
-                        </tbody>
-                    </table>
-                </th:block>
-
-                <p th:unless="${server.inventory != null}" class="n-detail-empty">인벤토리 정보가 아직 없습니다.</p>
+                    <!-- 할당(미할당일 때만) — XHR JSON 제출(server-assignment.js). -->
+                    <div th:unless="${phaseRail.assigned}">
+                        <!--/* U3-5-a — 회수된 서버는 어떤 정의서를 골라도 막히므로 폼 자체를 닫는다(DEC-D).
+                               사유 문자열은 GuestServer.assignBlockReason() 이 만든 것으로, direct POST 를 409 로 거절하는 서버 가드의 메시지와 같다. */-->
+                        <div th:if="${assignmentForm.blocked}" class="n-alert n-alert-warning" role="alert">
+                            <b th:text="${assignmentForm.serverBlockReason}">회수된 서버에는 세팅 정의서를 할당할 수 없습니다.</b>
+                            <div class="n-section-hint n-block-gap-sm" th:if="${server.decommissionedAt != null}">
+                                이 서버를 다시 프로비저닝하려면 물리 서버를 PXE 로 재등록해야 합니다.
+                            </div>
+                        </div>
+                        <p th:if="${!assignmentForm.blocked and #lists.isEmpty(assignmentForm.options)}" class="n-detail-empty">
+                            등록된 세팅 정의서가 없습니다. 먼저 정의서를 작성해야 합니다.
+                        </p>
+                        <!--/* E3-3 CP5 F-2 — 잠긴 사유는 정의서마다 다르고 picker 의 잠김 행이 정확한 문장을 들고 있으므로,
+                               요약은 중립으로 두고 버튼은 항상 열어 그 문장에 닿게 한다. */-->
+                        <p th:if="${!assignmentForm.blocked and !#lists.isEmpty(assignmentForm.options) and !assignmentForm.hasSelectable}"
+                           class="n-detail-empty">
+                            지금은 이 서버에 할당할 수 있는 세팅 정의서가 없습니다. 잠긴 사유는 정의서 목록에서 확인할 수 있습니다.
+                        </p>
+                        <div th:if="${!assignmentForm.blocked and !#lists.isEmpty(assignmentForm.options)}">
+                            <button type="button" class="n-btn n-btn-primary" id="openAssignPicker"
+                                    data-picker-title="세팅 정의서 할당"
+                                    data-picker-submit-label="이 서버에 할당"
+                                    th:data-submit-url="@{/provisioning/server/{id}/assignment(id=${server.id})}">
+                                정의서 할당
+                            </button>
+                        </div>
+                    </div>
+                </div>
             </div>
+        </div>
+
+        <!-- 단계 패널 (S21-1) — 단계마다 계획 · 집행 · 결과 · 세부 단계. 실시간 교체되며 <details> 열림은 id 로 보존된다. -->
+        <div class="n-detail-section" data-live="phases">
+            <div class="n-section-title">단계</div>
+            <div class="n-section-hint"></div>
+
+            <details th:each="entry, it : ${phaseRail.entries}"
+                     th:id="|phase-${entry.phase.name()}|"
+                     class="n-card n-phase-panel"
+                     th:classappend="|is-${#strings.toLowerCase(entry.runState.name())}|"
+                     th:open="${entry.expanded()}"
+                     th:with="phaseName=${entry.phase.name()},
+                              hasBody=${(phaseName == 'DIAGNOSE_LINUX' and server.inventory != null)
+                                        or (phaseName == 'FIRMWARE_UPDATING' and ((server.firmwarePlan != null and entry.runState.name() != 'DONE') or server.firmwareFlash != null))
+                                        or (phaseName == 'FIRMWARE_SETTING' and server.firmwareSetting != null)
+                                        or (phaseName == 'RAID_CONFIGURATION' and (server.raidPlan != null or !#lists.isEmpty(server.raidVolumes)))
+                                        or (phaseName == 'OS_INSTALLING' and server.osInstall != null)
+                                        or (phaseName == 'OS_SETTING' and osSetting != null)}">
+                <summary class="n-card-head n-phase-head">
+                    <div class="n-card-head-group">
+                        <span class="n-phase-chevron" aria-hidden="true"></span>
+                        <span class="n-step-no" th:text="${entry.runState.name() == 'DONE'} ? '✓' : ${it.count}">1</span>
+                        <span class="n-phase-head-name" th:text="${entry.description}">부트스트래핑</span>
+                        <th:block th:switch="${entry.runState.name()}">
+                            <span th:case="'DONE'" class="n-badge n-badge-teal">완료</span>
+                            <span th:case="'CURRENT'" class="n-badge n-badge-blue">현재</span>
+                            <span th:case="'FAILED'" class="n-badge n-badge-red">실패</span>
+                            <span th:case="'STOPPED'" class="n-badge n-badge-gray">중단</span>
+                            <span th:case="*" class="n-badge n-badge-gray">예정</span>
+                        </th:block>
+                    </div>
+                    <!-- 머리의 시각은 상태와 같은 말을 해야 한다(CP5 O-2 · O-3): 현재 단계는 마지막 원장 행이 닫혀 있어도 '진행 중',
+                         원장 행이 없는 완료 단계는 '기록 없음' 이 아니라 '원장 행 없음'(밟았지만 적힌 것이 없다), 예정은 비운다. -->
+                    <span class="n-phase-time"
+                          th:with="startText=${entry.startedAt != null ? #temporals.format(entry.startedAt, 'yyyy-MM-dd HH:mm:ss') : null},
+                                   endText=${entry.finishedAt != null ? #temporals.format(entry.finishedAt, 'HH:mm:ss') : null},
+                                   state=${entry.runState.name()}"
+                          th:text="${startText != null}
+                                   ? (${state == 'CURRENT'} ? |${startText} → 진행 중|
+                                      : (${state == 'STOPPED'} ? |${startText} → 회수로 중단|
+                                         : |${startText} → ${endText != null ? endText : '-'}|))
+                                   : (${state == 'DONE'} ? '기록 누락'
+                                      : (${state == 'STOPPED'} ? '미진행'
+                                         : (${state == 'PENDING'} ? '' : '미기록')))">미기록</span>
+                </summary>
+                <div class="n-card-body">
+                    <!-- S22-3 패널 상단 경보 — 실패한 단계 패널의 맨 위에 사유와 다음 행동을 한 판으로. -->
+                    <!-- OS 설치 패널은 OS 설치 원장이 실패를 적었으면(패널 상태와 별개로) 그 안내를 띄운다. -->
+                    <!-- th:if 가 th:with 보다 먼저 평가되므로 변수는 바깥 블록에서 정한다. -->
+                    <th:block th:with="osFailed=${phaseName == 'OS_INSTALLING' and server.osInstall != null and server.osInstall.failedReason != null},
+                                       panelFailed=${entry.runState.name() == 'FAILED'}">
+                    <div th:if="${panelFailed or osFailed}" class="n-alert n-alert-danger" role="alert">
+                        <strong th:text="${server.progress != null and server.progress.failedStepCode != null}
+                                         ? |${server.progress.failedStepCode.description} 실패|
+                                         : (${panelFailed} ? '운영자가 실패 처리했습니다' : |${entry.description} 실패|)">OS 설치 실패</strong>
+                        <!-- 계열이 화면 문구를 남긴 실패는 원장 사유와 같은 문장이라 아래 한 줄만 둔다(b-4-2 CP5 F-1). -->
+                        <div class="n-block-gap-sm" th:if="${panelFailed and server.failedStepNote() != null and !(osFailed and server.osInstall.failedMessage != null)}" th:text="${server.failedStepNote()}">사유</div>
+                        <!-- 사유가 원장에 문구를 남긴 실패면 그 문구, 아니면 사유 상수가 준 메시지 키의 문구. -->
+                        <div class="n-block-gap-sm" th:if="${osFailed}"
+                              th:text="${server.osInstall.failedMessage != null} ? ${server.osInstall.failedMessage}
+                                       : #{${server.osInstall.failedMessageKey()}}">원인을 확인한 뒤 재시도해야 합니다.</div>
+                    </div>
+                    </th:block>
+                    <th:block th:switch="${phaseName}">
+
+                        <!-- 진단 리눅스 — 수집 결과는 하드웨어 탭이 원본이다 -->
+                        <th:block th:case="'DIAGNOSE_LINUX'">
+                            <th:block th:if="${server.inventory != null}">
+                                <div class="n-section">수집 결과</div>
+                                <p class="n-hint n-flush">
+                                    <span class="n-badge n-badge-blue" th:text="${server.inventory.discoveryStage.description}">진단 정보 보강</span>
+                                    <span th:unless="${server.inventory.discoveryStage.name() == 'IPXE_REGISTERED'}">수집한 값은 <a href="#hardware">하드웨어 탭</a>에 있습니다.</span>
+                                </p>
+                            </th:block>
+                        </th:block>
+
+                        <!-- 펌웨어 업데이트 — 계획(E2-1-b) · 집행(E2-2 · E2-4) -->
+                        <th:block th:case="'FIRMWARE_UPDATING'">
+                            <!-- 저장된 값이 아니라 조회 시점의 판정이라, 자원이 되살아나면 새로고침만으로 내용이 바뀐다. -->
+                            <!-- 단계를 마친 뒤에는 그리지 않는다. 계획은 앞으로 구울 것이고, 구운 것은 아래 집행 줄이 말한다. -->
+                            <th:block th:if="${server.firmwarePlan != null and entry.runState.name() != 'DONE'}">
+                                <div class="n-section" th:text="#{provisioning.firmware.plan.title}">펌웨어 갱신 계획</div>
+                                <ul class="n-firmware-axes">
+                                    <li th:classappend="${server.firmwarePlan.bios.selected} ? 'is-selected' : 'is-blocked-or-skipped'"
+                                        th:text="${server.firmwarePlan.bios.message}">BIOS F27 적용 예정</li>
+                                    <li th:classappend="${server.firmwarePlan.bmc.selected} ? 'is-selected' : 'is-blocked-or-skipped'"
+                                        th:text="${server.firmwarePlan.bmc.message}">BMC 13.06.26 적용 예정</li>
+                                </ul>
+                                <!-- 자원 결손 대기 안내는 경보 띠로 옮겼다(S22-3 SD-198 ~ 200). -->
+                            </th:block>
+                            <th:block th:if="${server.firmwareFlash != null}">
+                                <div class="n-section" th:text="#{provisioning.firmware.flash.title}">펌웨어 집행</div>
+                                <!-- 축마다 한 줄 — 한 축이 실패해도 다른 축이 어떻게 됐는지가 그대로 읽힌다(E2-2 D-2). -->
+                                <ul class="n-firmware-axes">
+                                    <li th:each="axis : ${server.firmwareFlash.axes}"
+                                        th:classappend="${axis.state.name() == 'SUCCEEDED'} ? 'is-selected'
+                                                      : (${axis.state.name() == 'RUNNING'} ? 'is-running'
+                                                      : (${axis.state.name() == 'FAILED'} ? 'is-failed' : ''))">
+                                        <span th:text="${axis.label}">BIOS</span>
+                                        <span th:if="${axis.targetVersion != null}" th:text="${axis.targetVersion}">F29</span>
+                                        <span class="n-firmware-state" th:text="${axis.state.label}">굽는 중</span>
+                                        <!-- 굽는 동안의 BMC 진행률(2026-09-17) — 인메모리 게시판 값이라 없으면 그리지 않는다. -->
+                                        <progress th:if="${axis.progressPercent != null}" class="n-flash-progress"
+                                                  th:value="${axis.progressPercent}" max="100">37%</progress>
+                                        <span th:if="${axis.progressPercent != null}" class="n-flash-percent"
+                                              th:text="|${axis.progressPercent}%|">37%</span>
+                                        <span th:if="${axis.detail != null}" class="n-firmware-detail" th:text="${axis.detail}"></span>
+                                    </li>
+                                </ul>
+                                <!-- E2-4 R3 — 구간 문구(§3 진리표) · 잔여 분 · 워커 하트비트. 기점 · 시한은 엔진과 같은 식(D-3). -->
+                                <p th:if="${server.firmwareFlash.stageText != null}" class="n-firmware-hold">
+                                    <span th:text="${server.firmwareFlash.stageText}">전원을 곧 켭니다</span>
+                                    <span th:if="${server.firmwareFlash.stageRemainingMinutes != null and server.firmwareFlash.stageRemainingMinutes > 0}"
+                                          th:text="|(잔여 ${server.firmwareFlash.stageRemainingMinutes}분)|">(잔여 12분)</span>
+                                </p>
+                                <div th:if="${server.firmwareFlash.poweredOff}" class="n-alert n-alert-warning"
+                                     th:text="#{provisioning.firmware.flash.powered-off}">펌웨어 업데이트가 끝나지 않은 채 서버가 꺼져 있고, 자동으로 켜지지 않습니다.</div>
+                            </th:block>
+                        </th:block>
+
+                        <!-- 펌웨어 설정 — 원장 meta 의 투영(E2-4 R1) · BMC 호출 0(D-6) -->
+                        <th:block th:case="'FIRMWARE_SETTING'">
+                            <th:block th:if="${server.firmwareSetting != null}">
+                                <div class="n-section" th:text="#{provisioning.firmware.setting.title}">펌웨어 설정 적용</div>
+                                <ul class="n-firmware-axes">
+                                    <li th:each="axis : ${server.firmwareSetting.axes}"
+                                        th:classappend="${axis.state.name() == 'SUCCEEDED'} ? 'is-selected'
+                                                      : (${axis.state.name() == 'RUNNING'} ? 'is-running'
+                                                      : (${axis.state.name() == 'FAILED'} ? 'is-failed' : ''))">
+                                        <span th:text="${axis.label}">BIOS</span>
+                                        <!-- RUNNING 라벨만 설정 문맥으로 바꾼다(CP5 드리프트 — 굽는 것이 없는 단계에 "굽는 중" 은 오독) -->
+                                        <span class="n-firmware-state"
+                                              th:text="${axis.state.name() == 'RUNNING'} ? '적용 중' : ${axis.state.label}">적용 중</span>
+                                        <span th:if="${axis.itemsProgress != null}" th:text="${axis.itemsProgress}">2/4 적용</span>
+                                        <span th:if="${axis.stageText != null}" class="n-firmware-detail">
+                                            <span th:text="${axis.stageText}">재부팅 뒤 복귀를 기다리는 중</span>
+                                            <span th:if="${axis.stageRemainingMinutes != null and axis.stageRemainingMinutes > 0}"
+                                                  th:text="|(잔여 ${axis.stageRemainingMinutes}분)|">(잔여 12분)</span>
+                                        </span>
+                                        <span th:if="${axis.note != null}" class="n-firmware-detail" th:text="${axis.note}"></span>
+                                    </li>
+                                </ul>
+                                <p th:if="${server.firmwareSetting.waitingReason != null}" class="n-firmware-hold"
+                                   th:text="${server.firmwareSetting.waitingReason}">BMC 신원을 확인하는 중입니다.</p>
+                            </th:block>
+                        </th:block>
+
+                        <!-- RAID 구성 — 계획(E3.5-2 · 저장 없는 미리보기) · 결과(E3.5-4 · raid_volume 실물) -->
+                        <th:block th:case="'RAID_CONFIGURATION'">
+                            <th:block th:if="${server.raidPlan != null}" th:with="rp=${server.raidPlan}">
+                                <div class="n-section">계획</div>
+                                <!-- 카드 대조 예고(E3.5-5-a D5) — 집행 대조(RaidCardMatch.judge)와 같은 판정을 개시 전에 보인다.
+                                     세 등급이 세 시각으로(CP5 F-3 · O-1): 일치 = 안내 · 대조 불가 = 주의 배너 · 불일치 · 미감지 = 위험 배너. -->
+                                <th:block th:if="${rp.cardCheck != null}" th:with="cc=${rp.cardCheck}">
+                                    <div th:if="${cc.verdict.name() == 'MATCH'}" class="n-hint"
+                                         th:text="#{execution.raid-card-check.match(${cc.cardModelName}, ${cc.specifiedSubsystem}, ${cc.observedSubsystem})}">일치</div>
+                                    <div th:if="${cc.verdict.name() == 'MISMATCH'}" class="n-alert n-alert-warning">
+                                        <span th:text="#{execution.raid-card-check.mismatch(${cc.cardModelName}, ${cc.specifiedSubsystem}, ${cc.observedSubsystem})}">불일치</span>
+                                        <a class="n-meta" th:if="${cc.raidCardId != null}" th:href="@{/management/raidcard(selectId=${cc.raidCardId})}">카드 자원 열기</a>
+                                    </div>
+                                    <div th:if="${cc.verdict.name() == 'NOT_DETECTED'}" class="n-alert n-alert-warning">
+                                        <span th:text="#{execution.raid-card-check.not-detected(${cc.cardModelName}, ${cc.specifiedSubsystem}, ${cc.observedSubsystem})}">미감지</span>
+                                        <a class="n-meta" th:if="${cc.raidCardId != null}" th:href="@{/management/raidcard(selectId=${cc.raidCardId})}">카드 자원 열기</a>
+                                    </div>
+                                    <div th:if="${cc.verdict.name() == 'UNVERIFIABLE' and entry.runState.name() != 'DONE'}" class="n-hint">
+                                        <span th:text="#{execution.raid-card-check.unverifiable(${cc.cardModelName}, ${cc.specifiedSubsystem}, ${cc.observedSubsystem})}">대조 불가</span>
+                                        <a class="n-meta" th:if="${cc.raidCardId != null}" th:href="@{/management/raidcard(selectId=${cc.raidCardId})}">카드 자원에서 확정</a>
+                                    </div>
+                                </th:block>
+                                <div th:each="b, bit : ${rp.branches}" class="n-raid-branch">
+                                    <div class="n-strong n-lead" th:if="${rp.policyUndecided}"
+                                         th:text="${b.label}">파괴 시</div>
+                                    <!-- S22-3 — 계획 거절은 단계에 들어서는 순간 대기로 빠뜨리는 사유라 판으로 보인다(내부 코드는 뺐다). -->
+                                    <div th:if="${b.rejectionCode != null}" class="n-alert n-alert-warning">
+                                        <strong>이 정의서로는 RAID 를 구성할 수 없습니다</strong>
+                                        <div class="n-block-gap-sm" th:text="${b.rejectionDetail}">사유</div></div>
+                                    <th:block th:if="${b.rejectionCode == null}">
+                                        <p th:if="${b.deleteExistingFirst}" class="n-hint n-hint-warn">카드의 기존 볼륨을 모두 지운 뒤 다시 구성합니다</p>
+                                        <p th:if="${b.osAbsenceReason != null}" class="n-hint n-hint-warn" th:text="${b.osAbsenceReason}">OS 영역 미지정 사유</p>
+                                        <div class="n-table-scroll" th:if="${not #lists.isEmpty(b.volumes)}">
+                                            <table class="n-table">
+                                                <thead>
+                                                <tr><th colspan="5">계획 볼륨</th></tr>
+                                                <tr><th>이름</th><th>레벨</th><th>멤버 슬롯</th><th>유효 용량</th><th>역할</th></tr>
+                                                </thead>
+                                                <tbody>
+                                                <tr th:each="v : ${b.volumes}">
+                                                    <td><code class="n-mono" th:text="${v.name}">spvR1V1</code></td>
+                                                    <td th:text="${v.level}">RAID1</td>
+                                                    <td><code class="n-mono" th:text="${v.members}">252:0, 252:1</code></td>
+                                                    <td th:text="${v.capacity}">479.6 GB</td>
+                                                    <td>
+                                                        <span th:if="${v.role.name() == 'OS'}" class="n-badge n-badge-green"
+                                                              th:text="${v.role.displayName}">OS 영역</span>
+                                                        <span th:unless="${v.role.name() == 'OS'}" th:text="${v.role.displayName}">Data 영역</span>
+                                                    </td>
+                                                </tr>
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                        <div class="n-table-scroll n-block-gap" th:if="${not #lists.isEmpty(b.passthroughs)}">
+                                            <table class="n-table">
+                                                <thead>
+                                                <tr><th colspan="3">단독 디스크 보장(RAID 미구성)</th></tr>
+                                                <tr><th>슬롯</th><th>용량</th><th>역할</th></tr>
+                                                </thead>
+                                                <tbody>
+                                                <tr th:each="p : ${b.passthroughs}">
+                                                    <td><code class="n-mono" th:text="${p.slot}">252:4</code></td>
+                                                    <td th:text="${p.capacity}">479.6 GB</td>
+                                                    <td>
+                                                        <span th:if="${p.role.name() == 'OS'}" class="n-badge n-badge-green"
+                                                              th:text="${p.role.displayName}">OS 영역</span>
+                                                        <span th:unless="${p.role.name() == 'OS'}" th:text="${p.role.displayName}">Data 영역</span>
+                                                    </td>
+                                                </tr>
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                        <p th:if="${#lists.isEmpty(b.volumes) and #lists.isEmpty(b.passthroughs)}" class="n-muted">
+                                            만들 볼륨이 없습니다. 디스크 묶음 규칙이 없거나 어느 규칙에도 맞는 디스크가 없습니다.</p>
+                                        <div class="n-table-scroll n-block-gap" th:if="${not #lists.isEmpty(b.ruleOutcomes)}">
+                                            <table class="n-table">
+                                                <thead>
+                                                <tr><th colspan="5">규칙 소비</th></tr>
+                                                <tr><th>#</th><th>규칙</th><th>매칭</th><th>소비</th><th>볼륨</th></tr>
+                                                </thead>
+                                                <tbody>
+                                                <tr th:each="r : ${b.ruleOutcomes}">
+                                                    <td th:text="${r.ruleNo}">1</td>
+                                                    <td th:text="${r.label}">RAID1, SSD, SATA, 480 GB, 2개</td>
+                                                    <td th:text="${r.matchedDisks} + '대'">2대</td>
+                                                    <td>
+                                                        <span th:if="${r.consumedNothing}" class="n-badge n-badge-orange">소비 0</span>
+                                                        <span th:unless="${r.consumedNothing}" th:text="${r.consumedDisks} + '대'">2대</span>
+                                                    </td>
+                                                    <td th:text="${r.volumeCount} + '개'">1개</td>
+                                                </tr>
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                        <div class="n-table-scroll n-block-gap" th:if="${not #lists.isEmpty(b.unassigned)}">
+                                            <table class="n-table">
+                                                <thead>
+                                                <tr><th colspan="3">미배정 디스크 (그대로 둠)</th></tr>
+                                                <tr><th>슬롯</th><th>용량</th><th>사유</th></tr>
+                                                </thead>
+                                                <tbody>
+                                                <tr th:each="u : ${b.unassigned}">
+                                                    <td><code class="n-mono" th:text="${u.slot}">252:7</code></td>
+                                                    <td th:text="${u.size != null} ? ${u.size} : '-'">446.625 GB</td>
+                                                    <td class="n-muted" th:text="${u.reason}">어느 규칙의 조건에도 맞지 않습니다</td>
+                                                </tr>
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </th:block>
+                                </div>
+                            </th:block>
+                            <th:block th:if="${not #lists.isEmpty(server.raidVolumes)}">
+                                <div class="n-section">결과</div>
+                                <div class="n-table-scroll">
+                                    <table class="n-table">
+                                        <thead>
+                                        <tr><th>이름</th><th>레벨</th><th>멤버 슬롯</th><th>유효 용량</th><th>역할</th><th>상태</th><th>WWN</th></tr>
+                                        </thead>
+                                        <tbody>
+                                        <tr th:each="v : ${server.raidVolumes}">
+                                            <td><code class="n-mono" th:text="${v.name}">spvR1V1</code></td>
+                                            <td th:text="${v.level}">RAID1</td>
+                                            <td><code class="n-mono" th:text="${v.members}">252:0, 252:1</code></td>
+                                            <td th:text="${v.capacity}">479.6 GB</td>
+                                            <td>
+                                                <span th:if="${v.role.name() == 'OS'}" class="n-badge n-badge-green"
+                                                      th:text="${v.role.displayName}">OS 영역</span>
+                                                <span th:unless="${v.role.name() == 'OS'}" th:text="${v.role.displayName}">Data 영역</span>
+                                            </td>
+                                            <td th:text="${v.state != null} ? ${v.state} : '-'">Optl</td>
+                                            <td><code class="n-mono" th:text="${v.wwn != null} ? ${v.wwn} : '-'">600605b0…</code></td>
+                                        </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </th:block>
+                            <p th:if="${server.raidPlan == null and #lists.isEmpty(server.raidVolumes)}" class="n-phase-empty">
+                                RAID 계획이 아직 없습니다. 진단에서 RAID 카드 정보를 모으면 계획이 보입니다.</p>
+                        </th:block>
+
+                        <!-- OS 설치 — Windows 설치(E4-1-a-3 · E4-1-a-4 · E4-1-a-6 · R15-2). 준비도는 조회 시점 재판정, 진행은 원장 행의 투영.
+                             축 목록(글자 나열) 대신 2 열 표로 — 라벨 · 상태 배지 · 부연이 한 행에 서서 훑어 읽힌다(S21-1 검수). 문구는 종전 키 그대로. -->
+                        <th:block th:case="'OS_INSTALLING'">
+                            <!-- OS 설치 — 카드 계열 내용이 밝힌 조각을 그린다(E4-1-b-4-2). th:replace 가 th:if 보다 먼저 평가되므로 조건은 바깥에 둔다. -->
+                            <th:block th:if="${server.osInstall != null}">
+                                <th:block th:replace="~{fragments/provisioning/os-install :: __${server.osInstall.detail.fragment()}__(${server.osInstall})}"></th:block>
+                            </th:block>
+                        </th:block>
+
+                        <!-- OS 설정 — 첫 부팅 보고 한 번의 판정(E4-1-b-7). 판정 전이면 그리지 않는다. -->
+                        <th:block th:case="'OS_SETTING'">
+                            <th:block th:if="${osSetting != null}">
+                                <th:block th:replace="~{fragments/provisioning/os-setting :: panel(${osSetting})}"></th:block>
+                            </th:block>
+                        </th:block>
+                        <th:block th:case="*"></th:block>
+                    </th:block>
+
+                    <!-- 세부 단계 — 이 단계의 원장 행(append-only · 시작 시각 순). 사유는 원장 meta 의 detail 우선(E2-4 R5). -->
+                    <th:block th:unless="${#lists.isEmpty(entry.steps)}">
+                        <div class="n-section">세부 단계</div>
+                        <div class="n-table-scroll">
+                            <table class="n-table n-steps-table">
+                                <thead>
+                                <tr><th>Step</th><th>상태</th><th>사유</th><th>시작</th><th>종료</th></tr>
+                                </thead>
+                                <tbody>
+                                <tr th:each="step : ${entry.steps}">
+                                    <td th:text="${step.step != null} ? ${step.step.description} : '-'">네트워크 주소 할당</td>
+                                    <td><span th:replace="~{fragments/provisioning/server-badges :: stepStatusBadge(${step.status})}"></span></td>
+                                    <td class="n-muted n-ledger-note" th:text="${step.note != null} ? ${step.note} : '-'" th:title="${step.note}">-</td>
+                                    <td th:text="${step.startedAt != null} ? ${#temporals.format(step.startedAt, 'yyyy-MM-dd HH:mm:ss')} : '-'">-</td>
+                                    <td th:text="${step.finishedAt != null} ? ${#temporals.format(step.finishedAt, 'yyyy-MM-dd HH:mm:ss')} : '-'">-</td>
+                                </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </th:block>
+                    <p th:if="${#lists.isEmpty(entry.steps) and !hasBody}" class="n-phase-empty"
+                       th:text="${entry.runState.name() == 'STOPPED'} ? '회수로 중단되어 이 단계는 진행하지 않습니다.' : '예정 단계입니다.'">예정 단계입니다.</p>
+                </div>
+            </details>
+
+            <!-- 미할당 — 이후 단계는 정의서가 정한다(회수된 서버는 더 정해질 것이 없다) -->
+            <div th:if="${!phaseRail.assigned and server.decommissionedAt == null}" class="n-card n-phase-panel is-pending">
+                <div class="n-card-head">
+                    <div class="n-card-head-group">
+                        <span class="n-step-no is-ghost">?</span>
+                        <span class="n-phase-head-name">이후 단계</span>
+                        <span class="n-badge n-badge-orange">미할당</span>
+                    </div>
+                </div>
+                <div class="n-card-body"><p class="n-phase-empty">정의서를 할당하면 이 서버가 밟을 단계가 여기에 정해집니다.</p></div>
+            </div>
+
+            <!-- 전체 이력 (append-only · 시간순) — 단계 패널이 나눠 보이는 것을 한 표로 -->
+            <details class="n-block-gap" id="phase-ledger-all" th:unless="${#lists.isEmpty(server.steps)}">
+                <summary class="n-hint">전체 이력(시간순)</summary>
+                <div class="n-card n-block-gap-sm">
+                    <div class="n-card-body">
+                        <table class="n-table n-steps-table">
+                            <thead>
+                            <tr><th>Phase</th><th>Step</th><th>상태</th><th>사유</th><th>시작</th><th>종료</th></tr>
+                            </thead>
+                            <tbody>
+                            <tr th:each="step : ${server.steps}">
+                                <td th:text="${step.phase != null} ? ${step.phase.description} : '-'">부트스트래핑</td>
+                                <td th:text="${step.step != null} ? ${step.step.description} : '-'">네트워크 주소 할당</td>
+                                <td><span th:replace="~{fragments/provisioning/server-badges :: stepStatusBadge(${step.status})}"></span></td>
+                                <td class="n-muted n-ledger-note" th:text="${step.note != null} ? ${step.note} : '-'" th:title="${step.note}">-</td>
+                                <td th:text="${step.startedAt != null} ? ${#temporals.format(step.startedAt, 'yyyy-MM-dd HH:mm:ss')} : '-'">-</td>
+                                <td th:text="${step.finishedAt != null} ? ${#temporals.format(step.finishedAt, 'yyyy-MM-dd HH:mm:ss')} : '-'">-</td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </details>
+            <p th:if="${#lists.isEmpty(server.steps)}" class="n-detail-empty n-block-gap">기록이 없습니다.</p>
         </div>
     </div>
 
-    <!-- 호스트 NIC (읽기 전용) -->
-    <div class="n-detail-section" data-live="nics">
-        <div class="n-section-title">호스트 NIC</div>
-        <div class="n-card">
-            <div class="n-card-body">
-                <table th:if="${not #lists.isEmpty(server.nics)}" class="n-table">
-                    <thead>
-                    <tr>
-                        <th>MAC</th>
-                        <th>IP</th>
-                        <th>IP 출처</th>
-                        <th>호스트네임</th>
-                        <th>Primary</th>
-                        <th>Bond 그룹</th>
-                        <th>바인딩 시각</th>
-                    </tr>
-                    </thead>
-                    <tbody>
-                    <tr th:each="nic : ${server.nics}">
-                        <td><code class="n-mono" th:text="${nic.macAddress.value}">00:11:22:33:44:55</code></td>
-                        <td><code class="n-mono" th:text="${nic.ipAddress != null} ? ${nic.ipAddress.value} : '—'">192.168.1.1</code></td>
-                        <td th:text="${nic.ipSource != null} ? ${nic.ipSource} : '—'">DHCP</td>
-                        <td th:text="${nic.hostname != null} ? ${nic.hostname} : '—'">—</td>
-                        <td>
-                            <span th:if="${nic.primary}" class="n-badge n-badge-green">Primary</span>
-                            <span th:unless="${nic.primary}" class="n-muted">—</span>
-                        </td>
-                        <td th:text="${nic.bondGroup != null} ? ${nic.bondGroup} : '—'">—</td>
-                        <td th:text="${nic.createdAt != null} ? ${#temporals.format(nic.createdAt, 'yyyy-MM-dd HH:mm:ss')} : '—'">2026-06-26 12:00:00</td>
-                    </tr>
-                    </tbody>
-                </table>
-                <p th:if="${#lists.isEmpty(server.nics)}" class="n-detail-empty">등록된 NIC 이 없습니다.</p>
+    <!-- ════════════════ 탭 4 · 관리 — 운영자 입력 · 전원 · 회수 · 삭제 ════════════════ -->
+    <div class="n-tab-panel" id="manage" th:classappend="${activeTabName == 'manage'} ? 'is-active'">
+        <!-- 인라인 수정 폼 (운영자 입력 4필드 — 모두 guest_server). 수정 가능 필드 4개 모두 한 테이블 → 단일 <form> 한 번의 저장으로 갱신. -->
+        <div class="n-detail-section n-flush">
+            <div class="n-section-title">기본 정보 (운영자 입력)</div>
+            <!-- DEC-11 (2026-07-12): 하드웨어 각인은 보류 — 사내 식별자는 운영자 입력 필드로만 관리한다. -->
+            <div class="n-section-hint"></div>
+            <form th:object="${updateForm}"
+                  th:action="@{/provisioning/server/{id}/edit(id=${server.id})}"
+                  method="post" novalidate
+                  data-native-submit="검증 실패 시 서버가 폼을 다시 렌더한다">
+                <div class="n-card">
+                    <div class="n-card-body">
+                        <table class="n-detail-table">
+                            <tbody>
+                            <tr>
+                                <th>이름</th>
+                                <td>
+                                    <input type="text" th:field="*{name}" class="n-input"
+                                           maxlength="128" placeholder="운영자 식별 이름 (미지정 가능)"
+                                           th:classappend="${#fields.hasErrors('name')} ? 'is-invalid'">
+                                    <div class="n-error" th:if="${#fields.hasErrors('name')}" th:errors="*{name}"></div>
+                                </td>
+                            </tr>
+                            <tr>
+                                <th>사내 모델명</th>
+                                <td>
+                                    <input type="text" th:field="*{modelName}" class="n-input"
+                                           maxlength="32" placeholder="예: RE2108"
+                                           th:classappend="${#fields.hasErrors('modelName')} ? 'is-invalid'">
+                                    <div class="n-error" th:if="${#fields.hasErrors('modelName')}" th:errors="*{modelName}"></div>
+                                </td>
+                            </tr>
+                            <tr>
+                                <th>사내 시리얼 번호</th>
+                                <td>
+                                    <input type="text" th:field="*{serialNumber}" class="n-input"
+                                           maxlength="32" placeholder="예: RE210826510512"
+                                           th:classappend="${#fields.hasErrors('serialNumber')} ? 'is-invalid'">
+                                    <div class="n-error" th:if="${#fields.hasErrors('serialNumber')}" th:errors="*{serialNumber}"></div>
+                                </td>
+                            </tr>
+                            <tr>
+                                <th>메모</th>
+                                <td>
+                                    <textarea th:field="*{memo}" class="n-textarea" rows="3"
+                                              maxlength="2000" placeholder="자유 메모 (선택)"
+                                              th:classappend="${#fields.hasErrors('memo')} ? 'is-invalid'"></textarea>
+                                    <div class="n-error" th:if="${#fields.hasErrors('memo')}" th:errors="*{memo}"></div>
+                                </td>
+                            </tr>
+                            <tr>
+                                <th>SMBIOS UUID</th>
+                                <td><code class="n-mono" th:text="${server.systemUuid}">uuid</code></td>
+                            </tr>
+                            <tr>
+                                <th>등록 시각</th>
+                                <td th:text="${server.createdAt != null} ? ${#temporals.format(server.createdAt, 'yyyy-MM-dd HH:mm:ss')} : '-'">2026-06-26 12:00:00</td>
+                            </tr>
+                            <tr>
+                                <th>수정 시각</th>
+                                <td th:text="${server.updatedAt != null} ? ${#temporals.format(server.updatedAt, 'yyyy-MM-dd HH:mm:ss')} : '-'">2026-06-26 12:00:00</td>
+                            </tr>
+                            </tbody>
+                        </table>
+                        <!-- 저장 액션 (4 필드 일괄 저장) — 자원 상세 6 곳과 같이 판 안(S21-1) -->
+                        <div class="n-form-actions">
+                            <a th:href="@{/provisioning/server/{id}(id=${server.id})} + '#manage'" class="n-btn n-btn-secondary">변경 취소</a>
+                            <button type="submit" class="n-btn n-btn-primary">변경 사항 저장</button>
+                        </div>
+                    </div>
+                </div>
+            </form>
+        </div>
+
+        <!-- 전원 제어 (E1.5) — BMC Redfish 단발 경로. 페이지 로드 시 BMC 를 조회하지 않는다(BMC 다운이 페이지를 느리게 하지 않게 — lazy XHR).
+             bmcIp 가 없으면 버튼 대신 이유 문구(UI 1 차 차단). 실시간 영역(HF15-7) — server-power.js 는 문서 위임. -->
+        <div class="n-detail-section" id="powerControlSection" data-live="power"
+             th:with="bmcDetected=${server.inventory != null and server.inventory.bmcIp != null}"
+             th:data-server-id="${server.id}"
+             th:data-bmc-detected="${bmcDetected}">
+            <div class="n-section-title">전원 제어</div>
+            <div class="n-card">
+                <div class="n-card-body">
+                    <div th:if="${bmcDetected}">
+                        <div class="n-power-status">
+                            <span class="n-label strong">전원 상태</span>
+                            <span class="n-badge n-badge-gray" id="powerStateBadge">미조회</span>
+                            <span class="n-hint" id="powerMessage"></span>
+                        </div>
+                        <!-- 회수됨(U6) · 펌웨어를 굽는 중(R13 후속)에는 상태 조회 외 전원 조작 전부 차단 —
+                             사유는 GuestServer.powerControlBlockReason 하나(서버 가드와 같은 SSOT). 버튼 넷의 사유는 아래 한 줄이 말한다(R21-1) -->
+                        <div class="n-power-actions">
+                            <button type="button" class="n-btn n-btn-sm" id="powerRefreshBtn">상태 조회</button>
+                            <button type="button" class="n-btn n-btn-sm" data-power-reset="ON"
+                                    th:disabled="${server.powerBlockReason != null}">켜기</button>
+                            <button type="button" class="n-btn n-btn-outline-danger n-btn-sm" data-power-reset="FORCE_OFF"
+                                    th:disabled="${server.powerBlockReason != null}">강제 끄기</button>
+                            <button type="button" class="n-btn n-btn-outline-danger n-btn-sm" data-power-reset="FORCE_RESTART"
+                                    th:disabled="${server.powerBlockReason != null}">재시작</button>
+                            <button type="button" class="n-btn n-btn-outline-danger n-btn-sm" data-power-reset="GRACEFUL_SHUTDOWN"
+                                    th:disabled="${server.powerBlockReason != null}">정상 종료</button>
+                        </div>
+                        <div class="n-hint n-hint-warn" th:if="${server.powerBlockReason != null}" th:text="${server.powerBlockReason}">차단 사유</div>
+                    </div>
+                    <span th:unless="${bmcDetected}" class="n-muted">BMC 미검출: 원격 전원 제어를 쓸 수 없습니다.</span>
+                </div>
             </div>
         </div>
-    </div>
 
-    <!-- 프로비저닝 진행 (읽기 전용 + 액션 버튼 — 상태 변화에 따라 나타나고 사라지므로 함께 교체) -->
-    <div class="n-detail-section" data-live="progress">
-        <div class="n-section-title">프로비저닝 진행</div>
-        <div class="n-card">
-            <div class="n-card-body">
-                <table th:if="${server.progress != null}" class="n-detail-table">
-                    <tbody>
-                    <tr>
-                        <th>현재 단계</th>
-                        <td>
-                            <span th:if="${server.progress.currentPhase != null}"
-                                  class="n-badge n-badge-green" th:text="${server.progress.currentPhase.description}">부트스트래핑</span>
-                            <span th:unless="${server.progress.currentPhase != null}" class="n-muted">—</span>
-                        </td>
-                    </tr>
-                    <tr>
-                        <th>마지막 전이 시각</th>
-                        <td th:text="${server.progress.lastTransitionAt != null} ? ${#temporals.format(server.progress.lastTransitionAt, 'yyyy-MM-dd HH:mm:ss')} : '—'">—</td>
-                    </tr>
-                    <!-- E1-0a 신호 3종 — 개시(DEC-26) / 실패(DEC-4) / 종단(DEC-25) -->
-                    <tr>
-                        <th>개시 시각</th>
-                        <td th:text="${server.progress.startedAt != null} ? ${#temporals.format(server.progress.startedAt, 'yyyy-MM-dd HH:mm:ss')} : '— (개시 전)'">— (개시 전)</td>
-                    </tr>
-                    <tr th:if="${server.progress.failedAt != null}">
-                        <th>실패</th>
-                        <td>
-                            <!-- failedStepCode null = 운영자 수동 전환 (E1-2, plan Q6) -->
-                            <span class="n-badge n-badge-red" th:text="${server.progress.failedStepCode != null} ? ${server.progress.failedStepCode} : '운영자 전환'">BIOS_UPDATING</span>
-                            <span th:text="${#temporals.format(server.progress.failedAt, 'yyyy-MM-dd HH:mm:ss')}">—</span>
-                        </td>
-                    </tr>
-                    <tr th:if="${server.progress.completedAt != null}">
-                        <th>완료 시각</th>
-                        <td th:text="${#temporals.format(server.progress.completedAt, 'yyyy-MM-dd HH:mm:ss')}">—</td>
-                    </tr>
-                    </tbody>
-                </table>
-                <div th:unless="${server.progress != null}">
-                    <p class="n-detail-empty"><strong>프로비저닝 미시작</strong> — 이 서버는 아직 프로비저닝 단계에 진입하지 않았습니다.</p>
+        <!-- 회수와 삭제 — 회수(상태 변경)와 영구 삭제(U6 D-5, 회수된 서버에만)를 한 판에 두 구획으로 -->
+        <div class="n-detail-section">
+            <div class="n-section-title">회수와 삭제</div>
+            <div class="n-card">
+                <div class="n-card-body">
+                    <div class="n-lifecycle-block" data-live="decommission">
+                        <div class="n-label strong">서버 회수</div>
+                        <p th:if="${server.decommissionedAt != null}" class="n-detail-empty">이미 회수된 서버입니다.
+                            (<span th:text="${#temporals.format(server.decommissionedAt, 'yyyy-MM-dd HH:mm:ss')}">-</span>)</p>
+                        <form th:unless="${server.decommissionedAt != null}"
+                              th:action="@{/provisioning/server/{id}/decommission(id=${server.id})}" method="post"
+                              data-confirm-decommission
+                              th:with="flashing=${server.progress != null and server.progress.disruptionBlocked},
+                                       recallBlock=${biosCollection.powerAndRecallBlockReason()}">
+                            <!-- 펌웨어를 굽는 중의 회수는 벽돌 위험(R13 후속) — 서버 가드와 같은 SSOT 플래그 -->
+                            <span class="n-btn-tooltip-wrap"
+                                  th:attr="data-tooltip=${flashing} ? '펌웨어를 굽는 중에는 사용할 수 없습니다.' : ${recallBlock}">
+                            <button type="submit" class="n-btn n-btn-danger"
+                                    th:disabled="${flashing or recallBlock != null}">이 서버 회수</button>
+                            </span>
+                        </form>
+                    </div>
+                    <!-- 서버 영구 삭제 (U6 D-5) — 회수된 서버에만 렌더된다(UI 1차 차단). 서버 가드 SSOT =
+                         GuestServer.purgeBlockReason(비회수 direct POST 는 409) + systemUUIDSuffix 대조(불일치 400). -->
+                    <div class="n-lifecycle-block" th:if="${server.decommissionedAt != null}">
+                        <div class="n-label strong">서버 영구 삭제</div>
+                        <p class="n-hint">이 서버의 모든 기록이 함께 삭제되며 되돌릴 수 없습니다.</p>
+                        <form th:action="@{/provisioning/server/{id}/purge(id=${server.id})}" method="post"
+                              data-confirm-server-purge
+                              th:data-typed-suffix="${server.systemUuidSuffix}">
+                            <button type="submit" class="n-btn n-btn-danger">이 서버 영구 삭제</button>
+                        </form>
+                    </div>
                 </div>
-
-                <!-- 개시 액션 (DEC-26) — 노출 판정(startable)은 서버 가드와 같은 도메인 메서드에서 온 값 (SSOT).
-                     회수·개시됨 상태에서는 렌더되지 않으므로 서버 409 가드는 direct POST 전용 안전망이다. -->
-                <!-- E1-2 (UC-3) — 게스트가 연결 중인데 미개시면 개시 유도: "서로 기다리는" 착각 차단 -->
-                <div th:if="${server.progress != null and server.progress.startable and server.contact != null and server.contact.active}"
-                     class="n-section-hint" style="margin-top: 16px;">
-                    게스트가 연결되어 있습니다 — <strong>[프로비저닝 개시]</strong> 를 눌러야 진행됩니다.
-                </div>
-                <form th:if="${server.progress != null and server.progress.startable}"
-                      th:action="@{/provisioning/server/{id}/start(id=${server.id})}" method="post"
-                      style="margin-top: 16px;">
-                    <button type="submit" class="n-btn n-btn-primary">프로비저닝 개시</button>
-                </form>
-
-                <!-- E1-2 (DEC-4) — 운영자 액션 2종. 노출·차단 판정은 전부 도메인 메서드 SSOT 값:
-                     markFailable(수동 실패 전환 — 무보고 침묵 대응) / retryable · retryBlocked(재시도) -->
-                <form th:if="${server.progress != null and server.progress.markFailable}"
-                      th:action="@{/provisioning/server/{id}/mark-failed(id=${server.id})}" method="post"
-                      style="margin-top: 12px;">
-                    <button type="submit" class="n-btn n-btn-danger">수동 실패 전환</button>
-                    <span class="n-muted" style="font-size: 12px; margin-left: 8px;">게스트와의 연결이 끊어졌을 때 운영자 판단으로 실패 처리합니다.</span>
-                </form>
-                <div th:if="${server.progress != null and server.progress.failedAt != null}" style="margin-top: 12px;">
-                    <form th:if="${server.progress.retryable}"
-                          th:action="@{/provisioning/server/{id}/retry(id=${server.id})}" method="post" style="display:inline;">
-                        <button type="submit" class="n-btn n-btn-primary">재시도</button>
-                    </form>
-                    <button th:if="${server.progress.retryBlocked}" type="button" class="n-btn n-btn-secondary" disabled
-                            title="펌웨어 flash 실패는 재시도가 차단됩니다 — 원인 확인 전 재-flash 는 벽돌 리스크 (DEC-4)">재시도 (차단됨)</button>
-                    <span class="n-muted" style="font-size: 12px; margin-left: 8px;"
-                          th:text="${server.progress.retryBlocked} ? '펌웨어 실패는 원인 확인 전 재시도할 수 없습니다.' : '실패 신호를 해제하고 같은 단계부터 재개합니다.'"></span>
-                </div>
-
-                <!-- 세부 단계 이력 (append-only) — 프로비저닝 엔진(Stage 4)이 적재. 현재는 비어 있음. -->
-                <table th:if="${not #lists.isEmpty(server.steps)}" class="n-table" style="margin-top: 20px;">
-                    <thead>
-                    <tr>
-                        <th>Phase</th>
-                        <th>Step</th>
-                        <th>상태</th>
-                        <th>시작</th>
-                        <th>종료</th>
-                    </tr>
-                    </thead>
-                    <tbody>
-                    <tr th:each="step : ${server.steps}">
-                        <td th:text="${step.phase != null} ? ${step.phase.description} : '—'">부트스트래핑</td>
-                        <td th:text="${step.step != null} ? ${step.step} : '—'">NETWORK_ALLOCATING</td>
-                        <td>
-                            <span class="n-badge n-badge-gray" th:text="${step.status != null} ? ${step.status.description} : '—'">작업 대기</span>
-                        </td>
-                        <td th:text="${step.startedAt != null} ? ${#temporals.format(step.startedAt, 'yyyy-MM-dd HH:mm:ss')} : '—'">—</td>
-                        <td th:text="${step.finishedAt != null} ? ${#temporals.format(step.finishedAt, 'yyyy-MM-dd HH:mm:ss')} : '—'">—</td>
-                    </tr>
-                    </tbody>
-                </table>
-                <p th:if="${#lists.isEmpty(server.steps)}" class="n-detail-empty" style="margin-top: 16px;">세부 단계 이력은 프로비저닝 엔진이 단계를 실행하면서 기록됩니다.</p>
-            </div>
-        </div>
-    </div>
-
-    <!-- 서버 회수 (상태 변경 액션 — 수정 폼과 분리) -->
-    <div class="n-detail-section" data-live="decommission">
-        <div class="n-section-title">서버 회수</div>
-        <div class="n-section-hint">회수하면 운영 상태가 <strong>회수됨</strong>으로 표시되어 프로비저닝 대상에서 제외됩니다.</div>
-        <div class="n-card">
-            <div class="n-card-body">
-                <div th:if="${server.decommissionedAt != null}">
-                    <p class="n-detail-empty">이미 회수된 서버입니다.
-                        (<span th:text="${#temporals.format(server.decommissionedAt, 'yyyy-MM-dd HH:mm:ss')}">—</span>)</p>
-                </div>
-                <form th:unless="${server.decommissionedAt != null}"
-                      th:action="@{/provisioning/server/{id}/decommission(id=${server.id})}" method="post">
-                    <button type="submit" class="n-btn n-btn-danger">이 서버 회수</button>
-                </form>
             </div>
         </div>
     </div>
 </div>
 
-<!-- S7 — SSE 구독 + 신호-재조회 부분 교체 (수정 폼 영역은 건드리지 않는다) -->
+<!--/* U6 — 회수 경고 · 영구 삭제 확인 모달 (관리 공용 fragment 재사용, prefix 로 정의서용과 분리) */-->
+<div th:replace="~{fragments/management/confirm-soft-delete :: confirmSoftDeleteModal('serverDecommission')}"></div>
+<div th:replace="~{fragments/management/confirm-purge :: confirmPurgeModal('serverPurge')}"></div>
+<div th:replace="~{fragments/management/confirm-soft-delete :: confirmSoftDeleteModal('serverVerificationStart')}"></div>
+
+<!--/* ── 정의서 선택 모달 (U3-5-b) ── 할당과 재할당이 이 하나를 함께 쓴다(DEC-E). 다른 것은 제목 · 제출 대상 · 제출 버튼 문구
+       셋뿐이라 여는 버튼이 data-* 로 넘기고 JS 가 갈아끼운다. 내용은 처음 열 때 조각 엔드포인트에서 받는다.
+       제출은 기존 XHR 경로(server-assignment.js)를 그대로 탄다. */-->
+<div th:if="${!assignmentForm.blocked}" id="definitionPicker" class="cm-overlay" hidden
+     th:data-fetch-url="@{/provisioning/server/{id}/assignment/picker(id=${server.id})}">
+    <div class="cm-backdrop" data-picker-close></div>
+    <div class="n-card cm-card cm-card-wide" role="dialog" aria-modal="true"
+         aria-labelledby="definitionPickerTitle">
+        <div class="n-card-body">
+            <h2 id="definitionPickerTitle" class="cm-title">세팅 정의서 할당</h2>
+            <form id="definition-picker-form" data-action="">
+                <div class="n-form-banner n-alert n-alert-danger" role="alert" hidden></div>
+                <input type="hidden" name="definitionId" id="definitionPickerChoice">
+                <div class="n-picker-body n-picker-body-search" id="definitionPickerBody">
+                    <p class="n-detail-empty">불러오는 중…</p>
+                </div>
+                <div class="n-picker-footer">
+                    <span class="n-picker-count" id="definitionPickerStatus">표에서 정의서 선택</span>
+                    <span>
+                        <button type="button" class="n-btn n-btn-secondary" data-picker-close>취소</button>
+                        <button type="submit" class="n-btn n-btn-primary" id="definitionPickerSubmit" disabled>
+                            이 서버에 할당</button>
+                    </span>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!--/* ── BIOS 자료 수집의 펌웨어 고르기 창 ── 후보가 하나여도 거친다. 전원을 끄고 굽는 조작이라 확인이 있어야 한다.
+       제출은 전역 가로채기(form-submit.js)가 맡고 거절은 안내 창으로 보인다. */-->
+<div th:if="${biosCollection.offered}" id="biosCollectionPicker" class="cm-overlay" hidden data-collection-picker>
+    <div class="cm-backdrop" data-collection-close></div>
+    <div class="n-card cm-card" role="dialog" aria-modal="true" aria-labelledby="biosCollectionTitle">
+        <div class="n-card-body">
+            <h2 id="biosCollectionTitle" class="cm-title">BIOS 자료 수집</h2>
+            <form th:action="@{/provisioning/server/{id}/bios-collection(id=${server.id})}" method="post">
+                <p class="cm-message">고른 펌웨어를 이 서버에 굽습니다. 서버 전원이 꺼졌다 켜지고, 끝날 때까지 할당, 개시, 전원, 회수가 잠깁니다.</p>
+                <div class="n-option-row" th:each="fw : ${biosCollection.candidates}">
+                    <input type="radio" name="biosId" th:value="${fw.id}" th:id="|collection-fw-${fw.id}|"
+                           th:disabled="${!fw.selectable}" required data-collection-choice>
+                    <label th:for="|collection-fw-${fw.id}|">
+                        <span class="n-option-title" th:text="|${fw.name} ${fw.version}|">MS73-HB1 BIOS F47</span>
+                        <span class="n-option-reason" th:if="${fw.blockReason != null}" th:text="${fw.blockReason}">비활성인 펌웨어입니다.</span>
+                    </label>
+                </div>
+                <p class="n-hint" data-collection-prompt>수집할 펌웨어를 골라야 합니다.</p>
+                <div class="cm-actions">
+                    <button type="button" class="n-btn n-btn-secondary" data-collection-close>취소</button>
+                    <button type="submit" class="n-btn n-btn-primary" data-collection-submit disabled>수집 시작</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<script th:src="@{/provisioning/bios-collection.js}"></script>
+
+<!-- 탭 전환 · hash 기억(전역 조각 — 시스템 자산 대시보드와 같은 스크립트) -->
+<script th:src="@{/global/n-tab.js}"></script>
+<!-- S7 — SSE 구독 + 신호-재조회 부분 교체 (수정 폼 영역은 건드리지 않는다 · 단계 패널 열림은 id 로 보존) -->
 <script th:src="@{/provisioning/server-stream.js}"></script>
+<!-- U3-1 — 세팅 정의서 할당 XHR 제출 -->
+<script th:src="@{/provisioning/server-assignment.js}"></script>
+<!-- U3-5-b — 정의서 선택 모달의 열기 · 고르기 (제출은 위 파일이 맡는다) -->
+<!-- R20 — 정의서 고르기 공용(검색 · 고르기 · 펼침) + 기간 빠른 칩(list-query.js ⑬) -->
+<script th:src="@{/global/list-query.js}"></script>
+<script th:src="@{/global/picker-search.js}"></script>
+<script th:src="@{/provisioning/definition-search-picker.js}"></script>
+<script th:src="@{/provisioning/definition-picker.js}"></script>
+<!-- E1.5 — 파괴적 전원 액션 confirm 모달(RedfishResetType.destructive) + base opener + 전원 XHR.
+     confirm-soft-delete 의 id-prefix 골격을 그대로 따른다({prefix}Modal/Backdrop/Title/Message/ConfirmBtn/CancelBtn). -->
+<div id="powerConfirmModal" class="cm-overlay" hidden>
+    <div id="powerConfirmBackdrop" class="cm-backdrop"></div>
+    <div class="n-card cm-card" role="dialog" aria-modal="true">
+        <div class="n-card-body">
+            <h2 id="powerConfirmTitle" class="cm-title">전원 제어</h2>
+            <p id="powerConfirmMessage" class="cm-message">메시지</p>
+            <div class="cm-actions">
+                <button type="button" id="powerConfirmCancelBtn" class="n-btn n-btn-secondary">취소</button>
+                <button type="button" id="powerConfirmConfirmBtn" class="n-btn n-btn-outline-danger">실행</button>
+            </div>
+        </div>
+    </div>
+</div>
+<script th:src="@{/management/common/confirm-modal-base.js}"></script>
+<script th:src="@{/provisioning/server-power.js}"></script>
+<script th:src="@{/provisioning/server-lifecycle.js}"></script>
 
 </body>
 </html>

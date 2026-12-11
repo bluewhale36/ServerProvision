@@ -1,5 +1,8 @@
 package com.example.serverprovision.management.bmc.controller;
 
+import com.example.serverprovision.global.trash.service.UserPurgeService;
+import com.example.serverprovision.global.marker.ResourceType;
+import com.example.serverprovision.global.lifecycle.dto.ResourceListQuery;
 import com.example.serverprovision.global.exception.TypedNameMismatchException;
 import com.example.serverprovision.management.bmc.exception.BmcNotFoundException;
 import com.example.serverprovision.management.bmc.service.BmcLifecycleService;
@@ -41,6 +44,8 @@ class BmcControllerPurgeFlowTest {
     @Autowired MockMvc mvc;
 
     @MockitoBean BmcService bmcService;
+    @MockitoBean UserPurgeService userPurgeService;   // HF31 — 영구 삭제 단일 진입점
+    @MockitoBean com.example.serverprovision.management.bmc.service.BmcFirmwareFilePolicy bmcFirmwareFilePolicy;
     @MockitoBean BmcLifecycleService bmcLifecycleService;
     @MockitoBean BmcRegistrationService bmcRegistrationService;
     @MockitoBean BmcUploadIntentService bmcUploadIntentService;
@@ -55,8 +60,8 @@ class BmcControllerPurgeFlowTest {
     @DisplayName("BMC purge — typedName 일치 → 302 redirect")
     void purge_typedNameMatches_returns302() throws Exception {
         willDoNothing().given(bmcLifecycleService).assertBelongsToBoard(eq(5L), eq(2L));
-        willDoNothing().given(bmcLifecycleService)
-                .purgeWithTypedNameCheck(eq(5L), eq("GIGABYTE BMC Firmware 13.06.25"));
+        willDoNothing().given(userPurgeService)
+                .purge(eq(ResourceType.BMC_FIRMWARE), eq(5L), eq("GIGABYTE BMC Firmware 13.06.25"));
 
         mvc.perform(post("/management/bmc/2/bmc/5/purge")
                         .param("typedName", "GIGABYTE BMC Firmware 13.06.25"))
@@ -70,8 +75,8 @@ class BmcControllerPurgeFlowTest {
     void purge_typedNameMismatch_returns400() throws Exception {
         willDoNothing().given(bmcLifecycleService).assertBelongsToBoard(eq(5L), eq(2L));
         willThrow(new TypedNameMismatchException("GIGABYTE BMC Firmware 13.06.25", "x"))
-                .given(bmcLifecycleService)
-                .purgeWithTypedNameCheck(eq(5L), eq("x"));
+                .given(userPurgeService)
+                .purge(eq(ResourceType.BMC_FIRMWARE), eq(5L), eq("x"));
 
         mvc.perform(post("/management/bmc/2/bmc/5/purge").param("typedName", "x"))
                 .andExpect(status().isBadRequest());
@@ -89,15 +94,17 @@ class BmcControllerPurgeFlowTest {
                 .andExpect(status().isNotFound());
     }
 
-    // S5-4 — '삭제된 항목 포함' 체크박스의 마커 검증 + inline onchange 부재 회귀.
+    // S8-3 — '삭제된 항목 포함' 은 조회 띠 폼 필드다(토글 스크립트 폐기) · inline onchange 부재 회귀.
     @Test
-    @DisplayName("GET /management/bmc — '삭제된 항목 포함' 체크박스에 data-include-deleted-toggle 마커 + inline onchange 부재")
-    void renders_includeDeletedToggle_with_dataMarker() throws Exception {
-        given(bmcService.findAllGrouped(false)).willReturn(List.of());
+    @DisplayName("GET /management/bmc — '삭제된 항목 포함' 이 조회 띠 폼 필드 + 토글 스크립트 · inline onchange 부재")
+    void renders_includeDeleted_asListQueryField() throws Exception {
+        given(bmcService.findAllGrouped(ResourceListQuery.unfiltered(false))).willReturn(List.of());
 
         mvc.perform(get("/management/bmc"))
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString("data-include-deleted-toggle")))
+                .andExpect(content().string(containsString("name=\"includeDeleted\"")))
+                .andExpect(content().string(containsString("data-list-query")))
+                .andExpect(content().string(not(containsString("include-deleted-toggle"))))
                 .andExpect(content().string(not(containsString("onchange=\"window.location"))));
     }
 
@@ -105,11 +112,11 @@ class BmcControllerPurgeFlowTest {
     @Test
     @DisplayName("GET /management/bmc — 외부 우상단 '+ 신규 BMC 등록' 버튼 노출")
     void renders_external_register_button() throws Exception {
-        given(bmcService.findAllGrouped(false)).willReturn(List.of());
+        given(bmcService.findAllGrouped(ResourceListQuery.unfiltered(false))).willReturn(List.of());
 
         mvc.perform(get("/management/bmc"))
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString("+ 신규 BMC 등록")));
+                .andExpect(content().string(containsString("class=\"n-btn n-btn-primary\">+ BMC 등록")));
     }
 
     // S5-6-1 — purge form 에 typed-name expected value 부재 + 자원 식별 마커만 존재.
@@ -129,8 +136,9 @@ class BmcControllerPurgeFlowTest {
         var boardWithBmc = new com.example.serverprovision.management.bmc.dto.response.BoardWithBmcListResponse(
                 3L, com.example.serverprovision.management.board.enums.Vendor.GIGABYTE,
                 "Gigabyte", "MS73-HB1", false,
+                null,   // E2-1-a latestBmcId — 이 흐름과 무관
                 java.util.List.of(bmc));
-        given(bmcService.findAllGrouped(false)).willReturn(java.util.List.of(boardWithBmc));
+        given(bmcService.findAllGrouped(ResourceListQuery.unfiltered(false))).willReturn(java.util.List.of(boardWithBmc));
 
         mvc.perform(get("/management/bmc"))
                 .andExpect(status().isOk())
@@ -143,7 +151,7 @@ class BmcControllerPurgeFlowTest {
     @Test
     @DisplayName("GET /management/bmc/new — boardId 없는 진입 → 메인보드 선택 dropdown")
     void renders_new_without_boardId() throws Exception {
-        given(boardModelService.findAllGrouped(false)).willReturn(List.of());
+        given(boardModelService.findAllGrouped(ResourceListQuery.unfiltered(false))).willReturn(List.of());
 
         mvc.perform(get("/management/bmc/new"))
                 .andExpect(status().isOk())

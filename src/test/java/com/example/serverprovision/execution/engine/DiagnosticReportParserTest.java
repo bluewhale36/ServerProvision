@@ -1,5 +1,6 @@
 package com.example.serverprovision.execution.engine;
 
+import com.example.serverprovision.execution.engine.diagnose.DiagnosticReportParser;
 import com.example.serverprovision.execution.vo.HardwareSpec;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -30,9 +31,71 @@ class DiagnosticReportParserTest {
                 "02:00.0 Ethernet controller: Intel Corporation Ethernet Controller X710 for 10GbE SFP+",
                 "03:00.0 Ethernet controller: Intel Corporation Ethernet Controller 10G X550T",
                 "04:00.0 Fibre Channel: QLogic Corp. QLE2692 16Gb FC Adapter",
-                "05:00.0 3D controller: NVIDIA Corporation GA100 [A100]"],
+                "05:00.0 3D controller: NVIDIA Corporation GA100 [A100]",
+                "84:00.0 Serial Attached SCSI controller: Broadcom / LSI SAS3008 PCI-Express Fusion-MPT SAS-3 (rev 02)",
+                "d4:00.0 Ethernet controller: Intel Corporation Ethernet Controller X710 for 10GBASE-T (rev 02)"],
               "bmc": {"ip": "192.168.0.201", "mac": "b4:2e:99:aa:bb:cc"} }
             """;
+
+    // ── E3.5-5-a — 진단 시점 RAID 봉투는 해석하지 않고 통과한다(해석은 RaidInventoryParser) ──
+
+    private static String withRaid(String report, String raidJson) {
+        String body = report.trim();
+        return body.substring(0, body.length() - 1) + ", \"raid\": " + raidJson + " }";
+    }
+
+    // ── R17 — 장치별 커널 드라이버 관측(raidDevices)을 PCIe RAID 행에 슬롯으로 붙인다 ──
+
+    private static String withRaidDevices(String report, String raidDevicesJson) {
+        String body = report.trim();
+        return body.substring(0, body.length() - 1) + ", \"raidDevices\": " + raidDevicesJson + " }";
+    }
+
+    private static com.example.serverprovision.execution.vo.HardwareSpec.PcieDevice deviceAt(
+            DiagnosticReportParser.Parsed parsed, String slot) {
+        return parsed.hardwareSpec().pcieDevices().stream().filter(d -> slot.equals(d.slot())).findFirst().orElseThrow();
+    }
+
+    @Test
+    @DisplayName("R17 — raidDevices 의 드라이버가 같은 슬롯 PCIe 행에 붙는다(sysfs 의 0000: 도메인 접두는 떼고 대조)")
+    void raidDevices_attachDriverBySlot() {
+        var parsed = parser.parse(withRaidDevices(FULL,
+                "[{\"slot\":\"0000:01:00.0\",\"driver\":\"megaraid_sas\"},{\"slot\":\"84:00.0\",\"driver\":\"\"}]"));
+
+        assertThat(deviceAt(parsed, "01:00.0").kernelDriver().driver()).isEqualTo("megaraid_sas");
+        assertThat(deviceAt(parsed, "84:00.0").kernelDriver().isBound()).isFalse();   // 관측했지만 바인딩 없음
+        assertThat(deviceAt(parsed, "02:00.0").kernelDriver()).isNull();                // 관측 대상 아님
+    }
+
+    @Test
+    @DisplayName("R17 — raidDevices 가 없는 옛 보고는 관측 없음(null) 그대로 — 미채집 경고가 종전 문구로 떨어진다")
+    void raidDevices_absent_keepsNull() {
+        assertThat(parser.parse(FULL).hardwareSpec().pcieDevices())
+                .allSatisfy(d -> assertThat(d.kernelDriver()).isNull());
+        assertThat(deviceAt(parser.parse(withRaidDevices(FULL, "\"garbage\"")), "01:00.0").kernelDriver()).isNull();
+    }
+
+    @Test
+    @DisplayName("E3.5-5-a — raid 객체가 있으면 원문 JSON 그대로 raidEnvelope 로 통과한다(해석 없음)")
+    void raidEnvelope_passesThroughVerbatim() {
+        var parsed = parser.parse(withRaid(FULL, "{\"tool\":\"storcli64\",\"lspci_b64\":\"YWJj\",\"pd_b64\":\"e30=\"}"));
+
+        assertThat(parsed.raidEnvelope()).contains("\"tool\":\"storcli64\"").contains("\"pd_b64\":\"e30=\"");
+        assertThat(parsed.boardSerial()).isEqualTo("JG4P6400027");   // 나머지 축은 종전 그대로
+    }
+
+    @Test
+    @DisplayName("E3.5-5-a — raid 키가 없으면(지원 칩 없음 = 정상) raidEnvelope 는 null")
+    void raidEnvelope_absent_isNull() {
+        assertThat(parser.parse(FULL).raidEnvelope()).isNull();
+    }
+
+    @Test
+    @DisplayName("E3.5-5-a — raid 가 객체가 아니면(문자열 · 배열) 관용으로 null — 다른 축 적재를 막지 않는다")
+    void raidEnvelope_nonObject_isNull() {
+        assertThat(parser.parse(withRaid(FULL, "\"garbage\"")).raidEnvelope()).isNull();
+        assertThat(parser.parse(withRaid(FULL, "[1,2]")).hardwareSpec().disks()).hasSize(2);
+    }
 
     @Test
     @DisplayName("정상 전체 보고 — 슬롯 단위 인벤토리 + BMC 신원 구조화")
@@ -41,7 +104,8 @@ class DiagnosticReportParserTest {
 
         assertThat(parsed.boardSerial()).isEqualTo("JG4P6400027");
         assertThat(parsed.softwareSpec().biosVersion()).isEqualTo("F13");
-        assertThat(parsed.hardwareSpec().cpu().manufacturer()).isEqualTo("Intel");
+        assertThat(parsed.hardwareSpec().cpuSockets()).hasSize(1);
+        assertThat(parsed.hardwareSpec().cpuSockets().getFirst().manufacturer()).isEqualTo("Intel");
         assertThat(parsed.hardwareSpec().memoryModules()).hasSize(2)
                 .first().extracting(HardwareSpec.MemoryModule::slot).isEqualTo("DIMM_A1");
         assertThat(parsed.hardwareSpec().disks()).extracting(HardwareSpec.DiskInfo::type)
@@ -54,11 +118,48 @@ class DiagnosticReportParserTest {
     }
 
     @Test
-    @DisplayName("PCIe 종류 분류 — RAID / 10G SFP+ / 10G UTP / FC 16Gb / GPU (사용자 확정 축)")
+    @DisplayName("PCIe 종류 분류 — 매체 표기 우선: X710 SFP+ 와 X710 10GBASE-T 를 가른다(MS74-HB0 실측)")
     void pcie_kindClassification() {
         var kinds = parser.parse(FULL).hardwareSpec().pcieDevices()
                 .stream().map(HardwareSpec.PcieDevice::kind).toList();
-        assertThat(kinds).containsExactly("RAID", "LAN_10G_SFP", "LAN_10G_UTP", "FC_16G", "GPU");
+        assertThat(kinds).containsExactly(
+                "RAID", "LAN_10G_SFP", "LAN_10G_UTP", "FC_16G", "GPU", "RAID", "LAN_10G_UTP");
+    }
+
+    @Test
+    @DisplayName("PCIe 클래스 필터 — uncore·브리지·온보드 인프라·BMC VGA 는 적재 제외 (MS74-HB0 실측: 130행 중 실질 7행)")
+    void pcie_noiseClassesFiltered() {
+        var parsed = parser.parse("""
+                { "pcieRaw": [
+                    "00:00.0 System peripheral: Intel Corporation Ice Lake Memory Map/VT-d",
+                    "00:1f.0 ISA bridge: Intel Corporation Granite Rapids Chipset LPC Controller",
+                    "34:00.0 PCI bridge: ASPEED Technology, Inc. AST1150 PCI-to-PCI Bridge (rev 06)",
+                    "35:00.0 VGA compatible controller: ASPEED Technology, Inc. ASPEED Graphics Family (rev 52)",
+                    "36:00.0 USB controller: Renesas Electronics Corp. uPD720201 USB 3.0 Host Controller (rev 03)",
+                    "ac:00.0 SATA controller: ASMedia Technology Inc. ASM1166 Serial ATA Controller (rev 02)",
+                    "fe:0d.0 Performance counters: Intel Corporation Device 344f",
+                    "01:00.0 Co-processor: Intel Corporation 402xx Series QAT (rev 20)",
+                    "ff:00.0 Host bridge: Intel Corporation Ice Lake IEH",
+                    "ae:00.0 Ethernet controller: Intel Corporation I210 Gigabit Network Connection (rev 03)",
+                    "84:00.0 Serial Attached SCSI controller: Broadcom / LSI SAS3008 PCI-Express Fusion-MPT SAS-3 (rev 02)"] }
+                """);
+        assertThat(parsed.hardwareSpec().pcieDevices())
+                .extracting(HardwareSpec.PcieDevice::model)
+                .containsExactly(
+                        "Intel Corporation I210 Gigabit Network Connection (rev 03)",
+                        "Broadcom / LSI SAS3008 PCI-Express Fusion-MPT SAS-3 (rev 02)");
+    }
+
+    @Test
+    @DisplayName("PCIe 형식 불명 행 — 클래스를 알 수 없으면 버리지 않고 ETC + 원문 유지 (관용)")
+    void pcie_unstructuredLineKeptAsEtc() {
+        var parsed = parser.parse("{ \"pcieRaw\": [\"malformed-single-token\"] }");
+        assertThat(parsed.hardwareSpec().pcieDevices())
+                .singleElement()
+                .satisfies(d -> {
+                    assertThat(d.kind()).isEqualTo("ETC");
+                    assertThat(d.model()).isEqualTo("malformed-single-token");
+                });
     }
 
     @Test
@@ -79,7 +180,7 @@ class DiagnosticReportParserTest {
         var parsed = parser.parse("{ \"biosVersion\": \"F14\" }");
         assertThat(parsed.boardSerial()).isNull();
         assertThat(parsed.softwareSpec().biosVersion()).isEqualTo("F14");
-        assertThat(parsed.hardwareSpec().cpu()).isNull();
+        assertThat(parsed.hardwareSpec().cpuSockets()).isNull();
         assertThat(parsed.hardwareSpec().memoryModules()).isEmpty();
         assertThat(parsed.bmcIp()).isNull();
     }

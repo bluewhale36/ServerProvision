@@ -1,5 +1,7 @@
 package com.example.serverprovision.management.subprogram.controller;
 
+import com.example.serverprovision.global.trash.service.UserPurgeService;
+import com.example.serverprovision.global.lifecycle.dto.ResourceListQuery;
 import com.example.serverprovision.global.exception.ChildLifecycleBlockedByParentException;
 import com.example.serverprovision.global.lifecycle.LifecycleStage;
 import com.example.serverprovision.global.marker.ResourceType;
@@ -48,6 +50,7 @@ class SubprogramControllerLifecycleFlowTest {
 
     @Autowired MockMvc mvc;
 
+    @MockitoBean UserPurgeService userPurgeService;   // HF31 — 컨트롤러 의존성(영구 삭제 단일 진입점)
     @MockitoBean SubprogramService subprogramService;
     @MockitoBean com.example.serverprovision.management.subprogram.service.SubprogramLifecycleService subprogramLifecycleService;
     @MockitoBean com.example.serverprovision.management.subprogram.service.SubprogramIntegrityService subprogramIntegrityService;
@@ -68,7 +71,7 @@ class SubprogramControllerLifecycleFlowTest {
 
     private SubprogramResponse deletedSp(boolean parentBlocksRestore) {
         return new SubprogramResponse(
-                5L, SubprogramKind.DRIVER, "드라이버", 10L, "a", "1.0", "/p", null, "h",
+                5L, SubprogramKind.DRIVER, "드라이버", 10L, "a", "1.0", "/p", null, "OS 무관", java.util.List.of(), "h",
                 1, 100L, "d", IntegrityStatus.NOT_VERIFIED,
                 false, true, false, LifecycleStage.SOFT_DELETED,
                 false, false, parentBlocksRestore);
@@ -161,14 +164,14 @@ class SubprogramControllerLifecycleFlowTest {
     @Test
     @DisplayName("GET /list : 부모 삭제 자식은 복구 버튼 disabled + tooltip 렌더")
     void list_renders_disabledRestore_withTooltip() throws Exception {
-        given(subprogramService.findAllGrouped(SubprogramKind.DRIVER, true))
+        given(subprogramService.findAllGrouped(SubprogramKind.DRIVER, ResourceListQuery.unfiltered(true)))
                 .willReturn(List.of(new BoardWithSubprogramListResponse(
                         10L, Vendor.GIGABYTE, "GIGABYTE", "MS03-CE0", false, List.of(deletedSp(true)))));
-        given(subprogramService.findAllGrouped(SubprogramKind.UTILITY, true)).willReturn(List.of());
+        given(subprogramService.findAllGrouped(SubprogramKind.UTILITY, ResourceListQuery.unfiltered(true))).willReturn(List.of());
 
         mvc.perform(get("/management/subprogram").param("includeDeleted", "true"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("n-btn-tooltip-wrap")))
-                .andExpect(content().string(containsString("부모 메인보드가 삭제 상태입니다")));
+                .andExpect(content().string(containsString("메인보드가 삭제 상태입니다. 메인보드부터 복구해야 합니다.")));
     }
 }

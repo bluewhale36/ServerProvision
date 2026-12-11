@@ -1,34 +1,68 @@
 /* ============================================================
-   Notion 디자인 시스템 — 글로벌 CSS
-   Bootstrap 5.x 이후에 로드되어 시각 스타일을 덮어씁니다.
+   전역 CSS — 계층을 "위치와 격자" 로 읽힌다 (S17-1, DESIGN.md 가 규칙의 정본)
+   ─────────────────────────────────────────────────────────
+   이 도구가 다루는 것은 문서가 아니라 장비 대장이다. 화면 대부분이 식별자 · 주소 · 버전 · 해시로
+   채워지므로 종이 은유(따뜻한 회색 · 둥근 카드 · 부드러운 그림자)를 걷어냈다. 계층은 면이나 크기가
+   아니라 위치가 진다 — 왼쪽 사이드바가 영역을 말하고, 판 안의 격자선이 칸을 말한다.
+   reset.css(브라우저 기본값 정돈) 뒤에 실린다. Bootstrap 은 S17-5 에서 걷어냈다.
    ============================================================ */
+
+/* ---- 0. 글꼴 ---------------------------------------------
+   IBM Plex Sans KR + IBM Plex Mono 를 자체 호스팅한다(S22-1). 한글과 라틴을 한 설계가 그려 종전의
+   Inter(라틴) + 시스템 글꼴(한글) 섞임이 없어지고, 산스와 고정폭이 같은 계열이라 식별자가 많은 화면에서
+   두 글꼴이 어울린다. @font-face 는 굵기 · 조각 수가 많아(한글 95 조각 × 400 · 500 · 600) 별도 파일
+   /fonts/ibm-plex-sans-kr/ibm-plex-sans-kr.css 에 두고 layout 에서 먼저 싣는다. 700 요청은 600 이 그린다.
+   라이선스는 SIL OFL 1.1 — 각 폴더의 OFL.txt. */
 
 /* ---- 1. CSS 변수 ------------------------------------------ */
 :root {
-    --n-bg: #f6f5f4;
+    --n-bg: #f5f5f4;
     --n-surface: #ffffff;
-    --n-text: rgba(0, 0, 0, 0.95);
-    --n-text-sec: #615d59;
-    --n-text-muted: #a39e98;
-    --n-border: rgba(0, 0, 0, 0.1);
-    --n-border-row: rgba(0, 0, 0, 0.06);
-    --n-border-form: rgba(0, 0, 0, 0.15);
-    --n-blue: #0075de;
-    --n-blue-hover: #005bab;
-    --n-blue-badge-bg: #f2f9ff;
-    --n-blue-badge-text: #097fe8;
-    --n-green: #1aae39;
-    --n-orange: #dd5b00;
-    --n-red: #bf2626;
+    --n-sunken: #fafaf9;          /* 판 안에서 한 단 꺼진 면 — 구획 머리 · 묶음 배경 */
+    --n-thead: #ededeb;           /* 표 머리 · Miller 열 머리 — 같은 성격의 머리는 같은 톤 */
+    --n-row-hover: #f4f4f2;
+    --n-text: #1b1b1a;
+    --n-text-sec: #545452;
+    --n-text-muted: #8d8d8a;
+    --n-border: rgba(27, 27, 26, 0.13);
+    --n-border-row: rgba(27, 27, 26, 0.07);
+    --n-border-form: rgba(27, 27, 26, 0.24);
+    --n-blue: #2f55a4;
+    --n-blue-hover: #24427f;
+    --n-blue-badge-bg: #edf1f9;
+    --n-blue-badge-text: #2f55a4;
+    --n-green: #0f8a4d;
+    --n-orange: #c2560a;          /* 주의 — 미설정 · 불일치 */
+    --n-red: #c02626;             /* 오류 */
     --n-red-hover: #951c1c;
-    --n-yellow: #C29343;
-    --n-yellow-bg: #FAF3DD;
-    --n-teal: #2a9d99;
-    --n-warm-dark: #31302e;
-    --n-shadow-card: rgba(0, 0, 0, 0.04) 0px 4px 18px,
-    rgba(0, 0, 0, 0.027) 0px 2.025px 7.847px,
-    rgba(0, 0, 0, 0.02) 0px 0.8px 2.925px,
-    rgba(0, 0, 0, 0.01) 0px 0.175px 1.041px;
+    /* 삭제 버튼은 휴지통 삭제 · 영구 삭제 · 바로 지우기 모두 이 한 색이다(HF36, 사용자 지시 2026-11-21).
+       종전에는 휴지통 삭제를 주황, 영구 삭제를 빨강으로 갈라 같은 '삭제' 가 화면마다 다른 색으로 보였다.
+       값은 종전 영구 삭제의 빨강이다(#ff0000 은 너무 붉어 되돌렸다) */
+    --n-delete: var(--n-red);
+    --n-delete-hover: var(--n-red-hover);
+    --n-yellow: #a97a1e;          /* 사용 중단 권고 */
+    --n-yellow-bg: #fbf3e2;
+    --n-red-bg: #f9eaea;
+    --n-teal: #17868c;
+    --n-warm-dark: #1f1f1e;       /* 사이드바 · 어두운 머리 — 흑연 계열 짙은 면(종전 slate 남색 #16202e) */
+    /* 짙은 사이드바 위 글자 세 단 — 종전 slate 리터럴(#cbd5e1 · #64748b · #ffffff)을 흑연 계열 토큰으로 */
+    --n-side-text: #c9c9c5;
+    --n-side-muted: #91918b;
+    --n-side-on: #f4f4f2;
+    --n-on-accent: #ffffff;       /* 채운 버튼 · 배지 위 글자 */
+    --n-overlay: rgba(20, 20, 19, 0.45);  /* 모달 뒤 덮개 */
+    --n-shadow-card: none;        /* 격자가 구조를 지므로 그림자는 쓰지 않는다 */
+    /* 반지름은 두 값뿐이다 — 낱개로 서는 작은 조각(버튼 · 입력 · 배지 · 코드)은 4px,
+       내용을 담는 판(카드 · 알림 · 모달 · 패널)은 6px. 형태가 곧 뜻인 점(50%)만 예외다. */
+    --n-radius: 4px;
+    --n-radius-lg: 6px;
+    /* mono 는 한 벌이다 — 파일 경로(code) 와 MAC 주소(.n-table-mono) 가 같은 화면에서 다른 폰트로
+       보이던 것을 막는다 */
+    --n-font-sans: 'IBM Plex Sans KR', -apple-system, system-ui, 'Segoe UI', sans-serif;
+    --n-font-mono: 'IBM Plex Mono', 'SFMono-Regular', 'Menlo', 'Consolas', monospace;
+    /* 오류는 하나의 축이라 색도 하나다 — 배너 · 입력 테두리 · 필드 메시지가 전부 이 값을 본다.
+       삭제 버튼의 색(--n-delete)과는 따로 둔다 */
+    --n-error: var(--n-red);
 }
 
 /* ---- 2. 기본 스타일 --------------------------------------- */
@@ -36,157 +70,372 @@
     box-sizing: border-box;
 }
 
+/* body 가 곧 shell 이다 — 모든 화면이 <body> 바로 아래에 <nav class="n-nav"> 와 본문(.n-page 계열)을
+   형제로 두므로(49 화면 실측, S17-1 CP2) 감싸는 요소를 더하지 않고 body 를 가로 flex 로 세운다.
+   사이드바와 본문이 flex 형제가 되어 모달 오버레이(position: fixed)가 뷰포트 전체를 덮고, 보정 규칙이
+   필요 없다. align-items 를 flex-start 로 두는 이유는 사이드바(height: 100vh)가 본문 높이로 늘어나
+   sticky 가 죽는 것을 막기 위해서다. */
+/* 탄성 스크롤(mac 트랙패드의 위아래 튕김)을 끈다 — 튕기는 동안 문서 전체가 밀려 100vh 사이드바의 위나 아래가
+   잘려 보였다(S21-1 검수). 사이드바를 fixed 로 바꾸는 대신 튕김 자체를 막는다. */
+html {
+    background: var(--n-bg);
+    overscroll-behavior-y: none;
+}
+
 body {
-    font-family: 'Inter', -apple-system, system-ui, 'Segoe UI', Helvetica, Arial, sans-serif;
+    font-family: var(--n-font-sans);
     background: var(--n-bg);
     color: var(--n-text);
     font-size: 15px;
     line-height: 1.5;
     margin: 0;
+    display: flex;
+    align-items: flex-start;
+    min-height: 100vh;
+    font-variant-numeric: tabular-nums;
+    overscroll-behavior-y: none;
+    /* 한국어는 어절 단위로만 줄을 바꾼다. 기본값(normal)은 음절 사이에서 끊어 '있 / 습니다' 처럼 갈랐다(S22-4 실측).
+       끊을 자리가 없는 긴 낱말(경로, 해시)은 넘칠 때만 아무 곳에서나 끊는다. */
+    word-break: keep-all;
+    overflow-wrap: break-word;
 }
 
-/* 인라인 코드 — 배지와 유사한 형태의 코드 표시 요소 */
+/* 맨 링크도 팔레트의 파랑이다 — S17-1 CP5 F-5 때는 Bootstrap 의 --bs-link-color(#0d6efd)가 남아 한 화면에
+   파랑이 둘이었고, Bootstrap 을 걷어낸 뒤(S17-5)에는 브라우저 기본 파랑을 막는 규칙이다. 클래스가 있는
+   링크(.n-btn · .n-nav-link · .n-row-link …)는 자기 색을 갖는다. */
+a {
+    color: var(--n-blue);
+}
+
+a:hover {
+    color: var(--n-blue-hover);
+}
+
+/* 인라인 코드 — 식별자 · 경로 · 주소는 상자 없이 고정폭 글자로만 구분한다(S22-1). 종전의 회색 상자 칩은
+   표 한 칸에 칩이 줄지어 서면 상자가 내용보다 먼저 보였다(stageshow "Boxed" — 모든 것을 상자에 담지 않는다). */
 code {
-    font-family: 'SFMono-Regular', 'Menlo', 'Consolas', 'Liberation Mono', monospace;
-    font-size: 0.85em;
-    font-weight: 500;
-    color: rgba(0, 0, 0, 0.85);
-    background: rgba(0, 0, 0, 0.06);
-    border: 1px solid rgba(0, 0, 0, 0.08);
-    padding: 2px 6px;
-    border-radius: 4px;
+    font-family: var(--n-font-mono);
+    font-feature-settings: "tnum";
+    font-size: 0.9em;
+    font-weight: 400;
+    color: var(--n-text);
+    background: none;
+    border: 0;
+    padding: 0;
     vertical-align: baseline;
 }
 
-/* ---- 3. 내비게이션 바 ------------------------------------- */
-.n-nav {
-    background: var(--n-surface);
-    border-bottom: 1px solid var(--n-border);
-    height: 52px;
-    display: flex;
-    align-items: center;
-    padding: 0 40px;
-    gap: 4px;
-    position: sticky;
-    top: 0;
-    z-index: 100;
+/* 키 표기 — reset.css 는 Bootstrap 값(흰 글자 · #212529 면)을 그대로 옮긴 파일이라 손대지 않고 여기서 토큰으로 덮는다.
+   BIOS 편집기의 키 안내는 자기 시트(bios-setting.css)가 다시 덮는다. */
+kbd {
+    color: var(--n-surface);
+    background-color: var(--n-warm-dark);
+    border-radius: var(--n-radius);
 }
 
-.n-nav-brand {
-    font-size: 15px;
-    font-weight: 700;
+/* 코드 블록 — Redfish 요청 본문처럼 여러 줄의 원문을 그대로 보이는 자리(BIOS 세팅 상세 · BMC 비밀번호) */
+.n-code-block {
+    background: var(--n-sunken);
+    border: 1px solid var(--n-border);
+    border-radius: var(--n-radius-lg);
+    padding: 14px 16px;
+    margin: 0;
+    font-family: var(--n-font-mono);
+    font-size: 13.5px;
+    line-height: 1.55;
     color: var(--n-text);
-    text-decoration: none;
-    margin-right: 16px;
-    letter-spacing: -0.25px;
+    white-space: pre;
+    overflow-x: auto;
+}
+
+/* 아이콘 — Phosphor regular 한 세트(S22-1). 글자 옆에 서는 1em 크기, 색은 글자를 따른다.
+   화살표 글리프(← →) 대신 쓴다. 시간 범위의 → 는 글리프가 아니라 문장 부호라 그대로 둔다. */
+.n-icon {
+    width: 1em;
+    height: 1em;
     flex-shrink: 0;
+    fill: currentColor;
+    vertical-align: -0.125em;
+}
+/* 아이콘을 품은 링크는 글자와 아이콘을 한 줄 flex 로 세우고 gap 으로 띄운다. :where 로 명시도를 0 으로 두어
+   자기 gap 을 가진 .n-btn(5px) · .n-back-link(6px) 가 이긴다. 종전의 margin 방식은 아이콘이 유일한 요소 자식이라
+   :first-child 와 :last-child 를 동시에 만족해 양쪽에 여백이 붙었다(S22-1 CP5 F-1). */
+:where(a:has(> .n-icon)) { display: inline-flex; align-items: center; gap: 4px; }
+
+/* ---- 3. 사이드바 ------------------------------------------ */
+/* 왼쪽 사이드바가 영역을 진다 — 위치가 계층을 말하므로 본문은 제목 위에 영역명을 반복하지 않는다.
+   뷰포트 높이에 붙어(sticky) 긴 화면을 내려도 지금 있는 영역이 보인다. 1024 이하에서는 위 머리 줄과
+   메뉴 버튼으로 여는 서랍이 된다(아래 반응형 절, DESIGN.md 4절). */
+.n-nav {
+    flex: 0 0 228px;
+    width: 228px;
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    /* 1024×768 처럼 낮은 뷰포트에서는 링크 열아홉 + 라벨이 100vh 를 넘는다 — 안에서 스크롤해야 맨 아래
+       배경 작업 버튼에 닿는다. 그 버튼의 패널은 position: fixed 라 조상 overflow 에 잘리지 않는다. */
+    overflow-y: auto;
+    /* 짙은 면 위에 밝은 기본 홈이 뜨지 않게 가는 막대와 투명 홈으로 둔다. scrollbar-color 를 모르는
+       Safari 는 아래 ::-webkit-scrollbar 규칙을 쓴다(둘을 다 아는 Chrome 은 scrollbar-color 를 따른다). */
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--n-side-on) 22%, transparent) transparent;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 1px;
+    padding: 16px 0;
+    background: var(--n-warm-dark);
+    border-right: 1px solid var(--n-border);
+    z-index: 100;
+}
+.n-nav::-webkit-scrollbar { width: 8px; }
+.n-nav::-webkit-scrollbar-track { background: transparent; }
+.n-nav::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--n-side-on) 22%, transparent);
+    border-radius: 4px;
+}
+/* 사이드바가 넘칠 때 줄어드는 대신 스크롤해야 한다. flex 항목의 최소 높이는 overflow 가 visible 일 때만
+   내용 높이이고, overflow: hidden 인 사용자명(.n-nav-user, 말줄임용)은 0 까지 눌려 글자가 잘렸다.
+   빈 칸(.n-nav-spacer)만 뒤 규칙의 flex: 1 1 auto 로 늘고 줄어든다. */
+.n-nav > * { flex-shrink: 0; }
+/* R21-1 — 링크 묶음(.n-nav-menu)은 좁은 폭에서 서랍이 된다. 넓은 폭에서는 상자 없이(display: contents) 안의 링크가
+   종전처럼 사이드바의 flex 항목으로 선다. 메뉴 버튼은 좁은 폭에서만 보인다. */
+.n-nav-menu { display: contents; }
+.n-nav-menu > * { flex-shrink: 0; }
+.n-nav-toggle { display: none; }
+
+.n-nav-brand {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--n-side-on);
+    text-decoration: none;
+    margin: 0 0 14px;
+    padding: 0 18px;
+    letter-spacing: -0.2px;
+}
+
+/* 영역 라벨(자원 관리 · 운영 · 프로비저닝) — 링크가 아니라 묶음의 이름이다 */
+.n-nav-group {
+    display: block;
+    font-size: 11.5px;
+    font-weight: 500;
+    color: var(--n-side-muted);
+    padding: 16px 18px 6px;
 }
 
 .n-nav-link {
-    font-size: 15px;
-    font-weight: 500;
-    color: var(--n-text-sec);
+    display: block;
+    font-size: 13.5px;
+    font-weight: 400;
+    color: var(--n-side-text);
     text-decoration: none;
-    padding: 5px 10px;
-    border-radius: 4px;
+    padding: 6px 18px;
+    border-left: 3px solid transparent;
     transition: background .15s, color .15s;
     white-space: nowrap;
 }
 
 .n-nav-link:hover {
-    background: rgba(0, 0, 0, 0.05);
-    color: var(--n-text);
+    background: color-mix(in srgb, var(--n-side-on) 6%, transparent);
+    color: var(--n-side-on);
 }
 
 .n-nav-link.active {
-    color: var(--n-text);
+    background: color-mix(in srgb, var(--n-side-on) 9%, transparent);
+    color: var(--n-side-on);
     font-weight: 600;
-    background: rgba(0, 0, 0, 0.04);
+    border-left-color: var(--n-blue);
 }
 
 /* 미구현 메뉴 : <span class="n-nav-link" aria-disabled="true"> 형태로 렌더링 */
 .n-nav-link[aria-disabled="true"] {
-    color: var(--n-text-muted);
-    opacity: 0.55;
+    color: var(--n-side-muted);
     cursor: not-allowed;
 }
 
 .n-nav-link[aria-disabled="true"]:hover {
     background: transparent;
-    color: var(--n-text-muted);
+    color: var(--n-side-muted);
+}
+
+.n-nav-spacer {
+    flex: 1 1 auto;
+}
+
+/* S18 — 사이드바 계정 영역(사용자명 · 비밀번호 변경 · 사용자 등록 · 로그아웃). 로그아웃은 POST 폼이라 버튼을
+   링크 모양에 맞춘다. 사용자명은 링크가 아니라 묶음의 값이다. */
+/* HF28 — 초기 비밀번호 강제 변경 중 메뉴 잠금(판정 = currentUser.mustChangePassword, 서버 인터셉터와 같은 값).
+   data-nav-always 링크(비밀번호 변경 · 사용 매뉴얼)와 로그아웃 버튼은 그대로 쓴다. */
+.n-nav-locked a.n-nav-link:not([data-nav-always]),
+.n-nav-locked .n-nav-brand {
+    pointer-events: none;
+    opacity: .4;
+}
+
+.n-nav-locked-note {
+    margin: 0;
+    font-size: 12px;
+    word-break: keep-all;   /* 228px 사이드바에서 어절 중간 줄바꿈 방지(HF28 CP5 관찰 5) */
+    color: #cbd5e1;
+    padding: 6px 18px 2px;
+}
+
+.n-nav-user {
+    display: block;
+    font-size: 12.5px;
+    color: var(--n-side-text);
+    padding: 0 18px 6px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.n-nav-form {
+    display: contents;
+}
+
+.n-nav-link-button {
+    width: 100%;
+    background: none;
+    border: 0;
+    border-left: 3px solid transparent;
+    text-align: left;
+    font-family: inherit;
+    font-size: 13.5px;
+    cursor: pointer;
 }
 
 
 /* ---- 4. 페이지 레이아웃 ----------------------------------- */
-.n-page {
-    padding: 40px;
-    max-width: 1440px;
+/* 본문은 사이드바 옆의 남는 폭을 받는다(flex: 1). min-width: 0 이 없으면 표 · 긴 식별자가
+   flex 항목의 최소 폭(내용 폭)을 밀어 올려 사이드바를 밀어낸다. 폭 상한 안에서는 가운데 정렬. */
+.n-page,
+.n-page-md,
+.n-page-lg {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 24px 28px;
     margin: 0 auto;
+}
+
+.n-page {
+    max-width: 1440px;
 }
 
 .n-page-md {
-    padding: 40px;
     max-width: 960px;
-    margin: 0 auto;
 }
 
-.n-page-sm {
-    padding: 40px;
-    max-width: 860px;
-    margin: 0 auto;
+/* 표 · 다단 카드가 있는 상세 · 작성 화면(세팅 정의서 · 게스트 서버 상세) — 960 은 8열 표에 좁다(U4-1-2 CP4 검수).
+   1200 = DESIGN.md Desktop 브레이크포인트 하한 · 관리 자원의 단일 열 폼은 .n-page-md 그대로 둔다. */
+.n-page-lg {
+    max-width: 1200px;
 }
 
+/* 제목과 오른쪽 요소가 한 줄에 들어가지 않으면 오른쪽 요소가 다음 줄로 내려간다(U9 CP7). 제목을 짓누르지 않는다. */
 .n-page-header {
     display: flex;
+    flex-wrap: wrap;
     justify-content: space-between;
     align-items: center;
+    gap: 16px;
     margin-bottom: 24px;
 }
 
+/* 제목은 줄어들지 않고 단어 안에서 끊기지 않는다 — 좁은 폭에서 오른쪽 동작 묶음이 제목을 밀어
+   '시스템 자 / 산' 으로 갈랐다(CP5 F-6). 한국어는 기본값이 음절 단위 줄바꿈이라 keep-all 이 필요하다.
+   다만 띄어쓰기 없는 긴 이름은 끊을 자리가 없어 화면 밖으로 밀려 가로 스크롤이 생겼다(U9 CP7). 폭을 머리 줄 안으로
+   묶고, 한 낱말이 그 폭보다 길 때만 낱말 안에서 끊는다. */
 .n-page-title {
     font-size: 26px;
     font-weight: 700;
     letter-spacing: -0.625px;
     line-height: 1.23;
     margin: 0;
+    flex-shrink: 0;
+    max-width: 100%;    /* 줄지 않되 머리 폭을 넘지도 않는다. 제목이 긴 드리프트 상세가 360 에서 2px 넘쳤다(R21-1 CP6) */
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+}
+
+/* 되돌아가기는 두 어절이다 — 제목 아래 칩이 늘어 머리가 좁아져도 '목록으 / 로' 로 갈리지 않는다(S21-1 실측). */
+.n-page-header .n-back-link {
+    white-space: nowrap;
 }
 
 /* ---- 5. 카드 ---------------------------------------------- */
+/* 판 — 격자선(테두리)이 구조를 지고 그림자는 없다.
+   overflow 는 hidden 이 아니라 clip 이다 — 모서리는 그대로 깎이되 clip-margin 만큼 여백을 허용해
+   카드 위로 떠야 하는 툴팁이 잘리지 않는다(hidden 은 툴팁까지 함께 잘랐다). */
 .n-card {
     background: var(--n-surface);
     border: 1px solid var(--n-border);
-    border-radius: 12px;
+    border-radius: var(--n-radius-lg);
     box-shadow: var(--n-shadow-card);
-    overflow: hidden;
+    overflow: clip;
+    overflow-clip-margin: 90px;
     margin-bottom: 20px;
 }
 
+/* 대장은 한 화면에 많이 보여야 한다 — 종전 32px 에서 줄였다 */
 .n-card-body {
-    padding: 32px;
+    padding: 22px 24px;
 }
 
-.n-card-footer {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding-top: 20px;
-    border-top: 1px solid var(--n-border);
-    margin-top: 8px;
+/* 카드 안 구획 제목 — 휴지통 운영 설정 등에서 쓰이나 그동안 미정의였다. 도메인 폼/요약 카드의 머리글. */
+.n-card-title {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--n-text);
+    margin: 0 0 16px;
 }
+
+/* 판의 머리 — 제목 · 집계 배지 · 판 단위 동작이 한 줄에 서는 자리(자산 대시보드의 탭 패널이 첫 사용처).
+   표 머리와 같은 꺼진 면 위에 서고 아래 격자선으로 본문과 갈라진다. 판 안에 본문 여백(.n-card-body)이
+   없는 표형 판에서도 머리만 붙일 수 있게 padding 을 스스로 가진다. (S17-3 — asset.css 의 영역 머리를 흡수) */
+.n-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 14px;
+    background: var(--n-sunken);
+    border-bottom: 1px solid var(--n-border);
+}
+
+.n-card-head-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.n-card-head-title {
+    font-size: 16px;
+    font-weight: 600;
+    margin: 0;
+}
+
 
 /* ---- 6. 버튼 ---------------------------------------------- */
+/* 색은 "누르면 자원이 어떤 상태가 되는가" 를 말한다 — 채움은 화면의 주 동작(파랑) · 보조(회색) 둘뿐이고,
+   상태를 바꾸는 조작은 결과 상태의 색을 테두리로만 두르며 마우스를 올리면 그 색이 배경으로 드러난다.
+   채우면 배지처럼 보여 표시(상태)와 조작(버튼)이 헷갈리기 때문이다. 되돌릴 수 없는 것(영구 삭제)만
+   예외로 테두리가 진하고 올리면 채워진다. 크기는 표시(배지 11px)보다 커야 한다 — 어느 것이 눌리는지
+   크기로 가른다. */
 .n-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 5px;
     border: none;
-    border-radius: 4px;
+    border-radius: var(--n-radius);
     font-family: inherit;
-    font-size: 15px;
+    font-size: 14px;
     font-weight: 600;
-    line-height: 1.4;
-    padding: 8px 16px;
+    /* IBM Plex Sans KR 의 줄 상자는 약 1.5em 이다 — 1.4 면 글자 상자가 버튼 높이를 넘는다(S22-1 stageshow 검사) */
+    line-height: 1.5;
+    padding: 6px 13px;
     cursor: pointer;
     text-decoration: none;
     white-space: nowrap;
@@ -199,10 +448,13 @@ code {
 
 /* disabled : flavor(outline-success/info/warning/danger 등) 색을 일관된 중립 회색으로 정규화한다.
    opacity 페이드만으로는 flavor 별로 다른 색(흐린 초록/파랑/주황)이 남으므로, 명시적 중립 배경 + muted
-   텍스트 + border 제거로 모든 disabled 버튼이 동일하게 보이게 한다 (.n-btn-danger:disabled 선례와 동일 값). */
+   텍스트 + border 제거로 모든 disabled 버튼이 동일하게 보이게 한다 (.n-btn-danger:disabled 선례와 동일 값).
+   HF7 — 이 규칙과 아래 flavor 별 :hover 규칙은 명시도 동률(0,2,0)이고 :hover 가 후순위라, hover 선택자에
+   :not(:disabled):not(.n-btn-disabled) 가드가 없으면 비활성 버튼이 hover 시 활성 색으로 되돌아간다.
+   새 flavor 의 hover 규칙을 추가할 때 반드시 같은 가드를 단다 (.n-btn-disabled 는 링크형 비활성). */
 .n-btn:disabled,
 .n-btn.n-btn-disabled {
-    background: rgba(0, 0, 0, 0.10);
+    background: color-mix(in srgb, var(--n-text) 10%, transparent);
     color: var(--n-text-muted);
     border-color: transparent;
     opacity: 1;
@@ -216,8 +468,27 @@ code {
 }
 
 .n-btn-sm {
-    font-size: 12px;
-    padding: 4px 10px;
+    font-size: 13px;
+    padding: 3px 9px;
+}
+
+/* 버튼 크기는 자리가 정한다 — 마크업이 .n-btn-sm 을 붙였는지에 맡기면 화면마다 갈린다(실제로 갈렸다 :
+   '서버 넣기' 가 묶음 머리에서 제목보다 커 보였고, 상태 행의 'Deprecated 표시' 가 옆의 토글보다 컸다).
+     · 묶음 머리(.n-glist-head)          — 제목보다 커지면 안 된다
+     · 상세 표의 값 칸(.n-detail-table)   — 배지와 나란히 서므로 배지에 맞춘다
+     · 아코디언 필드(.n-accordion-field) — 위와 같다 */
+.n-glist-head .n-btn,
+.n-detail-table .n-actions .n-btn,
+.n-accordion-field .n-actions .n-btn {
+    font-size: 13px;
+    padding: 3px 9px;
+}
+
+/* 값 칸의 배지와 버튼은 칸이 좁으면 다음 줄로 내린다. 360 폭 ISO 항목에서 '정상' 배지와 [사용 중단 권고] 가
+   한 줄을 고집해 항목 밖으로 3px 넘쳤다(R21-1, MA9 CP5 관찰). 넓은 폭에서는 한 줄에 들어가 달라지는 것이 없다. */
+.n-detail-table .n-actions,
+.n-accordion-field .n-actions {
+    flex-wrap: wrap;
 }
 
 /* 링크 버튼(a 태그) 비활성 상태 — button:disabled 는 a 에 적용되지 않음 */
@@ -228,34 +499,40 @@ code {
 }
 
 /* ============================================================
-   S5-3-2 — disabled 버튼의 hover/focus tooltip 표시.
-   브라우저 native title 은 <button disabled> 에서 표시되지 않으므로
-   wrapper span 의 ::after 로 페이지 디자인 일관 tooltip 을 렌더한다.
+   막힌 조작의 사유(S5-3-2, R21-1 · HF38 개정). 브라우저는 disabled 버튼의 title 을 띄우지 않으므로 감싸개 span 의
+   ::after 가 사유를 그린다. 입력 장치에 따라 보이는 방식이 다르다(2026-11-22 사용자 결정, DESIGN.md 4절 버튼과 7절 위계 표).
+   마우스가 있는 기기는 올렸을 때 말풍선, 마우스 올림이 없는 터치 기기는 버튼 아래 글자로 늘 보인다. 폭이 아니라 입력 장치로
+   가르는 이유는 같은 폭의 노트북 창과 태블릿이 다른 사정이기 때문이다.
    사용법 :
      <span class="n-btn-tooltip-wrap" data-tooltip="안내 메시지">
          <button class="n-btn ..." disabled>...</button>
      </span>
-   tooltip 비활성 :
-     <span class="n-btn-tooltip-wrap" data-tooltip-active="false" ...>
-   (활성화된 상태에서 noise 회피 목적. JS 가 button 활성/비활성에 맞춰 토글)
+   막히지 않았을 때는 data-tooltip 을 두지 않거나(th:attr 로 null) data-tooltip-active="false" 로 끈다
+   (JS 가 버튼 활성과 함께 토글하는 자리).
    ============================================================ */
-.n-btn-tooltip-wrap {
+/* 버튼 밖에서도 쓰는 일반 툴팁 — 표식(점 · 배지)처럼 hover 로만 설명이 필요한 자리.
+   상자 모양은 아래 규칙 한 벌을 공유하므로 두 이름이 갈라져도 시각이 어긋나지 않는다. */
+.n-btn-tooltip-wrap,
+.n-tooltip {
     position: relative;
     display: inline-block;
 }
 
-.n-btn-tooltip-wrap[data-tooltip]:not([data-tooltip-active="false"]):hover::after,
-.n-btn-tooltip-wrap[data-tooltip]:not([data-tooltip-active="false"]):focus-within::after {
+/* 감싸개의 말풍선 선택자는 상태를 :where() 로 감싸 명시도를 (0,3,1) 로 둔다. 아래 터치 절의 '아래 글자' 규칙과 같은 명시도라
+   뒤에 실린 터치 절이 이긴다(터치 기기에서 눌러 생긴 :hover 가 말풍선으로 되살아나지 않게). */
+.n-btn-tooltip-wrap[data-tooltip]:not([data-tooltip-active="false"]):where(:hover, :focus-within)::after,
+.n-tooltip[data-tooltip]:hover::after,
+.n-tooltip[data-tooltip]:focus-within::after {
     content: attr(data-tooltip);
     position: absolute;
     bottom: calc(100% + 6px);
     left: 50%;
     transform: translateX(-50%);
-    background: rgba(31, 35, 40, 0.82);
-    color: #fff;
+    background: color-mix(in srgb, var(--n-warm-dark) 88%, transparent);
+    color: var(--n-side-on);
     padding: 6px 10px;
-    border-radius: 4px;
-    font-size: 12px;
+    border-radius: var(--n-radius);
+    font-size: 13px;
     line-height: 1.4;
     /* 핵심 — width: max-content 로 shrink-to-fit 회피 + max-width 로 긴 한국어 wrap. */
     width: max-content;
@@ -265,149 +542,211 @@ code {
     text-align: center;
     pointer-events: none;
     z-index: 1100;
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.14);
+    box-shadow: 0 2px 6px color-mix(in srgb, var(--n-text) 14%, transparent);
 }
 
 /*
-  S5-3-2 — viewport 우측 끝에 wrapper 가 있어 tooltip 박스가 화면 밖으로 잘리는 경우 대비.
-  사용처 마크업이 wrapper 에 data-tooltip-align="right" 를 부여하면 tooltip 박스의 오른쪽 끝이
-  wrapper 의 오른쪽 끝에 정렬되어 viewport 안으로 들어온다.
+  S5-3-2 — viewport 우측 끝에 대상이 있어 말풍선이 화면 밖으로 잘리는 경우 대비.
+  data-tooltip-align="right" 면 말풍선의 오른쪽 끝을 대상의 오른쪽 끝에 맞춘다.
 */
-.n-btn-tooltip-wrap[data-tooltip-align="right"][data-tooltip]:not([data-tooltip-active="false"]):hover::after,
-.n-btn-tooltip-wrap[data-tooltip-align="right"][data-tooltip]:not([data-tooltip-active="false"]):focus-within::after {
+.n-btn-tooltip-wrap[data-tooltip-align="right"][data-tooltip]:not([data-tooltip-active="false"]):where(:hover, :focus-within)::after,
+.n-tooltip[data-tooltip-align="right"][data-tooltip]:hover::after,
+.n-tooltip[data-tooltip-align="right"][data-tooltip]:focus-within::after {
     left: auto;
     right: 0;
     transform: none;
 }
 
-.n-btn-primary {
-    background: var(--n-blue);
-    color: #ffffff;
+/* 터치 기기 — 막힌 사유를 버튼 아래 글자로 늘 보인다. 사유가 길어도 감싸개가 옆 버튼을 멀리 밀지 않도록 글자 폭에 상한을 둔다.
+   all: unset 은 위 말풍선 규칙이 준 위치 · 배경 · 그림자를 지운다(눌러서 생긴 :hover 에서도 같은 명시도라 이 절이 이긴다).
+   표의 오른쪽 끝 동작 칸처럼 오른쪽에 붙는 자리(data-tooltip-align="right")와 오른쪽으로 모인 동작 줄(n-form-actions,
+   n-header-actions)에서는 글자도 오른쪽 끝에 맞춘다. 왼쪽 맞춤이면 사유가 버튼보다 길 때 버튼이 줄 끝에서 왼쪽으로 밀려
+   다른 버튼과 끝이 어긋난다(R21-1 CP6 사용자 검토, OS 목록의 [ISO 추가]). */
+@media (hover: none), (pointer: coarse) {
+    .n-btn-tooltip-wrap[data-tooltip]:not([data-tooltip-active="false"]) {
+        display: inline-flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 4px;
+        vertical-align: top;
+    }
+
+    .n-btn-tooltip-wrap[data-tooltip]:not([data-tooltip-active="false"])::after {
+        all: unset;
+        content: attr(data-tooltip);
+        max-width: 260px;
+        color: var(--n-text-muted);
+        font-size: 13px;
+        line-height: 1.4;
+        white-space: normal;
+    }
+
+    .n-btn-tooltip-wrap[data-tooltip-align="right"][data-tooltip]:not([data-tooltip-active="false"]),
+    .n-form-actions .n-btn-tooltip-wrap[data-tooltip]:not([data-tooltip-active="false"]),
+    .n-header-actions .n-btn-tooltip-wrap[data-tooltip]:not([data-tooltip-active="false"]) {
+        align-items: flex-end;
+        text-align: right;
+    }
+
+    /* 사유 글자가 달린 감싸개는 동작 줄을 키운다. 줄의 기본 세로 정렬(stretch)은 채운 버튼과 테두리 버튼의 높이를 맞추는데,
+       이때는 감싸개 밖의 버튼까지 그 높이만큼 늘린다(S25-1 CP5 D-2, 원장 D-35. 360 폭에서 [삭제] 가 117px 가 됐다).
+       사유가 보이는 줄만 위로 맞춘다. 사유가 없는 줄과 마우스 기기의 줄은 종전대로 높이를 맞춘다. */
+    .n-form-actions:has(.n-btn-tooltip-wrap[data-tooltip]:not([data-tooltip-active="false"])) {
+        align-items: flex-start;
+    }
 }
 
-.n-btn-primary:hover {
+/*
+  S8-3 — 잘라내는 조상 안의 툴팁(.n-tooltip-float). Miller 항목 · 버전 라벨은 말줄임 때문에 overflow: hidden 이라
+  위의 absolute 상자가 잘린다. 상자를 fixed 로 띄우면 조상의 잘라내기를 벗어나고, top · left 를 두지 않으면
+  흐름상 제자리(대상 바로 뒤 · 같은 줄 위끝)에 놓이므로 transform 으로 대상 위로 올린다. 상자 모양은 위 규칙 그대로다.
+  전제: 조상에 transform · filter · contain 이 없어야 한다(있으면 fixed 의 기준이 그 조상으로 바뀐다).
+*/
+.n-tooltip.n-tooltip-float[data-tooltip]:hover::after,
+.n-tooltip.n-tooltip-float[data-tooltip]:focus-within::after {
+    position: fixed;
+    bottom: auto;
+    left: auto;
+    transform: translate(-50%, calc(-100% - 6px));
+}
+
+.n-btn-primary {
+    background: var(--n-blue);
+    color: var(--n-on-accent);
+}
+
+.n-btn-primary:hover:not(:disabled):not(.n-btn-disabled) {
     background: var(--n-blue-hover);
-    color: #ffffff;
+    color: var(--n-on-accent);
 }
 
 .n-btn-secondary {
-    background: rgba(0, 0, 0, 0.06);
-    color: rgba(0, 0, 0, 0.85);
-}
-
-.n-btn-secondary:hover {
-    background: rgba(0, 0, 0, 0.09);
+    background: color-mix(in srgb, var(--n-text) 6%, transparent);
     color: var(--n-text);
 }
 
-.n-btn-ghost {
+.n-btn-secondary:hover:not(:disabled):not(.n-btn-disabled) {
+    background: color-mix(in srgb, var(--n-text) 10%, transparent);
+    color: var(--n-text);
+}
+
+/* 중립 테두리 — '비활성화' · '해제' 처럼 결과에 색이 없는 동작에 쓴다. 결과에 색이 없으니 버튼에도 색을
+   주지 않는다(S17-1 D4). 같은 뜻의 옛 이름 .n-btn-ghost 는 S17-2 에서 이 이름으로 합쳤다. */
+.n-btn-outline {
     background: transparent;
     color: var(--n-text-sec);
-    border: 1px solid rgba(0, 0, 0, 0.12);
+    border: 1px solid var(--n-border-form);
+    font-weight: 500;
 }
 
-.n-btn-ghost:hover {
-    background: rgba(0, 0, 0, 0.04);
+.n-btn-outline:hover:not(:disabled):not(.n-btn-disabled) {
+    background: color-mix(in srgb, var(--n-text) 6%, transparent);
     color: var(--n-text);
+    border-color: color-mix(in srgb, var(--n-text) 40%, transparent);
 }
 
-.n-btn-info {
-    background: var(--n-blue-badge-bg);
-    color: var(--n-blue-badge-text);
-}
 
-.n-btn-info:hover {
-    background: rgba(9, 127, 232, 0.15);
-}
 
-.n-btn-warning {
-    background: rgba(221, 91, 0, 0.1);
-    color: var(--n-orange);
-}
 
-.n-btn-warning:hover {
-    background: rgba(221, 91, 0, 0.16);
-}
 
-.n-btn-success {
-    background: rgba(26, 174, 57, 0.1);
-    color: var(--n-green);
-}
-
-.n-btn-success:hover {
-    background: rgba(26, 174, 57, 0.18);
+/* 상태를 바꾸는 조작 — 결과 상태의 색을 테두리로만 두르고, 올리면 그 색이 배경으로 드러난다 */
+.n-btn-outline-success,
+.n-btn-outline-warning,
+.n-btn-outline-info,
+.n-btn-outline-danger {
+    background: transparent;
+    font-weight: 500;
 }
 
 .n-btn-outline-success {
-    background: transparent;
     color: var(--n-green);
-    border: 1px solid rgba(26, 174, 57, 0.3);
+    border: 1px solid color-mix(in srgb, var(--n-green) 32%, transparent);
 }
 
-.n-btn-outline-success:hover {
-    background: rgba(26, 174, 57, 0.08);
+.n-btn-outline-success:hover:not(:disabled):not(.n-btn-disabled) {
+    background: color-mix(in srgb, var(--n-green) 10%, transparent);
+    border-color: color-mix(in srgb, var(--n-green) 60%, transparent);
 }
 
+/* 휴지통 삭제. 삭제 버튼은 모두 --n-delete 한 색이다(HF36) */
 .n-btn-outline-danger {
-    background: transparent;
-    color: var(--n-orange);
-    border: 1px solid rgba(221, 91, 0, 0.3);
+    color: var(--n-delete);
+    border: 1px solid var(--n-delete);
 }
 
-.n-btn-outline-danger:hover {
-    background: rgba(221, 91, 0, 0.08);
+.n-btn-outline-danger:hover:not(:disabled):not(.n-btn-disabled) {
+    background: color-mix(in srgb, var(--n-delete) 10%, transparent);
+    border-color: var(--n-delete);
 }
 
-/* S5-2 — solid danger (영구 삭제 등 파괴적 액션 강조). 빨강 (--n-red) — outline-danger 의 주황과 구분. */
+.n-btn-outline-info {
+    color: var(--n-blue);
+    border: 1px solid color-mix(in srgb, var(--n-blue) 30%, transparent);
+}
+
+.n-btn-outline-info:hover:not(:disabled):not(.n-btn-disabled) {
+    background: color-mix(in srgb, var(--n-blue) 9%, transparent);
+    border-color: color-mix(in srgb, var(--n-blue) 58%, transparent);
+}
+
+/* 'Deprecated 표시' — 사용 중단 권고의 노랑 */
+.n-btn-outline-warning {
+    color: var(--n-yellow);
+    border: 1px solid color-mix(in srgb, var(--n-yellow) 34%, transparent);
+}
+
+.n-btn-outline-warning:hover:not(:disabled):not(.n-btn-disabled) {
+    background: color-mix(in srgb, var(--n-yellow) 12%, transparent);
+    border-color: color-mix(in srgb, var(--n-yellow) 62%, transparent);
+}
+
+/* S5-2 — solid danger (영구 삭제 등 되돌릴 수 없는 삭제). 색은 삭제 버튼 공통의 --n-delete 다(HF36). */
 .n-btn-danger {
-    background: var(--n-red);
-    color: #ffffff;
-    border: 1px solid var(--n-red);
+    background: var(--n-delete);
+    color: var(--n-on-accent);
+    border: 1px solid var(--n-delete);
 }
 
-.n-btn-danger:hover:not(:disabled) {
-    background: var(--n-red-hover);
-    border-color: var(--n-red-hover);
-    color: #ffffff;
+.n-btn-danger:hover:not(:disabled):not(.n-btn-disabled) {
+    background: var(--n-delete-hover);
+    border-color: var(--n-delete-hover);
+    color: var(--n-on-accent);
 }
 
 .n-btn-danger:disabled {
-    background: rgba(0, 0, 0, 0.10);
+    background: color-mix(in srgb, var(--n-text) 10%, transparent);
     color: var(--n-text-muted);
     border-color: transparent;
     cursor: not-allowed;
 }
 
-.n-btn-outline-info {
+/* 액션 칸(상세 표 · 목록 행)의 영구 삭제는 다른 조작과 같은 테두리형으로 서되, 유일하게 테두리가 진하고
+   올리면 아예 채워진다 — 되돌릴 수 없는 것은 쉬는 동안에도 다르게 보여야 한다 */
+.n-actions .n-btn-danger {
     background: transparent;
-    color: var(--n-blue-badge-text);
-    border: 1px solid rgba(9, 127, 232, 0.3);
+    color: var(--n-delete);
+    border: 1px solid var(--n-delete);
+    font-weight: 600;
 }
 
-.n-btn-outline-info:hover {
-    background: var(--n-blue-badge-bg);
-}
-
-/* S5-2-1 — outline-warning 보강. miller 및 confirm-action modal 의 'Deprecated 표시' 버튼에서 참조됨.
-   color/border 는 --n-yellow + 30% opacity. hover 는 yellow-bg 토큰 재사용. */
-.n-btn-outline-warning {
-    background: transparent;
-    color: var(--n-yellow);
-    border: 1px solid rgba(194, 147, 67, 0.35);
-}
-
-.n-btn-outline-warning:hover {
-    background: var(--n-yellow-bg);
+.n-actions .n-btn-danger:hover:not(:disabled):not(.n-btn-disabled) {
+    background: var(--n-delete);
+    border-color: var(--n-delete);
+    color: var(--n-on-accent);
 }
 
 /* ---- 7. 배지 ---------------------------------------------- */
+/* 표시는 조작보다 작다 — 상세 카드의 '상태' 줄에 배지(활성)와 버튼(비활성화)이 나란히 서므로
+   배지를 한 단(11px) 작게 두어 크기로 가른다. 알약이 아니라 작은 조각의 반지름을 쓴다.
+   색이 뜻이다 — 초록 활성 · 회색 채움 비활성 · 노랑 사용 중단 권고 · 주황 주의 · 빨강 오류 · 파랑 정보 ·
+   회색 테두리 삭제됨 · 사실. 같은 뜻은 어느 화면에서든 같은 클래스여야 한다. */
 .n-badge {
     display: inline-block;
-    border-radius: 9999px;
-    font-size: 12px;
+    border-radius: var(--n-radius);
+    font-size: 11px;
     font-weight: 600;
-    letter-spacing: 0.125px;
-    padding: 3px 10px;
+    letter-spacing: 0.1px;
+    padding: 2px 7px;
     white-space: nowrap;
 }
 
@@ -417,23 +756,47 @@ code {
 }
 
 .n-badge-green {
-    background: rgba(26, 174, 57, 0.1);
+    background: color-mix(in srgb, var(--n-green) 10%, transparent);
     color: var(--n-green);
 }
 
 .n-badge-red {
-    background: rgba(191, 38, 38, 0.1);
+    background: color-mix(in srgb, var(--n-red) 10%, transparent);
     color: var(--n-red);
 }
 
+/* 주의 — 미설정 · 불일치 · 정의서 지정(사용 중이라는 정보). 비활성이 아니다(아래 .n-badge-off). */
 .n-badge-orange {
-    background: rgba(221, 91, 0, 0.1);
+    background: color-mix(in srgb, var(--n-orange) 10%, transparent);
     color: var(--n-orange);
 }
 
 .n-badge-yellow {
     background: var(--n-yellow-bg);
     color: var(--n-yellow);
+}
+
+/* 비활성 — '꺼져 있음' 이지 '주의' 가 아니므로 회색 채움. 종전에는 주황(.n-badge-orange)을 함께 써서
+   '정의서 지정' 같은 주의 배지와 같은 클래스였다(S17-1 결함 ④). Miller 의 .n-miller-status-tag-off 와
+   같은 값이다. */
+.n-badge-off {
+    background: color-mix(in srgb, var(--n-text) 7%, transparent);
+    color: var(--n-text-sec);
+}
+
+/* 중립(회색 테두리) — 삭제됨 · 상태가 아니라 사실만 알리는 표기. 비활성(채움)과 형태로 가른다. */
+.n-badge-gray {
+    background: transparent;
+    color: var(--n-text-muted);
+    box-shadow: inset 0 0 0 1px var(--n-border-form);
+}
+
+/* 제목 옆 표식 — 이름과 붙지 않게 띄우고 세로 가운데에 맞춘다. 드리프트 상세 · 점검 이력 상세 · 서버 그룹
+   상세 셋이 쓰는데 종전에는 server.css 에만 정의돼 앞의 둘에서는 사문이었다(S17-1 앵커 재검토). 크기는 일반
+   배지(11px)와 같다 — 제목 문맥이라고 배지가 커지면 "표시는 조작보다 작다" 가 흔들린다. */
+.n-title-badge {
+    margin-left: 10px;
+    vertical-align: middle;
 }
 
 /* Deprecated 식별용 작은 노란 점. Miller C2 처럼 공간이 좁은 라벨 옆에 부착. */
@@ -459,7 +822,8 @@ code {
     padding: 6px 4px;
 }
 
-.n-checkbox input[type="checkbox"] {
+.n-checkbox input[type="checkbox"],
+.n-checkbox input[type="radio"] {
     cursor: pointer;
     accent-color: var(--n-blue);
     width: 14px;
@@ -471,32 +835,32 @@ code {
     color: var(--n-text);
 }
 
-.n-badge-gray {
-    background: rgba(0, 0, 0, 0.06);
-    color: var(--n-text-sec);
-}
-
 .n-badge-teal {
-    background: rgba(42, 157, 153, 0.1);
+    background: color-mix(in srgb, var(--n-teal) 10%, transparent);
     color: var(--n-teal);
 }
 
 /* ---- 8. 테이블 -------------------------------------------- */
+/* 격자선을 그린다 — 대장은 칸이 보여야 읽힌다. 세로선은 행 구분선과 같은 옅은 톤이고 마지막 칸은 판의
+   테두리가 대신한다. */
 .n-table {
     width: 100%;
     border-collapse: collapse;
 }
 
 .n-table thead th {
-    background: var(--n-bg);
+    background: var(--n-thead);
     color: var(--n-text-sec);
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.5px;
-    text-transform: uppercase;
-    padding: 10px 16px;
+    font-size: 13px;
+    font-weight: 500;
+    padding: 10px 14px;
     border-bottom: 1px solid var(--n-border);
+    border-right: 1px solid var(--n-border-row);
     white-space: nowrap;
+}
+
+.n-table thead th:last-child {
+    border-right: 0;
 }
 
 .n-table thead th.center {
@@ -504,11 +868,16 @@ code {
 }
 
 .n-table tbody td {
-    padding: 13px 16px;
+    padding: 8px 14px;
     border-bottom: 1px solid var(--n-border-row);
-    color: rgba(0, 0, 0, 0.85);
+    border-right: 1px solid var(--n-border-row);
+    color: var(--n-text);
     vertical-align: middle;
     font-size: 14px;
+}
+
+.n-table tbody td:last-child {
+    border-right: 0;
 }
 
 .n-table tbody td.center {
@@ -520,14 +889,62 @@ code {
 }
 
 .n-table tbody tr:hover td {
-    background: rgba(0, 117, 222, 0.025);
+    background: var(--n-row-hover);
+}
+
+/* 표 안의 묶음 머리 줄. 한 표의 줄을 묶음으로 가를 때 묶음마다 맨 위에 한 줄 둔다(BIOS 펌웨어 승인 창의 고른 템플릿과 검색 결과).
+   묶음마다 tbody 를 따로 둔다. 앞 묶음의 마지막 줄은 아래 선이 없으므로 뒤 묶음의 머리 줄이 위 선을 갖는다. 경계에 선은 하나다.
+   꼴은 판 안 구획 머리(n-section)와 같다. 흐린 줄(n-lookup-row-disabled)도 꺼진 면이라 바탕만으로는 갈리지 않는다. */
+.n-table tbody .n-table-group th {
+    padding: 6px 14px;
+    background: var(--n-sunken);
+    box-shadow: inset 3px 0 0 var(--n-blue);
+    color: var(--n-text);
+    font-size: 13px;
+    font-weight: 600;
+    text-align: left;
+    border-bottom: 1px solid var(--n-border-row);
+}
+
+.n-table tbody + tbody .n-table-group th {
+    border-top: 1px solid var(--n-border-row);
+}
+
+/* 머리 줄의 오른쪽 끝에 서는 묶음의 동작(모두 해제) */
+.n-table-group-action {
+    float: right;
 }
 
 .n-table-mono {
-    font-family: 'Courier New', monospace;
-    font-size: 13px;
+    font-family: var(--n-font-mono);
+    font-feature-settings: "tnum";
+    font-size: 14px;
     color: var(--n-text);
+    font-weight: 400;
+}
+
+/* 상세 표의 식별자 값(경로, 해시)은 어디서든 끊는다 — break-word 는 최소 폭 계산에 들지 않아 긴 경로가 라벨 열을 누른다 */
+.n-detail-table .n-table-mono {
+    overflow-wrap: anywhere;
+}
+
+/* 행의 이름 · ID 가 상세로 가는 링크일 때 — 표 · 묶음 목록 · 정의서 목록이 같은 모양(S17-2 로 한 벌) */
+.n-row-link {
     font-weight: 600;
+    color: var(--n-text);
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.n-row-link:hover {
+    text-decoration: underline;
+}
+
+/* 표 밖에서도 쓰는 mono 값(UUID · IP · 해시) — code 와 같은 폰트 한 벌 */
+.n-mono {
+    font-family: var(--n-font-mono);
+    font-feature-settings: "tnum";
+    font-size: 13px;
 }
 
 .n-table-muted {
@@ -536,7 +953,8 @@ code {
 
 /* HF4-4 — 테이블 밖(배너 부가 설명 등)에서도 쓰는 범용 muted 텍스트 유틸.
    .n-table-muted 는 명칭이 테이블 스코프라 배너에 재사용하지 않고 토큰명 그대로 일반화. */
-.n-text-muted {
+.n-text-muted,
+.n-muted {
     color: var(--n-text-muted);
 }
 
@@ -548,20 +966,23 @@ code {
 }
 
 /* ---- 9. 폼 요소 ------------------------------------------- */
+/* 항목의 경계는 간격의 대비가 만든다 — 항목 사이(30px)를 항목 안의 쌓임(라벨 6 + 힌트 4)보다 확실히
+   벌려야 힌트가 다음 라벨과 한 덩어리로 읽히지 않는다. 라벨은 굵기와 색으로 항목의 닻이 된다(크기
+   위계는 쓰지 않는다). */
 .n-form-group {
-    margin-bottom: 18px;
+    margin-bottom: 30px;
 }
 
 .n-label {
     display: block;
-    font-size: 13px;
-    font-weight: 500;
-    color: rgba(0, 0, 0, 0.85);
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--n-text);
     margin-bottom: 6px;
 }
 
 .n-label.strong {
-    font-size: 14px;
+    font-size: 15px;
     font-weight: 600;
 }
 
@@ -576,11 +997,11 @@ code {
     width: 100%;
     box-sizing: border-box;
     border: 1px solid var(--n-border-form);
-    border-radius: 4px;
+    border-radius: var(--n-radius);
     font-family: inherit;
     font-size: 15px;
     line-height: 1.5;
-    color: rgba(0, 0, 0, 0.9);
+    color: var(--n-text);
     background: var(--n-surface);
     padding: 8px 10px;
     transition: border-color .15s, box-shadow .15s;
@@ -591,7 +1012,7 @@ code {
 .n-input:focus, .n-select:focus {
     outline: none;
     border-color: var(--n-blue);
-    box-shadow: 0 0 0 3px rgba(0, 117, 222, 0.12);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--n-blue) 14%, transparent);
 }
 
 .n-input::placeholder {
@@ -617,23 +1038,18 @@ code {
 }
 
 .n-input.is-invalid, .n-select.is-invalid {
-    border-color: var(--n-orange);
+    border-color: var(--n-error);
 }
 
-.n-select-sm {
-    font-size: 12px;
-    padding: 4px 6px;
-    width: auto;
-}
 
 .n-textarea {
     display: block;
     width: 100%;
     border: 1px solid var(--n-border-form);
-    border-radius: 4px;
+    border-radius: var(--n-radius);
     font-family: inherit;
     font-size: 15px;
-    color: rgba(0, 0, 0, 0.9);
+    color: var(--n-text);
     background: var(--n-surface);
     padding: 8px 10px;
     resize: vertical;
@@ -644,7 +1060,7 @@ code {
 .n-textarea:focus {
     outline: none;
     border-color: var(--n-blue);
-    box-shadow: 0 0 0 3px rgba(0, 117, 222, 0.12);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--n-blue) 14%, transparent);
 }
 
 .n-textarea::placeholder {
@@ -652,15 +1068,81 @@ code {
 }
 
 .n-error {
-    font-size: 12px;
-    color: var(--n-orange);
+    font-size: 13px;
+    color: var(--n-error);
     margin-top: 4px;
 }
 
+/* 힌트는 입력에 딸린 주석이라 그 입력의 폭을 따른다. 종전의 68ch 제한은 넓은 입력 아래에서 힌트를 가운데쯤에서
+   꺾어 짧은 문장도 두 줄로 만들었다(S22-4 사용자 지적).
+   <p> 로 쓰이므로 Bootstrap 의 p { margin-bottom: 1rem } 을 끊어야 표 셀 안에서 내용이 위로 치우치지
+   않는다(상태 배지가 라벨보다 위에 떠 보이던 원인). */
+/* 항목의 뜻을 적는 자리. 조작 요소의 위(설정 화면 — 라벨 → 설명 → 조작 순, MK4-4-4 CP7 의 위계)에도
+   아래(입력 폼 — 형식 안내)에도 선다. S17-3 에서 form-validation.css 의 .n-form-hint 를 여기로 접었다 —
+   같은 뜻의 클래스가 둘이면 화면마다 갈린다. */
 .n-hint {
-    font-size: 12px;
+    font-size: 13px;
+    line-height: 1.55;
     color: var(--n-text-sec);
-    margin-top: 4px;
+    margin: 4px 0 6px;
+}
+
+/* 힌트가 연달아 오면 위 여백을 지운다 — 한 항목의 설명이 여러 줄로 갈린 것뿐이다. */
+.n-hint + .n-hint {
+    margin-top: -2px;
+}
+
+/* 고르면 사라지는 안내처럼 글자가 들어갔다 빠지는 힌트는 글자만 감추고 자리는 남긴다.
+   줄이 빠지면 창 높이가 줄어 버튼이 움직이고, 누르려던 자리가 바뀐다(S25-5-1 CP5). 페이지 번호의 n-page-arrow-hidden 과 같은 처리다. */
+.n-hint-hidden {
+    visibility: hidden;
+}
+
+/* 값 칸 안의 긴 목록 접기. 요약 줄(값과 개수)만 보이고 눌러 펼친다. 꺾쇠는 접는 목록(n-accordion-chevron)과 같은 모양을 작게 쓴다.
+   RAID 카드의 관측 서버가 수십 대면 이름을 쉼표로 이어 쓴 글자가 값 칸을 덮었다(R21-1 CP6 사용자 검토). */
+.n-disclosure {
+    font-size: 13px;
+    line-height: 1.55;
+    color: var(--n-text-sec);
+    margin: 4px 0;
+}
+
+.n-disclosure > summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    list-style: none;
+}
+
+.n-disclosure > summary::-webkit-details-marker {
+    display: none;
+}
+
+.n-disclosure > summary::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-right: 1.5px solid var(--n-text-muted);
+    border-bottom: 1.5px solid var(--n-text-muted);
+    transform: rotate(-45deg);
+    transition: transform 150ms ease;
+    flex-shrink: 0;
+}
+
+.n-disclosure[open] > summary::before {
+    transform: rotate(45deg);
+}
+
+.n-disclosure-body {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 12px;
+    margin: 4px 0 6px 12px;
+}
+
+/* 주의를 끌어야 하는 힌트(주기가 실측 소요보다 짧다 등). 막지 않고 알리기만 하는 자리다. */
+.n-hint-warn {
+    color: var(--n-yellow);
 }
 
 /* 입력 그룹 */
@@ -669,31 +1151,38 @@ code {
 }
 
 .n-input-group .n-input {
-    border-radius: 4px 0 0 4px;
+    border-radius: var(--n-radius) 0 0 var(--n-radius);
     border-right: none;
     flex: 1;
 }
 
 .n-input-group .n-btn {
-    border-radius: 0 4px 4px 0;
+    border-radius: 0 var(--n-radius) var(--n-radius) 0;
     flex-shrink: 0;
 }
 
 /* ---- 10. 섹션 구분자 -------------------------------------- */
+/* 구획 — 대문자 라벨을 유지하되 밑줄이 아니라 판의 머리(꺼진 면 + 왼쪽 파란 선)로 올린다 */
 .n-section {
-    font-size: 11px;
+    font-size: 14px;
     font-weight: 600;
-    color: var(--n-text-muted);
-    letter-spacing: 0.7px;
-    text-transform: uppercase;
-    padding-bottom: 8px;
-    border-bottom: 1px solid var(--n-border);
-    margin-bottom: 18px;
-    margin-top: 32px;
+    color: var(--n-text);
+    background: var(--n-sunken);
+    border: 1px solid var(--n-border);
+    border-left: 3px solid var(--n-blue);
+    padding: 7px 12px;
+    margin: 26px 0 14px;
 }
 
 .n-section:first-child {
     margin-top: 0;
+}
+
+/* 판 안의 큰 단락 구분선 — <hr> 을 쓰되 기본 모양을 지운다 */
+.n-divider {
+    border: 0;
+    border-top: 1px solid var(--n-border);
+    margin: 28px 0;
 }
 
 /* ---- 11. 레이아웃 헬퍼 ------------------------------------ */
@@ -718,19 +1207,60 @@ code {
     justify-content: center;
 }
 
+/* flex 컨테이너에 세로 정렬이 빠지면 자식이 stretch 된다 — 배지는 inline-block 이라 늘어난 상자 안에서
+   글자가 위에 붙는다. 알약 모서리가 곡선으로 가려 오래 눈에 띄지 않던 결함이다. */
 .n-header-actions {
     display: flex;
     gap: 8px;
+    align-items: center;
 }
 
-.n-footer-right {
-    display: flex;
-    gap: 8px;
+
+/* ---- 11-2. 역할 헬퍼 (S17-2 — 인라인 style= 264 곳을 걷어낸 자리) ----
+   값이 아니라 역할로 이름을 붙인다. margin-top: 16px 이 아니라 "앞 블록과 띄운다"(n-block-gap) 다.
+   간격은 두 단(16 · 8)뿐이다 — 종전 인라인은 4 · 6 · 8 · 12 · 14 · 16 · 20 · 32 여덟 값이 흩어져 있었고,
+   같은 자리끼리도 달랐다. */
+.n-note { font-size: 13px; color: var(--n-text-muted); }      /* 값 옆의 부연 · 작은 안내 */
+.n-small { font-size: 13px; }                                   /* 코드 · 식별자를 한 단 작게 */
+.n-strong { font-weight: 600; }
+.n-meta { margin-left: 8px; }                                   /* 배지 · 라벨 뒤에 붙는 부연 */
+.n-text-right { text-align: right; }
+.n-btn-block { width: 100%; }                                   /* 열 폭을 채우는 버튼(Miller 하단 등록) */
+.n-block-gap { margin-top: 16px; }                              /* 앞 블록(표 · 안내 · 카드)과 띄운다 */
+.n-block-gap-sm { margin-top: 8px; }                            /* 같은 묶음 안에서 살짝 띄운다 */
+.n-lead { margin-bottom: 14px; }                                /* 판을 여는 안내 문단 — 아래 내용과 띄운다 */
+.n-flush { margin-bottom: 0; }                                  /* 묶음의 마지막 항목 — 기본 아래 여백을 지운다 */
+.n-stack > * + * { margin-top: 16px; }                          /* 판 안에서 표 · 안내가 잇달아 쌓일 때 */
+.n-break { overflow-wrap: anywhere; }                          /* 경로 · 해시처럼 끊을 자리가 없는 값을 폭 안에 */
+
+/* 입력 옆에 버튼이 붙는 한 줄(찾아보기 · 검증) */
+.n-field-row { display: flex; gap: 8px; }
+.n-field-row > .n-input, .n-field-row > .n-select { flex: 1; min-width: 0; }
+
+/* 체크박스 한 개(라벨 안) · 여러 개를 한 줄에 — 종전에는 정의 없이 인라인으로만 그려졌다 */
+.n-check { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; cursor: pointer; }
+.n-check input[type="checkbox"], .n-check input[type="radio"] { margin: 0; accent-color: var(--n-blue); }
+.n-check-row { display: flex; gap: 16px; flex-wrap: wrap; }
+/* 체크박스나 라디오 여럿을 세로로. 판 본문이면 머리와 같은 안 여백으로 붙는다. 긴 이름이 접혀도 상자는 첫 줄에 맞춘다 */
+.n-check-list { display: flex; flex-direction: column; gap: 2px; }
+.n-check-list .n-checkbox { align-items: flex-start; padding: 3px 2px; }
+.n-check-list .n-checkbox > input { margin-top: 4px; }
+.n-card-body.n-check-list { padding: 10px 14px; }
+
+/* 버튼 하나를 감싸는 <form> 은 배치에 끼어들 이유가 없다 — 폼의 상자를 지우면(display: contents)
+   버튼이 곧바로 flex 항목이 되어 배지와 같은 간격에 선다. 아직 style="display:inline" 을 단 폼 30곳은
+   인라인이 이겨 이 규칙이 닿지 않는다(flex 자식이라 시각 결과는 같다) — S17-2 가 인라인을 걷으면 성립.
+   .n-inline-form 은 라벨 · 입력 · 버튼을 한 줄에 세우는 진짜 폼이라 별개다. */
+.n-actions form,
+.n-form-actions form,
+.n-header-actions form {
+    display: contents;
 }
 
 .n-form-actions {
     display: flex;
     justify-content: flex-end;
+    flex-wrap: wrap;   /* 버튼이 많거나 사유 글자가 달리면 좁은 폭에서 줄을 바꾼다. 오른쪽 맞춤 줄이 넘치면 왼쪽 밖으로 나가 가로 스크롤 없이 잘린다(S25-5-3) */
     gap: 8px;
     margin-top: 32px;
     padding-top: 20px;
@@ -746,25 +1276,38 @@ code {
     border-top: none;
 }
 
+/* 판 밖에 선 form-actions 는 선을 긋지 않는다. 판의 테두리가 이미 경계를 그었으므로 그 아래 32px 에 선이 하나 더
+   서면 빈 칸을 두 줄이 감싼다(DESIGN.md 5절 구분선 규칙, 정의서 작성 · 상세와 드리프트 설정에서 실측). 판 아래 여백
+   (.n-card 의 margin-bottom)이 간격을 맡는다. 사이에 <template> 같은 보이지 않는 형제가 끼어도 걸리도록 ~ 로 잇는다
+   (판과 같은 층의 뒤쪽 형제는 정의상 판 밖이다). */
+:is(.n-card, .n-glist, .n-alert, .n-miller) ~ .n-form-actions {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: none;
+}
+
+/* '목록으로' — 제목 줄(.n-page-header) 안에서 제목 오른쪽에 서는 되돌아가기. 버튼이 아니라 경로다. */
 .n-back-link {
-    font-size: 13px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 14px;
     font-weight: 500;
     color: var(--n-text-sec);
     text-decoration: none;
-    padding: 5px 10px;
-    border-radius: 4px;
-    border: 1px solid rgba(0, 0, 0, 0.12);
-    transition: background .15s, color .15s;
+    padding: 0 0 2px;
+    background: transparent;
+    border: 0;
+    transition: color .15s;
 }
 
 .n-back-link:hover {
-    background: rgba(0, 0, 0, 0.04);
-    color: var(--n-text);
+    color: var(--n-blue);
 }
 
 /* ---- 12. 알림 --------------------------------------------- */
 .n-alert {
-    border-radius: 8px;
+    border-radius: var(--n-radius-lg);
     padding: 11px 16px;
     font-size: 14px;
     font-weight: 500;
@@ -772,20 +1315,29 @@ code {
 }
 
 .n-alert-success {
-    background: rgba(26, 174, 57, 0.07);
-    border: 1px solid rgba(26, 174, 57, 0.2);
+    background: color-mix(in srgb, var(--n-green) 7%, transparent);
+    border: 1px solid color-mix(in srgb, var(--n-green) 20%, transparent);
     color: var(--n-green);
 }
 
 .n-alert-danger {
-    background: rgba(221, 91, 0, 0.07);
-    border: 1px solid rgba(221, 91, 0, 0.2);
-    color: var(--n-orange);
+    background: color-mix(in srgb, var(--n-error) 7%, transparent);
+    border: 1px solid color-mix(in srgb, var(--n-error) 22%, transparent);
+    color: var(--n-error);
+}
+
+/* 주의 — 막혔거나 되돌릴 수 없는 상태를 알리되 오류는 아닌 것(회수된 서버의 할당 차단 안내 등).
+   danger 가 주황이므로 한 단계 낮은 경고는 yellow 토큰을 쓴다. 템플릿 5 곳이 이 클래스를 쓰는데
+   규칙이 없어 padding 만 먹고 배경 · 테두리가 붙지 않았다(U3-5-a CP5 발견). */
+.n-alert-warning {
+    background: var(--n-yellow-bg);
+    border: 1px solid color-mix(in srgb, var(--n-yellow) 30%, transparent);
+    color: var(--n-yellow);
 }
 
 .n-alert-info {
     background: var(--n-blue-badge-bg);
-    border: 1px solid rgba(9, 127, 232, 0.2);
+    border: 1px solid color-mix(in srgb, var(--n-blue) 20%, transparent);
     color: var(--n-blue-badge-text);
 }
 
@@ -794,6 +1346,13 @@ code {
     border: 1px solid var(--n-border);
     color: var(--n-text-sec);
 }
+
+/* 알림 판 안의 목록. 판 하나에 사실이 여럿일 때 줄마다 하나씩 둔다(상단 오류 요약, 승인 취소 창의 영향) */
+.n-alert-list { margin: 0; padding-left: 18px; }
+.n-alert-list > li + li { margin-top: 6px; }
+
+/* 알림 안의 제목 줄(오류 페이지) */
+.n-alert-title { font-size: 16px; font-weight: 600; }
 
 /* ---- 13. 상세 정보 테이블 --------------------------------- */
 .n-detail-table {
@@ -813,7 +1372,7 @@ code {
 .n-detail-table th {
     width: 180px;
     padding: 13px 16px 13px 0;
-    font-size: 13px;
+    font-size: 14px;
     font-weight: 500;
     color: var(--n-text-sec);
     text-align: left;
@@ -823,17 +1382,54 @@ code {
 .n-detail-table td {
     padding: 13px 0;
     font-size: 14px;
-    color: rgba(0, 0, 0, 0.9);
+    color: var(--n-text);
     vertical-align: middle;
 }
 
-/* ---- 14. 업로드 패널 -------------------------------------- */
-.upload-panel {
-    background: var(--n-bg);
-    border: 1px solid var(--n-border);
-    border-radius: 8px;
-    padding: 16px;
+/* 값 칸의 첫 조각이 부연(.n-meta)으로 감싸인 배지면 왼쪽 여백을 없앤다 — 배지 조각을 머리 띠와 같이 쓰는 상세 표에서
+   첫 배지만 8px 밀려 다른 행과 세로선이 어긋났다(S21-1 검수). */
+.n-detail-table td > .n-meta:first-child {
+    margin-left: 0;
 }
+
+/* 상세 화면의 절 — 서버 상세와 세팅 정의서 상세가 각자 정의하던 것을 한 벌로(S17-2).
+   절 제목은 페이지 제목(26px)과 본문 사이의 층이다. 14px 로는 본문과 거의 같아 상세가 길어질수록 "여기서
+   무엇이 새로 시작되는가" 가 눈에 걸리지 않았다(2026-08-13). 18px 로 층을 세우고 letter-spacing 은 페이지
+   제목과 같은 방향으로 살짝 조인다. */
+.n-detail-section {
+    margin-top: 28px;
+}
+
+.n-detail-section > .n-section-title {
+    font-size: 18px;
+    font-weight: 600;
+    letter-spacing: -0.2px;
+    margin-bottom: 10px;
+    color: var(--n-text);
+}
+
+.n-detail-section > .n-section-hint {
+    font-size: 14px;
+    color: var(--n-text-muted);
+    margin-bottom: 12px;
+}
+
+/* 판 안의 작은 "데이터 없음" 한 줄 — 화면 단위 빈 상태(.n-empty)와 뜻이 다르다(표의 빈 행) */
+.n-detail-empty {
+    color: var(--n-text-muted);
+    font-size: 14px;
+    margin: 0;
+    padding: 4px 0;
+}
+
+/* ---- 14. 찾아보기 패널 ------------------------------------ */
+
+/* 서버 디렉터리 찾아보기 패널(fragments/management/directory-browse-panel) */
+.n-browse-panel { margin-top: 10px; border: 1px solid var(--n-border); border-radius: var(--n-radius-lg); padding: 12px; background: var(--n-sunken); }
+.n-browse-bar { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; }
+.n-browse-path { flex: 1; font-size: 13px; word-break: break-all; }
+.n-browse-list { list-style: none; padding: 0; margin: 0 0 8px; max-height: 240px; overflow-y: auto; border: 1px solid var(--n-border); border-radius: var(--n-radius); background: var(--n-surface); }
+.n-browse-actions { display: flex; justify-content: flex-end; gap: 6px; }
 
 /* ---- 15. 빈 상태 ------------------------------------------ */
 .n-empty {
@@ -853,399 +1449,670 @@ code {
     font-size: 14px;
 }
 
-/* ============================================================
-   Bootstrap 5.x 시각 오버라이드
-   (Bootstrap CSS 이후에 로드되므로 !important 최소화)
-   ============================================================ */
+/* 판 안의 작은 빈 상태(하위 목록이 비었을 때) — 80px 은 화면 단위 빈 상태의 값이다 */
+.n-empty.n-empty-sm { padding: 16px 24px; }
 
-/* 카드 */
-.card {
-    background: var(--n-surface);
-    border: 1px solid var(--n-border);
-    border-radius: 12px;
-    box-shadow: var(--n-shadow-card);
-    margin-bottom: 20px;
+/* ---- 16. 조회 띠 · 쪽 이동 (S8-1) --------------------------
+   목록 화면의 검색 · 필터 · 정렬은 페이지 머리 아래 한 줄의 GET 폼(.n-filter-bar)에 서고 상태는 URL 에 있다.
+   칩은 숨은 라디오 · 체크박스를 감싼 label 이며 선택은 :has(input:checked) 로 그린다(Chrome 105+ — DESIGN.md
+   원칙 7). 게스트 서버 목록의 링크 칩(.n-chip-link)은 S8-2 에서 폼 칩으로 바뀌며 사용처가 없어져 지웠다.
+   쪽 이동 줄(.n-pagination)은 table-list.css 에서 옮겨 왔다(MK4-4-2 원형). */
+.n-filter-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    margin-bottom: 14px;
 }
 
-.card-header {
-    background: var(--n-bg);
-    border-bottom: 1px solid rgba(0, 0, 0, 0.08);
-    border-radius: 12px 12px 0 0;
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--n-text-sec);
-    letter-spacing: 0.4px;
-    text-transform: uppercase;
-    padding: 14px 24px;
+.n-filter-search {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
 }
 
-.card-header.bg-dark {
-    background: var(--n-warm-dark);
-    color: rgba(255, 255, 255, 0.9);
-    letter-spacing: normal;
+.n-filter-search .n-input {
+    width: 260px;
     font-size: 14px;
-    text-transform: none;
+    padding: 5px 10px;
 }
 
-.card-header.bg-primary {
-    background: var(--n-blue);
-    color: #ffffff;
-    letter-spacing: normal;
-    font-size: 14px;
-    text-transform: none;
+.n-filter-group,
+.n-filter-sort {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;   /* 칩이 많은 축(게스트 서버 단계 8)은 좁은 폭에서 칩째 줄바꿈한다(S8-2 CP5) */
+    gap: 6px;
 }
 
-.card-body {
-    padding: 24px;
-}
-
-/* 버튼 */
-.btn {
-    font-family: inherit;
-    font-weight: 600;
-    border-radius: 4px;
-    transition: background .15s, transform .1s;
-}
-
-.btn:active {
-    transform: scale(0.95);
-}
-
-.btn-primary {
-    background: var(--n-blue);
-    border-color: var(--n-blue);
-}
-
-.btn-primary:hover, .btn-primary:focus {
-    background: var(--n-blue-hover);
-    border-color: var(--n-blue-hover);
-}
-
-.btn-secondary {
-    background: rgba(0, 0, 0, 0.06);
-    border-color: rgba(0, 0, 0, 0.1);
-    color: rgba(0, 0, 0, 0.85);
-}
-
-.btn-secondary:hover {
-    background: rgba(0, 0, 0, 0.09);
-    color: var(--n-text);
-}
-
-.btn-outline-secondary {
-    background: transparent;
-    border-color: rgba(0, 0, 0, 0.15);
-    color: var(--n-text-sec);
-}
-
-.btn-outline-secondary:hover {
-    background: rgba(0, 0, 0, 0.04);
-    color: var(--n-text);
-}
-
-.btn-success {
-    background: rgba(26, 174, 57, 0.1);
-    border-color: transparent;
-    color: var(--n-green);
-}
-
-.btn-success:hover {
-    background: rgba(26, 174, 57, 0.18);
-    border-color: transparent;
-    color: var(--n-green);
-}
-
-.btn-outline-success {
-    border-color: rgba(26, 174, 57, 0.3);
-    color: var(--n-green);
-}
-
-.btn-outline-success:hover {
-    background: rgba(26, 174, 57, 0.08);
-}
-
-.btn-outline-danger {
-    border-color: rgba(221, 91, 0, 0.3);
-    color: var(--n-orange);
-}
-
-.btn-outline-danger:hover {
-    background: rgba(221, 91, 0, 0.08);
-}
-
-.btn-warning {
-    background: rgba(221, 91, 0, 0.1);
-    border-color: transparent;
-    color: var(--n-orange);
-}
-
-.btn-warning:hover {
-    background: rgba(221, 91, 0, 0.16);
-    border-color: transparent;
-    color: var(--n-orange);
-}
-
-.btn-info, .btn-info.text-white {
-    background: var(--n-blue-badge-bg);
-    border-color: transparent;
-    color: var(--n-blue-badge-text);
-}
-
-.btn-info:hover {
-    background: rgba(9, 127, 232, 0.15);
-    border-color: transparent;
-    color: var(--n-blue-badge-text);
-}
-
-.btn-outline-info {
-    border-color: rgba(9, 127, 232, 0.3);
-    color: var(--n-blue-badge-text);
-}
-
-.btn-outline-info:hover {
-    background: var(--n-blue-badge-bg);
-}
-
-/* 배지 */
-.badge {
-    border-radius: 9999px;
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.2px;
-    padding: 3px 10px;
-}
-
-.bg-primary {
-    background: var(--n-blue) !important;
-}
-
-.bg-secondary {
-    background: rgba(0, 0, 0, 0.06) !important;
-    color: var(--n-text-sec) !important;
-}
-
-.bg-success {
-    background: rgba(26, 174, 57, 0.1) !important;
-    color: var(--n-green) !important;
-}
-
-.bg-danger {
-    background: rgba(221, 91, 0, 0.1) !important;
-    color: var(--n-orange) !important;
-}
-
-.bg-warning.text-dark {
-    background: rgba(221, 91, 0, 0.1) !important;
-    color: var(--n-orange) !important;
-}
-
-.bg-info.text-dark {
-    background: var(--n-blue-badge-bg) !important;
-    color: var(--n-blue-badge-text) !important;
-}
-
-/* 테이블 */
-.table {
-    color: rgba(0, 0, 0, 0.85);
-}
-
-.table thead th {
-    background: var(--n-bg);
-    color: var(--n-text-sec);
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.5px;
-    text-transform: uppercase;
-    border-bottom: 1px solid var(--n-border);
-    padding: 10px 12px;
-}
-
-.table-dark, .table-dark thead th {
-    background: var(--n-warm-dark);
-    color: rgba(255, 255, 255, 0.85);
-}
-
-.table tbody td {
-    border-bottom: 1px solid var(--n-border-row);
+.n-filter-label {
     font-size: 13px;
-    padding: 6px 10px;
-}
-
-.table-hover tbody tr:hover td {
-    background: rgba(0, 117, 222, 0.025);
-}
-
-.table-bordered td, .table-bordered th {
-    border-color: rgba(0, 0, 0, 0.08);
-}
-
-/* 폼 */
-.form-control, .form-select {
-    font-family: inherit;
-    font-size: 15px;
-    color: rgba(0, 0, 0, 0.9);
-    border: 1px solid var(--n-border-form);
-    border-radius: 4px;
-    background: var(--n-surface);
-    padding: 8px 10px;
-    transition: border-color .15s, box-shadow .15s;
-}
-
-.form-control:focus, .form-select:focus {
-    border-color: var(--n-blue);
-    box-shadow: 0 0 0 3px rgba(0, 117, 222, 0.12);
-}
-
-.form-control::placeholder {
     color: var(--n-text-muted);
+    margin-right: 2px;
 }
 
-.form-control[readonly], .form-control:disabled, .form-select:disabled {
-    background: var(--n-bg);
-    color: var(--n-text-sec);
-}
-
-.form-control.form-control-sm, .form-select.form-select-sm {
-    font-size: 13px;
+.n-filter-sort .n-select {
+    width: auto;
+    font-size: 14px;
     padding: 4px 8px;
 }
 
-.form-control.is-invalid, .form-select.is-invalid {
-    border-color: var(--n-orange);
-}
-
-.invalid-feedback {
-    color: var(--n-orange);
-    font-size: 12px;
-}
-
-.form-label {
+.n-chip {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 11px;
+    border: 1px solid var(--n-border);
+    border-radius: var(--n-radius);
     font-family: inherit;
     font-size: 13px;
-    font-weight: 500;
-    color: rgba(0, 0, 0, 0.85);
-    margin-bottom: 6px;
+    line-height: 1.4;
+    color: var(--n-text);
+    background: var(--n-surface);
+    cursor: pointer;
+    user-select: none;
+    text-decoration: none;
+    white-space: nowrap;   /* 라벨이 "부트스트래/핑" 처럼 쪼개지지 않게 */
 }
 
-.form-text {
-    font-size: 12px;
-    color: var(--n-text-sec);
+.n-chip:hover {
+    background: var(--n-sunken);
 }
 
-.form-check-label {
+/* 라디오 · 체크박스는 보이지 않되 키보드 포커스와 접근성은 남긴다 */
+.n-chip input {
+    position: absolute;
+    opacity: 0;
+    width: 0;
+    height: 0;
+    margin: 0;
+    pointer-events: none;
+}
+
+/* 선택된 칩 · 활성 링크 칩 · 하나도 고르지 않은 다중 선택 축의 "전체" 버튼 */
+.n-chip:has(input:checked),
+.n-filter-group:not(:has(input:checked)) > .n-chip-all {
+    background: var(--n-text);
+    color: var(--n-surface);
+    border-color: var(--n-text);
+}
+
+.n-chip:has(input:focus-visible) {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--n-blue) 14%, transparent);
+}
+
+/* 조회 띠 안의 셀렉트 · 날짜 입력은 내용 폭만 — 전역 .n-input · .n-select 의 width:100% 를 띠 안에서만 푼다(S8-2) */
+.n-filter-group .n-select,
+.n-filter-range .n-input {
+    width: auto;
     font-size: 14px;
-    font-weight: 500;
-    color: rgba(0, 0, 0, 0.85);
+    padding: 4px 8px;
 }
 
-.form-check-input:checked {
-    background-color: var(--n-blue);
-    border-color: var(--n-blue);
+/* 조회 조건 창(S8-4) — Search 버튼이 여는 popover. 최상위 레이어에 그려져 Miller 의 overflow 에 잘리지 않는다.
+   위치는 CSS anchor positioning 으로 검색칸 바로 아래 · 왼쪽 맞춤. 닫힌 상태의 display:none 은 브라우저 기본 규칙이
+   맡으므로 display 는 열린 상태(:popover-open)에서만 정한다 — 바탕 규칙에 display 를 두면 닫혀도 보인다. */
+.n-filter-search {
+    anchor-name: --list-filter-search;
 }
 
-.form-switch .form-check-input:checked {
-    background-color: var(--n-blue);
+.n-filter-bar:has(.n-filter-panel:popover-open) .n-filter-open {
+    background: var(--n-blue-hover);
 }
 
-/* 아코디언 */
-.accordion-item {
-    border: 1px solid var(--n-border);
-    border-radius: 8px;
-    overflow: hidden;
-    margin-bottom: 8px;
+.n-filter-panel {
+    position-anchor: --list-filter-search;
+    inset: auto;
+    top: anchor(bottom);
+    left: anchor(left);
+    margin: 6px 0 0;
+    width: min(640px, calc(100vw - 32px));
+    max-height: min(70vh, 560px);
+    overflow: auto;
+    padding: 0;
+    border: 1px solid var(--n-blue);
+    border-radius: var(--n-radius);
+    background: var(--n-surface);
+    color: var(--n-text);
+    box-shadow: 0 8px 24px color-mix(in srgb, var(--n-text) 16%, transparent);
 }
 
-.accordion-button {
-    font-family: inherit;
-    font-size: 15px;
+.n-filter-panel:popover-open {
+    display: flex;
+    flex-direction: column;
+}
+
+/* anchor positioning 을 모르는 브라우저 — 화면 위쪽 가운데에 띄운다(깨지지 않게만) */
+@supports not (anchor-name: --a) {
+    .n-filter-panel {
+        top: 72px;
+        left: 50%;
+        translate: -50% 0;
+    }
+}
+
+/* 좁은 화면 — 좌우 16px 여백을 남긴 꽉 찬 폭 */
+@media (max-width: 640px) {
+    .n-filter-panel {
+        left: 16px;
+        right: 16px;
+        width: auto;
+    }
+}
+
+.n-filter-rows {
+    display: flex;
+    flex-direction: column;
+    padding: 6px 12px;
+}
+
+.n-filter-row {
+    display: grid;
+    grid-template-columns: 112px 1fr;
+    align-items: center;
+    gap: 12px;
+    padding: 6px 0;
+    border-bottom: 1px solid var(--n-border-row);
+}
+
+.n-filter-row:last-child {
+    border-bottom: none;
+}
+
+.n-filter-row-label {
+    align-self: stretch;
+    display: flex;
+    align-items: center;
+    padding: 6px 10px;
+    border-radius: var(--n-radius);
+    background: var(--n-sunken);
+    font-size: 13px;
     font-weight: 600;
-    color: var(--n-text);
-    background: var(--n-surface);
-    box-shadow: none;
-    padding: 14px 20px;
-}
-
-.accordion-button:not(.collapsed) {
-    background: var(--n-bg);
-    color: var(--n-text);
-    box-shadow: none;
-}
-
-.accordion-body {
-    background: var(--n-surface);
-    border-top: 1px solid rgba(0, 0, 0, 0.08);
-    padding: 20px;
-}
-
-/* 알림 */
-.alert-info {
-    background: var(--n-blue-badge-bg);
-    border-color: rgba(9, 127, 232, 0.2);
-    color: var(--n-blue-badge-text);
-    border-radius: 8px;
-    font-size: 14px;
-}
-
-.alert-secondary {
-    background: var(--n-bg);
-    border-color: var(--n-border);
     color: var(--n-text-sec);
-    border-radius: 8px;
+}
+
+.n-filter-row-field {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    min-width: 0;
+}
+
+.n-filter-panel-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 10px 12px;
+    border-top: 1px solid var(--n-border-row);
+}
+
+@media (max-width: 640px) {
+    .n-filter-row {
+        grid-template-columns: 1fr;
+        gap: 6px;
+    }
+}
+
+/* 빠른 기간 칩(S8-5) — 기간 줄의 날짜 뒤에 선다. 지금 두 날짜와 같은 칩은 선택된 칩과 같은 모양(aria-pressed). */
+.n-range-presets {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-left: 8px;
+}
+
+.n-range-presets .n-chip[aria-pressed="true"] {
+    background: var(--n-text);
+    color: var(--n-surface);
+    border-color: var(--n-text);
+}
+
+/* 검색 선택기 줄(S8-6 · ecount 방식) — 돋보기 · 입력칸 · 고른 값 칩 · 전부 해제(×)가 한 칸에 선다. */
+.n-lookup-field {
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 6px;
+    border: 1px solid var(--n-border-form);
+    border-radius: var(--n-radius);
+    background: var(--n-surface);
+}
+
+.n-lookup-open,
+.n-lookup-clear,
+.n-lookup-x {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: none;
+    border-radius: var(--n-radius);
+    background: transparent;
+    color: var(--n-text-sec);
+    font: inherit;
+    cursor: pointer;
+    flex: 0 0 auto;
+}
+
+/* 돋보기는 아이콘 조각(1em)을 쓰되 종전 크기(14px)를 지킨다 */
+.n-lookup-open .n-icon { width: 14px; height: 14px; }
+
+.n-lookup-open:hover,
+.n-lookup-clear:hover,
+.n-lookup-x:hover {
+    background: var(--n-sunken);
+    color: var(--n-text);
+}
+
+.n-lookup-field .n-lookup-input {
+    width: 120px;
+    flex: 0 0 auto;
+    padding: 3px 8px;
+    font-size: 13px;
+    border-radius: 999px;
+}
+
+.n-lookup-chips {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.n-lookup-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 1px 2px 1px 8px;
+    border-radius: 999px;
+    background: var(--n-blue-badge-bg);
+    color: var(--n-blue-badge-text);
+    font-size: 13px;
+    white-space: nowrap;
+}
+
+.n-lookup-chip button {
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border: none;
+    border-radius: 999px;
+    background: var(--n-blue);
+    color: var(--n-surface);
+    font: inherit;
+    font-size: 11px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+/* 검색 팝업 — 조건 창 안의 자식 popover. 화면 가운데 위쪽에 띄운다(최상위 레이어라 조건 창 위에 겹친다). */
+.n-lookup-panel {
+    position: fixed;
+    inset: auto;
+    top: 12vh;
+    left: 50%;
+    translate: -50% 0;
+    margin: 0;
+    width: min(720px, calc(100vw - 32px));
+    max-height: 72vh;
+    padding: 0;
+    border: 1px solid var(--n-blue);
+    border-radius: var(--n-radius);
+    background: var(--n-surface);
+    color: var(--n-text);
+    box-shadow: 0 12px 32px color-mix(in srgb, var(--n-text) 22%, transparent);
+}
+
+.n-lookup-panel:popover-open {
+    display: flex;
+    flex-direction: column;
+}
+
+.n-lookup-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 12px;
+    background: var(--n-blue);
+    color: var(--n-surface);
     font-size: 14px;
 }
 
-.alert-success {
-    background: rgba(26, 174, 57, 0.07);
-    border-color: rgba(26, 174, 57, 0.2);
-    color: var(--n-green);
-    border-radius: 8px;
+.n-lookup-head .n-lookup-x {
+    color: var(--n-surface);
 }
 
-.alert-danger {
-    background: rgba(221, 91, 0, 0.07);
-    border-color: rgba(221, 91, 0, 0.2);
-    color: var(--n-orange);
-    border-radius: 8px;
+.n-lookup-head .n-lookup-x:hover {
+    background: var(--n-blue-hover);
+    color: var(--n-surface);
 }
 
-/* 프로그레스바 */
-.progress {
-    height: 6px;
-    background: rgba(0, 0, 0, 0.08);
-    border-radius: 9999px;
+.n-lookup-search {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 10px 12px;
 }
 
-.progress-bar {
-    border-radius: 9999px;
+.n-lookup-search .n-input {
+    width: 220px;
+    padding: 5px 10px;
+    font-size: 14px;
 }
 
-.progress-bar.bg-info {
-    background-color: var(--n-blue) !important;
+.n-lookup-results {
+    flex: 1 1 auto;
+    min-height: 120px;
+    overflow: auto;
+    border-top: 1px solid var(--n-border-row);
+    border-bottom: 1px solid var(--n-border-row);
 }
 
-.progress-bar.bg-success {
-    background-color: var(--n-green) !important;
+.n-lookup-results .n-lookup-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    box-shadow: inset 0 -1px 0 var(--n-border);
 }
 
-.progress-bar.bg-danger {
-    background-color: var(--n-orange) !important;
+.n-lookup-check {
+    width: 36px;
+    text-align: center;
 }
 
-/* 텍스트 색상 */
-.text-primary {
-    color: var(--n-blue) !important;
+.n-lookup-pick {
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: var(--n-blue);
+    font: inherit;
+    cursor: pointer;
+    text-align: left;
 }
 
-.text-muted {
-    color: var(--n-text-muted) !important;
+.n-lookup-pick:hover:not(:disabled) {
+    text-decoration: underline;
 }
 
-.text-danger {
-    color: var(--n-orange) !important;
+.n-lookup-pick:disabled {
+    color: var(--n-text-muted);
+    cursor: default;
 }
 
-.text-success {
-    color: var(--n-green) !important;
+.n-lookup-row-disabled td {
+    background: var(--n-sunken);
+    color: var(--n-text-muted);
+}
+
+/* 조회 표(n-table)의 흐린 줄 글자. 위 규칙은 n-table 의 칸 글자색보다 명시도가 낮아 글자가 흐려지지 않았다(S25-8 디자인 검수).
+   바탕은 위 규칙 그대로 둔다. 휴대폰 카드에서는 칸 바탕을 쓰지 않는다.
+   이름 버튼(n-lookup-pick)도 칸 글자색을 따른다. 사유를 보려고 고를 수 있는 줄이라 버튼은 비활성이 아니다. */
+.n-lookup-table tbody tr.n-lookup-row-disabled td { color: var(--n-text-muted); }
+.n-lookup-table tbody tr.n-lookup-row-disabled .n-lookup-pick { color: inherit; }
+
+.n-lookup-row-chosen td {
+    color: var(--n-text-muted);
+}
+
+/* 조회 표(n-table)의 이미 고른 줄 글자. 위 규칙이 n-table 의 칸 글자색에 지는 것은 흐린 줄과 같은 까닭이다(S25-8 디자인 검수) */
+.n-lookup-table tbody tr.n-lookup-row-chosen td { color: var(--n-text-muted); }
+
+.n-lookup-chosen {
+    margin-left: 6px;
+}
+
+.n-lookup-empty {
+    padding: 24px;
+    text-align: center;
+    color: var(--n-text-muted);
+}
+
+.n-lookup-actions {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px;
+}
+
+.n-lookup-status {
+    margin-right: auto;
+    font-size: 13px;
+    color: var(--n-text-sec);
+}
+
+/* 걸린 조건 토큰 — 창을 열지 않아도 목록이 왜 좁아졌는지 보이게. 문구는 창의 줄 마크업에서 스크립트가 만든다. */
+.n-filter-tokens {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    order: 99;          /* 검색 · 보기 · 정렬 · 결과 줄 아래 한 줄로(S8-6 CP6) */
+    flex-basis: 100%;
+}
+
+.n-filter-token {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 4px 2px 9px;
+    border-radius: var(--n-radius);
+    background: var(--n-blue-badge-bg);
+    color: var(--n-blue-badge-text);
+    font-size: 13px;
+    white-space: nowrap;
+}
+
+.n-filter-token-count {
+    min-width: 18px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: var(--n-blue);
+    color: var(--n-surface);
+    font-size: 11px;
+    line-height: 16px;
+    text-align: center;
+}
+
+.n-filter-token button {
+    padding: 0 5px;
+    border: none;
+    border-radius: var(--n-radius);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    line-height: 1.4;
+    cursor: pointer;
+}
+
+.n-filter-token button:hover,
+.n-filter-token button:focus-visible {
+    background: var(--n-surface);
+}
+
+/* 결과 건수 한 줄 — 실시간 갱신 영역 안에 두어 교체 때 함께 바뀐다(S8-2) */
+.n-list-count {
+    margin: 0 0 10px;
+    font-size: 13px;
+    color: var(--n-text-sec);
+}
+
+.n-filter-summary {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
+    color: var(--n-text-sec);
+}
+
+/* 쪽 이동 줄(S8-4 개편 · ecount 방식) — 표가 든 판의 위에 붙는 한 줄. 왼쪽 « · 쪽 번호 · » · 쪽 번호 입력 / 전체,
+   오른쪽 표시 개수. 갈 수 없는 방향의 « · » 는 자리만 지킨다(visibility) — 첫 쪽에서 번호가 옆으로 밀리지 않게. */
+.n-pagination {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex: 0 0 auto;
+    min-height: 44px;
+    padding: 6px 12px;
+    border-bottom: 1px solid var(--n-border);
+    background: var(--n-surface);
+    font-size: 13px;
+}
+
+.n-pagination-nav {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+.n-page-num,
+.n-page-arrow {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 24px;
+    height: 24px;
+    padding: 0 6px;
+    border-radius: 999px;
+    color: var(--n-text-sec);
+    font-size: 14px;
+    font-weight: 600;
+    font-feature-settings: "tnum";
+    text-decoration: none;
+}
+
+a.n-page-num:hover,
+a.n-page-arrow:hover {
+    background: var(--n-sunken);
+    color: var(--n-text);
+}
+
+.n-page-current {
+    background: var(--n-blue);
+    color: var(--n-surface);
+}
+
+.n-page-arrow-hidden {
+    visibility: hidden;
+}
+
+.n-page-jump {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: 8px;
+    color: var(--n-text-sec);
+}
+
+.n-page-jump .n-input {
+    width: 56px;
+    padding: 2px 8px;
+    font-size: 13px;
+    border-radius: 999px;
+}
+
+.n-pagination-size {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--n-text-sec);
+}
+
+.n-pagination-size .n-select {
+    width: auto;
+    font-size: 13px;
+    padding: 2px 6px;
+}
+
+/* 표만 스크롤하는 목록(S8-4 · ecount 방식) — .n-page-fill 화면은 높이가 화면 하나로 고정되고, 제목 · 조회 띠 ·
+   쪽 이동 줄은 제자리에 선 채 표 감싸개(.n-table-scroll)만 안쪽에서 세로 · 가로로 스크롤한다. 표가 든 판이 남는 높이를
+   모두 받는다(flex: 1 · min-height: 0 — 없으면 flex 항목이 내용 높이 아래로 줄지 않아 문서가 다시 길어진다).
+   게스트 서버 목록은 판이 실시간 갱신 영역([data-live]) 안에 있어 그 영역도 같은 사슬에 넣는다. */
+.n-page-fill {
+    height: 100vh;
+    height: 100dvh;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+}
+
+.n-page-fill > *,
+.n-page-fill > [data-live] > * {
+    flex-shrink: 0;
+}
+
+.n-page-fill > [data-live],
+.n-page-fill > .n-card:has(> .n-table-scroll),
+.n-page-fill > [data-live] > .n-card:has(> .n-table-scroll) {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.n-page-fill .n-card:has(> .n-table-scroll) {
+    margin-bottom: 0;
+}
+
+.n-table-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+}
+
+/* 표 머리는 감싸개 위쪽에 붙는다. collapse 경계선은 sticky 와 함께 움직이지 않아 아래 선을 그림자로 그린다.
+   세로로 스크롤하는 것은 화면 높이를 고정한 목록(.n-page-fill)뿐이다. 그 밖의 감싸개는 표만 가로로 민다(R21-1 CP6). */
+.n-page-fill .n-table-scroll .n-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    box-shadow: inset 0 -1px 0 var(--n-border);
+}
+
+/* 좁은 화면 — 화면 높이 고정을 풀고 문서 스크롤로 돌아간다(표만 스크롤할 높이가 남지 않는다). */
+@media (max-width: 640px) {
+    .n-page-fill {
+        height: auto;
+        display: block;
+    }
+
+    .n-table-scroll {
+        overflow-x: auto;
+        overflow-y: visible;
+    }
+
+    .n-pagination {
+        flex-wrap: wrap;
+    }
+
+    /* 휴대폰 — 본문 여백 16px. 목록 표의 카드 전환은 맨 끝 휴대폰 절(1024 절 뒤에 있어야 한다) */
+    .n-page,
+    .n-page-md,
+    .n-page-lg {
+        padding: 16px;
+    }
+
+    .n-page-header {
+        flex-wrap: wrap;
+    }
+
+    /* 머리 오른쪽 동작이 셋 이상이면 360 에서 한 줄에 들지 않는다(무결성 점검: 점검 이력, 운영 설정, 정밀 점검) */
+    .n-header-actions {
+        flex-wrap: wrap;
+    }
+
+    /* 손가락으로 누르는 높이 — 글자 크기는 두고 높이만 */
+    .n-btn {
+        min-height: 40px;
+    }
 }
 
 /* ============================================================
@@ -1255,12 +2122,12 @@ code {
 .n-banner {
     margin-bottom: 12px;
     padding: 10px 14px;
-    border-radius: 4px;
-    font-size: 13px;
+    border-radius: var(--n-radius);
+    font-size: 14px;
 }
 
 .n-banner-info {
-    background: var(--n-bg);
+    background: var(--n-sunken);
     border-left: 3px solid var(--n-blue);
 }
 
@@ -1271,4 +2138,338 @@ code {
     background: var(--n-yellow-bg);
     border-left: 3px solid var(--n-yellow);
     color: var(--n-text);
+}
+
+/* 가로 배치는 문장과 동작 버튼을 나란히 두려는 것이다. 버튼 없이 문장만 담은 배너는 블록으로 흐른다.
+   flex 이면 문장 속 strong, a, 글자 조각이 각자 칸이 되어 좁은 폭에서 한 문장이 여러 칸으로 갈라진다(R21-1 CP5 L2) */
+.n-banner-warn:not(:has(> .n-btn, > button)) {
+    display: block;
+}
+
+/* ─────────────────────────── 탭 그룹 (n-tab) ───────────────────────────
+   한 화면에서 동류의 영역/패널을 밑줄 인디케이터로 전환한다. 마크업 계약:
+   .n-tabs[role=tablist] 안에 .n-tab[role=tab][data-panel="패널id"], 패널은
+   .n-tab-panel#패널id(활성은 .is-active). 전환 로직은 global/n-tab.js. */
+.n-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px;
+    border-bottom: 1px solid var(--n-border);
+    margin-bottom: 20px;
+    /* overflow-x: auto 를 두면 탭의 margin-bottom: -1px 가 세로 넘침이 되어 스크롤바를 항상 보이는 설정의 mac 에서
+       스트립 오른쪽에 세로 스크롤바가 선다(S21-1 검수). 넘치면 줄바꿈으로 받는다. */
+    overflow: visible;
+}
+.n-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 16px;
+    border: none;
+    background: none;
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--n-text-sec);
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+    white-space: nowrap;
+    transition: color 0.12s ease, border-color 0.12s ease;
+}
+.n-tab:hover {
+    color: var(--n-text);
+}
+.n-tab[aria-selected="true"] {
+    color: var(--n-blue);
+    font-weight: 600;
+    border-bottom-color: var(--n-blue);
+}
+.n-tab-panel {
+    display: none;
+}
+.n-tab-panel.is-active {
+    display: block;
+}
+
+/* 휴대폰(640 이하)의 탭 두 가지(R21-1 CP6 사용자 검토).
+   기본 탭은 좌우 여백만 줄여 짧은 이름(개요, 하드웨어, 프로비저닝, 관리)이 한 줄에 들게 한다.
+   이름이 긴 탭(시스템 자산의 영역 탭)은 n-tabs-stack 으로 한 줄에 하나씩 세운 목록이 된다. 줄바꿈으로 받으면 줄마다 길이가 들쭉날쭉하고
+   밑줄 표시가 줄 사이에 떠서 어느 탭을 골랐는지 흐려졌다. 목록에서 고른 탭은 왼쪽 파란 막대로 보인다. */
+@media (max-width: 640px) {
+    .n-tab {
+        padding: 10px 10px;
+    }
+
+    .n-tabs-stack {
+        flex-direction: column;
+        flex-wrap: nowrap;
+        gap: 0;
+        border: 1px solid var(--n-border);
+        border-radius: var(--n-radius-lg);
+        background: var(--n-surface);
+        overflow: hidden;
+    }
+
+    .n-tabs-stack > .n-tab {
+        justify-content: space-between;
+        padding: 10px 14px;
+        margin-bottom: 0;
+        border-bottom: 1px solid var(--n-border-row);
+        white-space: normal;
+        text-align: left;
+    }
+
+    .n-tabs-stack > .n-tab:last-child {
+        border-bottom: none;
+    }
+
+    .n-tabs-stack > .n-tab[aria-selected="true"] {
+        border-bottom-color: var(--n-border-row);
+        background: var(--n-row-hover);
+        box-shadow: inset 3px 0 0 var(--n-blue);
+    }
+
+    .n-tabs-stack > .n-tab[aria-selected="true"]:last-child {
+        border-bottom: none;
+    }
+}
+
+/* ============================================================
+   반응형 — 지원 하한 360, 경계는 1024 와 640 둘(DESIGN.md 4절). 1024 이하에서 사이드바는 위 머리 줄과 서랍이 되고
+   본문이 화면 폭을 다 받는다. 그래서 1024 이하의 본문 폭은 화면 폭에서 여백만 뺀 값이다.
+   Miller 의 상세 열 스택은 miller.css, 서버 표의 열 재배분은 server.css 가 각자 가진다 — 그 파일들이
+   이 시트 뒤에 실려 같은 명시도면 여기 규칙이 지기 때문이다.
+   ============================================================ */
+/* 탭 스트립은 폭과 무관하게 줄바꿈한다(위 .n-tabs) — 종전의 1024 전용 규칙은 흡수됐다. */
+
+:root {
+    --n-bar-h: 52px;
+    --n-label-w: 104px;     /* 640 이하 카드 이름표 열과 상세 표 라벨 열의 폭. 'SMBIOS UUID'(13px) 가 한 줄에 드는 폭 */
+}
+
+@media (max-width: 1024px) {
+    body {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    /* 사이드바 → 머리 줄: 왼쪽부터 메뉴 버튼 · 브랜드, 오른쪽 끝에 배경 작업 버튼(그 자리와 패널은 background-jobs.css).
+       서랍이 왼쪽에서 나오므로 여는 버튼도 왼쪽 끝에 둔다 */
+    .n-nav {
+        flex: none;
+        width: auto;
+        height: auto;
+        min-height: var(--n-bar-h);
+        flex-direction: row;
+        align-items: center;
+        gap: 8px;
+        padding: 0 8px;
+        overflow: visible;
+        border-right: 0;
+        border-bottom: 1px solid var(--n-border);
+    }
+
+    .n-nav-brand {
+        margin: 0;
+        padding: 0 8px;
+    }
+
+    .n-nav-toggle {
+        display: inline-flex;
+        align-items: center;
+        min-height: 40px;
+        padding: 0 14px;
+        background: none;
+        border: 1px solid color-mix(in srgb, var(--n-side-on) 28%, transparent);
+        border-radius: var(--n-radius);
+        color: var(--n-side-on);
+        font: inherit;
+        font-size: 14px;
+        cursor: pointer;
+    }
+
+    /* 서랍 — 머리 줄 아래 왼쪽에서 덮여 나온다(메뉴 버튼 바로 아래). 뒤 화면은 어둡게 덮고(::before), 그 면을 누르면 닫힌다(nav-drawer.js) */
+    .n-nav-menu {
+        display: none;
+    }
+
+    .n-nav.is-open .n-nav-menu {
+        display: flex;
+        flex-direction: column;
+        gap: 1px;
+        position: fixed;
+        top: var(--n-bar-h);
+        left: 0;
+        bottom: 0;
+        z-index: 2;
+        width: min(300px, 86vw);
+        overflow-y: auto;
+        padding: 8px 0 16px;
+        background: var(--n-warm-dark);
+    }
+
+    .n-nav.is-open::before {
+        content: "";
+        position: fixed;
+        inset: var(--n-bar-h) 0 0 0;
+        z-index: 1;
+        background: color-mix(in srgb, var(--n-warm-dark) 45%, transparent);
+    }
+
+    .n-nav.is-open .n-nav-link {
+        padding-top: 10px;
+        padding-bottom: 10px;
+    }
+
+    .n-page,
+    .n-page-md,
+    .n-page-lg {
+        width: 100%;
+        box-sizing: border-box;
+    }
+
+    .n-page-fill {
+        height: calc(100vh - var(--n-bar-h));
+        height: calc(100dvh - var(--n-bar-h));
+    }
+
+    /* 결과 건수는 검색칸 바로 아래 왼쪽에 선다. 넓은 폭의 오른쪽 끝 자리(margin-left: auto)는 좁은 폭에서 줄이 바뀌면
+       검색칸과 어긋난 채 오른쪽에 홀로 떨어진다(R21-1 CP6 사용자 검토) */
+    .n-filter-summary {
+        flex-basis: 100%;
+        margin-left: 0;
+    }
+
+    /* 표 — 바로 위 부모 안에서 옆으로 민다. 열이 다섯 개 이상인 목록 표는 지금까지 검증한 가장 좁은 본문 폭
+       (1024 화면에서 사이드바를 뺀 796px)을 지켜, 칸이 줄어 낱말이 글자 단위로 꺾이지 않게 한다 */
+    /* 표만 민다. 표 곁에 다른 블록(구획 제목, 키-값 표, 안내)이 함께 든 부모는 밀지 않는다. 그 부모를 밀면 곁 블록까지
+       함께 밀려 라벨이 왼쪽 밖으로 잘린다(R21-1 CP6 사용자 검토, 768 서버 상세 하드웨어 탭). 그런 자리의 표는 마크업에서
+       감싸개(.n-table-scroll)에 넣는다. 감싸개는 표 하나만 품으므로 이 규칙에 걸린다 */
+    :where(*):has(> table.n-table):not(:has(> :not(table))) {
+        overflow-x: auto;
+    }
+
+    .n-table:has(> thead > tr > th:nth-child(5)) {
+        min-width: 796px;
+    }
+}
+
+/* 서랍이 열린 동안 뒤 화면이 스크롤되지 않는다 */
+html.n-nav-open {
+    overflow: hidden;
+}
+
+/* ============================================================
+   휴대폰(640 이하) — 목록 표는 행마다 카드 한 장으로 읽는다(R21-1, DESIGN.md 4절).
+   머리 칸은 숨기고 칸마다 이름표를 앞에 단다. 이름표 글자는 global/table-cards.js 가 머리 칸에서 옮긴 data-label 이다.
+   카드 제목은 상세로 가는 이름 링크(.n-row-link)가 든 칸이고, 그런 칸이 없는 표는 첫 칸이다. 판 안에서 카드와 카드 사이는
+   선 하나로 가른다(5절 구분선).
+   이 절이 1024 절 뒤에 있는 이유: 1024 절의 표 최소 폭과 화면 높이 고정을 휴대폰에서 다시 풀어야 하기 때문이다.
+   ============================================================ */
+@media (max-width: 640px) {
+    .n-page-fill {
+        height: auto;
+    }
+
+    :where(*):has(> table.n-table):not(:has(> :not(table))) {
+        overflow-x: visible;
+    }
+
+    /* 1024 절의 표 최소 폭을 같은 선택자(같은 명시도)로 푼다 */
+    .n-table:has(> thead > tr > th:nth-child(5)) {
+        min-width: 0;
+    }
+
+    .n-table,
+    .n-table > tbody {
+        display: block;
+        width: auto;
+        min-width: 0;
+    }
+
+    .n-table > thead {
+        display: none;
+    }
+
+    /* 행 = 카드 한 장. 세로 flex 라 제목 칸을 맨 위로 올릴 수 있다(order) */
+    .n-table > tbody > tr {
+        display: flex;
+        flex-direction: column;
+        padding: 12px 14px;
+        border-bottom: 1px solid var(--n-border);
+    }
+
+    .n-table > tbody > tr:last-child {
+        border-bottom: none;
+    }
+
+    /* 묶음 머리 줄은 카드가 아니라 한 줄 띠로 남는다. 카드 여백과 카드 아래 선을 거둬 띠의 선만 남긴다(경계 하나에 선 하나) */
+    .n-table > tbody > tr.n-table-group { padding: 0; border-bottom: none; }
+    .n-table > tbody > tr.n-table-group > th { display: block; }
+
+    /* 칸 = 이름표 + 값. 이름표는 왼쪽 여백 안에 띄워(float) 값이 이름표 밑으로 흘러들지 않고, flow-root 가 두 줄로 접힌 이름표의 높이를 감싼다 */
+    .n-table > tbody > tr > td {
+        display: flow-root;
+        width: auto;
+        padding: 3px 0 3px var(--n-label-w);
+        border: none;
+        background: none;
+        white-space: normal;
+        overflow: visible;
+        text-align: left;
+    }
+
+    .n-table > tbody > tr > td::before {
+        content: attr(data-label);
+        float: left;
+        width: calc(var(--n-label-w) - 12px);
+        margin-left: calc(-1 * var(--n-label-w));
+        color: var(--n-text-sec);
+        font-size: 13px;
+        font-weight: 500;
+        line-height: 1.6;
+    }
+
+    /* 가운데 정렬 칸(배지 · 번호 · 동작)도 카드에서는 이름표 옆 왼쪽에 선다. 기본 규칙이 (0,2,2) 라 같은 깊이 이상으로 쓴다 */
+    .n-table > tbody > tr > td:is(.n-td-center, .n-td-id, .center) {
+        text-align: left;
+    }
+
+    .n-table > tbody > tr > td.n-td-center .n-actions {
+        justify-content: flex-start;
+    }
+
+    /* 머리 칸이 빈 칸(동작)과 여러 열을 잇는 안내 줄은 이름표 없이 한 줄을 다 쓴다 */
+    .n-table > tbody > tr > td:is([data-label=""], :not([data-label])) {
+        padding-left: 0;
+    }
+
+    .n-table > tbody > tr > td:is([data-label=""], :not([data-label]))::before {
+        content: none;
+    }
+
+    /* 카드 제목 — 이름 링크가 든 칸(없으면 첫 칸)을 맨 위에 이름표 없이 둔다. 번호 칸(#)은 이름표를 단 보통 줄이 된다 */
+    .n-table > tbody > tr > td:has(> .n-row-link),
+    .n-table > tbody > tr:not(:has(> td > .n-row-link)) > td:first-child {
+        order: -1;
+        padding: 0 0 6px;
+        font-size: 15px;
+        font-weight: 600;
+    }
+
+    .n-table > tbody > tr > td:has(> .n-row-link)::before,
+    .n-table > tbody > tr:not(:has(> td > .n-row-link)) > td:first-child::before {
+        content: none;
+    }
+
+    .n-table tbody tr:hover td {
+        background: none;
+    }
+
+    /* 상세 표(라벨과 값) — 라벨 열을 카드 이름표와 같은 폭으로 좁혀 값 칸이 줄을 덜 바꾼다 */
+    .n-detail-table th {
+        width: var(--n-label-w);
+        padding-right: 12px;
+        font-size: 13px;
+    }
 }

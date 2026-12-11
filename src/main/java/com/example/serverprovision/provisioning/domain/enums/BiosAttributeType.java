@@ -2,7 +2,10 @@ package com.example.serverprovision.provisioning.domain.enums;
 
 import com.example.serverprovision.provisioning.domain.BiosAttribute;
 import com.example.serverprovision.provisioning.domain.vo.BiosAttributeValue;
+import com.example.serverprovision.provisioning.domain.vo.BiosEnumOption;
 import com.example.serverprovision.provisioning.exception.InvalidBiosValueException;
+
+import java.util.List;
 
 /**
  * BIOS 속성 타입별 (위젯 종류 + 값 검증 + coerce) 를 상수별 메서드로 보유하는 다형성 코어.
@@ -14,7 +17,12 @@ import com.example.serverprovision.provisioning.exception.InvalidBiosValueExcept
 public enum BiosAttributeType {
 
 	/** 고정 선택지 중 하나. 위젯=select, wire=ValueName 문자열. */
-	ENUMERATION("Enumeration", "select") {
+	ENUMERATION("Enumeration", "select", "선택 항목") {
+		@Override
+		public List<String> allowedValues(BiosAttribute attr) {
+			return attr.options().stream().map(BiosEnumOption::valueName).toList();
+		}
+
 		@Override
 		public void validate(BiosAttribute attr, String raw) {
 			boolean match = attr.options().stream().anyMatch(o -> o.valueName().equals(raw));
@@ -30,7 +38,12 @@ public enum BiosAttributeType {
 	},
 
 	/** 범위·증분 제약이 있는 정수. 위젯=number, wire=JSON 숫자(Long). */
-	INTEGER("Integer", "number") {
+	INTEGER("Integer", "number", "숫자") {
+		@Override
+		public List<String> allowedValues(BiosAttribute attr) {
+			return List.of(attr.bounds().lower() + "~" + attr.bounds().upper());
+		}
+
 		@Override
 		public void validate(BiosAttribute attr, String raw) {
 			long n = parseLongOrThrow(attr, raw);
@@ -48,7 +61,7 @@ public enum BiosAttributeType {
 	},
 
 	/** 비밀번호 문자열. 위젯=password, 빈 값은 '미변경' 으로 취급(전송 제외), wire=문자열. */
-	PASSWORD("Password", "password") {
+	PASSWORD("Password", "password", "비밀번호") {
 		/**
 		 * U2-2-1 — 템플릿 배제 (승인 결정): 평문 BIOS 비밀번호를 DB 에 저장하지 않으며, Redfish 도
 		 * Attributes 가 아닌 별도 Bios.ChangePassword 액션(BMC 연관)이라 flat values 에 실을 수 없다.
@@ -79,7 +92,12 @@ public enum BiosAttributeType {
 	},
 
 	/** 참/거짓 토글. 위젯=boolean(Enabled/Disabled select), wire=JSON boolean(true/false). 레지스트리에 Value[] 없음. */
-	BOOLEAN("Boolean", "boolean") {
+	BOOLEAN("Boolean", "boolean", "사용 여부") {
+		@Override
+		public List<String> allowedValues(BiosAttribute attr) {
+			return List.of("true", "false");
+		}
+
 		@Override
 		public void validate(BiosAttribute attr, String raw) {
 			// Boolean.parseBoolean 은 비-true 를 조용히 false 로 흡수하므로 명시적으로 "true"/"false" 만 허용.
@@ -93,14 +111,48 @@ public enum BiosAttributeType {
 		public BiosAttributeValue coerce(BiosAttribute attr, String raw) {
 			return BiosAttributeValue.ofBoolean(Boolean.parseBoolean(raw.trim()));
 		}
+	},
+
+	/**
+	 * 자유 문자열. 실재 속성은 MD72-HB3 의 {@code MAPIDS}(AMI 내부 매핑 ID 목록) 하나뿐이라(2026-08-27)
+	 * 사용자 세팅 대상이 아니다 — 로드는 통과시키되 PASSWORD 처럼 템플릿에서 배제한다. 사용자 입력용
+	 * String 속성이 나오면 text 위젯과 함께 templatable 로 승격한다.
+	 */
+	STRING("String", "text", "문자열") {
+		@Override
+		public boolean templatable() {
+			return false;
+		}
+
+		@Override
+		public void validate(BiosAttribute attr, String raw) {
+			// 레지스트리가 길이 제약(Min/MaxLength)을 주지 않는다 — 제약이 실측되면 여기서 검사한다.
+		}
+
+		@Override
+		public BiosAttributeValue coerce(BiosAttribute attr, String raw) {
+			return BiosAttributeValue.ofString(raw);
+		}
 	};
 
 	private final String registryName;
 	private final String widgetKind;
+	private final String displayName;
 
-	BiosAttributeType(String registryName, String widgetKind) {
+	BiosAttributeType(String registryName, String widgetKind, String displayName) {
 		this.registryName = registryName;
 		this.widgetKind = widgetKind;
+		this.displayName = displayName;
+	}
+
+	/** 화면에 보이는 종류 이름. 두 펌웨어의 속성 종류가 다를 때 차이 표시에 쓴다. */
+	public String displayName() {
+		return displayName;
+	}
+
+	/** 허용 값의 화면 표기. 선택 항목은 값 이름들, 숫자는 범위다. 허용 목록이 없는 종류는 비어 있다. */
+	public List<String> allowedValues(BiosAttribute attr) {
+		return List.of();
 	}
 
 	/** Thymeleaf 위젯 분기 및 클라이언트 {@code data-type} 값. */

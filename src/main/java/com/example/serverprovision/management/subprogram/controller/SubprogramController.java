@@ -1,9 +1,15 @@
 package com.example.serverprovision.management.subprogram.controller;
 
+import com.example.serverprovision.global.trash.service.UserPurgeService;
+import com.example.serverprovision.global.marker.ResourceType;
+import com.example.serverprovision.global.lifecycle.dto.ResourceListQuery;
+import com.example.serverprovision.global.web.list.ListLinks;
 import com.example.serverprovision.management.board.service.metadata.BoardModelMetadataService;
 import com.example.serverprovision.management.common.dto.response.IntegrityStatusResponse;
 import com.example.serverprovision.management.subprogram.dto.request.SubprogramCreateRequest;
 import com.example.serverprovision.management.subprogram.dto.request.SubprogramUpdateRequest;
+import com.example.serverprovision.management.subprogram.dto.request.SubprogramVariantRequest;
+import com.example.serverprovision.management.subprogram.service.SubprogramVariantRules;
 import com.example.serverprovision.management.subprogram.dto.response.BoardWithSubprogramListResponse;
 import com.example.serverprovision.management.subprogram.dto.response.SubprogramResponse;
 import com.example.serverprovision.management.subprogram.enums.SubprogramKind;
@@ -41,6 +47,7 @@ import org.springframework.web.bind.annotation.*;
 public class SubprogramController {
 
 	private final SubprogramService subprogramService;
+	private final UserPurgeService userPurgeService;   // HF31
 	private final SubprogramLifecycleService subprogramLifecycleService;
 	private final SubprogramIntegrityService subprogramIntegrityService;
 	private final BoardModelMetadataService boardModelService;
@@ -49,19 +56,29 @@ public class SubprogramController {
 
 	@GetMapping
 	public String list(
-			@RequestParam(name = "includeDeleted", defaultValue = "false") boolean includeDeleted,
+			@ModelAttribute("query") ResourceListQuery query,
+			ListLinks links,
 			@RequestParam(name = "selectId", required = false) Long selectId,
 			@RequestParam(name = "selectKind", required = false) SubprogramKind selectKind,
 			// S5-4 — C1 (scope = boardId 또는 'common') 선택 보존. selectKind 와 함께 어느 미러를 가리키는지 결정.
 			@RequestParam(name = "selectKey", required = false) String selectKey,
 			Model model
 	) {
-		model.addAttribute("driverGroups", subprogramService.findAllGrouped(SubprogramKind.DRIVER, includeDeleted));
-		model.addAttribute("utilityGroups", subprogramService.findAllGrouped(SubprogramKind.UTILITY, includeDeleted));
-		model.addAttribute("includeDeleted", includeDeleted);
+		// S8-3 — 조회 띠 하나가 두 Miller 에 함께 걸린다(삭제 포함이 원래 페이지 전역이었던 것과 같게).
+		model.addAttribute("driverGroups", subprogramService.findAllGrouped(SubprogramKind.DRIVER, query));
+		model.addAttribute("utilityGroups", subprogramService.findAllGrouped(SubprogramKind.UTILITY, query));
+		model.addAttribute("includeDeleted", query.includeDeleted());
+		model.addAttribute("links", links);   // S8-3 — 조건만 푸는 초기화 주소
 		model.addAttribute("selectId", selectId);
 		model.addAttribute("selectKind", selectKind);
 		model.addAttribute("selectKey", selectKey);
+		// HF30-3 D11 — 등록 · 상태 변경 뒤 ?selectId= 만 오면 어느 Miller 인지 서버가 찾아 선택을 복원한다.
+		if (selectId != null && selectKind == null) {
+			subprogramService.findSelection(selectId).ifPresent(selection -> {
+				model.addAttribute("selectKind", selection.kind());
+				model.addAttribute("selectKey", selection.scopeKey());
+			});
+		}
 		return "management/subprogram/list";
 	}
 
@@ -76,8 +93,9 @@ public class SubprogramController {
 		model.addAttribute("kind", kind);
 		model.addAttribute("kindToken", kind.pathToken());
 		model.addAttribute("kindDisplayName", kind.getDisplayName());
-		model.addAttribute("vendorGroups", boardModelService.findAllGrouped(false));
-		model.addAttribute("subprogramForm", new SubprogramCreateRequest("", "", "", "", false));
+		model.addAttribute("vendorGroups", boardModelService.findAllGrouped(ResourceListQuery.unfiltered(false)));
+		model.addAttribute("subprogramForm", new SubprogramCreateRequest("", "", "", "", false, null));
+		model.addAttribute("osNames", com.example.serverprovision.management.os.enums.OSName.registrableValues());   // S23-1 — 지원 상수만
 
 		// Miller 에서 사전 선택된 boardScope 가 있으면 폼 라디오/select 초기값 주입.
 		// boardScopeToken 가 "common" 이면 prefillScopeMode=common, 양의 정수면 prefillScopeMode=board.
@@ -106,11 +124,14 @@ public class SubprogramController {
 						sp.name(),
 						sp.version(),
 						SubprogramControllerSupport.nullToEmpty(sp.description()),
-						SubprogramControllerSupport.nullToEmpty(sp.entrypointRelativePath())
+						sp.osName(),
+						sp.variants().stream()
+								.map(v -> new SubprogramVariantRequest(v.osVersion(), v.entrypointRelativePath(), v.arguments(), v.rebootRequired()))
+								.toList()
 				)
 		);
-		model.addAttribute("kind", sp.kind());
-		model.addAttribute("kindDisplayName", sp.kind().getDisplayName());
+		SubprogramControllerSupport.addEditModel(model, sp);
+		model.addAttribute("osVersionSuggestions", subprogramService.osVersionSuggestions(sp.osName()));
 		return "management/subprogram/subprogram-edit";
 	}
 
@@ -121,11 +142,15 @@ public class SubprogramController {
 			BindingResult bindingResult,
 			Model model
 	) {
+		// R15-1 — 변형 표의 구조 · 경로 규칙은 폼에서 먼저(UI 1차 차단) · update 가 같은 판정으로 안전망(SSOT = SubprogramService.checkVariants)
+		for (SubprogramVariantRules.Finding f : subprogramService.checkVariants(id, request.variantsOrEmpty())) {
+			bindingResult.rejectValue(f.field(), f.violation().code(), new Object[]{f.detail() == null ? "" : f.detail()}, f.message());
+		}
 		if (bindingResult.hasErrors()) {
 			SubprogramResponse sp = subprogramService.findSubprogram(id);
 			model.addAttribute("subprogram", sp);
-			model.addAttribute("kind", sp.kind());
-			model.addAttribute("kindDisplayName", sp.kind().getDisplayName());
+			SubprogramControllerSupport.addEditModel(model, sp);
+			model.addAttribute("osVersionSuggestions", subprogramService.osVersionSuggestions(request.getOsName()));
 			return "management/subprogram/subprogram-edit";
 		}
 		subprogramService.update(id, request);
@@ -179,7 +204,8 @@ public class SubprogramController {
 			@PathVariable("id") Long id,
 			@RequestParam("typedName") String typedName
 	) {
-		subprogramLifecycleService.purgeWithTypedNameCheck(id, typedName);
+		// HF31 — 휴지통 화면과 같은 단일 진입점(자원명 확인 → PurgeExecutor: 휴지통 실물 정리 · 감사 기록)
+		userPurgeService.purge(ResourceType.SUBPROGRAM, id, typedName);
 		return "redirect:/management/subprogram?includeDeleted=true";
 	}
 

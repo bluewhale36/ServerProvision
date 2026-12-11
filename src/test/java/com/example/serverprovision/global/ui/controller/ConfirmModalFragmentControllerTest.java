@@ -107,7 +107,7 @@ class ConfirmModalFragmentControllerTest {
                         .param("resourceType", "BIOS_BUNDLE")
                         .param("resourceId", "5"))
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString("Deprecated")))
+                .andExpect(content().string(containsString("사용 중단 권고")))
                 .andExpect(content().string(containsString("data-modal-active")));
     }
 
@@ -125,13 +125,13 @@ class ConfirmModalFragmentControllerTest {
     // ==== HF4-1 : 휴지통 보존기간 연장 modal (deprecate modal 차용 오배선 F-2 의 해소) ====
 
     @Test
-    @DisplayName("EXTEND_TTL — 자원 lookup 없이 fragment 응답 (제목 '보존기간 연장')")
+    @DisplayName("EXTEND_TTL — 자원 lookup 없이 fragment 응답 (제목 '보존 기간 연장')")
     void renders_extend_ttl_modal() throws Exception {
         mvc.perform(get("/ui/confirm-modal/EXTEND_TTL")
                         .param("resourceType", "OS_ISO")
                         .param("resourceId", "5"))
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString("보존기간 연장")))
+                .andExpect(content().string(containsString("보존 기간 연장")))
                 .andExpect(content().string(containsString("data-modal-active")))
                 .andExpect(content().string(containsString("data-modal-confirm")));
     }
@@ -139,25 +139,28 @@ class ConfirmModalFragmentControllerTest {
     // ==== R9-3 : reconciliation 드리프트 확인 modal (자원 lookup 없음) ====
 
     @Test
-    @DisplayName("DRIFT_APPLY — 자원 lookup 없이 '드리프트 적용' fragment 응답")
+    @DisplayName("DRIFT_APPLY — 자원 lookup 없이 '드리프트 해결' fragment 응답")
     void renders_drift_apply_modal() throws Exception {
         mvc.perform(get("/ui/confirm-modal/DRIFT_APPLY")
                         .param("resourceType", "OS_ISO")
                         .param("resourceId", "42"))
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString("드리프트 적용")))
+                .andExpect(content().string(containsString("드리프트 해결")))
                 .andExpect(content().string(containsString("data-modal-active")))
                 .andExpect(content().string(containsString("data-modal-confirm")));
     }
 
     @Test
-    @DisplayName("DRIFT_DISMISS — 자원 lookup 없이 '보고 닫기' fragment 응답")
-    void renders_drift_dismiss_modal() throws Exception {
-        mvc.perform(get("/ui/confirm-modal/DRIFT_DISMISS")
+    @DisplayName("MK4-1 DRIFT_SNOOZE — 자원 lookup 없이 '보관' fragment 응답 (보관 기간 · 사유 입력 포함)")
+    void renders_drift_snooze_modal() throws Exception {
+        mvc.perform(get("/ui/confirm-modal/DRIFT_SNOOZE")
                         .param("resourceType", "OS_ISO")
                         .param("resourceId", "42"))
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString("보고 닫기")))
+                .andExpect(content().string(containsString("보관")))
+                // 사유를 받는 것이 이 기능의 핵심이라 입력 자리가 실제로 렌더되는지 함께 고정한다.
+                .andExpect(content().string(containsString("data-snooze-window")))
+                .andExpect(content().string(containsString("data-snooze-reason")))
                 .andExpect(content().string(containsString("data-modal-active")))
                 .andExpect(content().string(containsString("data-modal-confirm")));
     }

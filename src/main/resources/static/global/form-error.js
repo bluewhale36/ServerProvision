@@ -49,7 +49,7 @@
                 if (fe && fe.message) overflow.push(fe.message);
                 continue;
             }
-            const target = scope.querySelector('[data-error-field="' + cssEscape(fe.field) + '"]');
+            const target = scope.querySelector('[data-error-field="' + UiUtil.cssEscape(fe.field) + '"]');
             if (!target) {
                 overflow.push((fe.field ? fe.field + ': ' : '') + (fe.message || ''));
                 continue;
@@ -59,8 +59,12 @@
             // 컨테이너 폭을 잠식한다. .n-form-group 을 stable anchor 로 사용해 항상 form-group 끝에 부착.
             const formGroup = target.closest('.n-form-group');
             const anchor = formGroup || target.parentElement || target;
-            // 동일 필드의 기존 메시지 제거 후 새 메시지 1건 부착.
-            anchor.querySelectorAll(':scope > .' + MESSAGE_CLASS).forEach(el => el.remove());
+            // HF9 — 같은 앵커에 여러 사유가 오면 누적한다(렌더 시작의 clear 가 이미 옛 메시지를 지웠다).
+            // 종전에는 앵커의 기존 메시지를 지우고 1건만 붙여, 같은 자리로 떨어진 사유들이 서로를 덮었다(HF12 CP5 F-1).
+            if (hasMessage(anchor, fe.message)) {
+                mappedCount++;
+                continue;
+            }
             const note = document.createElement('div');
             note.className = MESSAGE_CLASS;
             note.textContent = fe.message || '';
@@ -72,6 +76,13 @@
             mappedCount++;
         }
         return {overflow: overflow, mappedCount: mappedCount};
+    }
+
+    /** 같은 앵커에 같은 문장이 이미 붙어 있는가 — 중복 위반은 1건으로 보인다. */
+    function hasMessage(anchor, message) {
+        return Array.prototype.some.call(
+            anchor.querySelectorAll(':scope > .' + MESSAGE_CLASS),
+            el => el.textContent === (message || ''));
     }
 
     /**
@@ -88,18 +99,8 @@
         for (const m of overflow || []) {
             if (m && lines.indexOf(m) === -1) lines.push(m);
         }
-        if (!banner) {
-            // banner 가 없다면 console 만 찍고 끝낸다 (alert 금지).
-            if (lines.length) console.warn('[FormError]', lines.join(' / '));
-            return;
-        }
-        if (lines.length === 0) {
-            banner.textContent = '';
-            banner.hidden = true;
-            return;
-        }
-        banner.textContent = lines.join(' · ');
-        banner.hidden = false;
+        // 배너 출력은 UiUtil 한 벌 — 없으면 console 만, 이을 것이 없으면 숨김.
+        UiUtil.showBanner(banner, lines);
     }
 
     /**
@@ -133,7 +134,7 @@
         try {
             body = await response.clone().json();
         } catch (_) {
-            body = {message: '서버 응답을 해석할 수 없습니다 (HTTP ' + response.status + ').'};
+            body = {message: '서버 응답을 해석할 수 없습니다.'};
         }
         renderResponse(body, opts);
         return body;
@@ -142,12 +143,6 @@
     /**
      * CSS.escape 폴백 (구형 브라우저 안전망).
      */
-    function cssEscape(value) {
-        if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') {
-            return CSS.escape(value);
-        }
-        return String(value).replace(/[^a-zA-Z0-9_-]/g, ch => '\\' + ch);
-    }
 
     global.FormError = {
         clear,

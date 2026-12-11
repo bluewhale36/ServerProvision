@@ -12,16 +12,16 @@
  */
 
 /* ── 단순 입력 요소 (input, select, textarea) ──────────────────────────────
-   box-shadow 로 레이아웃 시프트 없이 빨간 테두리 표현.
+   box-shadow 로 레이아웃 시프트 없이 오류색(--n-error, 시스템 빨강 한 벌) 테두리 표현.
    border-color 를 덮어써 기존 파란 테두리와 색이 섞이는 현상을 방지한다.
    배경 틴트는 복합 섹션 컨테이너와 일관된 시각 처리다. */
 input.has-error,
 select.has-error,
 textarea.has-error {
-    box-shadow: 0 0 0 2px rgba(220, 53, 69, 0.8) !important;
-    border-color: rgba(220, 53, 69, 0.5) !important;
-    background-color: rgba(220, 53, 69, 0.025) !important;
-    border-radius: 4px;
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--n-error) 55%, transparent) !important;
+    border-color: color-mix(in srgb, var(--n-error) 45%, transparent) !important;
+    background-color: color-mix(in srgb, var(--n-error) 3%, transparent) !important;
+    border-radius: var(--n-radius);
 }
 
 /* ── 복합 섹션 컨테이너 (div, table 등 단순 입력이 아닌 요소) ──────────────
@@ -31,16 +31,160 @@ div.has-error,
 table.has-error {
     box-shadow: none !important;
     outline: none !important;
-    border-left: 2px solid rgba(220, 53, 69, 0.7) !important;
-    border-radius: 0 4px 4px 0 !important;
-    background: rgba(220, 53, 69, 0.025) !important;
+    border-left: 2px solid color-mix(in srgb, var(--n-error) 65%, transparent) !important;
+    border-radius: 0 var(--n-radius) var(--n-radius) 0 !important;
+    background: color-mix(in srgb, var(--n-error) 3%, transparent) !important;
     padding-left: 10px;
 }
 
 .field-error-message {
-    color: #dc3545;
+    color: var(--n-error);
     font-size: 0.75rem;
     margin-top: 6px;
     font-weight: 500;
     letter-spacing: 0.025em;
+}
+
+/* ============================================================
+   설정 항목의 위계 (MK4-4-4 CP7 · S17-3)
+   ─────────────────────────────────────────────────────────
+   라벨 · 설명 · 메타 · 입력이 같은 무게로 쌓이면 무엇이 항목 이름이고 무엇이 조작 대상인지 갈리지
+   않는다(MK4-4-4 CP7 사용자 지적). 그래서 설정 화면은 라벨(.n-label.strong 14px) → 설명(.n-hint 12px)
+   → 메타(아래 11.5px) → 조작 요소 순으로 쌓는다. 라벨과 설명은 전역 어휘(style.css)를 그대로 쓴다 —
+   종전의 .n-form-label / .n-form-hint 는 같은 뜻의 두 번째 이름이라 S17-3 에서 접었다(휴지통 · 시스템
+   자산 · 점검 세 설정 화면이 같은 순서 · 같은 클래스를 쓴다).
+   ============================================================ */
+/* 효과 시점처럼 <b>항목의 부수 성질</b>을 적는 한 줄. 설명과 같은 크기로 두었더니 둘이 한 덩어리로
+   읽혀 정작 라벨이 묻혔다 — 한 단 더 내려 "곁들인 정보" 임을 형태로 말한다. 라벨은 굵게 하지
+   않는다(굵히면 그것대로 또 한 층이 생긴다). */
+.n-form-meta {
+    margin: 0 0 8px;
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: var(--n-text-muted);
+    opacity: 0.85;
+}
+
+.n-form-meta span {
+    color: var(--n-text);
+}
+
+/* MK4-4-4 CP5 — 상위 스위치가 꺼져 지금은 효과가 없는 묶음. 입력을 잠그지 않는 것이 요점이다.
+   잠그면 "다시 켰을 때 무엇을 맡길지" 를 미리 정할 수 없게 되는데, 그것은 막을 이유가 없는
+   조작이다. 그래서 pointer-events 를 건드리지 않고 명도만 낮춰 "지금은 놀고 있다" 를 알린다. */
+.n-group-inert .n-option-row {
+    opacity: 0.5;
+}
+
+/* 조건에 따라 자리만 비우는 요소. display 를 지우므로 여백도 함께 사라진다. */
+.n-hidden {
+    display: none;
+}
+
+/* ---- 폼 안의 배치 조각 (MK4-4-4) ---------------------------
+   운영 설정 화면이 인라인 style 21 곳으로 그리던 것을 클래스로 옮겼다(인라인 금지 규약). */
+
+/* 체크박스 하나 + 설명 한 줄 — 켜고 끄는 단일 항목 */
+.n-toggle-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+/* 입력칸과 단위 · 현재값이 한 줄에 서는 자리 */
+.n-inline-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.n-inline-row .n-hint {
+    margin: 0;
+}
+
+/* 숫자 입력은 폭을 다 쓸 이유가 없다 — 값의 자릿수가 정해져 있다 */
+.n-input-narrow {
+    max-width: 140px;
+}
+
+/* 여러 후보 중 고르는 목록의 한 줄. 체크박스는 첫 줄에 맞추고 설명은 그 아래로 흐른다 */
+.n-option-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--n-border);
+}
+
+/* MA8 CP7 — 폼 그룹 안 마지막 옵션 행은 아랫선을 그리지 않는다. 바로 뒤 .n-form-actions 의 윗선과 겹쳐 두 줄이 되던 것.
+   :last-child 가 아니라 '뒤에 옵션 행이 없는 행' 으로 고른다 — 행 뒤에 오류 문구 칸(.n-error)이 오는 폼(가입 폼)이 있다. */
+.n-form-group > .n-option-row:not(:has(~ .n-option-row)) {
+    border-bottom: none;
+}
+
+.n-option-row > input[type="checkbox"],
+.n-option-row > input[type="radio"] {   /* MA8 CP7 — 라디오도 첫 줄 글자 가운데에 맞춘다(체크박스와 같은 보정) */
+    margin-top: 3px;
+}
+
+.n-option-row > label {
+    flex: 1;
+    cursor: pointer;
+}
+
+.n-option-title {
+    font-weight: 600;
+}
+
+.n-option-row .n-badge {
+    margin-left: 6px;
+}
+
+/* 휴대폰 카드의 제목 칸 안에서도 보조 줄과 사유는 보통 굵기다(S25-8 디자인 검수) */
+.n-option-desc {
+    display: block;
+    margin: 2px 0 0;
+    font-size: 13.5px;
+    font-weight: 400;
+    line-height: 1.55;
+    color: var(--n-text-muted);
+}
+
+/* 고를 수 없는 후보. 표지 클래스 없이 입력의 disabled 가 꼴을 정한다. 이름은 흐리게, 손가락 커서는 거둔다.
+   막힌 사유(n-option-reason)는 흐리게 두지 않는다. 막는 사실을 흐린 글자에 묻지 않는다(DESIGN.md 7절 위계, 원장 D-52) */
+.n-option-row:has(> input:disabled) > label { cursor: default; }
+.n-option-row:has(> input:disabled) .n-option-title { color: var(--n-text-muted); }
+.n-option-reason {
+    display: block;
+    margin: 2px 0 0;
+    font-size: 13.5px;
+    font-weight: 400;
+    line-height: 1.55;
+    color: var(--n-text);
+}
+
+/* 보조 줄 가운데 주의. n-option-desc 의 흐린 색이 적재 순서로 n-hint-warn 을 이기므로 겹쳐 쓴다 */
+.n-option-desc.n-hint-warn { color: var(--n-yellow); }
+
+/* 되돌릴 수 없는 처리를 무인으로 맡기는 후보 — 고르기 전에 무게를 알려야 한다 */
+.n-option-warn {
+    color: var(--n-red);
+}
+
+/* 모드에 따라 통째로 켜고 끄는 필드 묶음(R16 PXE 네트워크 구성) — 브라우저 기본 fieldset 테두리를 걷고, 꺼지면 흐리게 */
+.n-fieldset {
+    border: 0;
+    padding: 0;
+    margin: 0;
+    min-width: 0;
+}
+
+.n-fieldset:disabled {
+    opacity: .55;
+}
+
+/* 인라인 행 안의 입력은 남은 폭을 다 쓴다 — 비밀번호 보기 토글처럼 버튼이 옆에 붙을 때 */
+.n-inline-row > .n-input {
+    flex: 1;
+    min-width: 0;
 }

@@ -1,5 +1,8 @@
 package com.example.serverprovision.execution.engine;
 
+import com.example.serverprovision.execution.engine.phase.PhaseExecutorRegistry;
+import com.example.serverprovision.execution.engine.phase.PhaseHaltCause;
+import com.example.serverprovision.execution.engine.phase.ProvisioningPhaseExecutor;
 import com.example.serverprovision.execution.entity.GuestServer;
 import com.example.serverprovision.execution.entity.ProvisioningProgress;
 import com.example.serverprovision.execution.enums.ProvisioningPhase;
@@ -38,5 +41,29 @@ class PhaseExecutorRegistryTest {
                 new PhaseExecutorRegistry(List.of(executor(ProvisioningPhase.DIAGNOSE_LINUX)));
         assertThat(registry.find(ProvisioningPhase.DIAGNOSE_LINUX)).isPresent();
         assertThat(registry.find(ProvisioningPhase.OS_INSTALLING)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("notifyHalted — 커서 phase 의 실행기에 사유와 함께 전하고, 커서 없음 · 미등록 phase 는 조용히 지나간다")
+    void notifyHalted_routesToCursorPhase() {
+        ProvisioningPhaseExecutor os = org.mockito.Mockito.mock(ProvisioningPhaseExecutor.class);
+        org.mockito.Mockito.when(os.phase()).thenReturn(ProvisioningPhase.OS_INSTALLING);
+        PhaseExecutorRegistry registry = new PhaseExecutorRegistry(List.of(os));
+        GuestServer server = GuestServer.builder().id(java.util.UUID.randomUUID()).systemUUID(java.util.UUID.randomUUID()).build();
+        java.time.LocalDateTime now = java.time.LocalDateTime.now();
+        ProvisioningProgress installing = ProvisioningProgress.builder().id(java.util.UUID.randomUUID())
+                .currentStep(com.example.serverprovision.execution.enums.ProvisioningPhaseStep.OS_INSTALLING).lastTransitionAt(now).build();
+        ProvisioningProgress unstarted = ProvisioningProgress.builder().id(java.util.UUID.randomUUID()).lastTransitionAt(now).build();
+        ProvisioningProgress raid = ProvisioningProgress.builder().id(java.util.UUID.randomUUID())
+                .currentStep(com.example.serverprovision.execution.enums.ProvisioningPhaseStep.RAID_APPLYING).lastTransitionAt(now).build();
+
+        registry.notifyHalted(server, installing, PhaseHaltCause.DECOMMISSIONED, now);
+        registry.notifyHalted(server, unstarted, PhaseHaltCause.DECOMMISSIONED, now);
+        registry.notifyHalted(server, raid, PhaseHaltCause.DECOMMISSIONED, now);
+
+        org.mockito.Mockito.verify(os).onHalted(server, installing, PhaseHaltCause.DECOMMISSIONED, now);
+        org.mockito.Mockito.verify(os, org.mockito.Mockito.times(1)).onHalted(
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
     }
 }

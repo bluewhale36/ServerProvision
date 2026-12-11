@@ -3,6 +3,7 @@ package com.example.serverprovision.provisioning.domain;
 import com.example.serverprovision.provisioning.domain.vo.BiosAttributeName;
 
 import java.util.List;
+import java.util.Optional;
 
 /**
  * 조건부 orphan 속성 주입 정의 (예외 처리).
@@ -45,6 +46,11 @@ public record BiosConditionalInjection(
 					"BIOS Controls EPB",
 					"Balanced Performance")
 	);
+
+	/** 이 설정이 조건부 덧붙임의 대상이면 그 정의. 메뉴 경로의 덧붙임이 같은 설정을 다시 덧붙이지 않게 거를 때도 쓴다. */
+	public static Optional<BiosConditionalInjection> forOrphan(BiosAttributeName orphan) {
+		return KNOWN.stream().filter(i -> i.orphanAttribute().equals(orphan)).findFirst();
+	}
 
 	/** 주어진 controller 뒤에 주입할 orphan 목록. */
 	public static List<BiosConditionalInjection> after(BiosAttributeName controller) {

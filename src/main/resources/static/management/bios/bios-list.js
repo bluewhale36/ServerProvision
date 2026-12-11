@@ -54,14 +54,15 @@
         const resp = await fetch(statusUrl, {headers: {'Accept': 'application/json'}});
         const body = await resp.json().catch(() => ({}));
         if (!resp.ok) {
-            throw new Error(body.message || ('HTTP ' + resp.status));
+            throw new Error(body.message || '무결성 상태를 불러오지 못했습니다.');
         }
 
         BADGE_CLASSES.forEach(cls => badge.classList.remove(cls));
         if (body.badgeClass) {
             badge.classList.add(body.badgeClass);
         }
-        badge.textContent = body.integrityStatus || 'NOT_VERIFIED';
+        // 화면 이름은 서버가 소유한다(IntegrityStatusResponse.label = IntegrityStatus.displayMessage). 상수 원문은 화면에 쓰지 않는다.
+        badge.textContent = body.label || '미검증';
     }
 
     /**
@@ -90,7 +91,7 @@
             // 성공 시에는 disabled 유지. bgjob:completed/failed 도착 시 restoreButton 으로 풀린다.
         } catch (err) {
             console.error(TAG, err);
-            ErrorModal.show({message: '검증 요청 중 오류 : ' + err.message, status: 0});
+            ErrorModal.show({message: '검증을 요청하지 못했습니다. 다시 시도해야 합니다.', status: 0});
             setButtonIdle(btn);
         }
     });
@@ -101,7 +102,7 @@
         try {
             await refreshBadge(d.metadata || {});
             if (window.bgjobToast) {
-                window.bgjobToast('무결성 검증이 완료되었습니다.', {variant: 'success'});
+                window.bgjobToast('무결성 검증을 마쳤습니다.', {variant: 'success'});
             }
         } catch (err) {
             console.error(TAG, err);
@@ -124,4 +125,36 @@
 
     // S5-2 — purge 확인은 confirm-purge fragment + JS 모듈 (form[data-confirm-purge]) 로 일원화.
     // 기존 MK2 의 data-typed-confirm + window.prompt() 핸들러는 이 자리에서 제거됨.
+})();
+
+/*
+ * E2-1-a CP5 F-2 — 삭제 후 도착지. 전역 인터셉터의 기본 성공 동작은 "현재 페이지 재적재" 인데,
+ * 이 화면의 현재 URL 은 선택 상태(selectId)를 담고 있어 방금 삭제한 자원을 다시 가리킨다 — 보드
+ * 선택이 풀리고 버전 컬럼이 비어 보이는 결함(재현 100%). 서버는 액션마다 올바른 도착지를 이미
+ * redirect 로 정한다(삭제 = selectId 없이, 토글 = 선택 유지) — 그 최종 도착지(resp.url)로 이동한다.
+ * 선례: static/provisioning/setting-lifecycle.js · static/maintenance/trash/trash-action.js.
+ */
+(function () {
+    'use strict';
+    // DOMContentLoaded 뒤에 감싼다 — 이 파일은 body 끝의 일반 스크립트라 head 의 defer 스크립트(error-modal.js)보다
+    // 먼저 실행된다. 즉시 감싸면 base 가 undefined 라 거절 안내(전역 오류 모달)가 통째로 사라진다(S17-2 CP5 F-3 —
+    // OS · BIOS · BMC · 드라이버 4 화면에서 409 가 조용히 삼켜졌다). setting-lifecycle.js 와 같은 방식이다.
+    document.addEventListener('DOMContentLoaded', function () {
+        var base = window.AsyncSubmitResult;
+        window.AsyncSubmitResult = {
+            onSuccess: function (_form, resp) {
+                window.location.assign((resp && resp.url) ? resp.url : window.location.href);
+            },
+            onRejected: function (form, status, payload) {
+                if (base && base.onRejected) { base.onRejected(form, status, payload); return; }
+                if (window.ErrorModal) {
+                    window.ErrorModal.show({message: (payload && payload.message) || '요청이 거절되었습니다.', status: status});
+                }
+            },
+            onNetworkError: function () {
+                if (base && base.onNetworkError) { base.onNetworkError(); return; }
+                if (window.ErrorModal) { window.ErrorModal.show({message: '서버와 통신할 수 없습니다. 잠시 후 다시 시도해야 합니다.', status: 0}); }
+            }
+        };
+    });
 })();

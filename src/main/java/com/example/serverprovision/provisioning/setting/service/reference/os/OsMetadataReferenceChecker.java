@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component;
 import java.util.Optional;
 
 /**
- * OS 메타 공통 참조 검사 — OS 설치/후처리 1단 inspector 가 공유한다(같은 5줄 복붙 방지).
+ * OS 메타 공통 참조 검사 — OS 설치/OS 설정 1단 inspector 가 공유한다(같은 5줄 복붙 방지).
  */
 @Component
 @RequiredArgsConstructor

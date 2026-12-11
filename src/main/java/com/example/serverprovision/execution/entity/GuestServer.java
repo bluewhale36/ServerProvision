@@ -27,7 +27,12 @@ public class GuestServer extends BaseTimeEntity {
     @Id
     private UUID id;
 
-    @Column(name = "system_uuid", nullable = false, unique = true)
+    /**
+     * SMBIOS systemUUID — 등록 정체성. 단순 UNIQUE 가 아니라 <b>활성 한정 UNIQUE</b> 다(U6):
+     * DB 의 PERSISTENT generated column({@code active_system_uuid}, JPA 미매핑)이 활성 행만
+     * 유일을 강제하고, 회수 행은 같은 UUID 로 얼마든 쌓인다 — "회수 후 재시도" 등록의 전제.
+     */
+    @Column(name = "system_uuid", nullable = false)
     private UUID systemUUID;
 
     /** 운영자가 부여하는 식별 이름. 시스템 내 유일(미지정 가능 → nullable + UNIQUE 는 다중 null 허용). */
@@ -67,6 +72,14 @@ public class GuestServer extends BaseTimeEntity {
     private LocalDateTime lastSeenAt;
 
     /**
+     * 게스트 마지막 <b>부팅</b> 시각(HF15-1 · 실기 3호 F-4) — {@code /boot} 도착만 갱신한다. iPXE 는 부팅에서만 돌므로 이것이
+     * "실제로 재부팅했다" 의 증거이고, 체크인 폴링이 함께 올리는 {@link #lastSeenAt} 은 그 증거가 못 된다(BMC 리셋이 늦으면
+     * 재시작 전 폴링이 복귀로 읽혔다).
+     */
+    @Column(name = "last_boot_at")
+    private LocalDateTime lastBootAt;
+
+    /**
      * 상세 화면 인라인 수정 — 운영자 입력 4필드 일괄 갱신.
      */
     public void updateOperatorInfo(String name, String modelName, String serialNumber, String memo) {
@@ -74,6 +87,53 @@ public class GuestServer extends BaseTimeEntity {
         this.modelName = modelName;
         this.serialNumber = serialNumber;
         this.memo = memo;
+    }
+
+    /**
+     * 전원 조작 차단 사유 SSOT (U6 CP6 검수 — R13 후속의 "굽는 중" 차단과 통합) — 할 수 있으면 {@code null}.
+     * 상세 화면의 전원 버튼 disabled + tooltip 과 {@code GuestServerPowerRestController} 의 reset 가드가
+     * 이 한 메서드를 함께 부른다. 회수를 먼저 본다({@code GuestServerStatus.derive} 가 회수를 최우선 상태로
+     * 두는 정렬과 같다). 상태 조회(읽기)는 막지 않는다.
+     */
+    public String powerControlBlockReason(ProvisioningProgress progress) {
+        if (decommissionedAt != null) {
+            return "회수된 서버는 전원을 조작할 수 없습니다.";
+        }
+        if (progress != null && progress.isDisruptionBlocked()) {
+            return "펌웨어를 굽는 중에는 사용할 수 없습니다.";
+        }
+        return null;
+    }
+
+    /**
+     * 영구 삭제 차단 사유 SSOT (U6 D-5) — 지울 수 있으면 {@code null}. 상세 화면의 삭제 섹션
+     * 노출 판정과 {@code GuestServerCommandService.purge} 가드가 이 한 메서드를 함께 부른다.
+     */
+    public String purgeBlockReason() {
+        if (decommissionedAt == null) {
+            return "회수된 서버만 영구 삭제할 수 있습니다.";
+        }
+        return null;
+    }
+
+    /**
+     * 삭제 확인 입력의 기대값 — systemUUID 의 마지막 {@code -} 다음 세그먼트(U6 사용자 확정).
+     * 화면 안내와 서버 가드가 같은 값을 쓴다. 형식이 다른 장비 대응은 MVP 이후.
+     */
+    public String systemUUIDSuffix() {
+        String raw = systemUUID.toString();
+        return raw.substring(raw.lastIndexOf('-') + 1);
+    }
+
+    /** 관리 화면이 이 서버를 가리킬 때 쓰는 표기. 이름, 사내 시리얼, systemUUID 의 끝 묶음 순으로 있는 것을 고른다. */
+    public String displayLabel() {
+        if (name != null && !name.isBlank()) {
+            return name;
+        }
+        if (serialNumber != null && !serialNumber.isBlank()) {
+            return serialNumber;
+        }
+        return systemUUIDSuffix();
     }
 
     /**
@@ -85,8 +145,34 @@ public class GuestServer extends BaseTimeEntity {
         }
     }
 
+    /**
+     * 세팅 정의서 할당 차단 사유 SSOT (U3-5-a) — 붙일 수 있으면 {@code null}, 아니면 <b>화면 안내이자
+     * 서버 거절 사유</b>가 되는 문자열이다.
+     *
+     * <p>{@code SettingAssignmentSnapshot.reassignBlockReason()} · {@code SettingDefinition.assignBlockReason()} ·
+     * {@code GuestServerGroup.addBlockReason()} 과 같은 형태로, 서버 상세의 폼 노출 판정과
+     * {@code AssignmentCommandService} 의 가드가 이 한 메서드를 함께 부른다. 두 곳에 조건을 복붙하면
+     * 드리프트가 생긴다.</p>
+     *
+     * <p>회수된 서버는 개시({@code ProvisioningProgress.isStartableWith})와 수동 실패 전환에서 이미
+     * 막히는데 <b>할당만 열려 있었다</b> — 이 메서드가 그 공백을 메운다. 회수는
+     * {@code GuestServerStatus.derive} 가 신호와 무관한 최우선으로 두는 상태이므로 다른 어떤 판정보다
+     * 먼저 본다.</p>
+     */
+    public String assignBlockReason() {
+        return decommissionedAt != null
+                ? "회수된 서버에는 세팅 정의서를 할당할 수 없습니다."
+                : null;
+    }
+
     /** 게스트 접촉 표식(E1-2) — 항상 최신으로 덮는다(관찰 로그라 순서 보정 불요). */
     public void touchSeen(LocalDateTime at) {
+        this.lastSeenAt = at;
+    }
+
+    /** 부팅 표식(HF15-1) — {@code /boot} 도착에서만. 접촉 표식도 함께 올린다(부팅은 접촉이기도 하다). */
+    public void touchBoot(LocalDateTime at) {
+        this.lastBootAt = at;
         this.lastSeenAt = at;
     }
 

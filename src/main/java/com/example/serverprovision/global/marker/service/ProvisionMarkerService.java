@@ -1,5 +1,6 @@
 package com.example.serverprovision.global.marker.service;
 
+import com.example.serverprovision.global.marker.Markable;
 import com.example.serverprovision.global.marker.MarkerContent;
 import com.example.serverprovision.global.marker.MarkerLayout;
 import com.example.serverprovision.global.marker.exception.MarkerMissingException;
@@ -8,6 +9,7 @@ import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.MapperFeature;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.SerializationFeature;
@@ -143,7 +145,10 @@ public class ProvisionMarkerService {
 		}
 		try {
 			return om.readValue(Files.readAllBytes(target), MarkerContent.class);
-		} catch (IOException e) {
+		} catch (IOException | JacksonException e) {
+			// Jackson 3 파싱 오류(StreamReadException 등)는 IOException 이 아니라 unchecked JacksonException 이다
+			// (Jackson 2 의 JsonProcessingException 은 IOException 이었음). @throws 계약대로 파싱 실패도 흡수한다 —
+			// 이걸 놓치면 손상 마커가 raw StreamReadException 으로 새어 나간다(E1-I-1 이 노출).
 			throw new MarkerWriteFailedException("marker 파일 파싱 실패 : " + target, e);
 		}
 	}
@@ -169,6 +174,24 @@ public class ProvisionMarkerService {
 	public boolean verifySignature(MarkerContent content) {
 		String expected = computeSignature(content);
 		return constantTimeEquals(expected, content.signature());
+	}
+
+	/**
+	 * 자원의 원래 경로에 있는 마커가 이 자원(종류 · id)을 가리키는지(HF31). 마커가 없거나 읽을 수 없거나 다른 자원을 가리키면 false.
+	 * 영구 삭제가 원래 경로를 지우기 전에 묻는다 — 휴지통으로 옮긴 뒤 같은 경로에 들어온 다른 자원의 파일을 지우지 않기 위해서다.
+	 */
+	public boolean isMarkedAs(Markable resource) {
+		Path path = resource.getResourcePath();
+		if (path == null) {
+			return false;
+		}
+		try {
+			MarkerContent content = read(path, resource.getMarkerLayout());
+			return resource.getResourceType().name().equals(content.resourceType())
+					&& resource.getResourceId().equals(content.resourceId());
+		} catch (MarkerMissingException | MarkerWriteFailedException e) {
+			return false;
+		}
 	}
 
 	/**

@@ -1,21 +1,35 @@
 package com.example.serverprovision.execution.service;
 
 import com.example.serverprovision.execution.dto.request.UpdateGuestServerRequest;
+import com.example.serverprovision.execution.engine.phase.PhaseCursorAdvancer;
 import com.example.serverprovision.execution.entity.GuestServer;
+import com.example.serverprovision.execution.engine.ProvisioningHistoryRecorder;
+import com.example.serverprovision.execution.entity.ProvisioningHistory;
+import com.example.serverprovision.execution.enums.ProvisioningPhaseStep;
+import com.example.serverprovision.execution.enums.ProvisioningStatus;
 import com.example.serverprovision.execution.entity.ProvisioningProgress;
 import com.example.serverprovision.execution.event.GuestServerChangedEvent;
+import com.example.serverprovision.execution.exception.DisruptiveActionRejectedException;
 import com.example.serverprovision.execution.exception.GuestServerNotFoundException;
+import com.example.serverprovision.execution.exception.GuestServerNotDecommissionedException;
 import com.example.serverprovision.execution.exception.ProvisioningMarkFailedRejectedException;
 import com.example.serverprovision.execution.exception.ProvisioningRetryRejectedException;
 import com.example.serverprovision.execution.exception.ProvisioningStartRejectedException;
 import com.example.serverprovision.execution.repository.GuestServerRepository;
 import com.example.serverprovision.execution.repository.ProvisioningProgressRepository;
+import com.example.serverprovision.global.exception.TypedNameMismatchException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import com.example.serverprovision.execution.vo.StartNetworkBlock;
+
+import com.example.serverprovision.execution.engine.phase.PhaseHaltCause;
+
+import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -29,7 +43,14 @@ public class GuestServerCommandService {
 
     private final GuestServerRepository guestServerRepository;
     private final ProvisioningProgressRepository provisioningProgressRepository;
+    private final ProvisioningHistoryRecorder provisioningHistoryRecorder;
+    private final RetryPolicy retryPolicy;   // 재시도 차단 판정 — 화면 노출과 같은 지점
+    private final StartNetworkPolicy startNetworkPolicy;   // U7 — 개시 네트워크 판정, 화면 차단과 같은 판정
+    private final PhaseCursorAdvancer phaseCursorAdvancer;   // R13 — 개시 시 유보된 완주 판정의 소급 집행
     private final ApplicationEventPublisher eventPublisher;
+    private final com.example.serverprovision.execution.engine.WorkerObservations workerObservations;   // E2-4 O-3
+    private final com.example.serverprovision.execution.collection.service.BiosCollectionGuard biosCollectionGuard;
+    private final com.example.serverprovision.execution.engine.phase.PhaseExecutorRegistry phaseExecutorRegistry;   // E4-1-a-3 — 수동 실패의 phase 뒷정리 훅
 
     @Transactional(readOnly = true)
     public boolean isNameTakenByOther(UUID id, String name) {
@@ -57,20 +78,60 @@ public class GuestServerCommandService {
     }
 
     /**
-     * 서버 회수 — decommissioned_at 기록(멱등). 운영 상태는 이 마커에서 도출(§D4).
+     * 서버 회수 — decommissioned_at 기록(멱등). 운영 상태는 이 마커에서 도출(§D4)하므로 진행 신호는 바꾸지 않는다.
+     * 펌웨어를 굽는 중에는 거절한다(R13 후속) — 가드는 뷰 차단과 같은 SSOT.
+     * 회수한 행은 다시 /boot 를 받지 않으므로(같은 기계의 새 부팅은 새 서버 행으로 등록), 열린 원장 행 · 발급 토큰 · 설치 트리 보유를 phase 실행기가 지금 거둔다.
      */
     @Transactional
     public void decommission(UUID id) {
         GuestServer server = guestServerRepository.findById(id)
                 .orElseThrow(() -> new GuestServerNotFoundException(id));
+        Optional<ProvisioningProgress> progress = provisioningProgressRepository.findByGuestServer_Id(id);
+        progress.filter(ProvisioningProgress::isDisruptionBlocked)
+                .ifPresent(p -> { throw new DisruptiveActionRejectedException(id); });
+        biosCollectionGuard.powerAndRecallBlockReason(id)
+                .ifPresent(reason -> { throw new DisruptiveActionRejectedException(id, reason); });
+        // 회수 직전 인메모리 관측 파괴(E2-4 O-3 확정) — 재투입 화면이 지난 집행의 관측으로 거짓을 말하지 않게.
+        workerObservations.clear(id);
         server.decommission(LocalDateTime.now());
+        // 회수 시각과 같은 now 로 닫아야 상세 카드가 그 행을 이번 회수의 결과로 집는다.
+        progress.ifPresent(p -> phaseExecutorRegistry.notifyHalted(server, p, PhaseHaltCause.DECOMMISSIONED,
+                server.getDecommissionedAt()));
         publishChanged(id);
     }
 
     /**
-     * 프로비저닝 개시(E1-0a, DEC-26) — startedAt 기록. 게스트 동작(대기 해제)은 E1-0b 의 dispatch 가 소비한다.
+     * 회수 서버 영구 삭제(U6 D-5) — 자식 행 정리는 DB 의 ON DELETE CASCADE(6개 FK 실측) 소관이다.
+     * 가드 SSOT: 노출 판정과 같은 {@code GuestServer.purgeBlockReason}(비회수 = 409) +
+     * {@code systemUUIDSuffix} 대조(불일치 = 400, {@code TypedNameMismatchException} 재사용 —
+     * "확인 입력이 기대값과 불일치" 계약이 같다). 정상 흐름은 UI 가 막으므로 direct POST 안전망.
+     */
+    @Transactional
+    public void purge(UUID id, String typedSuffix) {
+        GuestServer server = guestServerRepository.findById(id)
+                .orElseThrow(() -> new GuestServerNotFoundException(id));
+        if (server.purgeBlockReason() != null) {
+            throw new GuestServerNotDecommissionedException(id);
+        }
+        String expected = server.systemUUIDSuffix();
+        if (typedSuffix == null || !expected.equalsIgnoreCase(typedSuffix.trim())) {
+            throw TypedNameMismatchException.uuidSuffix(expected, typedSuffix);
+        }
+        guestServerRepository.delete(server);
+        publishChanged(id);   // SSE 는 fetch 재적재 방식이라 삭제 통지로도 유효하다
+    }
+
+    /**
+     * 프로비저닝 개시(E1-0a, DEC-26 → R13 의미 이동) — startedAt 기록. 게스트 동작(대기 해제)은
+     * E1-0b 의 dispatch 와 에이전트 지시 판정이 소비한다.
      * 가드 판정은 뷰의 버튼 노출과 같은 SSOT({@link ProvisioningProgress#isStartableWith})를 쓰고,
-     * 거절 사유(회수/재개시)는 메시지 구분용으로만 다시 본다.
+     * 거절 사유(회수/실패/재개시)는 메시지 구분용으로만 다시 본다.
+     *
+     * <p>R13 — 진단(수집)은 개시 없이 자동 진행되고 완주 판정은 유보된다. 개시 시점에 커서가
+     * 수집 완주 표식({@code INFORMATION_PERSISTING} — close 소비가 세운 서버 판정 instant)이면
+     * 유보된 판정을 여기서 소급 집행한다: 할당 보유 phase 로 전진하거나(무할당이면) 종단.
+     * 게스트는 진단 리눅스 안에서 WAIT 루프로 상주하므로 다음 체크인의 지시 재계산이 이 결과를
+     * REBOOT 로 나른다.</p>
      */
     @Transactional
     public void startProvisioning(UUID id) {
@@ -82,12 +143,29 @@ public class GuestServerCommandService {
                         "provisioning_progress 1:1 불변 위반 — 등록 seed 누락. guestServerId=" + id));
 
         if (!progress.isStartableWith(server.getDecommissionedAt())) {
-            throw server.getDecommissionedAt() != null
-                    ? ProvisioningStartRejectedException.decommissioned(id)
-                    : ProvisioningStartRejectedException.alreadyStarted(id);
+            throw rejectionOf(server, progress, id);
         }
-        progress.start(LocalDateTime.now());
+        List<StartNetworkBlock> networkBlocks = startNetworkPolicy.blocksOf(id);
+        if (!networkBlocks.isEmpty()) {
+            throw ProvisioningStartRejectedException.outsideAllowedRange(id, networkBlocks);
+        }
+        LocalDateTime now = LocalDateTime.now();
+        progress.start(now);
+        if (progress.getCurrentStep() == ProvisioningPhaseStep.INFORMATION_PERSISTING) {
+            phaseCursorAdvancer.advanceOrComplete(progress, id, now);
+        }
         publishChanged(id);
+    }
+
+    /** 개시 거절 사유 구분 — 판정은 이미 isStartableWith 가 끝냈고 여기는 메시지 선택만. */
+    private ProvisioningStartRejectedException rejectionOf(GuestServer server, ProvisioningProgress progress, UUID id) {
+        if (server.getDecommissionedAt() != null) {
+            return ProvisioningStartRejectedException.decommissioned(id);
+        }
+        if (progress.isFailed()) {
+            return ProvisioningStartRejectedException.failed(id);
+        }
+        return ProvisioningStartRejectedException.alreadyStarted(id);
     }
 
     /**
@@ -101,14 +179,22 @@ public class GuestServerCommandService {
         if (!progress.isManualFailable(server.getDecommissionedAt())) {
             throw ProvisioningMarkFailedRejectedException.notProvisioning(id);
         }
-        progress.markFailedManually(LocalDateTime.now());
+        LocalDateTime now = LocalDateTime.now();
+        progress.markFailedManually(now);
+        // 수동 전환 표식 = 원장 instant 행(ES-2 D-5 — 옛 failed_step_code null 표식 대체). 같은 now 를
+        // 쓰므로 상세 응답의 파생 판독(failedAt = finishedAt 짝)이 이 행을 정확히 집는다.
+        provisioningHistoryRecorder.recordInstant(server, progress.getCurrentStep(),
+                ProvisioningStatus.FAILED, ProvisioningHistory.OPERATOR_ORIGIN_META, now);
+        // phase 뒷정리(E4-1-a-3 CP5 F-1) — 게스트가 보고하지 않는 phase 는 열린 원장 행 · 토큰을 실행기가 닫는다(분기 대신 훅).
+        phaseExecutorRegistry.notifyHalted(server, progress, PhaseHaltCause.OPERATOR_FAILED, now);
         publishChanged(id);
     }
 
     /**
      * 운영자 재시도(E1-2, DEC-4) — 실패 신호 해제(전진 가드의 유일한 명시 예외). 커서는 유지되어
-     * 다음 /boot 폴링이 실패 phase 의 스크립트를 재발급한다. 펌웨어 flash 실패는 차단
-     * (판정 SSOT = {@link ProvisioningProgress#isRetryBlocked} — UI disabled + tooltip 과 공유).
+     * 다음 /boot 폴링이 실패 phase 의 스크립트를 재발급한다. 펌웨어 flash 실패와 OS 설정 실패는 차단
+     * (판정 SSOT = {@link RetryPolicy} — UI disabled + 사유와 공유. 굽다가 난 실패만 막고,
+     * 자원 결손 시한 만료는 자원을 되살린 뒤 다시 시도할 수 있다).
      */
     @Transactional
     public void retry(UUID id) {
@@ -116,10 +202,14 @@ public class GuestServerCommandService {
         if (!progress.isFailed()) {
             throw ProvisioningRetryRejectedException.notFailed(id);
         }
-        if (progress.isRetryBlocked()) {
-            throw ProvisioningRetryRejectedException.firmwareBlocked(id, progress.getFailedStepCode());
-        }
-        progress.clearFailed(LocalDateTime.now());
+        retryPolicy.blockOf(progress).ifPresent(block -> {
+            throw ProvisioningRetryRejectedException.blocked(id, block);
+        });
+        // 되감기 지점은 phase 실행기가 정한다(HF15-2 · F-8) — RAID 는 인벤토리 재채집부터, 그 외는 실패 지점 그대로.
+        ProvisioningPhaseStep entry = phaseExecutorRegistry.find(progress.currentPhase())
+                .map(executor -> executor.retryEntryStep(progress))
+                .orElse(progress.getCurrentStep());
+        progress.clearFailed(LocalDateTime.now(), entry);
         publishChanged(id);
     }
 

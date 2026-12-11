@@ -1,12 +1,14 @@
 package com.example.serverprovision.management.board.service.metadata;
 
 import com.example.serverprovision.global.lifecycle.LifecycleService;
-import com.example.serverprovision.global.trash.service.TypedNameGuard;
+import com.example.serverprovision.management.bios.exception.BiosFirmwareInUseException;
+import com.example.serverprovision.management.bios.spi.BiosFirmwareUseProbe;
 import com.example.serverprovision.management.board.entity.BoardModel;
 import com.example.serverprovision.management.board.exception.DuplicateBoardModelException;
 import com.example.serverprovision.management.board.exception.IllegalBoardModelStateException;
 import com.example.serverprovision.management.board.repository.BoardModelRepository;
 import com.example.serverprovision.management.board.service.BoardScopedChildLifecycle;
+import com.example.serverprovision.management.board.service.purge.BoardModelPurgeGuard;
 import com.example.serverprovision.management.common.dto.response.RestoreResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -14,6 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Optional;
 
 /**
  * R3-3 — BoardModelService 3분할 중 <b>lifecycle 상태 전이</b> 책임. {@link LifecycleService} 구현.
@@ -21,7 +24,7 @@ import java.util.List;
  * <ul>
  *   <li>toggle / deprecate / undeprecate — 부모 own flip + 자식 effective 재계산(cascadeRecompute).</li>
  *   <li>softDelete / restore — 자식 BIOS/BMC/Subprogram 동반 trash 이동·복구.</li>
- *   <li>purge / purgeWithTypedNameCheck — 자식 잔존 검사 후 영구 삭제.</li>
+ *   <li>purge — 자식 잔존 검사 후 영구 삭제(자원명 확인은 UserPurgeService, HF31).</li>
  * </ul>
  *
  * <p>R3-4 — 자식 cascade 를 {@link BoardScopedChildLifecycle} 다형 순회로 통일. 기존 자식 BIOS/BMC/Subprogram
@@ -42,6 +45,8 @@ public class BoardModelLifecycleService implements LifecycleService {
 	private final BoardModelRepository boardModelRepository;
 	// R3-4 — board-scoped 자식(BIOS/BMC/Subprogram) cascade 어댑터. @Order 로 순회 순서 고정.
 	private final List<BoardScopedChildLifecycle> children;
+	private final BoardModelPurgeGuard purgeGuard;
+	private final BiosFirmwareUseProbe firmwareUseProbe;
 
 	/**
 	 * R4-1 — Board 활성/비활성 토글 + 자식 effective 재계산 (양방향).
@@ -92,6 +97,11 @@ public class BoardModelLifecycleService implements LifecycleService {
 		children.forEach(child -> child.recomputeEffective(id));
 	}
 
+	/** 휴지통 이동을 막는 사유. 하위 펌웨어가 다른 작업에 쓰이는 동안 막는다. 화면의 비활성과 서버의 가드가 함께 본다. */
+	public Optional<String> softDeleteBlockReason(Long id) {
+		return firmwareUseProbe.boardInUseReason(id);
+	}
+
 	/**
 	 * S5-2-3 정합화 — Board soft-delete + 자식 BIOS / BMC / Subprogram 동반 trash 이동.
 	 * <p>R3-4 — 자식 동반 trash 이동을 어댑터 다형 순회로 위임(어댑터가 자식 service.softDelete 호출).
@@ -101,6 +111,9 @@ public class BoardModelLifecycleService implements LifecycleService {
 	@Transactional
 	public void softDelete(Long id) {
 		BoardModel board = BoardModelGuards.requireActiveBoard(boardModelRepository, id);
+		softDeleteBlockReason(id).ifPresent(reason -> {
+			throw new BiosFirmwareInUseException(reason);
+		});
 		children.forEach(child -> child.softDeleteActive(id));
 		// Board 자체 — 메타 자원 lifecycle 메타만 갱신 (자식 동반 이동 後).
 		board.softDelete();
@@ -147,43 +160,25 @@ public class BoardModelLifecycleService implements LifecycleService {
 	}
 
 	/**
-	 * S5-2-2 — Board typed-name 검증 후 영구 삭제. 합성식 : {@code vendor.displayName + " " + modelName}.
-	 */
-	@Override
-	@Transactional
-	public void purgeWithTypedNameCheck(Long id, String typedName) {
-		BoardModel board = boardModelRepository.findByIdAndIsDeletedTrue(id)
-				.orElseThrow(() -> new IllegalBoardModelStateException(
-						"soft-deleted 상태가 아니어서 영구 삭제할 수 없습니다. id=" + id));
-		// R7-3 — 이미 로딩한 엔티티로 검증(재조회·verifier 빈 미사용 → service→verifier 변 소멸).
-		TypedNameGuard.verify(board, typedName);
-		purge(board);
-	}
-
-	/**
 	 * S5-2+ — 휴지통 직진입 영구 삭제 (typed-name 검증 우회). 휴지통 페이지에서 호출.
-	 * <p>제약 : 자식 BIOS / BMC / Subprogram 이 한 건이라도 남아 있으면 거절.</p>
+	 * <p>제약 : {@link BoardModelPurgeGuard} 가 막는 참조(자식 · 서버 하드웨어 기록 · BIOS 세팅 템플릿)가 남아 있으면 거절.</p>
 	 */
 	@Override
 	@Transactional
 	public void purge(Long id) {
 		BoardModel board = boardModelRepository.findByIdAndIsDeletedTrue(id)
 				.orElseThrow(() -> new IllegalBoardModelStateException(
-						"soft-deleted 상태가 아니어서 영구 삭제할 수 없습니다. id=" + id));
+						"삭제된 항목만 영구 삭제할 수 있습니다. id=" + id));
 		purge(board);
 	}
 
 	/**
-	 * 공통 hard-delete 본체 — 자식 잔존 검사 + DB row 제거.
-	 * R3-4 — 자식 잔존 검사를 어댑터 다형 순회(anyMatch)로 통일.
+	 * 공통 hard-delete 본체 — 영구 삭제 판정({@link BoardModelPurgeGuard}) 뒤 DB row 제거.
+	 * HF26 — 자식 잔존만 보던 판정에 서버 하드웨어 기록 · BIOS 세팅 템플릿을 더했다. 판정은 [영구 삭제] 버튼 사전 차단과 공유한다.
 	 */
 	private void purge(BoardModel board) {
 		Long id = board.getId();
-		if (children.stream().anyMatch(child -> child.hasAny(id))) {
-			throw new IllegalBoardModelStateException(
-					"자식 BIOS / BMC / Subprogram(드라이버·유틸리티) 자원이 남아 있어 메인보드 모델을 영구 삭제할 수 없습니다. "
-							+ "자식을 먼저 모두 영구 삭제해주세요. id=" + id);
-		}
+		purgeGuard.assertPurgeable(id);
 		boardModelRepository.delete(board);
 		log.info("[lifecycle.purge] resource=BOARD_MODEL#{} outcome=purged", id);
 	}

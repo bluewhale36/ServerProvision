@@ -19,6 +19,12 @@ public class InvalidPartitionException extends FieldBoundBadRequestException {
         super(message, "partitions");
     }
 
+    /** 같은 마운트포인트가 두 번 있다 — 설치 응답 파일에 같은 자리의 파티션이 두 개 나간다. */
+    public static InvalidPartitionException duplicateMountPoint(String mountPoint) {
+        return new InvalidPartitionException(
+                "마운트 포인트(" + mountPoint + ")가 두 번 있습니다. 마운트 포인트는 겹치지 않아야 합니다.");
+    }
+
     /** 고정 마운트포인트(/boot/efi·swap)의 파일시스템이 허용 집합 밖. */
     public static InvalidPartitionException fixedFileSystem(String mountPoint, Set<FileSystem> allowed) {
         String allowedNames = allowed.stream().map(Enum::name).sorted().collect(Collectors.joining(", "));
@@ -45,8 +51,8 @@ public class InvalidPartitionException extends FieldBoundBadRequestException {
     }
 
     /** 같은 디스크에 grow 파티션 2개 이상. */
-    public static InvalidPartitionException multipleGrowOnDisk(String diskLabel) {
-        return new InvalidPartitionException(
-                "디스크 " + diskLabel + " 에 grow 파티션은 1개만 지정할 수 있습니다.");
+    /** grow 둘 이상 — 파티션이 놓이는 OS 영역 볼륨은 하나라 grow 도 하나다(U4-1-3 D3). */
+    public static InvalidPartitionException multipleGrow() {
+        return new InvalidPartitionException("grow 파티션은 하나만 둘 수 있습니다. OS 영역 볼륨은 하나입니다.");
     }
 }

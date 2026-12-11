@@ -3,6 +3,10 @@ package com.example.serverprovision.management.bios.entity;
 import com.example.serverprovision.global.entity.LifecycleEntity;
 import com.example.serverprovision.global.marker.Markable;
 import com.example.serverprovision.global.marker.ResourceType;
+import com.example.serverprovision.management.bios.enums.BiosFirmwareApprovalBlock;
+import com.example.serverprovision.management.bios.enums.BiosFirmwareApprovalStatus;
+import com.example.serverprovision.management.bios.exception.ApprovedBiosLockedException;
+import com.example.serverprovision.management.bios.vo.BiosFirmwareApproval;
 import com.example.serverprovision.management.board.entity.BoardModel;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
@@ -10,11 +14,11 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
-import org.hibernate.annotations.OnDelete;
-import org.hibernate.annotations.OnDeleteAction;
 
 import java.nio.file.Path;
 import java.time.Instant;
+import java.time.LocalDateTime;
+import java.util.Optional;
 
 /**
  * 메인보드 모델에 귀속되는 BIOS "번들". 실제 파일들은 {@code treeRootPath} 가 가리키는 서버 디렉토리 하위에 전개된다.
@@ -47,7 +51,7 @@ public class BoardBIOS extends LifecycleEntity implements Markable {
 	private Long id;
 
 	@ManyToOne(fetch = FetchType.LAZY, optional = false)
-	@OnDelete(action = OnDeleteAction.CASCADE)
+	// HF26 — 보드 영구 삭제는 자식 잔존 검사 뒤에만 일어난다. DB 는 RESTRICT 로 안전망(ddl/HF26_board_integrity.sql)
 	@JoinColumn(name = "board_model_id", nullable = false)
 	private BoardModel boardModel;
 
@@ -62,6 +66,16 @@ public class BoardBIOS extends LifecycleEntity implements Markable {
 	 */
 	@Column(name = "version", nullable = false, length = 64)
 	private String version;
+
+	/**
+	 * 버전 순위(E2-1-a) — 1 = 최신. 같은 보드의 BIOS 안에서 밀집 순위(1..n)이며, soft-delete 행도
+	 * 순위 공간을 공유한다(복원 시 자리 보존). 벤더 표기 체계가 바뀌면(예: 2101 → A40) 문자열 비교로는
+	 * "최신" 을 판정할 수 없으므로, 순서의 SSOT 는 문자열이 아니라 운영자가 목록에서 정하는 이 값이다.
+	 * 등록 시 1위(기존 전부 +1), 조정은 자원 목록의 드래그, 소비는 목록 · 정의서 폼 select · resolve(E2-1-b).
+	 */
+	@Builder.Default
+	@Column(name = "version_rank", nullable = false)
+	private int versionRank = 0;
 
 	/**
 	 * 번들 트리 루트 절대경로. 이 경로 <em>하위</em> 에 전개된 파일들이 실제 BIOS 번들 내용.
@@ -120,6 +134,11 @@ public class BoardBIOS extends LifecycleEntity implements Markable {
 	@Column(name = "description", length = 1024)
 	private String description;
 
+	/** 승인 상태. 새로 등록한 펌웨어는 미검증으로 생긴다. */
+	@Embedded
+	@Builder.Default
+	private BiosFirmwareApproval approval = BiosFirmwareApproval.initial();
+
 	// ---- 도메인 메서드 (lifecycle 메서드는 LifecycleEntity 가 처리) -------
 
 	@Override
@@ -141,10 +160,46 @@ public class BoardBIOS extends LifecycleEntity implements Markable {
 	 * 메타데이터 수정. 트리·진입점·해시·서명은 여기서 변경하지 않는다 —
 	 * 번들 교체는 soft delete 후 새 번들 업로드 흐름을 통해서만 가능.
 	 */
+	/** 순위 재부여(E2-1-a) — 재정렬 · 등록 shift · 영구삭제 재번호의 단일 변경 통로. */
+	public void assignVersionRank(int versionRank) {
+		this.versionRank = versionRank;
+	}
+
 	public void update(String name, String version, String description) {
+		if (isApproved() && !this.version.equals(version)) {
+			throw new ApprovedBiosLockedException();
+		}
 		this.name = name;
 		this.version = version;
 		this.description = description;
+	}
+
+	/** 승인한다. 전제 판정은 {@code BiosFirmwareApprovalPolicy} 가 먼저 하고 여기는 전이만 기록한다. */
+	public void approve(String actor, LocalDateTime at) {
+		this.approval = BiosFirmwareApproval.changedTo(BiosFirmwareApprovalStatus.APPROVED, actor, at);
+	}
+
+	public void revokeApproval(String actor, LocalDateTime at) {
+		this.approval = BiosFirmwareApproval.changedTo(BiosFirmwareApprovalStatus.UNVERIFIED, actor, at);
+	}
+
+	public boolean isApproved() {
+		return approval != null && approval.isApproved();
+	}
+
+	/** 굽기 목표와 정의서의 선택지가 될 수 있는가. 휴지통이 아니고 활성이고 승인된 펌웨어다. */
+	public boolean isUsable() {
+		return isUsableOnceApproved() && isApproved();
+	}
+
+	/** 승인만 되면 굽기 목표가 될 수 있는가. 승인 창이 승인 뒤의 굽기 목표를 미리 볼 때 쓴다. */
+	public boolean isUsableOnceApproved() {
+		return !isDeleted() && isEnabled();
+	}
+
+	/** 승인된 펌웨어는 버전과 자료를 바꿀 수 없다. 승인의 근거가 그 버전과 그 자료이기 때문이다. */
+	public Optional<String> lockBlock() {
+		return isApproved() ? Optional.of(BiosFirmwareApprovalBlock.LOCKED.message()) : Optional.empty();
 	}
 
 	/**

@@ -4,6 +4,8 @@ import com.example.serverprovision.provisioning.setting.dto.request.BasicSetting
 import com.example.serverprovision.provisioning.setting.dto.request.BasicUpdateRequest;
 import com.example.serverprovision.provisioning.setting.dto.request.RHELInstallationRequest;
 import com.example.serverprovision.provisioning.setting.dto.request.RHELOSSettingRequest;
+import com.example.serverprovision.provisioning.setting.dto.request.OsSettingScriptRequest;
+import com.example.serverprovision.provisioning.setting.enums.OSFamily;
 import com.example.serverprovision.provisioning.setting.dto.request.SettingSaveRequest;
 import com.example.serverprovision.provisioning.setting.dto.request.UbuntuInstallationRequest;
 import com.example.serverprovision.provisioning.setting.dto.response.PartitionPresetResponse;
@@ -17,6 +19,10 @@ import com.example.serverprovision.provisioning.setting.service.SettingQueryServ
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import com.example.serverprovision.provisioning.setting.dto.request.WindowsInstallationRequest;
+import com.example.serverprovision.provisioning.setting.service.reference.os.OsInstallTargetPolicy;
+import com.example.serverprovision.provisioning.setting.exception.UnsupportedOsInstallTargetException;
+import com.example.serverprovision.management.os.exception.OSMetadataNotFoundException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.data.jpa.mapping.JpaMetamodelMappingContext;
@@ -37,6 +43,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -69,6 +76,24 @@ class SettingRestControllerSaveFlowTest {
         return "{\"name\": \"표준 세팅\", \"processList\": [" + processItems + "]}";
     }
 
+    /** HF32 — OS 설치 단계는 OS 영역 RAID 묶음을 정하는 RAID 구성 단계가 있어야 저장된다. 설치 단계 뒤에 붙여 processList[0] 을 유지한다. */
+    private static final String OS_RAID_STEP = """
+            {"type": "RAID_CONFIGURATION", "raidCardId": 1, "existingConfigPolicy": "DESTROY", "volumePriorities": [],
+             "diskGroups": [{"raidLevel": "RAID1", "diskType": "SSD", "transport": "SATA",
+                             "capacity": {"mode": "AUTO", "size": null, "unit": null},
+                             "count": {"mode": "EXACT", "value": 2}, "role": "OS"}]}
+            """;
+
+    /** 단계의 종류가 관심사가 아닌 시나리오의 유효한 단계 하나. BIOS 설정은 펌웨어 업데이트와 함께만 저장되므로 채움 단계로 쓰지 않는다. */
+    private static final String ANY_VALID_STEP =
+            "{\"type\": \"BASIC_UPDATE\", \"boardModel\": {\"mode\": \"AUTO\"}, \"bios\": {\"mode\": \"LATEST\"}, \"bmc\": {\"mode\": \"LATEST\"}}";
+    private static final String BIOS_SETTING_STEP =
+            "{\"type\": \"BASIC_SETTING\", \"boardModel\": {\"mode\": \"AUTO\"}, \"biosSettingTemplateIds\": [1]}";
+
+    private static String withOsVolume(String osInstallProcess) {
+        return osInstallProcess + "," + OS_RAID_STEP;
+    }
+
     private SettingSaveResponse saved(long id) {
         return new SettingSaveResponse(id, "표준 세팅");
     }
@@ -81,7 +106,7 @@ class SettingRestControllerSaveFlowTest {
 
         mvc.perform(post("/provisioning/setting")
                         .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
-                        .content(body("{\"type\": \"BASIC_SETTING\", \"boardModel\": {\"mode\": \"AUTO\"}, \"biosSettingTemplateIds\": [1]}")))
+                        .content(body(ANY_VALID_STEP)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors[?(@.field == 'rootPassword')]").exists());
     }
@@ -95,7 +120,7 @@ class SettingRestControllerSaveFlowTest {
 
         mvc.perform(post("/provisioning/setting")
                         .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
-                        .content(body("{\"type\": \"BASIC_SETTING\", \"boardModel\": {\"mode\": \"AUTO\"}, \"biosSettingTemplateIds\": [1]}")))
+                        .content(body(ANY_VALID_STEP)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors[?(@.field == 'partitions')]").exists());
     }
@@ -108,7 +133,7 @@ class SettingRestControllerSaveFlowTest {
 
         mvc.perform(post("/provisioning/setting")
                         .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
-                        .content(body("{\"type\": \"BASIC_SETTING\", \"boardModel\": {\"mode\": \"AUTO\"}, \"biosSettingTemplateIds\": [1]}")))
+                        .content(body(ANY_VALID_STEP)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors[?(@.field == 'packageGroupIds')]").exists());
     }
@@ -122,9 +147,58 @@ class SettingRestControllerSaveFlowTest {
 
         mvc.perform(post("/provisioning/setting")
                         .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
-                        .content(body("{\"type\": \"BASIC_SETTING\", \"boardModel\": {\"mode\": \"AUTO\"}, \"biosSettingTemplateIds\": [1]}")))
+                        .content(body(ANY_VALID_STEP)))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.fieldErrors[?(@.field == 'boardModel')]").exists());
+    }
+
+    @Test
+    @DisplayName("POST — 승인되지 않은 BIOS 펌웨어를 버전으로 지정 → 409 + fieldErrors[bios] 와 사유(직접 보낸 요청의 안전망)")
+    void create_unapprovedFirmware_returns409_fieldBound() throws Exception {
+        given(commandService.create(any())).willThrow(
+                new com.example.serverprovision.provisioning.setting.exception.UnapprovedFirmwareReferenceException(
+                        "bios", "BIOS F29"));
+
+        mvc.perform(post("/provisioning/setting")
+                        .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
+                        .content(body(ANY_VALID_STEP)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.fieldErrors[?(@.field == 'bios')]").exists())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(
+                        "승인되지 않은 펌웨어는 정의서에 사용할 수 없습니다: BIOS F29")));
+    }
+
+    @Test
+    @DisplayName("POST: BIOS 설정만 있고 펌웨어 업데이트가 없으면 400 과 fieldErrors[biosSettingWithFirmwareUpdate]. 화면은 둘을 함께 넣어 먼저 막는다")
+    void create_biosSettingWithoutFirmwareUpdate_returns400() throws Exception {
+        mvc.perform(post("/provisioning/setting")
+                        .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
+                        .content(body(BIOS_SETTING_STEP)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[?(@.field == 'biosSettingWithFirmwareUpdate')].message")
+                        .value("BIOS 설정 단계는 펌웨어 업데이트 단계와 함께 있어야 합니다."));
+        verify(commandService, org.mockito.Mockito.never()).create(any());
+    }
+
+    @Test
+    @DisplayName("PUT: 수정도 같은 검증을 거친다. BIOS 설정만 남기면 400")
+    void update_biosSettingWithoutFirmwareUpdate_returns400() throws Exception {
+        mvc.perform(put("/provisioning/setting/{id}", 5L)
+                        .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
+                        .content(body(BIOS_SETTING_STEP)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[?(@.field == 'biosSettingWithFirmwareUpdate')]").exists());
+    }
+
+    @Test
+    @DisplayName("POST: BIOS 설정과 펌웨어 업데이트가 함께 있으면 201")
+    void create_biosSettingWithFirmwareUpdate_returns201() throws Exception {
+        given(commandService.create(any())).willReturn(saved(11L));
+
+        mvc.perform(post("/provisioning/setting")
+                        .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
+                        .content(body(ANY_VALID_STEP + ", " + BIOS_SETTING_STEP)))
+                .andExpect(status().isCreated());
     }
 
     @Test
@@ -133,12 +207,12 @@ class SettingRestControllerSaveFlowTest {
         // 빈 목록 — @NotEmpty
         mvc.perform(post("/provisioning/setting")
                         .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
-                        .content(body("{\"type\": \"BASIC_SETTING\", \"boardModel\": {\"mode\": \"AUTO\"}, \"biosSettingTemplateIds\": []}")))
+                        .content(body(ANY_VALID_STEP + ", {\"type\": \"BASIC_SETTING\", \"boardModel\": {\"mode\": \"AUTO\"}, \"biosSettingTemplateIds\": []}")))
                 .andExpect(status().isBadRequest());
         // 목록 내 중복 — @AssertTrue(templateIdsUnique)
         mvc.perform(post("/provisioning/setting")
                         .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
-                        .content(body("{\"type\": \"BASIC_SETTING\", \"boardModel\": {\"mode\": \"AUTO\"}, \"biosSettingTemplateIds\": [1, 1]}")))
+                        .content(body(ANY_VALID_STEP + ", {\"type\": \"BASIC_SETTING\", \"boardModel\": {\"mode\": \"AUTO\"}, \"biosSettingTemplateIds\": [1, 1]}")))
                 .andExpect(status().isBadRequest());
         // 보드 SPECIFIED 인데 템플릿 2개 — @AssertTrue(basicSettingTemplateCountConsistent)
         String specifiedWithTwo = """
@@ -177,7 +251,7 @@ class SettingRestControllerSaveFlowTest {
     }
 
     @Test
-    @DisplayName("POST — OS 설치·후처리의 대상 OS 불일치 → @AssertTrue 400 (UI 는 select 고정으로 1차 차단)")
+    @DisplayName("POST — OS 설치 · OS 설정의 대상 OS 불일치 → @AssertTrue 400 (UI 는 select 고정으로 1차 차단)")
     void create_osSelectionMismatch_returns400() throws Exception {
         String mismatch = """
                 {"name": "os 불일치", "processList": [
@@ -314,9 +388,9 @@ class SettingRestControllerSaveFlowTest {
 
         mvc.perform(post("/provisioning/setting")
                         .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
-                        .content(body("{\"type\": \"OS_INSTALLATION\", \"osFamily\": \"RHEL_BASED\","
+                        .content(body(withOsVolume("{\"type\": \"OS_INSTALLATION\", \"osFamily\": \"RHEL_BASED\","
                                 + LINUX_COMMON
-                                + ", \"environmentId\": 1, \"packageGroupIds\": [1, 2], \"isKDumpEnabled\": true, \"allowSshRoot\": null}")))
+                                + ", \"environmentId\": 1, \"packageGroupIds\": [1, 2], \"isKDumpEnabled\": true, \"allowSshRoot\": null}"))))
                 .andExpect(status().isCreated());
 
         ArgumentCaptor<SettingSaveRequest> captor = ArgumentCaptor.forClass(SettingSaveRequest.class);
@@ -334,27 +408,29 @@ class SettingRestControllerSaveFlowTest {
     }
 
     @Test
-    @DisplayName("POST — OS_INSTALLATION/DEBIAN_BASED → 201 + Ubuntu concrete 필드 역직렬화")
+    @DisplayName("POST — OS_INSTALLATION/DEBIAN_BASED → 201 + Ubuntu 필드 역직렬화(E4-1-c-2: OpenSSH 두 항목, 옛 packages 키는 무시)")
     void create_ubuntuInstallation_returns201() throws Exception {
         given(commandService.create(any())).willReturn(saved(5L));
 
         mvc.perform(post("/provisioning/setting")
                         .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
-                        .content(body("{\"type\": \"OS_INSTALLATION\", \"osFamily\": \"DEBIAN_BASED\","
+                        .content(body(withOsVolume("{\"type\": \"OS_INSTALLATION\", \"osFamily\": \"DEBIAN_BASED\","
                                 + LINUX_COMMON
-                                + ", \"hostname\": \"node-01\", \"packages\": [\"openssh-server\"]}")))
+                                + ", \"hostname\": \"node-01\", \"installSshServer\": false, \"packages\": [\"openssh-server\"]}"))))
                 .andExpect(status().isCreated());
 
         ArgumentCaptor<SettingSaveRequest> captor = ArgumentCaptor.forClass(SettingSaveRequest.class);
         verify(commandService).create(captor.capture());
         assertThat(captor.getValue().processList().get(0)).isInstanceOfSatisfying(UbuntuInstallationRequest.class, ubuntu -> {
             assertThat(ubuntu.getHostname()).isEqualTo("node-01");
-            assertThat(ubuntu.getPackages()).containsExactly("openssh-server");
+            assertThat(ubuntu.isInstallSshServer()).isFalse();
+            assertThat(ubuntu.isAllowSshPassword()).isTrue();   // 빠진 항목은 기본 켬
+            assertThat(ubuntu.sshPasswordLoginOpen()).isFalse();
         });
     }
 
     @Test
-    @DisplayName("POST — OS_SETTING/RHEL_BASED → 201 + services 기본 action(ENABLE) 해석")
+    @DisplayName("POST — OS_SETTING/RHEL_BASED(+ RHEL 설치) → 201 + services 기본 action(ENABLE) 해석 · 스크립트 CRLF 를 LF 로")
     void create_rhelOsSetting_returns201() throws Exception {
         given(commandService.create(any())).willReturn(saved(6L));
 
@@ -364,8 +440,9 @@ class SettingRestControllerSaveFlowTest {
                                 {"type": "OS_SETTING", "osFamily": "RHEL_BASED", "osMetadataId": 1,
                                  "selinuxMode": "enforcing",
                                  "services": [{"name": "firewalld", "action": "DISABLE"}, {"name": "sshd"}],
-                                 "additionalPackages": ["vim"]}
-                                """)))
+                                 "additionalPackages": ["vim"],
+                                 "scripts": [{"fileName": "init.sh", "content": "echo a\\r\\necho b\\r\\n"}]},
+                                """ + RHEL_INSTALL_WITH_RAID)))
                 .andExpect(status().isCreated());
 
         ArgumentCaptor<SettingSaveRequest> captor = ArgumentCaptor.forClass(SettingSaveRequest.class);
@@ -375,7 +452,175 @@ class SettingRestControllerSaveFlowTest {
             assertThat(os.getServices().get(0).action()).isEqualTo(ServiceAction.DISABLE);
             // action 미지정 시 ENABLE 기본 해석 (계약 규칙).
             assertThat(os.getServices().get(1).action()).isEqualTo(ServiceAction.ENABLE);
+            assertThat(os.getScripts().get(0).content()).isEqualTo("echo a\necho b\n");
         });
+    }
+
+    /** E4-1-b-7 — OS 설정은 RHEL 설치(와 그 선행인 RAID 구성)가 있어야 저장된다. */
+    private static final String RHEL_INSTALL_WITH_RAID = withOsVolume("{\"type\": \"OS_INSTALLATION\", \"osFamily\": \"RHEL_BASED\","
+            + LINUX_COMMON + ", \"environmentId\": 1, \"packageGroupIds\": [], \"isKDumpEnabled\": false, \"allowSshRoot\": null}");
+
+    /** E4-1-c-6 — Ubuntu 설치 + Ubuntu OS 설정(SELinux 없음)은 저장된다. 판별자 DEBIAN_BASED 가 Ubuntu 계약으로 풀린다. */
+    @Test
+    @DisplayName("E4-1-c-6 POST — Ubuntu 설치 + Ubuntu OS 설정 → 201, OS 설정은 UbuntuOSSettingRequest(서비스 · 패키지 · 스크립트)")
+    void create_ubuntuOsSetting_returns201() throws Exception {
+        given(commandService.create(any())).willReturn(saved(7L));
+        String ubuntuInstall = withOsVolume("{\"type\": \"OS_INSTALLATION\", \"osFamily\": \"DEBIAN_BASED\","
+                + LINUX_COMMON + ", \"hostname\": \"node-01\"}");
+
+        mvc.perform(post("/provisioning/setting")
+                        .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
+                        .content(body("""
+                                {"type": "OS_SETTING", "osFamily": "DEBIAN_BASED", "osMetadataId": 1,
+                                 "services": [{"name": "chronyd"}], "additionalPackages": ["vim"],
+                                 "scripts": [{"fileName": "init.sh", "content": "echo a"}]},
+                                """ + ubuntuInstall)))
+                .andExpect(status().isCreated());
+
+        ArgumentCaptor<SettingSaveRequest> captor = ArgumentCaptor.forClass(SettingSaveRequest.class);
+        verify(commandService).create(captor.capture());
+        assertThat(captor.getValue().processList().get(0)).isInstanceOfSatisfying(
+                com.example.serverprovision.provisioning.setting.dto.request.UbuntuOSSettingRequest.class, os -> {
+                    assertThat(os.getServices().get(0).action()).isEqualTo(ServiceAction.ENABLE);
+                    assertThat(os.getAdditionalPackages()).containsExactly("vim");
+                    assertThat(os.getScripts()).hasSize(1);
+                });
+    }
+
+    @Test
+    @DisplayName("교차 검증 CV-5 — 서비스 · 패키지 개수와 이름 길이가 첫 부팅 보고 계약과 같은 상한을 넘으면 400(Layer A)")
+    void create_osSettingOverReportLimits_returns400() throws Exception {
+        String ubuntuInstall = withOsVolume("{\"type\": \"OS_INSTALLATION\", \"osFamily\": \"DEBIAN_BASED\","
+                + LINUX_COMMON + ", \"hostname\": \"node-01\"}");
+        int over = com.example.serverprovision.provisioning.setting.dto.request.LinuxOSSettingRequest.MAX_SERVICES + 1;
+        String services = java.util.stream.IntStream.range(0, over)
+                .mapToObj(i -> "{\"name\": \"svc" + i + "\"}").collect(java.util.stream.Collectors.joining(","));
+        String longPackage = "p".repeat(com.example.serverprovision.provisioning.setting.dto.request.LinuxOSSettingRequest.MAX_NAME_LENGTH + 1);
+
+        mvc.perform(post("/provisioning/setting")
+                        .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
+                        .content(body("{\"type\": \"OS_SETTING\", \"osFamily\": \"DEBIAN_BASED\", \"osMetadataId\": 1,"
+                                + " \"services\": [" + services + "], \"additionalPackages\": [\"" + longPackage + "\"], \"scripts\": []},"
+                                + ubuntuInstall)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[?(@.field == 'processList[0].services')].message")
+                        .value("서비스 지시는 200 개까지 넣을 수 있습니다."))
+                .andExpect(jsonPath("$.fieldErrors[?(@.field =~ /processList\\[0\\]\\.additionalPackages.*/)]").exists());
+        verify(commandService, org.mockito.Mockito.never()).create(any());
+    }
+
+    @Test
+    @DisplayName("교차 검증 CV-5 — 같은 서비스에 지시 둘(신규 예외 InvalidServiceDirectiveException) → 400 + fieldErrors[services]")
+    void create_duplicateService_returns400_fieldBound() throws Exception {
+        given(commandService.create(any())).willThrow(
+                com.example.serverprovision.provisioning.setting.exception.InvalidServiceDirectiveException.duplicateName("ssh"));
+
+        mvc.perform(post("/provisioning/setting")
+                        .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
+                        .content(body(ANY_VALID_STEP)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[?(@.field == 'services')].message")
+                        .value("서비스(ssh)가 두 번 있습니다. 같은 서비스는 켜기나 끄기 중 하나만 정해야 합니다."));
+    }
+
+    @Test
+    @DisplayName("교차 검증 CV-5 — 사용자 이름 중복 · root 이름 → 400 fieldErrors[users], 마운트 포인트 중복 → 400 fieldErrors[partitions]")
+    void create_duplicateAccountOrMount_returns400_fieldBound() throws Exception {
+        String anyBody = body(ANY_VALID_STEP);
+        given(commandService.create(any()))
+                .willThrow(com.example.serverprovision.provisioning.setting.exception.InvalidUserAccessException.duplicateUsername("ops"))
+                .willThrow(com.example.serverprovision.provisioning.setting.exception.InvalidUserAccessException.reservedUsername("root"))
+                .willThrow(com.example.serverprovision.provisioning.setting.exception.InvalidPartitionException.duplicateMountPoint("/"));
+
+        mvc.perform(post("/provisioning/setting").contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON).content(anyBody))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[?(@.field == 'users')].message").value("사용자 이름(ops)이 두 번 있습니다. 사용자 이름은 겹치지 않아야 합니다."));
+        mvc.perform(post("/provisioning/setting").contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON).content(anyBody))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[?(@.field == 'users')]").exists());
+        mvc.perform(post("/provisioning/setting").contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON).content(anyBody))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[?(@.field == 'partitions')]").exists());
+    }
+
+    @Test
+    @DisplayName("교차 검증 CV-4 — OS 설정 판별자와 OS 계열 불일치(RHEL 설치 + Debian OS 설정, 그 반대) → OS 설치와 같은 400 fieldErrors[osMetadataId]")
+    void create_osSettingFamilyMismatch_returns400() throws Exception {
+        given(commandService.create(any())).willThrow(new com.example.serverprovision.provisioning.setting.exception.UnsupportedOsInstallTargetException(
+                com.example.serverprovision.provisioning.setting.service.reference.os.OsInstallTargetPolicy.FAMILY_MISMATCH_REASON));
+        String rhelInstall = withOsVolume("{\"type\": \"OS_INSTALLATION\", \"osFamily\": \"RHEL_BASED\","
+                + LINUX_COMMON + ", \"environmentId\": 6, \"packageGroupIds\": [], \"isKDumpEnabled\": true}");
+        String debianSetting = "{\"type\": \"OS_SETTING\", \"osFamily\": \"DEBIAN_BASED\", \"osMetadataId\": 1,"
+                + " \"services\": [], \"additionalPackages\": [], \"scripts\": []},";
+        String ubuntuInstall = withOsVolume("{\"type\": \"OS_INSTALLATION\", \"osFamily\": \"DEBIAN_BASED\","
+                + LINUX_COMMON + ", \"hostname\": \"node-01\"}");
+
+        for (String processes : List.of(debianSetting + rhelInstall, osSetting("[]") + "," + ubuntuInstall)) {
+            mvc.perform(post("/provisioning/setting")
+                            .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
+                            .content(body(processes)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.fieldErrors[?(@.field == 'osMetadataId')].message")
+                            .value(com.example.serverprovision.provisioning.setting.service.reference.os.OsInstallTargetPolicy.FAMILY_MISMATCH_REASON));
+        }
+    }
+
+    private static String osSetting(String scripts) {
+        return "{\"type\": \"OS_SETTING\", \"osFamily\": \"RHEL_BASED\", \"osMetadataId\": 1, \"selinuxMode\": \"enforcing\","
+                + " \"services\": [], \"additionalPackages\": [], \"scripts\": " + scripts + "}";
+    }
+
+    @Test
+    @DisplayName("E4-1-b-7 POST — OS 설치 없이 OS 설정만 → 400 + fieldErrors[osSettingSupported]")
+    void create_osSettingWithoutInstall_returns400() throws Exception {
+        mvc.perform(post("/provisioning/setting")
+                        .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
+                        .content(body(osSetting("[]"))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[?(@.field == 'osSettingSupported')].message")
+                        .value(OSFamily.OS_SETTING_UNSUPPORTED));
+    }
+
+    @Test
+    @DisplayName("E4-1-b-7 POST — Windows 설치 + OS 설정 → 400 + fieldErrors[osSettingSupported]")
+    void create_osSettingWithWindows_returns400() throws Exception {
+        mvc.perform(post("/provisioning/setting")
+                        .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
+                        .content(body(osSetting("[]") + "," + withOsVolume(WINDOWS_PROCESS))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[?(@.field == 'osSettingSupported')]").exists());
+    }
+
+    @Test
+    @DisplayName("E4-1-b-7 POST — 64 KB 넘는 스크립트 → 400 + fieldErrors[processList[0].scripts[0].withinSizeLimit]")
+    void create_scriptTooBig_returns400() throws Exception {
+        String big = "a".repeat(OsSettingScriptRequest.MAX_BYTES + 1);
+        mvc.perform(post("/provisioning/setting")
+                        .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
+                        .content(body(osSetting("[{\"fileName\": \"big.sh\", \"content\": \"" + big + "\"}]")
+                                + "," + RHEL_INSTALL_WITH_RAID)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[?(@.field == 'processList[0].scripts[0].withinSizeLimit')].message")
+                        .value("스크립트 파일은 64 KB 이하여야 합니다."));
+    }
+
+    @Test
+    @DisplayName("E4-1-b-7 POST — NUL 이 든 스크립트 · 11 개 → 400 + 필드 메시지")
+    void create_scriptNotTextAndTooMany_returns400() throws Exception {
+        String eleven = String.join(",", java.util.Collections.nCopies(11, "{\"fileName\": \"a.sh\", \"content\": \"echo\"}"));
+        mvc.perform(post("/provisioning/setting")
+                        .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
+                        .content(body(osSetting("[{\"fileName\": \"bin\", \"content\": \"a\\u0000b\"}]")
+                                + "," + RHEL_INSTALL_WITH_RAID)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[?(@.field == 'processList[0].scripts[0].text')].message")
+                        .value("텍스트 파일만 올릴 수 있습니다."));
+        mvc.perform(post("/provisioning/setting")
+                        .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
+                        .content(body(osSetting("[" + eleven + "]") + "," + RHEL_INSTALL_WITH_RAID)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[?(@.field == 'processList[0].scripts')].message")
+                        .value("스크립트는 10 개까지 넣을 수 있습니다."));
     }
 
     @Test
@@ -385,7 +630,7 @@ class SettingRestControllerSaveFlowTest {
 
         mvc.perform(put("/provisioning/setting/{id}", 1L)
                         .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
-                        .content(body("{\"type\": \"BASIC_SETTING\", \"boardModel\": {\"mode\": \"AUTO\"}, \"biosSettingTemplateIds\": [1]}")))
+                        .content(body(ANY_VALID_STEP)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(1));
     }
@@ -412,7 +657,7 @@ class SettingRestControllerSaveFlowTest {
     void create_blankName_returns400() throws Exception {
         mvc.perform(post("/provisioning/setting")
                         .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
-                        .content("{\"name\": \"\", \"processList\": [{\"type\": \"BASIC_SETTING\", \"boardModel\": {\"mode\": \"AUTO\"}, \"biosSettingTemplateIds\": [1]}]}"))
+                        .content("{\"name\": \"\", \"processList\": [" + ANY_VALID_STEP + "]}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors[?(@.field == 'name')]").exists());
     }
@@ -479,14 +724,42 @@ class SettingRestControllerSaveFlowTest {
                 .andExpect(jsonPath("$.code").value("MALFORMED_REQUEST_BODY"));
     }
 
+    private static final String WINDOWS_PROCESS = """
+            {"type": "OS_INSTALLATION", "osFamily": "WINDOWS", "osMetadataId": 2, "isoId": 60,
+             "imageName": "Windows Server 2025 SERVERSTANDARD",
+             "administratorPassword": {"password": "S3rver!2025", "keepExistingPassword": false}}
+            """;
+
     @Test
-    @DisplayName("POST — 미등록 예약 판별자 WINDOWS → 400 (v2 §0: 등록 전 전송은 400, 500 으로 새지 않음)")
-    void create_reservedWindowsFamily_returns400() throws Exception {
+    @DisplayName("POST — WINDOWS 판별자 → 201 + WindowsInstallationRequest 해석(설치 이미지 · 비밀번호 값 보존) (E4-1-a-2)")
+    void create_windows_returns201() throws Exception {
+        given(commandService.create(any())).willReturn(saved(11L));
+
+        mvc.perform(post("/provisioning/setting")
+                        .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
+                        .content(body(withOsVolume(WINDOWS_PROCESS))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(11));
+
+        ArgumentCaptor<SettingSaveRequest> captor = ArgumentCaptor.forClass(SettingSaveRequest.class);
+        verify(commandService).create(captor.capture());
+        assertThat(captor.getValue().processList().get(0)).isInstanceOfSatisfying(WindowsInstallationRequest.class, w -> {
+            assertThat(w.getImageName().value()).isEqualTo("Windows Server 2025 SERVERSTANDARD");
+            assertThat(w.getAdministratorPassword().getPassword()).isEqualTo("S3rver!2025");
+            assertThat(w.getAdministratorPassword().isKeepExistingPassword()).isFalse();
+        });
+    }
+
+    @Test
+    @DisplayName("POST — WINDOWS 필수 누락(ISO · 설치 이미지 · 비밀번호) → 400 + fieldErrors (Layer A)")
+    void create_windowsMissingRequired_returns400() throws Exception {
         mvc.perform(post("/provisioning/setting")
                         .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
                         .content(body("{\"type\": \"OS_INSTALLATION\", \"osFamily\": \"WINDOWS\", \"osMetadataId\": 1}")))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("MALFORMED_REQUEST_BODY"));
+                .andExpect(jsonPath("$.fieldErrors[?(@.field =~ /.*imageName/)]").exists())
+                .andExpect(jsonPath("$.fieldErrors[?(@.field =~ /.*administratorPassword/)]").exists())
+                .andExpect(jsonPath("$.fieldErrors[?(@.field =~ /.*isoId/)]").exists());
     }
 
     // ==== 404 ========================================================
@@ -498,8 +771,164 @@ class SettingRestControllerSaveFlowTest {
 
         mvc.perform(put("/provisioning/setting/{id}", 99L)
                         .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
-                        .content(body("{\"type\": \"BASIC_SETTING\", \"boardModel\": {\"mode\": \"AUTO\"}, \"biosSettingTemplateIds\": [1]}")))
+                        .content(body(ANY_VALID_STEP)))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.message").exists());
+    }
+
+    // ==== E4-1-a-2 — R11 식별 전용 퇴역: 판별자 부재는 다른 OS 타입과 같은 400 ==========================
+
+    @Test
+    @DisplayName("POST — osFamily 부재(구 식별 전용 형식) → 400 MALFORMED_REQUEST_BODY (E4-1-a-2 D-3: 식별 전용 퇴역)")
+    void create_withoutFamily_returns400() throws Exception {
+        mvc.perform(post("/provisioning/setting")
+                        .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
+                        .content(body("{\"type\": \"OS_INSTALLATION\", \"osMetadataId\": 1, \"isoId\": 100}")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("MALFORMED_REQUEST_BODY"));
+    }
+
+    @Test
+    @DisplayName("POST — osFamily: null 명시도 400 (저장본 치환 SQL 이 배포 전에 선행해야 하는 이유)")
+    void create_explicitNullFamily_returns400() throws Exception {
+        mvc.perform(post("/provisioning/setting")
+                        .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
+                        .content(body("{\"type\": \"OS_INSTALLATION\", \"osFamily\": null, \"osMetadataId\": 1, \"isoId\": 100}")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("MALFORMED_REQUEST_BODY"));
+    }
+
+    @Test
+    @DisplayName("POST — OS_SETTING 판별자 부재 → 400 (식별 전용 미등록 — 기존 계약 유지, R11 D-R2)")
+    void create_osSettingWithoutFamily_returns400() throws Exception {
+        mvc.perform(post("/provisioning/setting")
+                        .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
+                        .content(body("{\"type\": \"OS_SETTING\", \"osMetadataId\": 1, \"selinuxMode\": \"enforcing\", \"services\": [], \"additionalPackages\": []}")))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("POST — 타입만 있는 OS 설치 단계 → 400 (판별자 부재 — 필드 검증 이전에 해석 단계에서 거절)")
+    void create_typeOnly_returns400() throws Exception {
+        mvc.perform(post("/provisioning/setting")
+                        .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
+                        .content(body("{\"type\": \"OS_INSTALLATION\"}")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("MALFORMED_REQUEST_BODY"));
+    }
+
+    @Test
+    @DisplayName("POST — 리눅스 OS 에 WINDOWS 판별자 위조 → 400 + fieldErrors[osMetadataId] (1단 검사기 계열 일치 가드)")
+    void create_windowsOnLinuxTarget_returns400() throws Exception {
+        given(commandService.create(any())).willThrow(
+                new UnsupportedOsInstallTargetException(OsInstallTargetPolicy.FAMILY_MISMATCH_REASON));
+
+        mvc.perform(post("/provisioning/setting")
+                        .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
+                        .content(body(withOsVolume(WINDOWS_PROCESS))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[?(@.field == 'osMetadataId')]").exists());
+    }
+
+    @Test
+    @DisplayName("POST — Windows 설치 단계의 미실존 OS 참조 → 404 (기존 NotFound 계열 실제 트리거)")
+    void create_windowsUnknownOs_returns404() throws Exception {
+        given(commandService.create(any())).willThrow(new OSMetadataNotFoundException(9L));
+
+        mvc.perform(post("/provisioning/setting")
+                        .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
+                        .content(body(withOsVolume(WINDOWS_PROCESS))))
+                .andExpect(status().isNotFound());
+    }
+
+    // ==== E4-1-a-2 — Windows 신규 예외 2종 + Layer A(비밀번호) ==========================
+
+    @Test
+    @DisplayName("POST — 소스에 없는 설치 이미지(검사기 거절) → 400 + fieldErrors[imageName]")
+    void create_windowsImageNotInSource_returns400() throws Exception {
+        given(commandService.create(any())).willThrow(
+                com.example.serverprovision.provisioning.setting.exception.InvalidWindowsImageSelectionException.notInSource(
+                        new com.example.serverprovision.execution.wininstall.vo.WindowsImageName("Windows Server 2025 SERVERSTANDARD")));
+
+        mvc.perform(post("/provisioning/setting")
+                        .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
+                        .content(body(withOsVolume(WINDOWS_PROCESS))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[?(@.field == 'imageName')]").exists());
+    }
+
+    @Test
+    @DisplayName("PUT — 유지할 기존 비밀번호가 없는데 유지 플래그 → 400 + fieldErrors[administratorPassword]")
+    void update_windowsRetainedPasswordUnavailable_returns400() throws Exception {
+        given(commandService.update(eq(1L), any())).willThrow(
+                new com.example.serverprovision.provisioning.setting.exception.RetainedPasswordUnavailableException());
+
+        mvc.perform(put("/provisioning/setting/{id}", 1L)
+                        .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
+                        .content(body(withOsVolume("""
+                                {"type": "OS_INSTALLATION", "osFamily": "WINDOWS", "osMetadataId": 2, "isoId": 60,
+                                 "imageName": "Windows Server 2025 SERVERSTANDARD",
+                                 "administratorPassword": {"password": null, "keepExistingPassword": true}}
+                                """))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[?(@.field == 'administratorPassword')]").exists());
+    }
+
+    @Test
+    @DisplayName("PUT — 리눅스 root 유지인데 저장본에 값이 없음 → 400 + fieldErrors[rootPassword] (HF12 · 새 생성자 시나리오)")
+    void update_linuxRetainedPasswordUnavailable_returns400() throws Exception {
+        given(commandService.update(eq(1L), any())).willThrow(
+                new com.example.serverprovision.provisioning.setting.exception.RetainedPasswordUnavailableException("rootPassword", "root"));
+
+        mvc.perform(put("/provisioning/setting/{id}", 1L)
+                        .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
+                        .content(body(withOsVolume("{\"type\": \"OS_INSTALLATION\", \"osFamily\": \"RHEL_BASED\","
+                                + LINUX_COMMON.replace("\"rootPassword\": {\"password\": \"pw\", \"isPasswordEncrypted\": false, \"keepExistingPassword\": false}",
+                                                       "\"rootPassword\": {\"password\": null, \"isPasswordEncrypted\": false, \"keepExistingPassword\": true}")
+                                + ", \"environmentId\": 1, \"packageGroupIds\": [1], \"isKDumpEnabled\": false, \"allowSshRoot\": null}"))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[?(@.field == 'rootPassword')].message").value(
+                        org.hamcrest.Matchers.hasItem(org.hamcrest.Matchers.containsString("root"))));
+    }
+
+    @Test
+    @DisplayName("POST — 비밀번호 빈 값 + 유지 아님 → 400 Layer A(administratorPassword) · 서비스 미도달")
+    void create_windowsBlankPassword_returns400() throws Exception {
+        mvc.perform(post("/provisioning/setting")
+                        .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
+                        .content(body("""
+                                {"type": "OS_INSTALLATION", "osFamily": "WINDOWS", "osMetadataId": 2, "isoId": 60,
+                                 "imageName": "Windows Server 2025 SERVERSTANDARD",
+                                 "administratorPassword": {"password": "", "keepExistingPassword": false}}
+                                """)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[?(@.field =~ /.*administratorPassword.*/)]").exists());
+        verify(commandService, org.mockito.Mockito.never()).create(any());
+    }
+
+    @Test
+    @DisplayName("POST — 해시 비밀번호 키 직접 주입 → 400 + fieldErrors[rootPassword] (E4-1-b-2 D-18, HashedPasswordInputException)")
+    void create_hashedPasswordInput_returns400() throws Exception {
+        given(commandService.create(any())).willThrow(
+                new com.example.serverprovision.provisioning.setting.exception.HashedPasswordInputException("rootPassword"));
+
+        mvc.perform(post("/provisioning/setting")
+                        .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
+                        .content(body(withOsVolume(WINDOWS_PROCESS))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[?(@.field == 'rootPassword')].message").value("비밀번호는 해시가 아닌 원래 값으로 입력해야 합니다."));
+    }
+
+    @Test
+    @DisplayName("POST — 등록에 실패한 ISO 지목 → 400 + fieldErrors[isoId] (E4-1-b-2 D-20, IsoRegistrationFailedException)")
+    void create_registrationFailedIso_returns400() throws Exception {
+        given(commandService.create(any())).willThrow(
+                new com.example.serverprovision.provisioning.setting.exception.IsoRegistrationFailedException("등록에 실패한 ISO 입니다. 사유"));
+
+        mvc.perform(post("/provisioning/setting")
+                        .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
+                        .content(body(withOsVolume(WINDOWS_PROCESS))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[?(@.field == 'isoId')].message").value("등록에 실패한 ISO 입니다. 사유"));
     }
 }

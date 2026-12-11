@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<!--
+  E1-I-3-a. 통합 시스템 자산 대시보드 (status-only, 다중 영역).
+  ─────────────────────────────────────────────────────────
+  격리된 시스템 자산 영역(진단 리눅스·TFTP)을 한 화면에 영역별로 나눠 보여준다. 대시보드는 현황을 보는
+  곳이라 상태를 바꾸는 액션은 영역 봉인과 비변경 재검증만 둔다 — 교체·롤백·이력은 각 영역의 상세로 간다.
+
+  Model:
+    overview : SystemAssetOverviewResponse
+                 · areas : List<SystemAssetAreaGroupResponse>
+                     (areaKey / displayName / availability / slots / okCount / totalCount / supportsSeal)
+                 · totalOk / totalCount : 전 영역 집계
+    flashMessage : String (봉인·재검증 PRG flash — optional)
+
+  액션 · 네비게이션:
+    · 재검증        → POST /system/asset/recheck (전 영역 재대조 후 새로고침)
+    · 영역 봉인      → POST /system/asset/{areaKey}/seal (supportsSeal && 서빙 활성일 때만)
+    · 운영 설정      → GET  /system/asset/settings
+    · 진단 자산 행 클릭 → GET /system/diagnostic-asset/{slot} (상세 — 진단 영역만, TFTP 는 읽기 전용)
+-->
+<head>
+    <th:block th:replace="~{fragments/layout :: commonHead('시스템 자산')}"></th:block>
+</head>
+<body>
+<nav th:replace="~{fragments/layout :: navbar('system-asset')}"></nav>
+
+<div class="n-page">
+    <div class="n-page-header">
+        <h1 class="n-page-title">시스템 자산</h1>
+        <div class="n-header-actions">
+            <form th:action="@{/system/asset/recheck}" method="post">
+                <button type="submit" class="n-btn n-btn-secondary n-btn-sm"
+                        title="모든 자산의 무결성을 다시 확인합니다.">재검증</button>
+            </form>
+            <a th:href="@{/system/asset/settings}" class="n-btn n-btn-secondary n-btn-sm">운영 설정<svg th:replace="~{fragments/icon :: icon('arrow-right')}"></svg></a>
+        </div>
+    </div>
+
+    <!--/* PRG flash */-->
+    <div th:if="${flashMessage}" class="n-alert n-alert-success n-lead" th:text="${flashMessage}"></div>
+
+    <!--/* 전 영역 집계 요약 */-->
+    <div class="n-hint n-lead">
+        <span class="n-badge n-badge-gray"
+              th:text="'전체 정상 ' + ${overview.totalOk} + ' / ' + ${overview.totalCount}"></span>
+    </div>
+
+    <!--/* 영역 전환 탭 — 영역이 늘어도(확장점 구현 추가) 이 반복만으로 탭·패널이 렌더된다 */-->
+    <div class="n-tabs n-tabs-stack" role="tablist" aria-label="시스템 자산 영역">
+        <button type="button" class="n-tab" role="tab" th:each="area, iter : ${overview.areas}"
+                th:attr="aria-selected=${iter.first ? 'true' : 'false'},
+                         data-panel=${'asset-panel-' + area.areaKey},
+                         aria-controls=${'asset-panel-' + area.areaKey}">
+            <span th:text="${area.displayName}">영역명</span>
+            <span class="n-badge"
+                  th:classappend="${area.okCount == area.totalCount} ? 'n-badge-green' : 'n-badge-orange'"
+                  th:text="${area.okCount} + '/' + ${area.totalCount}">6/6</span>
+        </button>
+    </div>
+
+    <!--/* 영역별 패널 — 첫 영역만 is-active(CSS 로 나머지 숨김), 탭이 전환한다 */-->
+    <section class="n-tab-panel n-card" role="tabpanel" th:each="area, iter : ${overview.areas}"
+             th:id="${'asset-panel-' + area.areaKey}"
+             th:classappend="${iter.first} ? ' is-active'">
+        <div class="n-card-head">
+            <div class="n-card-head-group">
+                <h2 class="n-card-head-title" th:text="${area.displayName}">영역명</h2>
+                <span class="n-badge"
+                      th:classappend="${area.availability == 'CONFIGURED'} ? 'n-badge-green' : 'n-badge-off'"
+                      th:text="${area.availability == 'CONFIGURED'} ? '서빙 활성' : '서빙 비활성'"></span>
+                <span class="n-badge n-badge-gray"
+                      th:text="'정상 ' + ${area.okCount} + ' / 전체 ' + ${area.totalCount}"></span>
+                <!--/*
+                  영역 헤더 관측 chip — 슬롯이 아닌 부수 관측치(dhcpd 서비스 상태·활성 임대 건수 등)를 배지로 얹는다.
+                  파일 봉인 영역(진단·TFTP)은 context 가 빈 목록이라 아무것도 렌더되지 않는다(무변경).
+                */-->
+                <span class="n-badge" th:each="c : ${area.context}"
+                      th:classappend="${c.badgeClass}" th:text="${c.label} + ' ' + ${c.value}"></span>
+                <!--/* DHCP(dnsmasq) 영역만 임대 명세 페이지로 이동(그 영역만 임대 목록을 보유) */-->
+                <a th:if="${area.areaKey == 'DHCP'}" th:href="@{/system/pxe-infra}"
+                   class="n-note">임대 목록<svg th:replace="~{fragments/icon :: icon('arrow-right')}"></svg></a>
+            </div>
+            <!--/* E4-1-a-4 — Windows 설치 소스 영역만 [드라이버 페이로드 조립](전용 컨트롤러). disabled 사유는 서버 409 가드와 같은 판정(actionBlockReason).
+                   HF9 — 종전의 data-native-submit(flash 보존 우회)은 걷었다. 가로채기 경로가 PRG 를 200 + X-Redirect-Location 으로 받아
+                   브라우저 이동으로 목적지를 열므로 flash 가 남고, 거절 시 오류 모달도 그대로다. */-->
+            <form th:if="${area.areaKey == 'WINDOWS_INSTALL'}" method="post"
+                  th:action="@{/system/windows-install/oem-sync}">
+                <span class="n-btn-tooltip-wrap" th:attr="data-tooltip=${area.actionBlockReason}">
+                <button type="submit" class="n-btn n-btn-primary n-btn-sm"
+                        th:disabled="${area.actionBlockReason != null}">드라이버 페이로드 조립</button>
+                </span>
+            </form>
+            <!--/* 봉인 버튼: 봉인 지원 영역만 렌더(supportsSeal), 서빙 비활성이면 disabled — 서버 가드와 동일 SSOT.
+                   테두리형(outline)인 이유 — 채운 노랑은 옆의 상태 배지와 형태가 같아 조작인지 표시인지 알 수 없었다(S17-1 결함 ⑤). */-->
+            <form th:if="${area.supportsSeal}" method="post"
+                  th:action="@{/system/asset/{k}/seal(k=${area.areaKey})}">
+                <span class="n-btn-tooltip-wrap"
+                      th:attr="data-tooltip=${area.availability != 'CONFIGURED'} ? '서빙이 비활성이라 봉인할 수 없습니다.' : null">
+                <button type="submit" class="n-btn n-btn-outline-warning n-btn-sm"
+                        th:disabled="${area.availability != 'CONFIGURED'}">봉인</button>
+                </span>
+            </form>
+        </div>
+
+        <div class="n-table-scroll">
+            <table class="n-table">
+                <thead>
+                <tr>
+                    <th>자산</th>
+                    <th>종류</th>
+                    <th>구성</th>
+                    <th>크기</th>
+                    <th>최종 수정</th>
+                    <th>무결성</th>
+                    <th>교체 주기</th>
+                </tr>
+                </thead>
+                <tbody>
+                <!--/*
+                  진단 영역 행만 상세(/system/diagnostic-asset/{slot})로 이동한다 — 그 영역만 교체·롤백·이력 상세를
+                  보유한다. TFTP 등 읽기 전용 영역은 링크를 붙이지 않는다. 링크 대상 URL 네임스페이스가 영역마다
+                  달라 presentation 층에서 한 번 갈린다(도메인 로직 분기 아님).
+                */-->
+                <tr th:each="slot : ${area.slots}"
+                    th:classappend="${area.areaKey == 'DIAGNOSTIC'} ? ' n-row-clickable'"
+                    th:attr="data-href=${area.areaKey == 'DIAGNOSTIC'} ? @{/system/diagnostic-asset/{k}(k=${slot.key})}">
+                    <td>
+                        <div th:text="${slot.label}"></div>
+                        <div class="n-mono n-text-muted n-break" th:text="${slot.filename}"></div>
+                    </td>
+                    <td><span class="n-badge n-badge-gray" th:text="${slot.category}"></span></td>
+                    <td class="n-note" th:text="${slot.layoutLabel}"></td>
+                    <td th:text="${slot.sizeDisplay}"></td>
+                    <td>
+                        <span th:if="${slot.modifiedAt != null}"
+                              th:text="${#temporals.format(slot.modifiedAt, 'yyyy-MM-dd HH:mm:ss')}"></span>
+                        <span th:if="${slot.modifiedAt == null}" class="n-text-muted">-</span>
+                    </td>
+                    <td><span class="n-badge" th:classappend="${slot.badgeClass}" th:text="${slot.statusLabel}"></span></td>
+                    <td class="n-note" th:text="${slot.replaceCadence}"></td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+</div>
+
+<script th:src="@{/global/n-tab.js}" defer></script>
+</body>
+</html>

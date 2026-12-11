@@ -1,6 +1,10 @@
 package com.example.serverprovision.execution.engine;
 
+import com.example.serverprovision.execution.engine.boot.BootScriptDispatcher;
+import com.example.serverprovision.execution.service.GuestRegistration;
+import com.example.serverprovision.execution.engine.boot.BootService;
 import com.example.serverprovision.execution.dto.BootIPXEInfoRequest;
+import com.example.serverprovision.execution.engine.phase.PhaseReadiness;
 import com.example.serverprovision.execution.entity.GuestServer;
 import com.example.serverprovision.execution.entity.ProvisioningProgress;
 import com.example.serverprovision.execution.event.GuestServerChangedEvent;
@@ -37,6 +41,7 @@ class BootServiceTest {
     @Mock GuestServerRegistrationService registrationService;
     @Mock ProvisioningProgressRepository provisioningProgressRepository;
     @Mock BootScriptDispatcher bootScriptDispatcher;
+    @Mock com.example.serverprovision.execution.engine.boot.PhaseEntryGate phaseEntryGate;   // E2-1-b — dispatch 직전 진입 판정
     @Mock ApplicationEventPublisher eventPublisher;
     @InjectMocks BootService service;
 
@@ -49,12 +54,19 @@ class BootServiceTest {
         UUID id = UUID.randomUUID();
         GuestServer server = GuestServer.builder().id(id).systemUUID(UUID.randomUUID()).build();
         ProvisioningProgress progress = ProvisioningProgress.builder()
-                .currentPhase(ProvisioningPhase.BOOTSTRAPPING).lastTransitionAt(LocalDateTime.now()).build();
-        given(registrationService.initialRegistry(REQUEST)).willReturn(server);
+                .currentStep(com.example.serverprovision.execution.enums.ProvisioningPhaseStep.DIAGNOSTIC_BOOTING)
+                .lastTransitionAt(LocalDateTime.now()).build();
+        given(registrationService.initialRegistry(REQUEST)).willReturn(GuestRegistration.of(server));
         given(provisioningProgressRepository.findByGuestServer_Id(id)).willReturn(Optional.of(progress));
-        given(bootScriptDispatcher.dispatch(server, progress, "")).willReturn("#!ipxe\nsleep 30");
+        given(phaseEntryGate.evaluate(org.mockito.ArgumentMatchers.eq(server),
+                org.mockito.ArgumentMatchers.eq(progress), org.mockito.ArgumentMatchers.any()))
+                .willReturn(PhaseReadiness.ready());
+        given(bootScriptDispatcher.dispatch(org.mockito.ArgumentMatchers.eq(server),
+                org.mockito.ArgumentMatchers.eq(progress), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.eq("/api/pxe/v1/boot?systemUUID=x"))).willReturn(   // S19-2 — 재진입 URL 은 컨트롤러가 만들어 넘긴다
+                com.example.serverprovision.execution.engine.boot.BootDispatch.plain("#!ipxe\nsleep 30"));
 
-        String script = service.boot(REQUEST, null);
+        String script = service.boot(REQUEST, "/api/pxe/v1/boot?systemUUID=x");
 
         assertThat(script).isEqualTo("#!ipxe\nsleep 30");
         assertThat(server.getLastSeenAt()).isNotNull();   // 접촉 관찰 갱신(DEC-32)
@@ -66,11 +78,32 @@ class BootServiceTest {
     void boot_missingProgress_failsWithoutSignal() {
         UUID id = UUID.randomUUID();
         GuestServer server = GuestServer.builder().id(id).systemUUID(UUID.randomUUID()).build();
-        given(registrationService.initialRegistry(REQUEST)).willReturn(server);
+        given(registrationService.initialRegistry(REQUEST)).willReturn(GuestRegistration.of(server));
         given(provisioningProgressRepository.findByGuestServer_Id(id)).willReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.boot(REQUEST, null))
                 .isInstanceOf(IllegalStateException.class);
         verify(eventPublisher, never()).publishEvent(any());
+    }
+
+    @Test
+    @DisplayName("E4-1-a-3 D-1 — 위임된 실행기에만 같은 트랜잭션에서 onBootScriptServed 훅을 건다")
+    void boot_callsHookOnlyForDelegatedExecutor() {
+        UUID id = UUID.randomUUID();
+        GuestServer server = GuestServer.builder().id(id).systemUUID(UUID.randomUUID()).build();
+        ProvisioningProgress progress = ProvisioningProgress.builder()
+                .currentStep(com.example.serverprovision.execution.enums.ProvisioningPhaseStep.OS_INSTALLING)
+                .lastTransitionAt(LocalDateTime.now()).build();
+        var executor = org.mockito.Mockito.mock(com.example.serverprovision.execution.engine.phase.ProvisioningPhaseExecutor.class);
+        given(registrationService.initialRegistry(REQUEST)).willReturn(GuestRegistration.of(server));
+        given(provisioningProgressRepository.findByGuestServer_Id(id)).willReturn(Optional.of(progress));
+        given(phaseEntryGate.evaluate(any(), any(), any())).willReturn(PhaseReadiness.ready());
+        given(bootScriptDispatcher.dispatch(any(), any(), any(), any())).willReturn(
+                com.example.serverprovision.execution.engine.boot.BootDispatch.delegated("#!ipxe\nkernel wimboot", executor));
+
+        String script = service.boot(REQUEST, "systemUUID=x");
+
+        assertThat(script).isEqualTo("#!ipxe\nkernel wimboot");
+        verify(executor).onBootScriptServed(org.mockito.ArgumentMatchers.eq(server), org.mockito.ArgumentMatchers.eq(progress), any());
     }
 }

@@ -47,6 +47,8 @@ class BiosLifecycleServiceTest {
     @Mock TrashLifecycleService trashLifecycleService;
     @Mock SoftDeleteIntentService softDeleteIntentService;
     @Mock BundleTreeCleanupService bundleTreeCleanupService;
+    @Mock BiosPurgeGuard purgeGuard;
+    @Mock com.example.serverprovision.management.bios.spi.BiosFirmwareUseProbe firmwareUseProbe;
 
     @InjectMocks BiosLifecycleService biosLifecycleService;
 
@@ -188,11 +190,36 @@ class BiosLifecycleServiceTest {
         BoardModel parent = parent(2L, true, false, false);
         BoardBIOS softDeleted = bios(5L, parent, true, false, true);
         given(biosRepository.findById(5L)).willReturn(Optional.of(softDeleted));
+        // E2-1-a — 삭제 후 남은 행(순위 2 · 3)이 밀집 1..2 로 재번호되는지까지 검증.
+        BoardBIOS remainA = bios(6L, parent, true, false, false);
+        remainA.assignVersionRank(2);
+        BoardBIOS remainB = bios(7L, parent, true, false, false);
+        remainB.assignVersionRank(3);
+        given(biosRepository.findAllByBoardModel_IdOrderByVersionRankAsc(2L))
+                .willReturn(java.util.List.of(remainA, remainB));
 
         biosLifecycleService.purge(5L);
 
-        verify(bundleTreeCleanupService).purgeExistingTree(Path.of(softDeleted.getTreeRootPath()), "purgeBios");
+        verify(bundleTreeCleanupService).purgeOwnedTree(softDeleted, "purgeBios");   // HF31 — 소유 확인은 정리 서비스가
         verify(biosRepository).delete(softDeleted);
+        org.assertj.core.api.Assertions.assertThat(remainA.getVersionRank()).isEqualTo(1);
+        org.assertj.core.api.Assertions.assertThat(remainB.getVersionRank()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("purge(fail) : BIOS 세팅 템플릿이 쓰는 BIOS 는 가드의 사유로 거절하고 트리와 행을 지우지 않는다")
+    void purge_whenReferencedByTemplate_throws() {
+        BoardModel parent = parent(2L, true, false, false);
+        BoardBIOS softDeleted = bios(5L, parent, true, false, true);
+        given(biosRepository.findById(5L)).willReturn(Optional.of(softDeleted));
+        String reason = "이 BIOS 펌웨어를 참조하는 다음 항목이 남아 있어 영구 삭제할 수 없습니다: BIOS 세팅 템플릿 2 개.";
+        org.mockito.BDDMockito.willThrow(new IllegalBiosStateException(reason)).given(purgeGuard).assertPurgeable(5L);
+
+        assertThatThrownBy(() -> biosLifecycleService.purge(5L))
+                .isInstanceOf(IllegalBiosStateException.class)
+                .hasMessage(reason);
+        org.mockito.Mockito.verifyNoInteractions(bundleTreeCleanupService);
+        verify(biosRepository, org.mockito.Mockito.never()).delete(org.mockito.ArgumentMatchers.any());
     }
 
     @Test
@@ -207,45 +234,11 @@ class BiosLifecycleServiceTest {
         verify(biosRepository, never()).delete(any());
     }
 
-    @Test
-    @DisplayName("purgeWithTypedNameCheck(happy) : 입력명이 BIOS displayName 과 일치 → purge 진행")
-    void purgeWithTypedNameCheck_nameMatches_purges() {
-        BoardModel parent = parent(2L, true, false, false);
-        BoardBIOS softDeleted = bios(5L, parent, true, false, true);   // displayName = name = "BIOS-5"
-        given(biosRepository.findById(5L)).willReturn(Optional.of(softDeleted));
-
-        biosLifecycleService.purgeWithTypedNameCheck(5L, softDeleted.displayName());
-
-        verify(biosRepository).delete(softDeleted);
-    }
-
-    @Test
-    @DisplayName("purgeWithTypedNameCheck(mismatch) : 입력명 불일치 → TypedNameMismatchException + 삭제 미호출")
-    void purgeWithTypedNameCheck_nameMismatch_propagatesAndNoDelete() {
-        BoardModel parent = parent(2L, true, false, false);
-        BoardBIOS softDeleted = bios(5L, parent, true, false, true);
-        given(biosRepository.findById(5L)).willReturn(Optional.of(softDeleted));
-
-        assertThatThrownBy(() -> biosLifecycleService.purgeWithTypedNameCheck(5L, "wrong"))
-                .isInstanceOf(TypedNameMismatchException.class);
-        verify(biosRepository, never()).delete(any());
-    }
-
-    @Test
-    @DisplayName("purgeWithTypedNameCheck(상태위반) : BIOS 부재 → BiosNotFoundException (검증 진입 전 차단)")
-    void purgeWithTypedNameCheck_biosMissing_throwsBeforeCheck() {
-        given(biosRepository.findById(404L)).willReturn(Optional.empty());
-
-        assertThatThrownBy(() -> biosLifecycleService.purgeWithTypedNameCheck(404L, "anything"))
-                .isInstanceOf(BiosNotFoundException.class);
-        verify(biosRepository, never()).delete(any());
-    }
-
     // ==== fixtures =====================================================
 
     private static BoardModel parent(Long id, boolean enabled, boolean deprecated, boolean deleted) {
         BoardModel p = BoardModel.builder()
-                .id(id).vendor(Vendor.ASUS).modelName("P13R-E")
+                .id(id).vendor(Vendor.GIGABYTE).modelName("P13R-E")
                 .ownEnabled(enabled).ownDeprecated(deprecated).isDeleted(deleted)
                 .build();
         p.recomputeEffective();
@@ -263,4 +256,20 @@ class BiosLifecycleServiceTest {
         b.recomputeEffective();
         return b;
     }
+    // ==== 쓰이는 중인 펌웨어 ========================
+
+    @Test
+    @DisplayName("softDelete: 다른 작업이 쓰고 있는 펌웨어는 휴지통으로 옮기지 않고 그 사유로 409 다")
+    void softDelete_inUse_rejected() {
+        BoardModel parent = BoardModel.builder().id(1L).modelName("MS73-HB1").build();
+        given(biosRepository.findById(5L)).willReturn(Optional.of(bios(5L, parent, true, false, false)));
+        given(firmwareUseProbe.inUseReason(5L)).willReturn(Optional.of("이 펌웨어로 BIOS 자료 수집이 진행 중입니다. 끝난 뒤 다시 시도해야 합니다."));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> biosLifecycleService.softDelete(5L))
+                .isInstanceOf(com.example.serverprovision.management.bios.exception.BiosFirmwareInUseException.class)
+                .hasMessage("이 펌웨어로 BIOS 자료 수집이 진행 중입니다. 끝난 뒤 다시 시도해야 합니다.");
+
+        verify(trashLifecycleService, never()).softDeleteToTrash(org.mockito.ArgumentMatchers.any());
+    }
+
 }

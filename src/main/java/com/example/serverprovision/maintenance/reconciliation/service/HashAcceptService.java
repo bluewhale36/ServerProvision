@@ -11,6 +11,9 @@ import com.example.serverprovision.global.marker.service.ProvisionMarkerService;
 import com.example.serverprovision.global.trash.ResourceKey;
 import com.example.serverprovision.global.trash.service.TypedNameGuard;
 import com.example.serverprovision.maintenance.reconciliation.entity.Drift;
+import com.example.serverprovision.maintenance.reconciliation.entity.DriftHandling;
+import com.example.serverprovision.maintenance.reconciliation.enums.DriftHandlingAction;
+import com.example.serverprovision.maintenance.reconciliation.repository.DriftHandlingRepository;
 import com.example.serverprovision.maintenance.reconciliation.exception.DriftNotFoundException;
 import com.example.serverprovision.maintenance.reconciliation.exception.DriftResolutionNotAllowedException;
 import com.example.serverprovision.maintenance.reconciliation.repository.DriftRepository;
@@ -49,6 +52,7 @@ public class HashAcceptService {
 	private final ProvisionMarkerService markerService;
 	private final BackgroundJobService backgroundJobService;
 	private final DriftRepository driftRepository;
+	private final DriftHandlingRepository driftHandlingRepository;
 	private final PathReconciliationService reconciliationService;
 	private final HashAcceptService self;
 	// 자원 (종류, 번호) 단위 중복 차단 — driftId 단위면 같은 자원을 가리키는 구 보고서의 다른 카드로
@@ -60,6 +64,7 @@ public class HashAcceptService {
 			ProvisionMarkerService markerService,
 			BackgroundJobService backgroundJobService,
 			DriftRepository driftRepository,
+			DriftHandlingRepository driftHandlingRepository,
 			PathReconciliationService reconciliationService,
 			@Lazy HashAcceptService self
 	) {
@@ -68,6 +73,7 @@ public class HashAcceptService {
 		this.markerService = markerService;
 		this.backgroundJobService = backgroundJobService;
 		this.driftRepository = driftRepository;
+		this.driftHandlingRepository = driftHandlingRepository;
 		this.reconciliationService = reconciliationService;
 		this.self = self;
 	}
@@ -102,7 +108,7 @@ public class HashAcceptService {
 		try {
 			jobId = backgroundJobService.register(
 					JobType.HASH_ACCEPT,
-					"내용 수용 — " + resource.displayName(),
+					"내용 수용: " + resource.displayName(),
 					"지문 재계산 후 정본 갱신",
 					BackgroundJobService.stagesOf(HashAcceptStage.values())
 			);
@@ -122,7 +128,7 @@ public class HashAcceptService {
 			backgroundJobService.complete(jobId, Map.of("acceptedResource", resourceName));
 		} catch (RuntimeException e) {
 			log.error("[hash-accept] 내용 수용 실패. driftId={}", driftId, e);
-			backgroundJobService.fail(jobId, "수용 실패 : " + e.getMessage());
+			backgroundJobService.fail(jobId, "내용 수용 실패: " + e.getMessage());
 		} finally {
 			inFlight.remove(key);
 		}
@@ -131,18 +137,18 @@ public class HashAcceptService {
 	@Transactional
 	public String performAccept(Long driftId) {
 		Drift drift = driftRepository.findById(driftId)
-				.orElseThrow(() -> new IllegalStateException("카드가 이미 정리되었습니다 — 재점검 후 확인하세요."));
+				.orElseThrow(() -> new IllegalStateException("드리프트가 이미 정리되었습니다. 다시 점검한 뒤 확인해야 합니다."));
 		MarkableScanner scanner = scannerFor(drift.getResourceType());
 		Markable resource = scanner.findActiveMarkableById(drift.getResourceId())
 				.orElseThrow(() -> new IllegalStateException("자원이 더 이상 활성 상태가 아닙니다."));
 
 		Optional<String> recomputed = scanner.recomputeManifestHash(resource);
 		if (recomputed.isEmpty()) {
-			throw new IllegalStateException("본체 파일에 접근할 수 없습니다 — 파일 상태를 확인하세요.");
+			throw new IllegalStateException("본체 파일에 접근할 수 없습니다. 파일 상태를 확인해야 합니다.");
 		}
 		if (!recomputed.get().equals(drift.getObservedHash())) {
 			// 사용자가 카드에서 확인·대조한 그 내용과 다른 것이 정본화되는 사고 차단.
-			throw new IllegalStateException("확인한 내용과 파일이 다시 달라졌습니다 — 재점검 후 새 보고에서 진행하세요.");
+			throw new IllegalStateException("확인한 내용과 파일이 다시 달라졌습니다. 다시 점검한 뒤 새 보고에서 진행해야 합니다.");
 		}
 
 		MarkerContent existing = markerService.read(resource.getResourcePath(), resource.getMarkerLayout());
@@ -159,7 +165,11 @@ public class HashAcceptService {
 		// 파일 쓰기를 마지막에 두면 잔여 위험은 "커밋 자체 실패" 한 가지로 줄고, 그 경우 마커(신값)와
 		// DB(구값)의 어긋남은 다음 정밀 점검이 다시 보고한다 (침묵 소실 없음).
 		resource.reissueMarker(recomputed.get(), signature);
-		drift.getReport().removeDrift(drift);
+		// MK4-1 — 카드 제거가 아니라 문제 종료. 순서(DB 변이 → flush → 파일 쓰기)는 그대로 유지한다.
+		Instant handledAt = Instant.now();
+		drift.resolve(handledAt, DriftHandlingAction.ACCEPT_HASH);
+		driftHandlingRepository.save(DriftHandling.of(
+				drift, DriftHandlingAction.ACCEPT_HASH, handledAt, resource.getResourcePath().toString(), null, null));
 		driftRepository.flush();
 
 		markerService.write(resource.getResourcePath(), resource.getMarkerLayout(), updated.withSignature(signature));

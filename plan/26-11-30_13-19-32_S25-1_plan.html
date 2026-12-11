@@ -1,0 +1,843 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>S25-1 Plan : FW 승인과 자료 연결</title>
+<style>
+  :root {
+    --bg:#f6f8fa; --card:#fff; --text:#1f2328; --text-muted:#57606a;
+    --border:#d0d7de; --border-soft:#eaecef;
+    --blue:#0075de; --blue-bg:#e6f0ff; --orange:#dd5b00; --orange-bg:rgba(221,91,0,0.10);
+    --yellow:#C29343; --yellow-bg:#FAF3DD; --green:#1aae39; --green-bg:rgba(26,174,57,0.10);
+    --red:#bf2626; --red-bg:rgba(191,38,38,0.10); --purple:#6f4cdd; --purple-bg:rgba(111,76,221,0.10);
+    --code-kw:#cf222e; --code-str:#0a3069; --code-com:#6e7781; --code-ann:#8250df; --code-type:#953800; --code-key:#0550ae;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  }
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif;
+    margin:0; background:var(--bg); color:var(--text); line-height:1.65; font-size:14px; }
+
+  /* ── 헤더 (top sticky) ── */
+  header.page-header { background:linear-gradient(180deg,#fff 0%,#fbfcfd 100%);
+    border-bottom:1px solid var(--border); padding:18px 24px; position:sticky; top:0; z-index:100; }
+  header h1 { margin:0 0 6px; font-size:20px; font-weight:700; letter-spacing:-0.2px; }
+  .meta { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--text-muted); }
+  .meta strong { color:var(--text); font-weight:600; }
+  .v2-badge { background:var(--blue-bg); color:var(--blue); font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; }
+
+  /* ── 2단 레이아웃 + ToC (sticky, 헤더 높이만큼 top offset) ── */
+  .layout { display:grid; grid-template-columns:220px 1fr; gap:24px; max-width:1680px; margin:0 auto; padding:24px; }
+  main { min-width:0; }
+  nav.toc { position:sticky; top:108px; align-self:start; background:var(--card); border:1px solid var(--border); border-radius:8px; padding:14px 16px; font-size:12px; max-height:calc(100vh - 130px); overflow-y:auto; }
+  nav.toc strong { display:block; margin-bottom:6px; font-size:11px; text-transform:uppercase; color:var(--text-muted); letter-spacing:0.5px; }
+  nav.toc ol { list-style:none; padding:0; margin:0 0 12px; }
+  nav.toc li { padding:3px 0; }
+  nav.toc a { color:var(--text-muted); text-decoration:none; display:block; padding:3px 6px; border-radius:4px; }
+  nav.toc a:hover { background:var(--bg); color:var(--blue); }
+  nav.toc a.preview { color:var(--orange); font-weight:600; }
+  nav.toc .toc-actions { display:flex; gap:6px; flex-wrap:wrap; }
+  nav.toc button { border:1px solid var(--border); background:var(--card); padding:4px 8px; font-size:11px; border-radius:4px; cursor:pointer; flex:1; }
+
+  /* ── 검색 ── */
+  .filter-box { width:100%; padding:9px 12px; font-size:13px; border:1px solid var(--border); border-radius:6px; margin-bottom:14px; background:var(--card); }
+  .filter-box:focus { outline:2px solid var(--blue); outline-offset:-1px; border-color:var(--blue); }
+
+  /* ── 접이식 섹션 (쉐브론 회전) ── */
+  details.section { background:var(--card); border:1px solid var(--border); border-radius:8px; margin-bottom:14px; overflow:hidden; }
+  details.section > summary { cursor:pointer; padding:14px 18px; font-size:15px; font-weight:600; list-style:none; user-select:none; display:flex; align-items:center; gap:10px; }
+  details.section > summary::-webkit-details-marker { display:none; }
+  details.section > summary::before { content:'›'; color:var(--text-muted); font-size:18px; transition:transform 0.15s; display:inline-block; width:14px; }
+  details.section[open] > summary::before { transform:rotate(90deg); color:var(--blue); }
+  details.section .body { padding:0 18px 18px; border-top:1px solid var(--border-soft); padding-top:14px; }
+  details.section.preview > summary { background:linear-gradient(90deg,var(--orange-bg) 0%,transparent 60%); }
+
+  /* ── 타이포 / 표 / 코드 ── */
+  h4 { margin:16px 0 6px; font-size:13.5px; color:var(--blue); }
+  h4:first-child { margin-top:0; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; font-size:13px; }
+  .table-scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  th,td { border-bottom:1px solid var(--border-soft); padding:7px 9px; text-align:left; vertical-align:middle; word-break:keep-all; overflow-wrap:break-word; min-width:10em; }
+  th:first-child, td:first-child { min-width:7em; }
+  th { background:var(--bg); font-weight:600; font-size:12px; color:var(--text-muted); }
+  tr:last-child td { border-bottom:none; }
+  code { background:var(--bg); padding:1px 5px; border-radius:3px; font-size:0.92em; font-family:var(--mono); }
+  pre { background:var(--bg); padding:12px 14px; border-radius:6px; overflow-x:auto; font-size:12px; font-family:var(--mono); line-height:1.5; }
+  pre code { background:none; padding:0; }
+  .tok-kw{color:var(--code-kw);font-weight:600;} .tok-str{color:var(--code-str);} .tok-com{color:var(--code-com);font-style:italic;} .tok-ann{color:var(--code-ann);} .tok-type{color:var(--code-type);} .tok-key{color:var(--code-key);}
+  ul,ol { padding-left:22px; } li { padding:2px 0; }
+
+  /* ── chip (CP 단계 + 변경 분류 + variant) ── */
+  .chip { display:inline-block; white-space:nowrap; padding:1px 7px; border-radius:9px; font-size:11px; font-weight:600; letter-spacing:0.3px; }
+  .chip.cp1{background:var(--blue-bg);color:var(--blue);}  .chip.cp2{background:var(--green-bg);color:var(--green);}
+  .chip.cp3{background:var(--yellow-bg);color:var(--yellow);} .chip.cp4{background:var(--orange-bg);color:var(--orange);}
+  .chip.cp5{background:var(--red-bg);color:var(--red);} .chip.cp6{background:var(--purple-bg);color:var(--purple);}
+  .chip.cp7{background:var(--bg);color:var(--text-muted);}
+  .chip.new,.chip.add{background:var(--green-bg);color:var(--green);} .chip.mod{background:var(--yellow-bg);color:var(--yellow);} .chip.fact{background:var(--green-bg);color:var(--green);} .chip.guess{background:var(--yellow-bg);color:var(--yellow);}
+  .chip.move{background:var(--blue-bg);color:var(--blue);} .chip.del{background:var(--red-bg);color:var(--red);}
+  .chip.keep{background:var(--bg);color:var(--text-muted);} .chip.force{background:var(--red-bg);color:var(--red);}
+  .chip.opt{background:var(--blue-bg);color:var(--blue);} .chip.v2{background:var(--orange-bg);color:var(--orange);}
+
+  /* ── callout 강조 박스 ── */
+  .callout { border-left:3px solid var(--blue); background:var(--blue-bg); padding:10px 14px; border-radius:0 6px 6px 0; margin:10px 0; font-size:13px; }
+  .callout.warn { border-color:var(--yellow); background:var(--yellow-bg); }
+  .callout.success { border-color:var(--green); background:var(--green-bg); }
+  .callout.danger { border-color:var(--red); background:var(--red-bg); }
+
+  /* ── 진행 체크리스트 (localStorage 동기화) ── */
+  ul.check-list { list-style:none; padding:0; }
+  ul.check-list li { padding:4px 0; }
+  ul.check-list label { cursor:pointer; display:inline-flex; align-items:flex-start; gap:8px; }
+  ul.check-list input[type="checkbox"] { margin-top:4px; cursor:pointer; }
+  ul.check-list label.done span { color:var(--text-muted); text-decoration:line-through; }
+  .hidden { display:none !important; }
+
+  /* ── split-grid : BEFORE(red) / AFTER(green) 코드 · 도식 2열 비교 (보조) ── */
+  .split-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:12px; margin:12px 0; }
+  .split-card { background:var(--card); border:1px solid var(--border-soft); border-radius:6px; padding:14px; min-width:0; overflow:hidden; }
+  .split-card h4 { margin:0 0 8px; font-size:13px; font-family:var(--mono); }
+  .split-card.before { border-color:var(--red); border-width:2px; background:var(--red-bg); }
+  .split-card.before h4 { color:var(--red); }
+  .split-card.after { border-color:var(--green); border-width:2px; background:var(--green-bg); }
+  .split-card.after h4 { color:var(--green); }
+  .diff-add { background:var(--green-bg); color:var(--green); padding:0 3px; border-radius:3px; }
+  .diff-del { background:var(--red-bg); color:var(--red); padding:0 3px; border-radius:3px; text-decoration:line-through; }
+
+  /* ── state-flow : lifecycle 상태 전이 ASCII (보조, §4) ── */
+  .state-flow { font-family:var(--mono); font-size:11.5px; line-height:1.5; white-space:pre; overflow-x:auto;
+    background:var(--bg); border:1px solid var(--border-soft); border-radius:6px; padding:12px 14px; }
+
+  /* ── 🎬 인터랙티브 미리보기 (live demo), §2 직후 (불가침) ── */
+  .ux-wrap { border:1px solid var(--border); border-radius:8px; background:var(--bg); padding:16px; margin:12px 0; }
+  .ux-toolbar { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px; align-items:center; }
+  .ux-toolbar .group-label { font-size:11px; color:var(--text-muted); margin-right:4px; min-width:118px; }
+  .ux-toolbar .seg { padding:5px 12px; font-size:12px; font-weight:600; border:1px solid var(--border); background:var(--card); border-radius:6px; cursor:pointer; font-family:var(--mono); }
+  .ux-toolbar .seg:hover { background:var(--blue-bg); }
+  .ux-toolbar .seg.active { background:var(--blue); color:#fff; border-color:var(--blue); }
+  .ux-row { display:flex; align-items:center; gap:10px; padding:9px 12px; background:var(--card); border:1px solid var(--border-soft); border-radius:6px; margin-bottom:6px; font-size:13px; }
+  .ux-row.muted { opacity:0.6; } .ux-row.child { margin-left:26px; }
+  .ux-row .label { flex:1; }
+  .ux-row .badge { font-size:10px; padding:2px 7px; border-radius:8px; font-weight:600; }
+  .ux-row .badge.on { background:var(--green-bg); color:var(--green); } .ux-row .badge.off { background:rgba(0,0,0,0.06); color:var(--text-muted); }
+  .ux-row .badge.dep { background:var(--yellow-bg); color:var(--yellow); } .ux-row .badge.del { background:var(--red-bg); color:var(--red); }
+  .n-demo-btn { padding:4px 11px; font-size:12px; border:1px solid var(--blue); color:var(--blue); background:var(--card); border-radius:5px; cursor:pointer; font-weight:600; }
+  .n-demo-btn:hover:not(:disabled) { background:var(--blue-bg); }
+  .n-demo-btn:disabled { opacity:1; cursor:not-allowed; background:rgba(0,0,0,0.07); border-color:transparent; color:var(--text-muted); }
+  .tip { position:relative; display:inline-block; }
+  .tip[data-tip]:hover::after { content:attr(data-tip); position:absolute; bottom:calc(100% + 7px); left:50%; transform:translateX(-50%);
+    background:rgba(31,35,40,0.92); color:#fff; font-size:11px; line-height:1.4; padding:7px 10px; border-radius:6px; width:240px; z-index:5; box-shadow:0 4px 14px rgba(0,0,0,0.2); }
+  .tip[data-tip]:hover::before { content:''; position:absolute; bottom:calc(100% + 1px); left:50%; transform:translateX(-50%); border:6px solid transparent; border-top-color:rgba(31,35,40,0.92); z-index:5; }
+  .ux-caps { font-family:var(--mono); font-size:11.5px; background:var(--card); border:1px solid var(--border-soft); border-radius:6px; padding:10px 12px; margin-top:10px; white-space:pre; overflow-x:auto; }
+  .ux-caps .t { color:var(--red); font-weight:700; } .ux-caps .f { color:var(--green); font-weight:700; }
+  .ux-message { padding:10px 12px; border-radius:6px; font-size:12.5px; min-height:20px; border:1px solid var(--border-soft); background:var(--card); margin-top:10px; }
+  .ux-message.error { background:var(--red-bg); border-color:var(--red); color:var(--red); }
+  .ux-message.success { background:var(--green-bg); border-color:var(--green); color:var(--green); }
+
+  /* ── 부록 위젯 (필요 시 본문으로 복사 후 부록 details 삭제) ── */
+  /* .seq : N-actor 호출 흐름 (§3 데이터 흐름) */
+  .seq { display:grid; grid-template-columns:repeat(3,1fr); gap:0; background:var(--bg); border:1px solid var(--border-soft); border-radius:6px; margin:10px 0; overflow:hidden; }
+  .seq .actor { padding:8px 10px; font-family:var(--mono); font-size:11px; font-weight:700; text-align:center; color:var(--text-muted); background:var(--card); border-bottom:1px solid var(--border-soft); }
+  .seq .actor.a1 { color:var(--blue); } .seq .actor.a2 { color:var(--green); } .seq .actor.a3 { color:var(--orange); }
+  .seq .step { padding:6px 12px; font-size:12px; line-height:1.55; border-bottom:1px solid var(--border-soft); }
+  .seq .step:nth-last-child(-n+3) { border-bottom:none; }
+  .seq .step.a1 { background:rgba(0,117,222,0.04); } .seq .step.a2 { background:rgba(26,174,57,0.04); } .seq .step.a3 { background:rgba(221,91,0,0.04); }
+  /* .pkg-tree : 디렉토리/패키지 트리 (§3/§4) */
+  .pkg-tree { font-family:var(--mono); font-size:12px; line-height:1.7; background:var(--bg); border:1px solid var(--border-soft); border-radius:6px; padding:14px; white-space:pre; overflow-x:auto; }
+  /* card-grid : 정책/옵션 병렬 비교 (§3/§4) */
+  .card-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; margin:12px 0; }
+  .card { background:var(--card); border:1px solid var(--border-soft); border-radius:6px; padding:14px; }
+  .card h4 { margin:0 0 8px; font-size:14px; font-family:var(--mono); }
+  .card.v-blue { border-color:var(--blue); border-width:2px; background:var(--blue-bg); } .card.v-blue h4 { color:var(--blue); }
+  .card.v-orange { border-color:var(--orange); border-width:2px; background:var(--orange-bg); } .card.v-orange h4 { color:var(--orange); }
+  .card.v-purple { border-color:var(--purple); border-width:2px; background:var(--purple-bg); } .card.v-purple h4 { color:var(--purple); }
+  .card.v-red { border-color:var(--red); border-width:2px; background:var(--red-bg); } .card.v-red h4 { color:var(--red); }
+  .card.v-green { border-color:var(--green); border-width:2px; background:var(--green-bg); } .card.v-green h4 { color:var(--green); }
+  .card li { font-size:12px; line-height:1.55; }
+
+  /* ── 반응형 (명세 3장, 데스크톱 무변경) ── */
+  html { -webkit-text-size-adjust:100%; -moz-text-size-adjust:100%; text-size-adjust:100%; }
+  @media (max-width:1024px){
+    .layout { grid-template-columns:1fr; gap:16px; padding:16px; }
+    header.page-header { position:static; }
+    nav.toc { position:static; max-height:none; top:auto; }
+    .split-grid { grid-template-columns:1fr; }
+    code { overflow-wrap:break-word; }
+    .seq { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  }
+  @media (max-width:600px){
+    body { font-size:13.5px; line-height:1.6; }
+    header.page-header { padding:14px 16px; }
+    header h1 { font-size:17px; line-height:1.35; }
+    .meta { gap:6px 12px; font-size:11px; }
+    .layout { padding:12px; gap:12px; }
+    details.section > summary { padding:12px 14px; font-size:14px; }
+    pre { font-size:11.5px; }
+    .ux-toolbar .group-label { min-width:0; width:100%; margin:0 0 2px; }
+    table { display:block; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    th, td { padding:9px 13px; }
+    th:first-child, td:first-child { white-space:nowrap; }
+    th:not(:first-child), td:not(:first-child) { min-width:15em; }
+    table code { font-size:11px; padding:1px 4px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="page-header">
+  <h1>S25-1 : FW 승인과 자료 연결</h1>
+  <div class="meta">
+    <span><strong>단계</strong> S25-1</span>
+    <span><strong>상위</strong> S25 BIOS FW 승인과 템플릿 호환</span>
+    <span><strong>작성</strong> 2026-11-30 13:19 KST</span>
+    <span><strong>브랜치</strong> <code>feat/S25_bios-fw-approval</code>(만들기 전, D1)</span>
+    <span><strong>Notion</strong> <a href="https://app.notion.com/p/428ef0e868f981039fcbff8dd72b986e">S25-1</a></span>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc">
+    <strong>목차</strong>
+    <ol id="toc-list">
+      <li><a href="#s1">§1 현재 상태(진단)</a></li>
+      <li><a href="#s2">§2 요구사항 + 비목표</a></li>
+      <li><a href="#s2-preview" class="preview">🎬 미리보기</a></li>
+      <li><a href="#s3">§3 URL / 데이터 흐름</a></li>
+      <li><a href="#s4">§4 도메인 모델(SSOT)</a></li>
+      <li><a href="#s5">§5 12 단계 + CP</a></li>
+      <li><a href="#s6">§6 Step 8 통합 테스트</a></li>
+      <li><a href="#s7">§7 예외 계층</a></li>
+      <li><a href="#s8">§8 부산물 / 주의 / 결정</a></li>
+      <li><a href="#s9">§9 Verification</a></li>
+      <li><a href="#s10">§10 Critical Files</a></li>
+      <li><a href="#s11">§11 다음 마일스톤</a></li>
+    </ol>
+    <div class="toc-actions">
+      <button id="btn-expand">전부 펴기</button>
+      <button id="btn-collapse">전부 접기</button>
+    </div>
+  </nav>
+
+  <main>
+    <input type="text" class="filter-box" placeholder="섹션 / 단어 검색 …" id="filter">
+
+    <!-- ===== §1 현재 상태 ===== -->
+    <details class="section" id="s1" open>
+      <summary>§1. 현재 상태(진단)</summary>
+      <div class="body">
+        <div class="callout"><b>이 단계가 하는 일</b> : BIOS FW 에 미검증과 승인 상태를 두고, BIOS 자료(속성 JSON, 메뉴 XML)의 주인을 메인보드에서 BIOS FW 로 옮기며, 메인보드와 BIOS FW 의 등록 권한을 관리자 이상으로 올린다. 승인된 FW 만 굽기 목표가 된다.</div>
+        <p>용어: 속성 JSON 은 <code>BiosAttributeRegistry</code> JSON, 메뉴 XML 은 <code>SetupData</code> XML, 템플릿은 BIOS 세팅 템플릿이다.</p>
+        <ol>
+          <li>BIOS FW(<code>BoardBIOS</code>)에는 승인 상태가 없다. 새로 등록하면 순위 1 위가 되고 <code>BoardBiosCatalog.latestEnabled</code> 가 곧바로 '최신 버전' 으로 고른다. 할당해 둔 서버의 굽기 목표도 등록만으로 바뀐다.</li>
+          <li>메인보드, BIOS FW 의 등록 · 수정 · 순위 변경 요청에 계정 등급 판정이 없다. 사용자 등급도 할 수 있다.</li>
+          <li>자료 두 표(<code>bios_registry_snapshot</code>, <code>bios_setup_data_snapshot</code>)의 키는 (메인보드, BIOS 버전 문자열)이고 FW 와는 FK 가 없다. FW 의 버전은 등록 뒤에도 고칠 수 있어 고치면 자료와의 짝이 끊긴다.</li>
+          <li>자료가 저절로 저장되는 자리는 진단 뒤(<code>DiagnoseRegistryCollector</code>), 굽기 확인 뒤(<code>VerifyFlashStep</code>), BIOS 설정 직전(<code>BeginSettingStep</code>) 셋이다. 셋 다 BMC 가 보고한 버전 문자열로, 등록된 FW 가 없어도 저장한다.</li>
+          <li>출발 코드는 취소된 S23-2-1 · S23-2-3 · S23-2-4 의 로컬 커밋이다(브랜치 <code>feat/S23-2_board-catalog</code>, dev 대비 189 파일). 자료 저장 표, 메인보드 지원 승인, 개시 가드, 메인보드 자동 등록이 거기에 있다.</li>
+        </ol>
+        <h4>표 1. 운영 현황(2026-11-30, 읽기 전용 점검)</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>메인보드</th><th>BIOS FW(순위 순)</th><th>같은 버전의 속성 JSON</th><th>템플릿</th><th>넘긴 뒤 승인된 FW</th></tr></thead>
+          <tbody>
+            <tr><td>MS04-CE0</td><td>F31, F30, F29</td><td>F31, F30 있음</td><td>있음</td><td>F31, F30</td></tr>
+            <tr><td>MS73-HB1</td><td>R26, R25(휴지통)</td><td>둘 다 있음</td><td>있음</td><td>R26</td></tr>
+            <tr><td>MS74-HB0</td><td>F33, F32(비권장), F31(비활성)</td><td>셋 다 있음</td><td>있음</td><td>F33, F32, F31</td></tr>
+            <tr><td>MS03-CE0</td><td>R25, R24</td><td>없음</td><td>있음</td><td>R25, R24(예외, Q16 의 답)</td></tr>
+            <tr><td>MD72-HB3, MS44-G20, MS94-FS0</td><td>각 1 개</td><td>없음</td><td>없음</td><td>없음</td></tr>
+          </tbody>
+        </table></div>
+        <p>S25-0 Q13 의 전환 기준(같은 버전의 속성 JSON 이 있는 FW 만 승인)을 운영 자료에 대 본 결과다.</p>
+        <p>속성 JSON 7 벌은 모두 같은 보드 · 같은 버전의 FW 행과 1 대 1 로 맞는다. 같은 보드에 같은 버전의 FW 가 둘인 경우는 없다. 'BIOS 설정' 만 있고 '펌웨어 업데이트' 가 없는 정의서는 0 개다. 승인된 FW 가 없게 되는 네 보드의 처리는 Q16 으로 묻는다.</p>
+      </div>
+    </details>
+
+    <!-- ===== §2 요구사항 + 비목표 ===== -->
+    <details class="section" id="s2" open>
+      <summary>§2. 요구사항 + 비목표</summary>
+      <div class="body">
+        <ul>
+          <li><b>R1.</b> BIOS FW 에 승인 상태(미검증, 승인)를 둔다. 승인과 승인 취소는 최고 관리자가 한다.</li>
+          <li><b>R2.</b> 자료 두 가지를 BIOS FW 자원에 FK 로 연결한다. FW 하나에 속성 JSON 한 벌, 메뉴 XML 한 벌이다.</li>
+          <li><b>R3.</b> 자료를 보는 자리와 손으로 올리는 자리(예비 경로)를 메인보드 화면에서 BIOS FW 화면으로 옮긴다.</li>
+          <li><b>R4.</b> 메인보드 등록 · 수정, BIOS FW 등록 · 수정 · 순위 변경을 관리자 이상으로 올린다. BMC FW 는 그대로다.</li>
+          <li><b>R5.</b> 승인된 FW 만 '최신 버전' 과 정의서의 FW 선택에 나온다.</li>
+          <li><b>R6.</b> 메인보드 지원 승인의 전제를 '승인된 BIOS FW 1 개 이상' 으로 바꾼다.</li>
+          <li><b>R7.</b> 운영 전환: 같은 버전의 속성 JSON 이 있는 FW 를 배포 때 승인으로 넘기고, 넘긴 자료임을 표시한다.</li>
+        </ul>
+        <div class="callout warn"><b>비 목표</b> :
+          <ul>
+            <li>템플릿의 기준 FW 와 호환 FW, 차이 표시, 템플릿 복제 → 다음 하위 단계(템플릿).</li>
+            <li>'BIOS 설정' 을 '펌웨어 업데이트' 와 묶고 굽지 못하면 개시 전에 막기 → 템플릿 하위 단계.</li>
+            <li>수집 프로비저닝(그 FW 를 굽고 BMC 에서 자료 두 가지 받기) → 수집 하위 단계. 이 단계에서는 자료를 손으로 올려 승인한다.</li>
+            <li>받은 메뉴 XML 에 없는 설정의 처리(S25-0 Q14), 지금 편집 화면의 결함 후보 넷(S25-0 별도 보고).</li>
+            <li>BMC FW 의 승인.</li>
+          </ul>
+        </div>
+      </div>
+    </details>
+
+    <!-- ===== 🎬 미리보기 ===== -->
+    <details class="section preview" id="s2-preview" open>
+      <summary>🎬 미리보기</summary>
+      <div class="body">
+        <h4>FW 승인 시뮬레이터</h4>
+        <p>계정 등급과 조작에 따라 한 메인보드의 BIOS FW 가운데 무엇이 굽기 목표가 되고 무엇이 막히는지 체험한다. 판정 함수는 §4 의 서버 메서드와 이름 · 규칙이 같다.</p>
+
+        <div class="ux-wrap" id="demo">
+          <div class="ux-toolbar" id="demo-scenarios">
+            <span class="group-label">원클릭 시나리오</span>
+            <button class="n-demo-btn" data-scenario="1">1. 새 FW 를 등록해도 목표는 그대로다</button>
+            <button class="n-demo-btn" data-scenario="2">2. 자료를 올리고 승인하면 목표가 바뀐다</button>
+            <button class="n-demo-btn" data-scenario="3">3. 사용자 등급에서는 막힌다</button>
+            <button class="n-demo-btn" data-scenario="4">4. 승인을 취소하면 다음 승인 FW 로 내려간다</button>
+            <button class="n-demo-btn" data-scenario="5">5. 운영 전환 직후의 MS04-CE0</button>
+            <button class="n-demo-btn" data-scenario="6">6. 승인된 FW 가 없는 보드(MS03-CE0)</button>
+          </div>
+          <div class="ux-toolbar" id="demo-roles">
+            <span class="group-label">계정 등급</span>
+            <button class="seg" data-role="USER">사용자</button>
+            <button class="seg" data-role="ADMIN">관리자</button>
+            <button class="seg" data-role="SUPER_ADMIN">최고 관리자</button>
+          </div>
+          <div class="ux-toolbar" id="demo-board"></div>
+          <div id="demo-rows"></div>
+          <div class="ux-message" id="demo-result"></div>
+          <div class="ux-message" id="demo-message"></div>
+        </div>
+      </div>
+    </details>
+
+    <!-- ===== §3 URL / 데이터 흐름 ===== -->
+    <details class="section" id="s3">
+      <summary>§3. URL / 데이터 흐름</summary>
+      <div class="body">
+        <h4>표 2. 바뀌는 요청</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>요청</th><th>처리</th><th>가드</th></tr></thead>
+          <tbody>
+            <tr><td><code>POST /management/bios/{boardId}/bios/{biosId}/approval/approve</code> <span class="chip new">새로</span></td><td>승인</td><td>최고 관리자, 승인 전제(D5)</td></tr>
+            <tr><td><code>POST …/approval/revoke</code> <span class="chip new">새로</span></td><td>승인 취소</td><td>최고 관리자</td></tr>
+            <tr><td><code>GET …/bios/{biosId}/materials/new</code>, <code>POST …/materials</code>, <code>POST …/materials/{kind}/delete</code> <span class="chip move">옮김</span></td><td>자료 올리기 폼, 올리기, 지우기</td><td>관리자 이상, 승인 잠금(D6)</td></tr>
+            <tr><td>BIOS FW 등록(올리기, 확인 창의 진행 · 교체), 수정, <code>PATCH …/rank</code> <span class="chip keep">기존</span></td><td>그대로</td><td>관리자 이상(새 가드)</td></tr>
+            <tr><td>메인보드 등록, 수정 <span class="chip keep">기존</span></td><td>그대로</td><td>관리자 이상(새 가드)</td></tr>
+            <tr><td><code>/management/board/{id}/bios-materials/**</code> (S23-2-1)</td><td>걷어냄</td><td>-</td></tr>
+          </tbody>
+        </table></div>
+        <p>가드의 판정 순서는 기존 선례대로 404, 403, 400, 409 다. BIOS FW 등록은 진입로가 다섯(올리기 의도 발급, 올리기, 내용 중복 확인 창의 진행 · 교체, 메타 중복 확인 창의 진행 · 교체)이라 서비스 진입부마다 같은 정책 메서드를 부른다. 컨트롤러 한 곳에만 두면 확인 창 경로로 새어 나간다.</p>
+
+        <h4>화면</h4>
+        <ul>
+          <li>BIOS FW 목록의 셋째 칸(상세 칸)에 '승인 상태' 행을 더한다. 표지(미검증 / 승인), 바꾼 사람과 때, [승인] [승인 취소] 가 있다.</li>
+          <li>같은 칸에 'BIOS 자료' 행 둘(속성 JSON, 메뉴 XML)을 더한다. 출처 배지(손 올림 / 배포 때 넘김), 받은 때, 속성 수나 페이지 수, [자료 올리기] [삭제] 가 있다. 그 아래 한 줄에 메뉴 XML 에 놓인 속성 수와 속성 JSON 에만 있는 속성 수를 보인다(승인 판단 재료).</li>
+          <li>둘째 칸의 FW 행: 미승인 행에 '미검증' 표지를 붙인다. '최신' 표시는 굽기 목표가 되는 행에 붙는다.</li>
+          <li>메인보드 목록의 셋째 칸: BIOS 자료 표와 [BIOS 자료 추가] 를 걷어낸다. 지원 상태 행의 전제 문구는 '승인된 BIOS 펌웨어가 없습니다' 로 바뀐다.</li>
+        </ul>
+
+        <h4>흐름</h4>
+        <pre><code>1. 관리자가 FW 등록(미검증)
+2. 관리자가 FW 화면에서 자료 두 가지 올림
+3. 최고 관리자가 승인
+4. 그 FW 가 '최신 버전' 과 정의서 선택지에 나타남
+5. 메인보드 지원 승인 전제 충족</code></pre>
+
+        <h4>표 3. 외부 요청(BIOS 설정 직전 대조, D8)</h4>
+        <p>BMC 에 보내는 요청은 이것뿐이다. 경로는 기존 <code>RedfishBiosService.registry</code> 그대로이고 저장하지 않는 것만 달라진다.</p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>순번</th><th>요청</th><th>응답에서 읽는 것</th><th>실패 처리</th><th>근거</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td><code>GET /redfish/v1/Systems/Self/Bios</code> (Basic)</td><td><code>AttributeRegistry</code></td><td>대조 불가로 답하고 값을 그대로 보냄(BMC 가 판정)</td><td><span class="chip fact">실측</span> 2026-11-30 실기 2 대, E3-3</td></tr>
+            <tr><td>2</td><td><code>GET /redfish/v1/Registries/{id}</code> (Basic)</td><td><code>Location[0].Uri</code></td><td>같음</td><td><span class="chip fact">실측</span> 같음</td></tr>
+            <tr><td>3</td><td><code>GET {Uri}</code> (Basic)</td><td>속성 JSON 전문(약 165 KB, 0.4 초)</td><td>같음. 받은 JSON 으로 템플릿 값을 대조하고 어긋나면 값을 보내지 않고 실패</td><td><span class="chip fact">실측</span> 같음</td></tr>
+          </tbody>
+        </table></div>
+        <p>메뉴 XML 을 BMC 에서 받는 요청(<code>GET /redfish/v1/Oem/Ami/BiosStaticFiles/SetupData.xml</code>)은 수집 하위 단계의 계약이고 이 단계에서는 쓰지 않는다.</p>
+      </div>
+    </details>
+
+    <!-- ===== §4 도메인 모델 ===== -->
+    <details class="section" id="s4">
+      <summary>§4. 도메인 모델(SSOT)</summary>
+      <div class="body">
+        <h4>엔티티와 VO</h4>
+        <ul>
+          <li><code>BoardBIOS</code> 에 <code>@Embedded BiosFirmwareApproval</code>(상태, 바꾼 시각, 바꾼 사람)을 더한다. 메인보드의 <code>BoardSupport</code> 와 같은 모양이다. 상태 enum 은 <code>BiosFirmwareApprovalStatus { UNVERIFIED("미검증"), APPROVED("승인") }</code>.</li>
+          <li>화면 이름은 '승인 상태' 로 쓴다. 이미 있는 무결성 검증(<code>last_integrity_status</code>)과 말이 겹치지 않게 한다.</li>
+          <li><code>BiosMaterialRow</code>(두 자료 표의 공통 상위)의 주인을 <code>BoardModel</code> + 버전에서 <code>BoardBIOS</code> 로 바꾼다. <code>bios_version</code> 컬럼은 받을 때의 버전 기록으로 남긴다.</li>
+          <li><code>BiosMaterialOrigin</code> 에 <code>TRANSFERRED("넘김")</code> 을 더한다. 배지는 "배포 때 넘김". <code>UPLOADED</code> 는 "손 올림" 으로 읽는다.</li>
+          <li><code>BiosAction</code>(새 enum, <code>management.bios</code>): <code>EDIT(ADMIN)</code> 은 등록 · 수정 · 순위 변경(상태 전환을 넣을지는 Q17 의 답에 따른다), <code>MATERIAL_MANAGE(ADMIN)</code>, <code>APPROVAL_CHANGE(SUPER_ADMIN)</code>. <code>BoardAction</code> 에는 <code>EDIT(ADMIN)</code> 을 더하고 <code>MATERIAL_MANAGE</code> 를 지운다.</li>
+          <li><code>FirmwareAxisReason</code> 에 <code>NOT_APPROVED(SKIPPED, "정의서가 지정한 펌웨어가 승인되지 않아 건너뜁니다")</code> 를 더한다.</li>
+        </ul>
+
+        <h4>Java 조각 1. 굽기 목표의 술어(<code>BoardBiosCatalog</code>)</h4>
+        <pre data-lang="java"><span class="tok-com">/** 그 보드에서 굽기 목표가 되는 FW. 순위 순으로 휴지통이 아니고 활성이고 승인된 첫 행이다. */</span>
+<span class="tok-kw">public</span> <span class="tok-kw">static</span> <span class="tok-type">Optional</span>&lt;<span class="tok-type">BoardBIOS</span>&gt; latestUsable(<span class="tok-type">List</span>&lt;<span class="tok-type">BoardBIOS</span>&gt; rankOrdered) {
+    <span class="tok-kw">return</span> rankOrdered.stream()
+            .filter(b -&gt; !b.isDeleted() &amp;&amp; b.isEnabled() &amp;&amp; b.getApproval().isApproved())
+            .findFirst();
+}</pre>
+        <p>굽기 목표(<code>FirmwareResolver</code>), 목록의 '최신' 표시, 편집 화면이 여는 자료가 이 메서드 하나를 함께 부른다. 화면이 보는 것과 실행이 고르는 것이 같다. BMC 쪽 술어는 건드리지 않는다.</p>
+
+        <h4>Java 조각 2. 승인 판정(<code>BiosFirmwareApprovalPolicy</code>, 화면의 비활성 사유와 서버 가드가 함께 부른다)</h4>
+        <pre data-lang="java"><span class="tok-kw">public</span> <span class="tok-type">Optional</span>&lt;<span class="tok-type">String</span>&gt; approveBlock(<span class="tok-type">BoardBIOS</span> bios, <span class="tok-type">Collection</span>&lt;<span class="tok-type">Role</span>&gt; roles) {
+    <span class="tok-kw">if</span> (!<span class="tok-type">BiosAction</span>.APPROVAL_CHANGE.allows(roles)) <span class="tok-kw">return</span> <span class="tok-type">Optional</span>.of(<span class="tok-type">BiosAction</span>.APPROVAL_CHANGE.deniedMessage());
+    <span class="tok-kw">if</span> (bios.isDeleted()) <span class="tok-kw">return</span> <span class="tok-type">Optional</span>.of(<span class="tok-str">"휴지통에 있는 펌웨어는 승인할 수 없습니다."</span>);
+    <span class="tok-kw">if</span> (!bios.isEnabled()) <span class="tok-kw">return</span> <span class="tok-type">Optional</span>.of(<span class="tok-str">"비활성 펌웨어는 승인할 수 없습니다."</span>);
+    <span class="tok-kw">if</span> (!materials.hasBoth(bios.getId())) <span class="tok-kw">return</span> <span class="tok-type">Optional</span>.of(<span class="tok-str">"속성 JSON 과 메뉴 XML 이 모두 있어야 승인할 수 있습니다."</span>);
+    <span class="tok-kw">return</span> <span class="tok-type">Optional</span>.empty();
+}</pre>
+
+        <h4>Java 조각 3. 승인된 FW 의 잠금(<code>BoardBIOS</code>)</h4>
+        <pre data-lang="java"><span class="tok-com">/** 승인된 FW 는 버전과 자료를 바꿀 수 없다. 승인의 근거가 그 버전과 그 자료이기 때문이다. */</span>
+<span class="tok-kw">public</span> <span class="tok-type">Optional</span>&lt;<span class="tok-type">String</span>&gt; lockBlock() {
+    <span class="tok-kw">return</span> approval.isApproved()
+            ? <span class="tok-type">Optional</span>.of(<span class="tok-str">"승인된 펌웨어는 승인을 취소한 뒤에 바꿀 수 있습니다."</span>)
+            : <span class="tok-type">Optional</span>.empty();
+}</pre>
+
+        <h4>DDL(<code>ddl/S25-1_bios_fw_approval.sql</code>, S23-2-1 · S23-2-3 의 DDL 다음에 적용한다)</h4>
+        <pre><code>ALTER TABLE board_bios
+  ADD COLUMN IF NOT EXISTS approval_status varchar(16) NOT NULL DEFAULT 'UNVERIFIED',
+  ADD COLUMN IF NOT EXISTS approval_changed_at datetime(6) NULL,
+  ADD COLUMN IF NOT EXISTS approval_changed_by varchar(64) NULL;
+
+ALTER TABLE bios_registry_snapshot   ADD COLUMN IF NOT EXISTS board_bios_id bigint(20) NULL AFTER id;
+ALTER TABLE bios_setup_data_snapshot ADD COLUMN IF NOT EXISTS board_bios_id bigint(20) NULL AFTER id;
+
+-- 전환 1: 버전이 같은 FW 에 속성 JSON 을 연결하고 넘긴 자료로 표시한다
+UPDATE bios_registry_snapshot s
+  JOIN board_bios b ON b.board_model_id = s.board_model_id AND b.version = s.bios_version
+   SET s.board_bios_id = b.id, s.origin = 'TRANSFERRED'
+ WHERE s.board_bios_id IS NULL;
+
+-- 점검: 0 이어야 다음으로 간다
+SELECT COUNT(*) FROM bios_registry_snapshot WHERE board_bios_id IS NULL;
+
+-- 키를 FW 로 옮긴다(두 표 같은 꼴)
+ALTER TABLE bios_registry_snapshot
+  MODIFY board_bios_id bigint(20) NOT NULL,
+  ADD UNIQUE KEY uk_bios_registry_snapshot_bios (board_bios_id),
+  ADD CONSTRAINT fk_bios_registry_snapshot_bios FOREIGN KEY (board_bios_id)
+      REFERENCES board_bios (id) ON DELETE CASCADE;
+-- 옛 (board_model_id, bios_version) 유일 키와 board_model_id 컬럼, 그 FK 는 같은 파일에서 지운다
+
+-- 전환 2(메뉴 XML 을 넣은 뒤): 자료 두 가지가 모두 있는 FW 를 승인으로 넘긴다
+UPDATE board_bios b
+   SET approval_status = 'APPROVED', approval_changed_at = NOW(6), approval_changed_by = 'S25-1 배포'
+ WHERE b.is_deleted = 0
+   AND EXISTS (SELECT 1 FROM bios_registry_snapshot s WHERE s.board_bios_id = b.id)
+   AND EXISTS (SELECT 1 FROM bios_setup_data_snapshot x WHERE x.board_bios_id = b.id);</code></pre>
+        <p>FW 를 영구 삭제하면 그 자료도 함께 지워진다(<code>ON DELETE CASCADE</code>). 휴지통으로 보내거나 되돌려도 승인 상태와 자료는 그대로다.</p>
+      </div>
+    </details>
+
+    <!-- ===== §5 12 단계 + CP ===== -->
+    <details class="section" id="s5">
+      <summary>§5. 12 단계 + CP</summary>
+      <div class="body">
+        <h4>표 4. Step ↔ CP</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>Step</th><th>산출물</th><th>CP</th><th>경계</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td>이 plan</td><td><span class="chip cp1">CP1</span></td><td>승인 게이트</td></tr>
+            <tr><td>2 ~ 5</td><td>BIOS FW 화면 셋째 칸의 승인 상태 행과 자료 행, 자료 올리기 폼, 승인 컨트롤러, 요청과 응답, 정책과 서비스 시그니처</td><td><span class="chip cp2">CP2</span></td><td>보고</td></tr>
+            <tr><td>6 ~ 7</td><td><code>BiosFirmwareApproval</code>, 상태 enum, <code>BiosAction</code>, 자료 엔티티의 주인 변경, 리포지토리</td><td><span class="chip cp3">CP3</span></td><td>보고</td></tr>
+            <tr><td>8 ~ 9</td><td>서비스 본체, 술어와 해석기 변경, 자동 저장 걷어내기, DDL 과 전환 SQL, 메뉴 XML 넣기 스크립트, 단위 · 통합 테스트. 전체 테스트 green(규약 검사 포함)</td><td><span class="chip cp4">CP4</span></td><td>승인 게이트</td></tr>
+            <tr><td>10</td><td>샌드박스 브라우저 검증 + 모의 BMC 하네스 1 항목(§9)</td><td><span class="chip cp5">CP5</span></td><td>보고</td></tr>
+            <tr><td>11</td><td>report</td><td><span class="chip cp6">CP6</span></td><td>승인 게이트</td></tr>
+            <tr><td>12</td><td>S 단계를 모아 실기로 확인</td><td><span class="chip cp7">CP7</span></td><td>승인</td></tr>
+          </tbody>
+        </table></div>
+        <div class="callout">무중단 구간은 CP1 승인에서 CP4 게이트까지, CP4 승인에서 CP6 제출까지다. 화면을 바꾸므로 커밋 전에 <code>design-review</code> 로 점검한다(<code>DESIGN.md</code> 는 고치지 않는다).</div>
+      </div>
+    </details>
+
+    <!-- ===== §6 통합 테스트 ===== -->
+    <details class="section" id="s6">
+      <summary>§6. Step 8 통합 테스트</summary>
+      <div class="body">
+        <ul>
+          <li><b>성공</b> : 승인과 승인 취소 뒤 목록에 상태 · 바꾼 사람이 보인다. FW 화면에서 자료 두 가지를 올리면 자료 행에 출처가 보인다. 승인 뒤 정의서 폼의 FW 선택지에 그 FW 가 있다.</li>
+          <li><b>400</b> : 자료 형식 오류(JSON 이 아님, XML 이 아님), 종류 값 오류.</li>
+          <li><b>403</b> : 사용자 등급의 BIOS FW 등록(진입로 다섯) · 수정 · 순위 변경 · 자료 올리기, 사용자 등급의 메인보드 등록(JSON 응답) · 수정(폼 응답), 관리자 등급의 승인 · 승인 취소. BMC FW 등록은 사용자 등급으로 종전대로 된다.</li>
+          <li><b>404</b> : 없는 FW, 다른 보드의 FW 를 가리키는 주소(forging), 휴지통 FW.</li>
+          <li><b>409</b> : 자료가 모자란 FW 의 승인, 비활성 FW 의 승인, 미검증 FW 의 승인 취소, 승인된 FW 의 버전 수정 · 자료 교체 · 자료 삭제, 미승인 FW 를 지정한 정의서 저장.</li>
+          <li><b>단위</b> : <code>BoardBiosCatalog.latestUsable</code>, <code>BiosFirmwareApprovalPolicy</code>, <code>FirmwareResolver</code> 의 <code>NOT_APPROVED</code> · 승인 FW 없음, 자료 해석기, BIOS 설정 직전 대조가 저장하지 않는 것, 지원 승인 전제.</li>
+        </ul>
+      </div>
+    </details>
+
+    <!-- ===== §7 예외 계층 ===== -->
+    <details class="section" id="s7">
+      <summary>§7. 예외 계층</summary>
+      <div class="body">
+        <p>새 예외마다 발생 시나리오 테스트를 둔다. 작성 전에 <code>.claude/domain-conventions/new-exception.md</code> 를 연다.</p>
+        <ul>
+          <li><span class="chip new">새로</span> <code>BiosAccessDeniedException</code>(403): 등급이 모자란 BIOS FW 동작. <code>BoardAccessDeniedException</code> 과 같은 모양.</li>
+          <li><span class="chip new">새로</span> <code>BiosFirmwareApprovalRejectedException</code>(409): 승인 · 승인 취소의 전제 불충족.</li>
+          <li><span class="chip new">새로</span> <code>ApprovedBiosLockedException</code>(409): 승인된 FW 의 버전 · 자료 변경.</li>
+          <li><span class="chip keep">재사용</span> 정의서가 미승인 FW 를 지정하면 비활성 자원 참조와 같은 409 계열을 쓴다. 메인보드 쪽 403 은 <code>BoardAccessDeniedException</code> 그대로다.</li>
+        </ul>
+      </div>
+    </details>
+
+    <!-- ===== §8 부산물 / 주의 / 결정 ===== -->
+    <details class="section" id="s8">
+      <summary>§8. 부산물 / 주의 / 결정</summary>
+      <div class="body">
+        <h4>표 5. 결정</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>#</th><th>결정</th><th>채택</th><th>비채택 대안과 탈락 사유</th></tr></thead>
+          <tbody>
+            <tr><td>D1</td><td>출발 브랜치</td><td><code>feat/S23-2_board-catalog</code> 끝에서 <code>feat/S25_bios-fw-approval</code> 을 만든다</td><td>dev 에서 새로 파고 골라 옮기기: 같은 코드를 충돌을 풀며 다시 얹는 일이다. 옛 브랜치 이어 쓰기: 취소된 단계 이름이 PR 에 남는다</td></tr>
+            <tr><td>D2</td><td>승인 기록</td><td><code>BoardBIOS</code> 에 마지막 전이 한 번(상태, 시각, 사람). 승인과 취소는 로그로도 남긴다</td><td>승인 이력 표: 요구가 없다</td></tr>
+            <tr><td>D3</td><td>자료의 키</td><td>FW FK 하나(NOT NULL, FW 마다 한 벌)</td><td>FK 를 비워 둘 수 있게 두기: FW 없는 자료 행이 남아 뜻이 둘이 된다. 버전 문자열로 계속 잇기: 버전을 고치면 끊긴다</td></tr>
+            <tr><td>D4</td><td>굽기 목표</td><td>승인되고 활성인 FW 가운데 순위 1 위. 미승인 FW 가 1 위여도 건너뛴다</td><td>미승인 1 위에서 멈춰 막기: FW 를 등록하는 순간 그 보드의 프로비저닝이 선다</td></tr>
+            <tr><td>D5</td><td>승인 전제</td><td>최고 관리자, 휴지통 아님, 활성, 자료 두 가지 있음</td><td>자료 하나만으로 승인: 편집 화면을 열 수 없는 FW 가 기준이 된다. 비활성도 승인: 메인보드 승인 규칙(S23-2-3)과 달라진다</td></tr>
+            <tr><td>D6</td><td>승인 뒤 잠금</td><td>버전 수정, 자료 교체 · 삭제를 막는다. 바꾸려면 승인을 취소한다</td><td>잠그지 않기: 승인의 근거가 조용히 바뀐다</td></tr>
+            <tr><td>D7</td><td>승인된 FW 가 없는 보드의 굽기</td><td>지금처럼 건너뛰고 진행한다. 개시 전에 막는 일은 템플릿 하위 단계(Q9 결정)에서 한다</td><td>이 단계에서 차단: 차단 자리(할당, 개시)와 'FW 파일 없음' 을 함께 정해야 해 범위가 커진다</td></tr>
+            <tr><td>D8</td><td>자동 저장</td><td>세 자리 모두 이 단계에서 걷어낸다. BIOS 설정 직전에는 BMC 에서 받아 대조만 하고 저장하지 않는다(Q15)</td><td>수집 하위 단계까지 두기: FW 없는 자료 행을 받을 자리가 D3 에서 없어진다</td></tr>
+            <tr><td>D9</td><td>편집 화면이 여는 자료</td><td>굽기 목표 FW 의 자료. 다른 버전 자료로 대신하지 않는다</td><td>대신하기 유지: 승인된 FW 는 자료를 모두 갖고 있어 쓸 일이 없는 코드가 된다</td></tr>
+            <tr><td>D10</td><td>메인보드 지원 승인 전제</td><td><code>BoardSupportPrerequisite</code> 의 구현을 '승인된 BIOS FW 1 개 이상' 으로 바꾼다</td><td>자료 유무 전제 유지: 화면마다 기준이 갈린다</td></tr>
+            <tr><td>D11</td><td>운영 전환의 메뉴 XML</td><td>배포 때 스크립트가 자료 폴더의 보드별 XML 을 넘긴 FW 마다 넣는다(<code>scripts/deploy/</code> 에 둔다, 앱 코드 없음)</td><td>관리자가 FW 마다 손으로 올리기: 7 번 올려야 하고 그동안 편집 화면이 닫힌다. 기동 때 한 번 도는 앱 코드: 쓰고 버리는 코드가 jar 에 남는다</td></tr>
+          </tbody>
+        </table></div>
+
+        <h4>주의</h4>
+        <ul>
+          <li>D4 의 목록 표시는 §3 화면과 같다. 정의서 상세의 실행 경고는 '승인된 BIOS 펌웨어 없음' 으로 바꾼다.</li>
+          <li>D8 은 S25-0 의 단계 구성(안)과 다르다. 거기서는 수집 단계에서 걷어내기로 적었다.</li>
+          <li>D9 로 승인된 FW 가 없는 보드는 템플릿 편집 화면이 열리지 않는다. 운영 전환 뒤 MS03-CE0 이 여기에 든다(Q16).</li>
+          <li>공용 자산(<code>firmware-rank.js</code>, 확인 창 조각, 문구 키)은 BMC 화면도 쓴다. 권한 분기는 BIOS 템플릿이 넘기는 값으로만 건다.</li>
+          <li>운영 전환 SQL 은 D5 의 전제를 거치지 않는다. 이미 쓰던 FW 를 넘기는 것이라 비활성인 MS74-HB0 F31 도 자료가 있어 승인으로 넘어간다.</li>
+          <li>메뉴 XML 은 같은 FW 여도 서버마다 조금 다르다(2026-11-30 실기 두 대). 이 단계는 FW 마다 한 벌을 두고, 서버별 차이는 S25-0 Q14 의 답에 따라 수집 하위 단계에서 정한다.</li>
+        </ul>
+
+        <h4>표 6. 여쭐 것(번호는 S25-0 의 Q14 에 이어 붙인다)</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>#</th><th>질문</th><th>권고</th><th>근거 한 줄</th></tr></thead>
+          <tbody>
+            <tr><td>Q15</td><td>자료의 자동 저장을 이 단계에서 걷어내도 되는가</td><td>걷어낸다</td><td>자료의 키를 FW 로 옮기면 FW 없는 자료를 둘 자리가 없다. 중단 자체는 Q11 에서 정하셨다</td></tr>
+            <tr><td>Q16</td><td>운영 전환 때 승인된 FW 가 없게 되는 네 보드(MS03-CE0, MD72-HB3, MS44-G20, MS94-FS0)를 어떻게 할지</td><td>FW 는 미검증으로 둔다. 메인보드 지원 상태는 S23-2-3 결정대로 넘긴다</td><td>네 보드는 이 서버에서 프로비저닝한 이력이 없다. RAID 와 OS 만 하는 정의서는 지금처럼 된다. BIOS 굽기와 MS03-CE0 의 템플릿 편집은 FW 를 승인한 뒤에 된다</td></tr>
+            <tr><td>Q17</td><td>BIOS FW 와 메인보드의 활성 · 비활성 · 비권장 · 휴지통 · 복구 · 영구 삭제도 관리자 이상으로 올릴지</td><td>올린다</td><td>비활성과 휴지통도 굽기 목표를 바꾼다. 순위 변경만 올리면 같은 결과를 사용자 등급이 낼 수 있다</td></tr>
+            <tr><td>Q18</td><td>최고 관리자가 자기가 등록한 FW 를 승인할 수 있게 할지</td><td>허용</td><td>최고 관리자가 2 명이라 한 명이 없을 때 막히지 않게 한다. 등록한 사람을 지금은 기록하지 않는다</td></tr>
+            <tr><td>Q19</td><td>다음 하위 단계의 순서</td><td>템플릿, 그다음 수집 프로비저닝</td><td>수집의 승인 화면(호환 템플릿에 한 번에 더하기, 영향 표시)이 템플릿 구조에 기댄다. 템플릿 단계는 샌드박스만으로 확인된다</td></tr>
+          </tbody>
+        </table></div>
+        <div class="callout"><b>사용자 답(2026-11-30)</b> : Q15 걷어낸다. Q16 MS03-CE0 은 예외로 승인으로 넘기고 나머지 세 보드는 권고대로 둔다. Q17 올린다. Q18 허용한다. Q19 템플릿, 그다음 수집 프로비저닝. 이 답으로 CP1 을 승인받았고, 사용자 지시로 CP6 까지 멈추지 않고 진행한다.</div>
+        <p>MS03-CE0 에는 같은 버전의 속성 JSON 이 없다. 그래서 자료 폴더에 넣어 둔 이 보드의 속성 JSON 과 메뉴 XML 을 R25 와 R24 에 넣어 승인으로 넘긴다. 이 파일의 BIOS 버전은 기록이 없다. 값이 어긋나면 BIOS 설정 직전 대조(D8)에서 걸린다.</p>
+      </div>
+    </details>
+
+    <!-- ===== §9 Verification ===== -->
+    <details class="section" id="s9">
+      <summary>§9. Verification</summary>
+      <div class="body">
+        <h4>CP5 항목 17 개</h4>
+        <ul>
+          <li><b>A1</b> 관리자가 새 FW 를 등록한다. 미검증으로 생기고 '최신' 표시와 서버 상세의 굽기 목표가 그대로다.</li>
+          <li><b>A2</b> 관리자가 FW 화면에서 속성 JSON 과 메뉴 XML 을 올린다. 자료 행에 출처와 올린 때가 보인다.</li>
+          <li><b>A3</b> 최고 관리자가 승인한다. '최신' 표시가 옮겨 가고 정의서 폼의 FW 선택지에 나타난다.</li>
+          <li><b>A4</b> 승인을 취소한다. 굽기 목표가 다음 승인 FW 로 돌아간다.</li>
+          <li><b>A5</b> 메인보드 지원 승인: 승인된 FW 가 있으면 되고, 없으면 사유와 함께 막힌다.</li>
+          <li><b>A6</b> 운영 전환: 샌드박스 DB 를 운영과 같은 꼴(표 1)로 채우고 DDL, 전환 SQL, 메뉴 XML 넣기 스크립트를 돌린다. 넘긴 FW 가 승인이고 자료에 '배포 때 넘김' 이 보인다.</li>
+          <li><b>A7</b> 모의 BMC 와 모의 게스트로 BIOS 설정까지 돌린다. 설정 직전 대조가 동작하고 자료 표에 새 행이 생기지 않는다.</li>
+          <li><b>B1</b> 사용자 등급: FW 등록 · 수정 · 순위 · 자료 버튼이 비활성이고, 주소로 직접 보내면 403 이다.</li>
+          <li><b>B2</b> 관리자 등급: 승인 버튼이 비활성이고 직접 보내면 403 이다.</li>
+          <li><b>B3</b> 자료가 하나뿐인 FW 를 승인하려 하면 막힌다.</li>
+          <li><b>B4</b> 승인된 FW 의 버전 수정, 자료 교체, 자료 삭제가 막힌다.</li>
+          <li><b>B5</b> 미승인 FW 를 지정한 정의서를 직접 보내 저장하려 하면 409 다.</li>
+          <li><b>B6</b> 사용자 등급의 메인보드 등록 · 수정이 막힌다.</li>
+          <li><b>B7</b> 휴지통 FW 와 비활성 FW 의 승인이 막힌다.</li>
+          <li><b>C1</b> 비활성 버튼의 사유와 403 · 409 본문의 문구가 같다.</li>
+          <li><b>C2</b> BMC FW 화면은 사용자 등급으로 종전대로 등록 · 순위 변경이 된다.</li>
+          <li><b>C3</b> <code>scripts/design-audit</code> 를 1440 · 1024 · 360 폭으로 돌린다.</li>
+        </ul>
+        <p>샌드박스는 <code>sbx-s23-2-1</code> 을 다시 쓴다(새로 만들지 않는다). 실기가 있어야 하는 항목은 없다. BIOS 설정 직전 대조가 실기 BMC 에서도 같은지는 <code>docs/T3-checklist.md</code> 에 더해 실기 때 본다.</p>
+      </div>
+    </details>
+
+    <!-- ===== §10 Critical Files ===== -->
+    <details class="section" id="s10">
+      <summary>§10. Critical Files</summary>
+      <div class="body">
+        <ul>
+          <li><span class="chip new">새로</span> <code>management/bios</code> 의 <code>BiosFirmwareApproval</code> · <code>BiosFirmwareApprovalStatus</code> · <code>BiosAction</code> · <code>BiosFirmwareApprovalPolicy</code> · 승인 서비스와 컨트롤러 · 예외 3 개 · <code>ApprovedBiosPrerequisite</code>, <code>ddl/S25-1_bios_fw_approval.sql</code>, <code>scripts/deploy/</code> 의 메뉴 XML 넣기 스크립트, <code>docs/deploy/pending/S25.md</code>.</li>
+          <li><span class="chip mod">수정</span> <code>BoardBIOS</code>, <code>BoardBiosCatalog</code>, BIOS 등록 · 수정 · 순위 서비스(가드), <code>templates/management/bios/list.html</code> 과 조각, <code>BoardAction</code>, <code>BoardModelMetadataService</code>, <code>templates/management/board/list.html</code>(자료 표 걷어냄), <code>BiosMaterialRow</code> 와 두 자료 엔티티 · 리포지토리 · 저장 서비스 · 정책, <code>BiosRegistryResolver</code>, <code>ExpectedBiosVersion</code>, <code>FirmwareResolver</code>, <code>FirmwareAxisReason</code>, <code>JpaSettingQueryService</code>(FW 선택지, 실행 경고), <code>BasicUpdateReferenceInspector</code>, <code>BiosRegistryCapturePortImpl</code>(대조만), <code>VerifyFlashStep</code>, <code>BmcAccountStandardizationLauncher</code>, <code>docs/dev/permissions.md</code>, <code>docs/dev/maintenance-points.md</code>, <code>docs/T3-checklist.md</code>.</li>
+          <li><span class="chip del">걷어냄</span> <code>DiagnoseRegistryCollector</code>, <code>BiosMaterialsPrerequisite</code>, 메인보드 화면의 자료 컨트롤러와 조각, <code>docs/deploy/pending/S23-2.md</code>(S25 항목으로 옮김).</li>
+        </ul>
+        <p>고치는 파일 가운데 <code>BiosRegistryResolver</code>, <code>BiosRegistryCapturePortImpl</code>, <code>FirmwareResolver</code> 는 코딩 규약 기준선에 Javadoc 항목이 있다. 고치면서 그 줄을 지운다.</p>
+      </div>
+    </details>
+
+    <!-- ===== §11 다음 마일스톤 ===== -->
+    <details class="section" id="s11">
+      <summary>§11. 다음 마일스톤</summary>
+      <div class="body">
+        <ul class="check-list" data-storage="S25-1-milestone">
+          <li><label><input type="checkbox" data-key="cp1"> <span>CP1 승인과 Q15 ~ Q19 의 답.</span></label></li>
+          <li><label><input type="checkbox" data-key="hf39"> <span>HF39(PR #139)를 dev 에 병합한 뒤 작업 브랜치를 만든다(D1).</span></label></li>
+          <li><label><input type="checkbox" data-key="cp4"> <span>CP2 ~ CP4 구현과 테스트, CP4 검수.</span></label></li>
+          <li><label><input type="checkbox" data-key="cp6"> <span>CP5 샌드박스 검증, CP6 report.</span></label></li>
+          <li><label><input type="checkbox" data-key="next"> <span>다음 하위 단계(안, Q19): 템플릿의 기준 FW 와 호환 FW('BIOS 설정' 과 '펌웨어 업데이트' 묶기 포함), 그다음 수집 프로비저닝(메뉴 XML 받기, S25-0 Q14 반영).</span></label></li>
+          <li><label><input type="checkbox" data-key="discussion"> <span>토론 아카이브(<code>discussion/</code>)는 Q14 와 이 plan 의 질문이 닫힌 뒤에 쓴다.</span></label></li>
+        </ul>
+      </div>
+    </details>
+
+  </main>
+</div>
+
+<script>
+  // ① ToC 클릭 → 해당 섹션 펼치고 부드럽게 스크롤
+  document.querySelectorAll('nav.toc a').forEach(a => {
+    a.addEventListener('click', e => {
+      const href = a.getAttribute('href');
+      if (!href || !href.startsWith('#')) return;
+      e.preventDefault();
+      const target = document.querySelector(href);
+      if (!target) return;
+      target.open = true;
+      window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - 108, behavior: 'smooth' });
+    });
+  });
+  // ② 전부 펴기 / 접기
+  document.getElementById('btn-expand').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = true));
+  document.getElementById('btn-collapse').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = false));
+  // ③ filter 입력 → 매칭 섹션만 표시 (.hidden 토글 + open)
+  document.getElementById('filter').addEventListener('input', e => {
+    const q = e.target.value.trim().toLowerCase();
+    document.querySelectorAll('details.section').forEach(d => {
+      if (!q) { d.classList.remove('hidden'); return; }
+      if (d.textContent.toLowerCase().includes(q)) { d.classList.remove('hidden'); d.open = true; }
+      else d.classList.add('hidden');
+    });
+  });
+  // ④ check-list localStorage 동기화 (+ .done 토글)
+  document.querySelectorAll('ul.check-list').forEach(ul => {
+    const key = ul.dataset.storage;
+    let stored = {};
+    try { stored = JSON.parse(localStorage.getItem(key) || '{}'); } catch (err) { stored = {}; }
+    ul.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      cb.checked = !!stored[cb.dataset.key];
+      cb.closest('label').classList.toggle('done', cb.checked);
+      cb.addEventListener('change', () => {
+        stored[cb.dataset.key] = cb.checked;
+        try { localStorage.setItem(key, JSON.stringify(stored)); } catch (err) { /* 저장소를 못 쓰는 환경 */ }
+        cb.closest('label').classList.toggle('done', cb.checked);
+      });
+    });
+  });
+
+  // ─────────────────────────────────────────────────────────────
+  //  🎬 FW 승인 시뮬레이터. 판정 함수 이름과 규칙은 §4 의 서버 메서드와 같다.
+  // ─────────────────────────────────────────────────────────────
+  const ROLE_LEVEL = { USER: 0, ADMIN: 1, SUPER_ADMIN: 2 };
+  // BiosAction: 필요한 등급과 거절 문구(deniedMessage)
+  const BIOS_ACTION = {
+    EDIT: { min: 'ADMIN', denied: 'BIOS 펌웨어는 관리자만 등록하거나 바꿀 수 있습니다.' },
+    MATERIAL_MANAGE: { min: 'ADMIN', denied: 'BIOS 자료는 관리자만 올리거나 지울 수 있습니다.' },
+    APPROVAL_CHANGE: { min: 'SUPER_ADMIN', denied: '승인은 최고 관리자만 할 수 있습니다.' }
+  };
+  const ORIGIN = { none: '없음', uploaded: '손 올림', transferred: '넘김' };
+
+  let demo = { role: 'SUPER_ADMIN', rows: [] };
+
+  function fw(version, approved, json, xml) {
+    return { version, enabled: true, deleted: false, approved, json, xml };
+  }
+
+  // BiosAction.allows / deniedMessage
+  function actionBlock(action, role) {
+    const a = BIOS_ACTION[action];
+    return ROLE_LEVEL[role] >= ROLE_LEVEL[a.min] ? null : a.denied;
+  }
+  // BoardBIOS.lockBlock
+  function lockBlock(row) {
+    return row.approved ? '승인된 펌웨어는 승인을 취소한 뒤에 바꿀 수 있습니다.' : null;
+  }
+  // BiosFirmwareApprovalPolicy.approveBlock
+  function approveBlock(row, role) {
+    const denied = actionBlock('APPROVAL_CHANGE', role);
+    if (denied) return denied;
+    if (row.deleted) return '휴지통에 있는 펌웨어는 승인할 수 없습니다.';
+    if (!row.enabled) return '비활성 펌웨어는 승인할 수 없습니다.';
+    if (row.json === 'none' || row.xml === 'none') return '속성 JSON 과 메뉴 XML 이 모두 있어야 승인할 수 있습니다.';
+    return null;
+  }
+  // BiosFirmwareApprovalPolicy.revokeBlock. 미승인 행에는 [승인 취소] 를 그리지 않으므로 둘째 문구는 화면에 나오지 않는다.
+  function revokeBlock(row, role) {
+    const denied = actionBlock('APPROVAL_CHANGE', role);
+    if (denied) return denied;
+    if (!row.approved) return '승인된 펌웨어만 승인을 취소할 수 있습니다.';
+    return null;
+  }
+  // BoardBiosCatalog.latestUsable
+  function latestUsable(rows) {
+    return rows.find(r => !r.deleted && r.enabled && r.approved) || null;
+  }
+
+  function hasBatchim(word) {
+    const c = word.charAt(word.length - 1);
+    if (/[0-9]/.test(c)) return '013678'.includes(c);
+    if (/[A-Za-z]/.test(c)) return 'lmnLMN'.includes(c);
+    const code = c.charCodeAt(0) - 0xAC00;
+    return code >= 0 && code <= 11171 && code % 28 !== 0;
+  }
+  // 영문 · 숫자 뒤 조사는 한 칸 띄운다
+  function gap(w) { return /[A-Za-z0-9]$/.test(w) ? ' ' : ''; }
+  function eulReul(w) { return w + gap(w) + (hasBatchim(w) ? '을' : '를'); }
+  function euroRo(w) {
+    const c = w.charAt(w.length - 1);
+    const code = c.charCodeAt(0) - 0xAC00;
+    const rieul = '178lL'.includes(c) || (code >= 0 && code <= 11171 && code % 28 === 8);
+    return w + gap(w) + (hasBatchim(w) && !rieul ? '으로' : '로');
+  }
+
+  function nextVersion(rows) {
+    const top = rows.length ? rows[0].version : 'F1';
+    const m = top.match(/^([A-Za-z]*)(\d+)/);
+    const prefix = m ? m[1] : 'F';
+    let n = m ? parseInt(m[2], 10) + 1 : 1;
+    while (rows.some(r => r.version === prefix + n)) n++;
+    return prefix + n;
+  }
+  function registerFw(rows) {
+    const v = nextVersion(rows);
+    rows.unshift(fw(v, false, 'none', 'none'));
+    return v;
+  }
+
+  const SCENARIOS = {
+    1: () => {
+      const rows = [fw('F31', true, 'transferred', 'transferred'), fw('F30', true, 'transferred', 'transferred')];
+      registerFw(rows);
+      return { role: 'ADMIN', rows,
+        text: '<b>1. 새 FW 를 등록해도 목표는 그대로다</b> : F31 승인 · F30 승인 상태에서 관리자가 F32 를 등록. 목표는 F31 에 머문다.' };
+    },
+    2: () => {
+      const s = SCENARIOS[1]();
+      s.rows[0].json = 'uploaded'; s.rows[0].xml = 'uploaded'; s.rows[0].approved = true;
+      return { role: 'SUPER_ADMIN', rows: s.rows,
+        text: '<b>2. 자료를 올리고 승인하면 목표가 바뀐다</b> : 1 에서 이어 F32 에 자료 두 가지를 올리고 최고 관리자가 승인. 목표가 F32 가 된다.' };
+    },
+    3: () => {
+      const s = SCENARIOS[2]();
+      return { role: 'USER', rows: s.rows,
+        text: '<b>3. 사용자 등급에서는 막힌다</b> : 등급을 사용자로. 등록 · 순위 · 자료 버튼이 비활성이고 사유가 보인다.' };
+    },
+    4: () => {
+      const s = SCENARIOS[2]();
+      s.rows[0].approved = false;
+      return { role: 'SUPER_ADMIN', rows: s.rows,
+        text: '<b>4. 승인을 취소하면 다음 승인 FW 로 내려간다</b> : F32 승인을 취소. 목표가 F31 로 돌아간다.' };
+    },
+    5: () => ({ role: 'SUPER_ADMIN',
+      rows: [fw('F31', true, 'transferred', 'transferred'), fw('F30', true, 'transferred', 'transferred'), fw('F29', false, 'none', 'none')],
+      text: '<b>5. 운영 전환 직후의 MS04-CE0</b> : F31 승인(넘김) · F30 승인(넘김) · F29 미검증(자료 없음).' }),
+    6: () => ({ role: 'SUPER_ADMIN',
+      rows: [fw('R25', false, 'none', 'none'), fw('R24', false, 'none', 'none')],
+      text: '<b>6. 승인된 FW 가 없는 보드(MS03-CE0)</b> : R25 미검증 · R24 미검증. 목표 없음, 편집 화면 닫힘, 지원 승인 전제 불충족.' })
+  };
+
+  function demoBtn(act, label, reason, idx) {
+    const dis = reason ? ' disabled' : '';
+    const tip = reason ? ' data-tip="' + reason + '"' : '';
+    const i = idx === undefined ? '' : ' data-idx="' + idx + '"';
+    const why = reason ? ' <small data-reason>' + reason + '</small>' : '';
+    return '<span class="tip"' + tip + '><button class="n-demo-btn" data-act="' + act + '"' + i + dis + '>' + label + '</button>' + why + '</span>';
+  }
+
+  function rowButtons(row, idx, last) {
+    const role = demo.role;
+    const edit = actionBlock('EDIT', role);
+    const material = actionBlock('MATERIAL_MANAGE', role) || lockBlock(row);
+    let html = '';
+    html += demoBtn('json', '속성 JSON 올리기', material, idx);
+    html += demoBtn('xml', '메뉴 XML 올리기', material, idx);
+    html += demoBtn('wipe', '자료 지우기', material, idx);
+    html += row.approved ? demoBtn('revoke', '승인 취소', revokeBlock(row, role), idx)
+                         : demoBtn('approve', '승인', approveBlock(row, role), idx);
+    if (idx > 0) html += demoBtn('up', '순위 올리기', edit, idx);
+    if (idx < last) html += demoBtn('down', '순위 내리기', edit, idx);
+    html += demoBtn('toggle', row.enabled ? '비활성' : '활성', edit, idx);
+    html += demoBtn('rename', '버전 고치기', edit || lockBlock(row), idx);
+    return html;
+  }
+
+  function demoRender() {
+    document.querySelectorAll('#demo-roles .seg').forEach(s => s.classList.toggle('active', s.dataset.role === demo.role));
+    document.getElementById('demo-board').innerHTML =
+      '<span class="group-label">BIOS FW(순위 순)</span>' + demoBtn('register', 'FW 등록', actionBlock('EDIT', demo.role));
+
+    const target = latestUsable(demo.rows);
+    const last = demo.rows.length - 1;
+    document.getElementById('demo-rows').innerHTML = demo.rows.map((r, i) => {
+      const badges = [];
+      if (r === target) badges.push('<span class="badge on">최신</span>');
+      badges.push(r.approved ? '<span class="badge on">승인</span>' : '<span class="badge dep">미검증</span>');
+      if (!r.enabled) badges.push('<span class="badge off">비활성</span>');
+      if (r.deleted) badges.push('<span class="badge del">휴지통</span>');
+      const muted = (!r.enabled || r.deleted) ? ' muted' : '';
+      return '<div class="ux-row' + muted + '"><strong>' + (i + 1) + '. ' + r.version + '</strong><span class="label">' +
+        badges.join(' ') + ' 속성 JSON ' + ORIGIN[r.json] + ' · 메뉴 XML ' + ORIGIN[r.xml] + '</span></div>' +
+        '<div class="ux-toolbar">' + rowButtons(r, i, last) + '</div>';
+    }).join('');
+
+    const choices = demo.rows.filter(r => !r.deleted && r.enabled && r.approved).map(r => r.version);
+    const supported = demo.rows.some(r => !r.deleted && r.approved);
+    const res = document.getElementById('demo-result');
+    res.innerHTML =
+      '<div><b>굽기 목표(최신 버전)</b> : <span id="res-target">' + (target ? target.version : '이 보드에 쓸 수 있는 펌웨어가 없어 건너뜁니다') + '</span></div>' +
+      '<div><b>정의서에서 고를 수 있는 FW</b> : <span id="res-choices">' + (choices.length ? choices.join(', ') : '없음') + '</span></div>' +
+      '<div><b>편집 화면이 여는 자료</b> : <span id="res-editor">' + (target
+        ? target.version + ' 의 속성 JSON(' + ORIGIN[target.json] + '), 메뉴 XML(' + ORIGIN[target.xml] + ')'
+        : '승인된 BIOS 펌웨어가 없어 편집 화면을 열 수 없습니다') + '</span></div>' +
+      '<div><b>메인보드 지원 승인 전제</b> : <span id="res-support">' + (supported ? '충족' : '승인된 BIOS 펌웨어가 없습니다') + '</span></div>';
+    res.className = 'ux-message ' + (target ? 'success' : 'error');
+  }
+
+  function say(html, cls) {
+    const m = document.getElementById('demo-message');
+    m.className = 'ux-message' + (cls ? ' ' + cls : '');
+    m.innerHTML = html;
+  }
+
+  function act(name, idx) {
+    const rows = demo.rows;
+    const r = rows[idx];
+    switch (name) {
+      case 'register': { const v = registerFw(rows); say(eulReul(v) + ' 순위 1 위, 미검증, 자료 없음으로 등록했다.'); break; }
+      case 'json': r.json = 'uploaded'; say(r.version + ' 에 속성 JSON 을 올렸다(손 올림).'); break;
+      case 'xml': r.xml = 'uploaded'; say(r.version + ' 에 메뉴 XML 을 올렸다(손 올림).'); break;
+      case 'wipe': r.json = 'none'; r.xml = 'none'; say(r.version + ' 의 자료를 지웠다.'); break;
+      case 'approve': r.approved = true; say(eulReul(r.version) + ' 승인했다.', 'success'); break;
+      case 'revoke': r.approved = false; say(r.version + ' 의 승인을 취소했다.'); break;
+      case 'up': rows.splice(idx - 1, 0, rows.splice(idx, 1)[0]); say(r.version + ' 의 순위를 올렸다.'); break;
+      case 'down': rows.splice(idx + 1, 0, rows.splice(idx, 1)[0]); say(r.version + ' 의 순위를 내렸다.'); break;
+      case 'toggle': r.enabled = !r.enabled; say(eulReul(r.version) + ' ' + (r.enabled ? '활성' : '비활성') + '으로 바꿨다.'); break;
+      case 'rename': { const old = r.version; r.version = old + 'a'; say(old + ' 의 버전을 ' + euroRo(r.version) + ' 고쳤다.'); break; }
+    }
+    demoRender();
+  }
+
+  function applyScenario(n) {
+    const s = SCENARIOS[n]();
+    demo = { role: s.role, rows: s.rows };
+    say(s.text);
+    demoRender();
+  }
+
+  document.getElementById('demo').addEventListener('click', e => {
+    const btn = e.target.closest('button');
+    if (!btn || btn.disabled) return;
+    if (btn.dataset.scenario) { applyScenario(btn.dataset.scenario); return; }
+    if (btn.dataset.role) { demo.role = btn.dataset.role; say('계정 등급을 ' + euroRo(btn.textContent) + ' 바꿨다.'); demoRender(); return; }
+    if (btn.dataset.act) act(btn.dataset.act, btn.dataset.idx === undefined ? undefined : parseInt(btn.dataset.idx, 10));
+  });
+
+  // 초기 상태 = 시나리오 5(MS04-CE0)
+  (function initDemo() { const s = SCENARIOS[5](); demo = { role: s.role, rows: s.rows }; say(s.text); })();
+  demoRender();   // 불가침: 파일 끝에서 1 회 호출
+</script>
+</body>
+</html>

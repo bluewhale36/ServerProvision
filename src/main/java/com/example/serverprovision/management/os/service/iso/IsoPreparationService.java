@@ -8,7 +8,9 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.List;
 
 /**
  * ISO 경로를 탐색 가능한 상태로 준비해 주는 서비스.
@@ -63,7 +65,7 @@ public class IsoPreparationService {
 		}
 
 		if (!Files.exists(path)) {
-			throw new ExtractionFailedException("ISO 경로가 실재하지 않습니다: " + isoPath + " — 파일 또는 디렉토리 경로를 다시 확인하세요.");
+			throw new ExtractionFailedException("ISO 경로가 없습니다: " + isoPath + ". 경로를 다시 확인해야 합니다.");
 		}
 
 		if (Files.isDirectory(path)) {
@@ -73,14 +75,62 @@ public class IsoPreparationService {
 
 		if (Files.isRegularFile(path)) {
 			if (!isoPath.toLowerCase().endsWith(".iso")) {
-				throw new ExtractionFailedException("지정한 경로가 .iso 파일이 아닙니다: " + isoPath + " — ISO 이미지 파일(.iso) 또는 마운트된 디렉토리 경로를 지정하세요.");
+				throw new ExtractionFailedException("지정한 경로가 ISO 파일이 아닙니다: " + isoPath + ". ISO 파일이나 마운트된 디렉토리를 지정해야 합니다.");
 			}
 			log.info("[IsoPreparationService] .iso 파일 — 마운트/압축 해제를 시도합니다. path={}", isoPath);
 			return prepareFromIsoFile(path);
 		}
 
 		// 심볼릭 링크 미해결 / FIFO / 소켓 등 처리 불가 유형
-		throw new ExtractionFailedException("인식할 수 없는 ISO 경로 타입입니다: " + isoPath + " — 일반 파일(.iso) 또는 디렉토리만 지원합니다.");
+		throw new ExtractionFailedException("인식할 수 없는 경로입니다: " + isoPath + ". ISO 파일이나 디렉토리만 지정할 수 있습니다.");
+	}
+
+	/**
+	 * E4-1-b-1 — ISO 파일을 지정한 빈 디렉터리에 푼다(RHEL 설치 작업 트리). mount 는 root 가 필요해 쓰지 않는다.
+	 * bsdtar 를 먼저 쓴다: libarchive 는 Rock Ridge 의 긴 파일 이름을 읽고, 운영 런북도 bsdtar 만 설치한다.
+	 * 정리는 호출자 몫이다.
+	 *
+	 * @throws ExtractionFailedException 두 도구가 모두 없거나 실패한 경우
+	 */
+	public void extractInto(Path isoFile, Path targetDir) {
+		try {
+			boolean extracted = runExtractBsdtar(isoFile, targetDir) || runExtract7z(isoFile, targetDir);
+			if (!extracted) {
+				throw new ExtractionFailedException("ISO 압축을 풀지 못했습니다: " + isoFile + ". bsdtar 또는 7z 설치 상태를 확인해야 합니다.");
+			}
+		} catch (IOException e) {
+			throw new ExtractionFailedException("ISO 압축을 풀지 못했습니다: " + isoFile, e);
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+			throw new ExtractionFailedException("ISO 압축 풀기가 중단되었습니다: " + isoFile, e);
+		}
+	}
+
+	/**
+	 * ISO 에서 지정한 파일만 꺼낸다. ISO 에 없는 이름은 건너뛴다. 없는 파일은 호출자의 판별이 "그 계열 ISO 가 아님" 으로 닫는다.
+	 * 지정한 파일이 모두 꺼내졌는데 도구가 실패했으면 손상으로 보고 예외를 던진다. bsdtar 는 없는 이름이 섞이면 종료 코드 1 을 낸다.
+	 *
+	 * @throws ExtractionFailedException 도구가 없거나, 파일은 다 나왔는데 도구가 실패한 경우
+	 */
+	public void extractMembers(Path isoFile, Path targetDir, List<String> members) {
+		boolean toolSucceeded;
+		try {
+			toolSucceeded = runMembers(isoFile, targetDir, members);
+		} catch (IOException e) {
+			throw new ExtractionFailedException("ISO 에서 파일을 꺼내지 못했습니다: " + isoFile, e);
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+			throw new ExtractionFailedException("ISO 에서 파일 꺼내기가 중단되었습니다: " + isoFile, e);
+		}
+		boolean allPresent = members.stream().allMatch(member -> Files.isRegularFile(targetDir.resolve(member)));
+		if (!toolSucceeded && allPresent) {
+			throw new ExtractionFailedException("ISO 에서 파일을 꺼내지 못했습니다: " + isoFile);
+		}
+	}
+
+	/** {@link #extractInto} 가 쓸 도구(bsdtar 또는 7z)가 하나라도 있는가. */
+	public boolean extractionToolAvailable() {
+		return isCommandAvailable("bsdtar") || isCommandAvailable("7z");
 	}
 
 	private PreparedIsoPath prepareFromIsoFile(Path isoFile) {
@@ -122,7 +172,7 @@ public class IsoPreparationService {
 			if (!extracted) {
 				deleteDirectory(extractDir);
 				throw new ExtractionFailedException(
-						"ISO 파일을 열 수 없습니다: " + isoFile + " — loop 마운트 실패 후 7z/bsdtar 폴백도 실패했습니다. 마운트 권한 또는 7z/bsdtar 설치 상태를 확인하세요."
+						"ISO 파일을 열 수 없습니다: " + isoFile + ". 마운트 권한과 7z 또는 bsdtar 설치 상태를 확인해야 합니다."
 				);
 			}
 
@@ -131,7 +181,7 @@ public class IsoPreparationService {
 
 		} catch (IOException | InterruptedException e) {
 			throw new ExtractionFailedException(
-					"ISO 압축 해제 중 오류: " + e.getMessage(), e);
+					"ISO 압축을 풀지 못했습니다: " + isoFile, e);
 		}
 	}
 
@@ -139,6 +189,7 @@ public class IsoPreparationService {
 		if (!isCommandAvailable("7z")) return false;
 		Process proc = new ProcessBuilder("7z", "x", isoFile.toString(), "-o" + extractDir, "-y")
 				.redirectErrorStream(true)
+				.redirectOutput(ProcessBuilder.Redirect.DISCARD)
 				.start();
 		return proc.waitFor() == 0;
 	}
@@ -147,6 +198,26 @@ public class IsoPreparationService {
 		if (!isCommandAvailable("bsdtar")) return false;
 		Process proc = new ProcessBuilder("bsdtar", "-xf", isoFile.toString(), "-C", extractDir.toString())
 				.redirectErrorStream(true)
+				.redirectOutput(ProcessBuilder.Redirect.DISCARD)
+				.start();
+		return proc.waitFor() == 0;
+	}
+
+	/** bsdtar 를 먼저, 없으면 7z 로 지정 파일만 꺼낸다. 둘 다 없으면 예외. 반환값은 도구의 성공 여부다. */
+	private boolean runMembers(Path isoFile, Path targetDir, List<String> members) throws IOException, InterruptedException {
+		List<String> command = new ArrayList<>();
+		if (isCommandAvailable("bsdtar")) {
+			command.addAll(List.of("bsdtar", "-xf", isoFile.toString(), "-C", targetDir.toString()));
+			command.addAll(members);
+		} else if (isCommandAvailable("7z")) {
+			command.addAll(List.of("7z", "x", isoFile.toString(), "-o" + targetDir, "-y"));
+			command.addAll(members);
+		} else {
+			throw new ExtractionFailedException("ISO 에서 파일을 꺼낼 도구가 없습니다: " + isoFile + ". bsdtar 또는 7z 설치 상태를 확인해야 합니다.");
+		}
+		Process proc = new ProcessBuilder(command)
+				.redirectErrorStream(true)
+				.redirectOutput(ProcessBuilder.Redirect.DISCARD)
 				.start();
 		return proc.waitFor() == 0;
 	}
@@ -155,6 +226,7 @@ public class IsoPreparationService {
 		try {
 			return new ProcessBuilder("which", command)
 					.redirectErrorStream(true)
+					.redirectOutput(ProcessBuilder.Redirect.DISCARD)
 					.start()
 					.waitFor() == 0;
 		} catch (Exception e) {

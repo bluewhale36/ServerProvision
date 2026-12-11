@@ -9,6 +9,9 @@
                       · displayName   : String ("Gigabyte" 등)
                       · items         : List<BoardModelResponse> (C3 상세 포함)
     selectId      : Long (nullable)              토글/편집 후 초기 선택 복원
+    boardSupports : Map<Long, BoardSupportResponse>        C3 '지원 상태' 행 · C2 '미검증' 표지(S23-2-3, 휴지통 보드는 없음)
+    editBlockReason: String (nullable)                     등록, 수정, 상태 전환을 할 수 없는 등급이면 그 사유
+    flashMessage  : 지원 상태를 바꾼 뒤 PRG flash
     includeDeleted: boolean                      휴지통 모드 여부
 
   CSS: A1 의 miller.css 재사용. 클래스 이름(n-miller-col-names/versions)은
@@ -25,25 +28,31 @@
     <div class="n-page-header">
         <h1 class="n-page-title">메인보드 모델 관리</h1>
         <div class="n-header-actions">
-            <!-- S5-4 — 토글 시 selectId 등 다른 querystring 보존. -->
-            <label class="n-checkbox">
-                <input type="checkbox"
-                       th:checked="${includeDeleted}"
-                       data-include-deleted-toggle>
-                삭제된 항목 포함
-            </label>
-            <a th:href="@{/management/board/new}"
-               class="n-btn n-btn-primary">+ 신규 메인보드 모델 등록</a>
+            <a th:if="${editBlockReason == null}" th:href="@{/management/board/new}"
+               class="n-btn n-btn-primary">+ 메인보드 모델 등록</a>
+            <button th:unless="${editBlockReason == null}" type="button" class="n-btn n-btn-primary" disabled>+ 메인보드 모델 등록</button>
         </div>
     </div>
 
+    <!--/* 등급이 모자라면 이 화면의 등록, 수정, 상태 전환이 모두 같은 사유로 막힌다. 사유는 여기서 한 번만 말하고
+           그 사유로 막힌 버튼은 감싸지 않은 채 비활성으로만 둔다(DESIGN.md 4절 버튼). 지원 승인은 사유가 달라 버튼 곁에 둔다. */-->
+    <div th:if="${editBlockReason != null}" class="n-alert n-alert-info" role="status" th:text="${editBlockReason}">메인보드는 관리자만 등록하거나 바꿀 수 있습니다.</div>
+
+    <div th:if="${flashMessage}" class="n-alert n-alert-success" role="status" th:text="${flashMessage}"></div>
+
+    <!-- S8-3 — 조회 띠(검색 · 활성 · 사용 중단 · 삭제 포함). 조건은 C2 항목에 걸고 맞는 항목이 없는 묶음은 숨긴다. -->
+    <form th:replace="~{fragments/ui/resource-filter :: bar(@{/management/board}, ${query}, ${boardGroups.isEmpty() ? 0 : #aggregates.sum(boardGroups.![items.size()])}, 'selectKey selectId', ${links.without('q','enabled','deprecated')})}"></form>
+
     <!-- 빈 상태 -->
-    <div th:if="${#lists.isEmpty(boardGroups)}" class="n-card">
+    <th:block th:if="${#lists.isEmpty(boardGroups) and query.filtered}">
+        <div th:replace="~{fragments/ui/resource-filter :: emptyFiltered(${links.without('q','enabled','deprecated')})}"></div>
+    </th:block>
+
+    <div th:if="${#lists.isEmpty(boardGroups) and !query.filtered}" class="n-card">
         <div class="n-empty">
             <div class="n-empty-title"
-                 th:text="${includeDeleted} ? '등록된 메인보드 모델이 없습니다 (휴지통 포함).' : '등록된 메인보드 모델이 없습니다.'">등록된 메인보드 모델이 없습니다.
+                 th:text="${includeDeleted} ? '등록된 메인보드 모델이 없습니다(휴지통 포함).' : '등록된 메인보드 모델이 없습니다.'">등록된 메인보드 모델이 없습니다.
             </div>
-            <div class="n-empty-desc">"신규 모델 등록" 버튼으로 메인보드 모델을 추가하세요.</div>
         </div>
     </div>
 
@@ -59,8 +68,9 @@
             <button th:each="group : ${boardGroups}"
                     type="button"
                     class="n-miller-item"
-                    th:data-os-key="${group.vendor.name()}"
-                    th:text="${group.displayName}">Gigabyte
+                    th:data-os-key="${group.vendor.name()}">
+                <span th:text="${group.displayName}">Gigabyte</span>
+                <span class="n-note" th:if="${query.filtered}" th:text="|(${group.items.size()})|">(1)</span>
             </button>
         </div>
 
@@ -79,19 +89,22 @@
                         <span th:text="${board.modelName}">MS03-CE0-000</span>
                         <span th:if="${board.isDeprecated and !board.isDeleted}"
                               class="n-deprecated-dot"
-                              title="Deprecated"></span>
-                        <span th:if="${board.isDeleted}"
-                              style="font-size: 11px; color: var(--n-text-muted);">(삭제됨)</span>
+                              title="사용 중단"></span>
+                        <span class="n-note" th:if="${board.isDeleted}"
+                             >(삭제)</span>
+                        <span class="n-note" th:if="${boardSupports[board.id] != null and !boardSupports[board.id].supported}">미검증</span>
                     </span>
                     <span th:unless="${board.isDeleted}"
                           class="n-miller-status-tag"
                           th:classappend="${board.isEnabled} ? 'n-miller-status-tag-on' : 'n-miller-status-tag-off'"
-                          th:text="${board.isEnabled} ? '활성화' : '비활성화'">활성화</span>
+                          th:text="${board.isEnabled} ? '활성' : '비활성'">활성</span>
                 </button>
                 <!-- S5-5 — C2 내부 + 등록 버튼. -->
-                <div style="padding: 8px 12px;">
-                    <a th:href="@{/management/board/new}"
-                       class="n-btn n-btn-sm n-btn-primary" style="width: 100%;">+ 메인보드 모델 등록</a>
+                <div class="n-miller-col-foot">
+                    <a th:if="${editBlockReason == null}" th:href="@{/management/board/new}"
+                       class="n-btn n-btn-sm n-btn-secondary n-btn-block">+ 메인보드 모델 등록</a>
+                    <button th:unless="${editBlockReason == null}" type="button"
+                            class="n-btn n-btn-sm n-btn-secondary n-btn-block" disabled>+ 메인보드 모델 등록</button>
                 </div>
             </div>
         </div>
@@ -100,11 +113,12 @@
         <div class="n-miller-col n-miller-col-detail">
             <!-- S5-5 — C3 안내 텍스트 2 상태. -->
             <div class="n-miller-empty" id="millerEmpty"
-                 data-empty-before="제조사를 선택하여 모델 보기"
-                 data-empty-after="모델을 선택하여 상세 보기"
-                 th:text="${selectKey != null or selectId != null} ? '모델을 선택하여 상세 보기' : '제조사를 선택하여 모델 보기'">제조사를 선택하여 모델
-                보기
+                 data-empty-before="제조사 선택"
+                 data-empty-after="모델 선택"
+                 th:text="${selectKey != null or selectId != null} ? '모델 선택' : '제조사 선택'">제조사 선택
             </div>
+            <!-- S8-3 — 주소의 선택이 조건에 걸려 그려지지 않았을 때(os-list.js 가 연다). -->
+            <th:block th:replace="~{fragments/ui/resource-filter :: selectionFiltered(${query}, ${links.without('q','enabled','deprecated')})}"></th:block>
 
             <th:block th:each="group : ${boardGroups}">
                 <div th:each="board : ${group.items}"
@@ -120,114 +134,97 @@
                         </tr>
                         <tr>
                             <th>제조사</th>
-                            <td style="font-weight:600;" th:text="${group.displayName}"></td>
+                            <td class="n-strong" th:text="${group.displayName}"></td>
                         </tr>
                         <tr>
                             <th>모델명</th>
                             <td>
                                 <span th:text="${board.modelName}"></span>
                                 <span th:if="${board.isDeprecated}"
-                                      class="n-badge n-badge-yellow"
-                                      style="margin-left: 8px;">Deprecated</span>
+                                      class="n-badge n-badge-yellow n-meta"
+                                     >사용 중단</span>
                             </td>
                         </tr>
                         <tr>
                             <th>설명</th>
-                            <td th:text="${board.description != null and !#strings.isEmpty(board.description)} ? ${board.description} : '—'"></td>
-                        </tr>
-                        <tr>
-                            <th>호환 자원</th>
-                            <td>
-                                <span th:text="'BIOS ' + ${board.biosCount} + '건 · BMC ' + ${board.bmcCount} + '건'">BIOS 0건 · BMC 0건</span>
-                            </td>
+                            <td th:text="${board.description != null and !#strings.isEmpty(board.description)} ? ${board.description} : '-'"></td>
                         </tr>
                         <tr>
                             <th>상태</th>
-                            <td>
-                                <span th:if="${board.isDeleted}" class="n-badge n-badge-gray">삭제됨</span>
-                                <th:block th:unless="${board.isDeleted}">
-                                    <span class="n-badge"
-                                          th:classappend="${board.isEnabled} ? 'n-badge-green' : 'n-badge-orange'"
-                                          th:text="${board.isEnabled} ? '활성화' : '비활성화'"></span>
-                                    <form th:action="@{/management/board/{id}/toggle(id=${board.id})}"
-                                          method="post" style="display:inline; margin-left: 10px;">
-                                        <button type="submit"
-                                                class="n-btn n-btn-sm"
-                                                th:classappend="${board.isEnabled} ? 'n-btn-outline-danger' : 'n-btn-outline-success'"
-                                                th:text="${board.isEnabled} ? '비활성화' : '활성화'"></button>
-                                    </form>
-                                </th:block>
+                            <td th:with="lifecycleDenied=${editBlockReason != null}">
+                                    <div th:replace="~{fragments/ui/lifecycle-actions :: statusActions(deleted=${board.isDeleted}, enabled=${board.isEnabled}, toggleUrl=@{/management/board/{id}/toggle(id=${board.id})}, blockEnable=false, blockTip=null, toggleTitle=null, selectKey=null, includeDeleted=null)}"></div>
+                                </td>
+                        </tr>
+                        <!--/* 사용 중단 권고는 활성 여부와 다른 축이다(Deprecated ≠ 비활성).
+                               조작을 액션 줄에 두면 무엇이 바뀌는지 화면에서 보이지 않아 상태 옆으로 옮겼다. */-->
+                        <tr th:unless="${board.isDeleted}">
+                            <th>사용 중단 권고</th>
+                            <td th:with="lifecycleDenied=${editBlockReason != null}">
+                                <div th:replace="~{fragments/ui/lifecycle-actions :: deprecateActions(deprecated=${board.isDeprecated}, deprecateUrl=@{/management/board/{id}/deprecate(id=${board.id})}, undeprecateUrl=@{/management/board/{id}/undeprecate(id=${board.id})}, deprecateConfirm=true, label=|메인보드 모델 '${board.vendor.displayName} ${board.modelName}'|, extra=|하위 BIOS, BMC, 드라이버, 유틸리티에도 함께 사용 중단을 권고합니다.|, blockUndeprecate=false, blockTip=null, undeprecateConfirm=false, resourceType=null, resourceId=null, selectKey=null, includeDeleted=null, badgeOn='사용 중단', btnOn='사용 중단 권고', btnOff='사용 중단 권고 해제')}"></div>
                             </td>
                         </tr>
+                        <!--/* S23-2-3 — 지원 상태. 휴지통 보드는 응답이 없어 그리지 않는다. */-->
+                        <th:block th:if="${boardSupports[board.id] != null}">
+                            <tr th:replace="~{fragments/management/board/support-row :: row(support=${boardSupports[board.id]}, boardId=${board.id})}"></tr>
+                        </th:block>
                         </tbody>
                     </table>
 
-                    <!-- 수정/삭제/복구 : 우측 정렬 -->
+                    <!--/* 수정, 삭제, 복구, 영구 삭제. 등급이 모자라면 숨기지 않고 비활성으로 둔다. 그 사유는 화면 위 안내 띠가 말한다. */-->
                     <div class="n-form-actions">
-                        <th:block th:unless="${board.isDeleted}">
+                        <th:block th:if="${editBlockReason != null}">
+                            <button type="button" class="n-btn" th:classappend="${board.isDeleted} ? 'n-btn-outline-info' : 'n-btn-secondary'"
+                                    disabled th:text="${board.isDeleted} ? '복구' : '수정'">수정</button>
+                            <button type="button" class="n-btn" th:classappend="${board.isDeleted} ? 'n-btn-danger' : 'n-btn-outline-danger'"
+                                    disabled th:text="${board.isDeleted} ? '영구 삭제' : '삭제'">삭제</button>
+                        </th:block>
+                        <th:block th:if="${editBlockReason == null and !board.isDeleted}">
                             <a th:href="@{/management/board/{id}/edit(id=${board.id})}"
                                class="n-btn n-btn-secondary">수정</a>
                             <!-- MK2 — Deprecated 토글. -->
-                            <form th:unless="${board.isDeprecated}"
-                                  th:action="@{/management/board/{id}/deprecate(id=${board.id})}"
-                                  method="post" style="display:inline;"
-                                  data-confirm-deprecate=""
-                                  th:data-resource-label="|메인보드 모델 '${board.vendor.displayName} ${board.modelName}'|"
-                                  th:data-resource-extra="|하위 BIOS · BMC · 드라이버·유틸리티 도 함께 Deprecated 표시돼요.|">
-                                <button type="submit" class="n-btn n-btn-outline-warning">Deprecated 표시</button>
-                            </form>
-                            <form th:if="${board.isDeprecated}"
-                                  th:action="@{/management/board/{id}/undeprecate(id=${board.id})}"
-                                  method="post" style="display:inline;">
-                                <button type="submit" class="n-btn n-btn-outline-info">Deprecated 해제</button>
-                            </form>
-                            <form th:action="@{/management/board/{id}/delete(id=${board.id})}"
-                                  method="post" style="display:inline;"
+
+
+                            <!--/* 하위 펌웨어로 BIOS 자료 수집이 진행 중이면 휴지통 이동을 먼저 막는다. 사유는 서버의 가드와 같은 문장이다. */-->
+                            <span th:if="${boardDeleteBlocks.get(board.id) != null}" class="n-btn-tooltip-wrap" data-tooltip-align="right"
+                                  th:data-tooltip="${boardDeleteBlocks.get(board.id)}">
+                                <button type="button" class="n-btn n-btn-outline-danger" disabled>삭제</button>
+                            </span>
+                            <form th:unless="${boardDeleteBlocks.get(board.id) != null}"
+                                  th:action="@{/management/board/{id}/delete(id=${board.id})}"
+                                  method="post"
                                   data-confirm-soft-delete=""
                                   th:data-resource-label="|메인보드 모델 '${board.vendor.displayName} ${board.modelName}'|"
-                                  th:data-resource-extra="|하위 BIOS ${board.biosCount} · BMC ${board.bmcCount} · 드라이버·유틸리티 ${board.subprogramCount} 도 함께 삭제돼요.|">
+                                  data-resource-extra="하위 BIOS, BMC, 드라이버, 유틸리티도 함께 삭제합니다.">
                                 <button type="submit" class="n-btn n-btn-outline-danger">삭제</button>
                             </form>
                         </th:block>
-                        <th:block th:if="${board.isDeleted}">
+                        <th:block th:if="${editBlockReason == null and board.isDeleted}">
                             <form th:action="@{/management/board/{id}/restore(id=${board.id})}"
-                                  method="post" style="display:inline;"
+                                  method="post"
                                   data-confirm-restore=""
-                                  data-async-submit=""
                                   th:data-resource-label="|메인보드 모델 '${board.vendor.displayName} ${board.modelName}'|"
-                                  data-cascade-true-title="하위 BIOS / BMC / 드라이버·유틸리티 도 함께 복구"
-                                  data-cascade-true-desc="이 보드에 종속된 휴지통의 BIOS / BMC / 드라이버·유틸리티 자원을 일괄 복구해요.">
+                                  data-cascade-true-title="하위 BIOS, BMC, 드라이버, 유틸리티도 함께 복구"
+                                  data-cascade-true-desc="이 보드에 속한 휴지통의 BIOS, BMC, 드라이버, 유틸리티를 함께 복구합니다.">
                                 <button type="submit" class="n-btn n-btn-outline-info">복구</button>
                             </form>
                             <!-- S5-2-2 — 영구 삭제. S5-6-1 — typed-name expected 는 BE 가 modal trigger 시 응답. -->
                             <form th:action="@{/management/board/{id}/purge(id=${board.id})}"
-                                  method="post" style="display:inline;"
+                                  method="post"
                                   data-confirm-purge=""
                                   data-resource-type="BOARD_MODEL"
                                   th:data-resource-id="${board.id}"
                                   th:data-resource-label="|메인보드 모델 '${board.vendor.displayName} ${board.modelName}'|">
-                                <button type="submit" class="n-btn n-btn-danger">영구 삭제</button>
+                                <!--/* HF26 — 참조가 남은 보드는 영구 삭제를 먼저 막는다. 사유는 서버 가드와 같은 문자열(BoardModelPurgeGuard). */-->
+                                <span class="n-btn-tooltip-wrap"
+                                      data-tooltip-align="right"
+                                      th:attr="data-tooltip=${board.purgeBlocked} ? ${board.purgeBlockReason} : null">
+                                <button type="submit" class="n-btn n-btn-danger"
+                                        th:disabled="${board.purgeBlocked}">영구 삭제</button>
+                                </span>
                             </form>
                         </th:block>
                     </div>
 
-                    <!-- 구분선 -->
-                    <hr style="border: 0; border-top: 1px solid var(--n-border); margin: 28px 0;">
-
-                    <h3 class="n-label strong" style="margin-bottom: 8px;">호환 BIOS · BMC · Driver</h3>
-                    <div class="n-empty" style="padding: 16px;">
-                        <div class="n-empty-desc" style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-                            <a th:href="@{/management/bios/{boardId}/new(boardId=${board.id})}"
-                               class="n-btn n-btn-sm n-btn-secondary">BIOS 등록</a>
-                            <a th:href="@{/management/bmc/{boardId}/new(boardId=${board.id})}"
-                               class="n-btn n-btn-sm n-btn-secondary">BMC 등록</a>
-                            <span>
-                                현재 연결: <strong th:text="${board.biosCount}">0</strong> BIOS,
-                                <strong th:text="${board.bmcCount}">0</strong> BMC,
-                                <strong th:text="${board.subprogramCount}">0</strong> 드라이버·유틸리티
-                            </span>
-                        </div>
-                    </div>
 
                 </div>
             </th:block>
@@ -239,8 +236,9 @@
 <!-- S5-6-1 — confirm-purge 만 lazy-load. -->
 <div th:replace="~{fragments/management/confirm-modals :: lazyShell}"></div>
 
+
 <!-- S5-4 — '삭제된 항목 포함' 토글 시 selectId 등 querystring 보존. -->
-<script th:src="@{/global/include-deleted-toggle.js}"></script>
+<script th:src="@{/global/list-query.js}"></script>
 <!-- Miller 컬럼 상호작용 스크립트 : A1 의 os-list.js 를 그대로 재사용. -->
 <script th:src="@{/management/os/os-list.js}"></script>
 

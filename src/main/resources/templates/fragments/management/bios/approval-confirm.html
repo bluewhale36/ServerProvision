@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<!--
+  BIOS 펌웨어의 [승인] 과 [승인 취소] 를 누르면 뜨는 확인 창. 누를 때 받아 넣는다(지연 확인 창의 장치).
+  approve : confirm = BiosApproveConfirmResponse, pickerQuery = BiosApprovalTemplatePickerRequest.
+            굽기 목표의 문장과 그 메인보드의 BIOS 세팅 템플릿을 고르는 조회 표.
+  revoke  : confirm = BiosRevokeConfirmResponse. 승인을 취소하면 생기는 일.
+  창을 여는 사이 상태가 바뀌어 막혔으면 사유만 보이고 확인 버튼을 막는다.
+
+  승인 창의 표는 조회 창에서 여럿 고르기다(global/picker-search.js, global/picker-multi.js, S25-8).
+  - 표는 하나이고 묶음(tbody)이 둘이다. 고른 줄은 위 묶음에 모이고, 아래 묶음(data-picker-results)은 검색할 때 갈아끼워진다.
+  - 어느 줄도 체크한 채로 그리지 않는다. 추가할 수 있는 줄에만 표지(data-picker-selectable)를 달고, 창을 열 때
+    스크립트가 그 줄 전부를 위 묶음으로 올린다. 이미 호환이거나 기준인 줄은 체크 없이 막혀 있고 배지가 사정을 말한다.
+  - 창의 문장(더한다는 말, 복제 안내)은 조회 조건과 상관없이 템플릿 전부(confirm.templates)로 정한다.
+  - 고른 템플릿은 스크립트(bios-approval-confirm.js)가 위 묶음에서 읽어 폼의 숨은 값으로 옮긴다.
+  - 바깥의 어두운 자리를 눌러도 닫히지 않는다. 고르던 것이 클릭 한 번에 사라지지 않게 한다.
+-->
+<body>
+<div th:fragment="approve" class="cm-overlay" data-modal-active>
+    <div class="cm-backdrop"></div>
+    <div class="n-card cm-card cm-card-wide cm-card-picker" role="dialog" aria-modal="true" aria-labelledby="approvalConfirmTitle">
+        <div class="n-card-body">
+            <h2 id="approvalConfirmTitle" class="cm-title">BIOS 펌웨어 승인</h2>
+            <p class="cm-message"><strong th:text="|${confirm.boardName} BIOS ${confirm.version}|">MS73-HB1 BIOS F47</strong></p>
+            <p class="cm-message" th:if="${confirm.blocked()}" th:text="${confirm.blockReason}">이미 승인된 펌웨어입니다.</p>
+            <th:block th:unless="${confirm.blocked()}" th:with="impact=${confirm.templates}">
+                <div class="n-alert n-alert-warning" th:if="${confirm.targetWarning != null}" th:text="${confirm.targetWarning}">승인하면 굽기 목표가 바뀝니다.</div>
+                <p class="cm-message" th:if="${confirm.targetNotice != null}" th:text="${confirm.targetNotice}">승인해도 굽기 목표는 바뀌지 않습니다.</p>
+                <p class="cm-message" th:if="${#lists.isEmpty(impact.rows)}">이 메인보드에는 BIOS 세팅 템플릿이 없습니다.</p>
+                <th:block th:unless="${#lists.isEmpty(impact.rows)}">
+                    <!--/* 고를 수 있는 줄이 있을 때만 더한다고 말한다 */-->
+                    <p class="cm-message" th:if="${impact.hasAddable()}">고른 BIOS 세팅 템플릿에 이 펌웨어를 호환 펌웨어로 추가합니다.</p>
+                    <div class="n-alert n-alert-warning" th:unless="${impact.materialsReadable}">이 펌웨어의 BIOS 자료를 읽을 수 없어 템플릿과 대 보지 못했습니다.</div>
+                    <div class="n-picker-body n-picker-body-lookup" data-approval-picker>
+                        <th:block th:replace="~{fragments/ui/picker-filter :: band(${pickerQuery.q}, 'BIOS 세팅 템플릿 이름', 'approvalTemplateFilter', ~{::#approvalTemplateFilterRows})}">
+                            <div id="approvalTemplateFilterRows" class="n-filter-rows">
+                                <div class="n-filter-row" data-filter-row>
+                                    <span class="n-filter-row-label">상태</span>
+                                    <div class="n-filter-row-field n-filter-group" role="group" aria-label="상태">
+                                        <label class="n-chip" th:each="relation : ${pickerQuery.relationOptions()}">
+                                            <input type="checkbox" name="relations" th:value="${relation.name()}"
+                                                   th:checked="${pickerQuery.relations.contains(relation)}">
+                                            <span th:text="${relation.label()}">추가 가능</span>
+                                        </label>
+                                    </div>
+                                </div>
+                            </div>
+                        </th:block>
+                        <div class="n-lookup-results">
+                            <table class="n-table n-lookup-table n-picker-table">
+                                <thead>
+                                <tr>
+                                    <th><label class="n-checkbox"><input type="checkbox" data-picker-all aria-label="보이는 템플릿 모두 선택">BIOS 세팅 템플릿</label></th>
+                                    <th class="center">상태</th>
+                                    <th>세팅 정의서 수</th>
+                                </tr>
+                                </thead>
+                                <tbody data-picker-chosen>
+                                <tr class="n-table-group">
+                                    <th colspan="3" scope="rowgroup">
+                                        <span data-picker-chosen-count data-template="고른 템플릿 {n}개">고른 템플릿 0개</span>
+                                        <button type="button" class="n-btn n-btn-secondary n-btn-sm n-table-group-action" data-picker-clear>모두 해제</button>
+                                    </th>
+                                </tr>
+                                <tr data-picker-chosen-empty>
+                                    <td colspan="3" class="n-lookup-empty">고른 템플릿이 없습니다.</td>
+                                </tr>
+                                </tbody>
+                                <tbody>
+                                <tr class="n-table-group"><th colspan="3" scope="rowgroup">검색 결과</th></tr>
+                                </tbody>
+                                <tbody data-picker-results>
+                                <tr th:each="row : ${confirm.shownRows}"
+                                    th:classappend="${!row.addable()} ? 'n-lookup-row-disabled'"
+                                    th:attr="data-picker-id=${row.templateId},data-picker-selectable=${row.addable() ? 'true' : null}">
+                                    <td>
+                                        <label class="n-checkbox">
+                                            <input type="checkbox" data-picker-check th:disabled="${!row.addable()}">
+                                            <span th:text="${row.name}">Rocky9 표준</span>
+                                        </label>
+                                        <span class="n-option-reason" th:if="${row.mismatched()}" th:text="|값 ${row.mismatchCount}건이 맞지 않습니다.|">값 2건이 맞지 않습니다.</span>
+                                        <span class="n-option-desc n-hint-warn" th:if="${row.declaredButMismatched()}" th:text="|값 ${row.mismatchCount}건이 이 펌웨어와 맞지 않습니다.|">값 1건이 이 펌웨어와 맞지 않습니다.</span>
+                                        <span class="n-option-desc n-hint-warn" th:unless="${#lists.isEmpty(row.mismatchedCompatibleVersions)}"
+                                              th:text="|맞지 않는 호환 펌웨어(${#strings.listJoin(row.mismatchedCompatibleVersions, ', ')})가 있습니다.|">맞지 않는 호환 펌웨어(F44)가 있습니다.</span>
+                                        <span class="n-option-desc" th:if="${row.mismatched()}"><a th:href="@{${row.copyUrl}}" target="_blank" rel="noopener">복제 화면</a></span>
+                                    </td>
+                                    <td class="center"><span class="n-badge" th:classappend="${row.relation.cssClass()}" th:text="${row.relation.label()}">추가 가능</span></td>
+                                    <td th:text="${row.definitionCount}">3</td>
+                                </tr>
+                                <tr th:if="${#lists.isEmpty(confirm.shownRows)}">
+                                    <td colspan="3" class="n-lookup-empty" th:text="#{common.lookup.empty}">검색 결과가 없습니다.</td>
+                                </tr>
+                                </tbody>
+                                <tbody data-picker-all-chosen hidden>
+                                <tr><td colspan="3" class="n-lookup-empty">고르지 않은 템플릿이 없습니다.</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <!--/* 검색이 실패하면 아래 묶음에 넣는 줄. 표 안이라 줄의 꼴이어야 한다 */-->
+                        <template data-picker-search-failed><tr><td colspan="3" class="n-lookup-empty">검색하지 못했습니다. 다시 시도해야 합니다.</td></tr></template>
+                    </div>
+                    <p class="n-hint" th:if="${impact.hasMismatched()}">맞지 않는 템플릿은 승인한 뒤 이 펌웨어를 기준으로 복제할 수 있습니다.</p>
+                </th:block>
+            </th:block>
+            <div class="cm-actions">
+                <button type="button" class="n-btn n-btn-secondary" data-modal-cancel>취소</button>
+                <button type="button" class="n-btn n-btn-primary" data-modal-confirm th:disabled="${confirm.blocked()}">승인</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div th:fragment="revoke" class="cm-overlay" data-modal-active>
+    <div class="cm-backdrop" data-modal-cancel></div>
+    <div class="n-card cm-card cm-card-md" role="dialog" aria-modal="true" aria-labelledby="revokeConfirmTitle">
+        <div class="n-card-body">
+            <h2 id="revokeConfirmTitle" class="cm-title">BIOS 펌웨어 승인 취소</h2>
+            <p class="cm-message"><strong th:text="|${confirm.boardName} BIOS ${confirm.version}|">MS73-HB1 BIOS F47</strong></p>
+            <p class="cm-message" th:if="${confirm.blocked()}" th:text="${confirm.blockReason}">승인된 펌웨어만 승인을 취소할 수 있습니다.</p>
+            <th:block th:unless="${confirm.blocked()}">
+                <div class="n-alert n-alert-warning" th:unless="${#lists.isEmpty(confirm.warnings)}">
+                    <ul class="n-alert-list">
+                        <li th:each="warning : ${confirm.warnings}" th:text="${warning}">이 펌웨어가 기준인 BIOS 세팅 템플릿 1개는 수정할 수 없게 됩니다.</li>
+                    </ul>
+                </div>
+                <p class="cm-message" th:if="${#lists.isEmpty(confirm.warnings)}">이 펌웨어에 기대는 BIOS 세팅 템플릿과 세팅 정의서가 없습니다.</p>
+            </th:block>
+            <div class="cm-actions">
+                <button type="button" class="n-btn n-btn-secondary" data-modal-cancel>취소</button>
+                <button type="button" class="n-btn n-btn-outline" data-modal-confirm th:disabled="${confirm.blocked()}">승인 취소</button>
+            </div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

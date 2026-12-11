@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--
+  정의서 선택 모달의 내용 — 검색 줄 + 표 + 고른 정의서의 내용 (U3-5-b → R20)
+  ─────────────────────────────────────────────────────────
+  사용 컨텍스트 : 서버 상세(provisioning/server-detail) 의 할당 · 재할당 모달. 두 흐름이 같은 한 벌을 쓰고 다른 것은 제목과
+                 제출 대상뿐이라, 그 둘은 모달 껍데기가 갖고 조각은 내용만 갖는다(DEC-E).
+  파라미터      : picker — AssignmentPickerResponse · pickerQuery — DefinitionPickerQuery(기간은 기본 범위로 채운 값)
+                 rangeDefaultFrom · rangeDefaultTo · rangeToday — ListDateRangeDefaults(기간 줄 조각이 읽는다)
+  적재 경로     : GET /provisioning/server/{id}/assignment/picker?q=&from=&to= — 처음 열 때 전체(picker), 재검색 때도 같은
+                 응답을 받아 화면이 결과 영역([data-picker-results])만 갈아끼운다(definition-search-picker.js).
+
+  R20 — S8-6 검색 팝업과 같은 검색 줄 · 표(.n-lookup-*)로 바꿨다. 검색은 다른 검색 입력과 같이 이름만, 등록 시각 기간은 기본
+  최근 1 년(DateRange). 고른 행의 내용은 표 아래 전체 폭에 펼친다 — 이름만 보고 고르지 않게(사용자 요구 2026-11-16).
+
+  왜 패널을 전부 미리 그리는가 (DEC-B) — 고르면서 비교하는 흐름이 왕복마다 끊기지 않게. 정의서는 조직당 수십 개 규모다.
+  왜 잠긴 정의서도 상세를 그리는가 (DEC-C) — 막힌 이유만 알면 다음 판단을 못 한다. 사유 배너만 위에 얹는다.
+
+  행이 JS 에 넘기는 것 (data-*)
+    · data-definition-id   : 선택 시 hidden input 에 실릴 값 · 펼침 패널(data-picker-panel)과 짝
+    · data-definition-name : 하단 상태줄에 "고른 것" 을 적을 이름
+    · data-block-reason    : 잠긴 경우의 사유 — [할당] tooltip 과 상태줄이 같은 문자열을 쓴다
+-->
+<div th:fragment="picker" data-picker-root>
+    <!--/* 검색칸 + 조회 조건 창 — 두 모달 공용(R20). 목록 화면의 조회 띠와 같은 모양 */-->
+    <th:block th:replace="~{fragments/provisioning/definition-picker-filter :: band}"></th:block>
+    <div th:replace="~{:: results}"></div>
+</div>
+
+<div th:fragment="results" data-picker-results>
+    <div class="n-lookup-results n-picker-table-wrap">
+        <table class="n-table n-lookup-table n-picker-table">
+            <thead>
+            <tr><th>정의서</th><th>대상 보드</th><th>단계 구성</th><th class="center">상태</th></tr>
+            </thead>
+            <tbody>
+            <tr th:each="item : ${picker.items}" data-picker-row tabindex="0"
+                th:classappend="${item.blocked} ? 'n-lookup-row-disabled'"
+                th:attr="data-definition-id=${item.id},data-definition-name=${item.name},data-block-reason=${item.blockReason}">
+                <td><button type="button" class="n-lookup-pick" tabindex="-1" th:text="${item.name}">web-standard</button></td>
+                <td th:text="${item.option.definition.requiredBoardModelName} ?: '보드 무관'">MS74-HB0</td>
+                <td th:text="${#strings.listJoin(item.option.definition.processTypes.![displayName], ', ')}">펌웨어 업데이트, BIOS 설정</td>
+                <td class="center">
+                    <span th:if="${item.blocked}" class="n-badge n-badge-red">잠김</span>
+                    <span th:if="${!item.blocked and item.deprecated}" class="n-badge n-badge-yellow">사용 중단</span>
+                    <span th:if="${!item.blocked and !item.deprecated and item.unverified}" class="n-badge n-badge-orange">대조 전</span>
+                    <span th:if="${!item.blocked and !item.deprecated and !item.unverified}" class="n-badge n-badge-green">가능</span>
+                </td>
+            </tr>
+            <tr th:if="${picker.items.isEmpty()}">
+                <td colspan="4" class="n-lookup-empty"
+                    th:text="${picker.totalCount == 0} ? '할당할 수 있는 세팅 정의서가 없습니다.' : #{common.lookup.empty}">검색 결과가 없습니다.</td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <!--/* 고른 정의서의 내용 — 표 아래 전체 폭. 항목마다 미리 그려 두고 hidden 만 옮긴다. */-->
+    <div class="n-picker-detail" data-picker-detail>
+        <p class="n-detail-empty" data-picker-detail-empty>표에서 정의서를 고르면 내용이 여기에 펼쳐집니다.</p>
+        <div th:each="item : ${picker.items}" class="n-picker-detail-panel" hidden
+             th:attr="data-picker-panel=${item.id}">
+            <div class="n-picker-detail-title">고른 정의서: <b th:text="${item.name}">web-standard</b></div>
+
+            <!--/* 잠긴 사유는 라벨이 아니라 패널 머리에 둔다 — <select> 시절에는 옵션 라벨에 이어붙어
+                   길면 잘렸다. 자리를 주면 문장이 그대로 읽힌다. 문구는 AssignmentBlockKind 가 만든
+                   것으로, direct POST 를 409 로 거절하는 서버 가드의 메시지와 같은 문자열이다. */-->
+            <div th:if="${item.blocked}" class="n-alert n-alert-danger" role="alert">
+                <b>할당할 수 없습니다.</b>
+                <div class="n-block-gap-sm" th:text="${item.blockReason}">
+                    본 게스트 서버의 메인보드(MS74-HB0)와 정의서의 메인보드(MS03-CE0)가 호환되지 않습니다.</div>
+            </div>
+            <div th:if="${!item.blocked and item.unverified}" class="n-alert n-alert-warning" role="alert">
+                <b>하드웨어를 대조하지 못했습니다.</b>
+                <div class="n-section-hint n-block-gap-sm">
+                    본 게스트 서버의 하드웨어 수집이 끝난 뒤 일부 하드웨어가 불일치할 수 있으며, 이에 따라 프로비저닝 단계 일부가 미집행될 수 있습니다.</div>
+            </div>
+            <div th:if="${item.deprecated}" class="n-alert n-alert-warning" role="alert">
+                <b>사용 중단이 권고된 정의서입니다.</b>
+                <div class="n-section-hint n-block-gap-sm">
+                    할당은 가능하지만 대체할 정의서가 있는지 확인해야 합니다.
+                </div>
+            </div>
+
+            <!--/* 카드 렌더는 정의서 상세 화면(U2)과 같은 한 벌이다(DEC-A). 여기서 따로 그리면 단계 타입이
+                   늘 때마다 두 곳을 고쳐야 하고, 한쪽만 고치는 것이 드리프트의 시작이다. */-->
+            <th:block th:replace="~{fragments/provisioning/setting-process-cards :: processCards(${item.detail})}"></th:block>
+        </div>
+    </div>
+</div>
+</body>
+</html>

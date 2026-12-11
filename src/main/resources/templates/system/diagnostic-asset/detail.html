@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<!--
+  E1-I-2-b-2. 진단 자산 상세 페이지 (자원 액션).
+  ─────────────────────────────────────────────────────────
+  한 자산의 상태 상세와 그 자산에 대한 액션(교체·롤백·이력 조회)을 모은다. 전역 액션(봉인·보존)은 없다.
+
+  Model:
+    slot         : SystemAssetSlotResponse (단일 슬롯 — key / label / filename / category / layoutLabel /
+                    sizeDisplay / modifiedAt / statusLabel / badgeClass / replaceCadence / replaceable)
+    versions     : List<AssetVersionView> (교체 가능 슬롯의 버전 이력, 최신순 — 비교체는 빈 목록)
+    servingActive: boolean (교체·롤백 버튼 게이트 — requireServingRoot 서버 가드와 동일 SSOT)
+    flashMessage : String (교체·롤백 후 PRG flash — optional)
+
+  액션 (교체 가능 슬롯만):
+    · 교체 → POST /system/diagnostic-asset/{slot}/replace
+    · 롤백 → POST /system/diagnostic-asset/{slot}/versions/{versionId}/rollback
+-->
+<head>
+    <th:block th:replace="~{fragments/layout :: commonHead('진단 자산 상세')}"></th:block>
+</head>
+<body>
+<nav th:replace="~{fragments/layout :: navbar('system-asset')}"></nav>
+
+<div class="n-page-md">
+    <div class="n-page-header">
+        <div>
+            <h1 class="n-page-title" th:text="${slot.label}">커널</h1>
+            <span class="n-mono n-text-muted" th:text="${slot.filename}">vmlinuz-lts</span>
+        </div>
+        <div class="n-header-actions">
+            <a th:href="@{/system/asset}" class="n-back-link"><svg th:replace="~{fragments/icon :: icon('arrow-left')}"></svg>시스템 자산</a>
+        </div>
+    </div>
+
+    <!--/* PRG flash */-->
+    <div th:if="${flashMessage}" class="n-alert n-alert-success" th:text="${flashMessage}"></div>
+
+    <!--/* 자산 정보 */-->
+    <div class="n-card">
+        <div class="n-card-body">
+            <h2 class="n-card-title">자산 정보</h2>
+            <table class="n-detail-table">
+                <tbody>
+                <tr>
+                    <th>종류</th>
+                    <td><span class="n-badge n-badge-gray" th:text="${slot.category}"></span></td>
+                </tr>
+                <tr>
+                    <th>구성</th>
+                    <td th:text="${slot.layoutLabel}">단일 파일</td>
+                </tr>
+                <tr>
+                    <th>크기</th>
+                    <td th:text="${slot.sizeDisplay}">198.4 MB</td>
+                </tr>
+                <tr>
+                    <th>최종 수정</th>
+                    <td>
+                        <span th:if="${slot.modifiedAt != null}"
+                              th:text="${#temporals.format(slot.modifiedAt, 'yyyy-MM-dd HH:mm:ss')}"></span>
+                        <span th:if="${slot.modifiedAt == null}" class="n-text-muted">-</span>
+                    </td>
+                </tr>
+                <tr>
+                    <th>무결성</th>
+                    <td><span class="n-badge" th:classappend="${slot.badgeClass}" th:text="${slot.statusLabel}"></span></td>
+                </tr>
+                <tr>
+                    <th>교체 주기</th>
+                    <td th:text="${slot.replaceCadence}">Alpine 버전 업그레이드 시</td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!--/* 교체 가능 슬롯: 교체 폼 + 버전 이력 + 롤백 */-->
+    <th:block th:if="${slot.replaceable}">
+        <div class="n-card n-block-gap">
+            <div class="n-card-body">
+                <h2 class="n-card-title">자산 교체</h2>
+                <form method="post" enctype="multipart/form-data"
+                      th:action="@{/system/diagnostic-asset/{k}/replace(k=${slot.key})}">
+                    <input type="file" name="file" required class="n-input">
+                    <div class="n-form-actions">
+                        <span class="n-btn-tooltip-wrap"
+                              th:attr="data-tooltip=${!servingActive} ? '서빙이 비활성이라 교체할 수 없습니다.' : null">
+                        <button type="submit" class="n-btn n-btn-primary" th:disabled="${!servingActive}">교체</button>
+                        </span>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <div class="n-card n-block-gap">
+            <div class="n-card-body">
+                <h2 class="n-card-title">버전 이력 <span th:text="'(' + ${#lists.size(versions)} + ')'">(0)</span></h2>
+                <p th:if="${#lists.isEmpty(versions)}" class="n-empty">보존된 이전 버전이 없습니다.</p>
+                <!--/* R21-1 — 되돌리기를 막는 사유는 모든 행에 같으므로 표 위에 한 번만 말한다(7절 표기 3). */-->
+                <p th:if="${!servingActive and !#lists.isEmpty(versions)}" class="n-hint">서빙이 비활성이라 되돌릴 수 없습니다.</p>
+                <div class="n-table-scroll" th:unless="${#lists.isEmpty(versions)}">
+                    <table class="n-table">
+                            <thead>
+                            <tr>
+                                <th>아카이브 시각</th>
+                                <th>크기</th>
+                                <th>해시</th>
+                                <th></th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            <tr th:each="v : ${versions}">
+                                <td th:text="${v.archivedAt}">2026-07-25 00:00:00</td>
+                                <td th:text="${v.sizeDisplay}">198.4 MB</td>
+                                <td><code class="n-mono" th:text="${v.shortSha}">abcdef012345</code></td>
+                                <td>
+                                    <form method="post"
+                                          th:action="@{/system/diagnostic-asset/{k}/versions/{id}/rollback(k=${slot.key}, id=${v.versionId})}">
+                                        <button type="submit" class="n-btn n-btn-sm n-btn-outline-warning"
+                                                th:disabled="${!servingActive}">되돌리기</button>
+                                    </form>
+                                </td>
+                            </tr>
+                            </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </th:block>
+
+    <!--/* 비교체 슬롯(apkovl · repo): 읽기전용 안내 */-->
+    <div th:unless="${slot.replaceable}" class="n-alert n-alert-info n-block-gap">
+        빌드 스크립트로 관리하는 자산이라 이 화면에서 교체하거나 되돌릴 수 없습니다.
+        무결성 기준을 다시 잡으려면 <a th:href="@{/system/asset/settings}">운영 설정</a>에서 봉인해야 합니다.
+    </div>
+</div>
+</body>
+</html>

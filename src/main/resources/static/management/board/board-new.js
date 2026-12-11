@@ -1,11 +1,11 @@
 /**
- * MK2 WAVE 1 — BoardModel 신규 등록 폼의 XHR 제출 + nudge modal 연결.
+ * MK2 WAVE 1 — BoardModel 신규 등록 폼의 XHR 제출.
  *
  * 흐름:
  *  - submit → fetch POST /management/board (Accept: application/json)
  *  - 200 + { redirect } → 그 URL 로 navigate
- *  - 400 + ApiErrorResponse + fieldErrors → FormError.renderResponse 로 inline 메시지
- *  - 409 + { code: NUDGE_REQUIRED, nudgeId, conflicts } → NudgeModal.handle
+ *  - 400 · 409 + ApiErrorResponse → FormError.renderResponse 로 inline 메시지
+ *    (HF26 — 같은 (제조사, 모델명) 이 있으면 409 가 모델명 칸에 "복구 · Deprecated 해제" 안내를 싣는다. 중복 확인 창은 없앴다)
  */
 (function () {
     'use strict';
@@ -16,19 +16,8 @@
         if (!form) return;
 
         const banner = form.querySelector('.n-form-banner');
-
-        function showBanner(msg) {
-            if (!banner) {
-                console.error(TAG, msg);
-                return;
-            }
-            banner.hidden = false;
-            banner.textContent = msg;
-        }
-
-        function hideBanner() {
-            if (banner) banner.hidden = true;
-        }
+        const showBanner = msg => UiUtil.showBanner(banner, msg);
+        const hideBanner = () => UiUtil.hideBanner(banner);
 
         form.addEventListener('submit', evt => {
             evt.preventDefault();
@@ -54,25 +43,15 @@
                         window.location.href = (body && body.redirect) || '/management/board';
                         return;
                     }
-                    if (status === 409 && body && body.code === 'NUDGE_REQUIRED' && body.nudgeId) {
-                        window.NudgeModal.handle(body, {
-                            baseUrl: '/management/board/nudge',
-                            listUrl: '/management/board',
-                            toastKey: 'board.toast',
-                            onError: showBanner,
-                            afterCancel: () => showBanner('등록을 취소했습니다.')
-                        });
-                        return;
-                    }
                     if (body && window.FormError) {
                         window.FormError.renderResponse(body, {root: form});
                         return;
                     }
-                    showBanner((body && body.message) || ('HTTP ' + status));
+                    showBanner((body && body.message) || '요청을 처리하지 못했습니다. 다시 시도해야 합니다.');
                 })
                 .catch(err => {
                     console.error(TAG, err);
-                    showBanner(err.message || '요청 처리 중 오류가 발생했습니다.');
+                    showBanner('요청을 처리하지 못했습니다. 다시 시도해야 합니다.');
                 });
         });
     });

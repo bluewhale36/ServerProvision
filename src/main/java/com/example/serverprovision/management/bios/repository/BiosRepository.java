@@ -2,6 +2,7 @@ package com.example.serverprovision.management.bios.repository;
 
 import com.example.serverprovision.management.bios.entity.BoardBIOS;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 import java.time.Instant;
@@ -26,17 +27,35 @@ public interface BiosRepository extends JpaRepository<BoardBIOS, Long> {
 	 */
 	Optional<BoardBIOS> findByIdAndBoardModel_Id(Long id, Long boardModelId);
 
-	// ---- 목록 (Miller C2) --------------------------------------------
+	// ---- 목록 · 순위 (Miller C2 · E2-1-a) ------------------------------
 
 	/**
-	 * 특정 보드의 활성(미삭제) BIOS 를 버전 내림차순으로. 기본 목록 보기에 사용.
+	 * 특정 보드의 활성(미삭제) BIOS 를 버전 순위 오름차순(1 = 최신)으로 — 목록 · 정의서 폼 select ·
+	 * resolve(E2-1-b) 가 공유하는 "운영자가 정한 순서" 소비 질의. 문자열 정렬 대체(E2-1-a).
 	 */
-	List<BoardBIOS> findAllByBoardModel_IdAndIsDeletedFalseOrderByVersionDesc(Long boardModelId);
+	List<BoardBIOS> findAllByBoardModel_IdAndIsDeletedFalseOrderByVersionRankAsc(Long boardModelId);
 
 	/**
-	 * 특정 보드의 전체 BIOS (삭제 포함) 버전 내림차순. 휴지통 보기용.
+	 * 특정 보드의 전체 BIOS (삭제 포함) 순위 오름차순 — 재정렬 재번호와 휴지통 겸용 보기용.
 	 */
-	List<BoardBIOS> findAllByBoardModel_IdOrderByVersionDesc(Long boardModelId);
+	List<BoardBIOS> findAllByBoardModel_IdOrderByVersionRankAsc(Long boardModelId);
+
+	/**
+	 * 순서 무관 소비(cascade · 집계 · 경고 anyMatch)용 — 이름에 순서 어휘를 두지 않는다.
+	 * 옛 {@code …OrderByVersionDesc} 는 정렬을 보장한다는 거짓 이름이 되어 제거했다(E2-1-a).
+	 */
+	List<BoardBIOS> findAllByBoardModel_IdAndIsDeletedFalse(Long boardModelId);
+
+	/** 순서 무관 · 삭제 포함 — cascade 대상 수집용. */
+	List<BoardBIOS> findAllByBoardModel_Id(Long boardModelId);
+
+	/**
+	 * 신규 등록 선행 shift(E2-1-a) — 보드의 전 행 순위를 +1 해 1위 자리를 비운다(신규 = 최신 기본).
+	 * bulk 갱신이라 영속성 컨텍스트를 거치지 않으므로 flush · clear 를 함께 건다.
+	 */
+	@Modifying(flushAutomatically = true, clearAutomatically = true)
+	@Query("update BoardBIOS b set b.versionRank = b.versionRank + 1 where b.boardModel.id = :boardModelId")
+	int shiftAllVersionRanks(@org.springframework.data.repository.query.Param("boardModelId") Long boardModelId);
 
 	/**
 	 * S5-2-3 — 특정 보드의 soft-deleted BIOS. Board restore cascade=true 시 일괄 복구 대상.
@@ -88,26 +107,25 @@ public interface BiosRepository extends JpaRepository<BoardBIOS, Long> {
 	Optional<BoardBIOS> findFirstByBoardModel_IdAndVersion(Long boardModelId, String version);
 
 	/**
-	 * MK2 WAVE 2 — 단계 A intent nudge 후보 수집 (soft-deleted).
+	 * 업로드 전 중복 확인 창 후보 — 같은 (메인보드, 버전)의 휴지통 행(HF30-2 부터 창 후보는 휴지통뿐).
 	 */
 	List<BoardBIOS> findAllByBoardModel_IdAndVersionAndIsDeletedTrue(Long boardModelId, String version);
 
 	/**
-	 * MK2 WAVE 2 — 단계 A intent nudge 후보 수집 (Deprecated 활성).
+	 * 같은 (메인보드, 버전)의 살아 있는 행(활성 · Deprecated) — 등록 충돌 안내가 상태를 고르려고 모두 읽는다(HF30-2).
 	 */
-	List<BoardBIOS> findAllByBoardModel_IdAndVersionAndIsDeprecatedTrueAndIsDeletedFalse(Long boardModelId, String version);
+	List<BoardBIOS> findAllByBoardModel_IdAndVersionAndIsDeletedFalse(Long boardModelId, String version);
 
 	// ---- MK2 (단계 B · 해시 충돌 후보) --------------------------------
 
 	/**
-	 * MK2 — 단계 B. 해시가 같은 SoftDeleted 또는 Deprecated 자원 후보 (보드 scope).
-	 * ACTIVE 자원의 해시 일치는 동일 (board, version) 활성 거절 흐름과 별개로 본 슬라이스에서는 conflict
-	 * 후보에서 제외 — 사용자 결정 의미가 없다 (운영 정책).
+	 * 업로드 뒤 중복 확인 창 후보 — 내용(해시)이 같은 휴지통 자원 (보드 scope). HF30-2 부터 Deprecated 는 후보가 아니다 —
+	 * 버전이 다르면 활성 자원과 같은 내용이 허용되듯 Deprecated 와도 공존한다.
 	 */
 	@Query(
 			"select b from BoardBIOS b where b.boardModel.id = :boardModelId "
 					+ "and b.manifestHash = :manifestHash "
-					+ "and (b.isDeleted = true or b.isDeprecated = true)"
+					+ "and b.isDeleted = true"
 	)
 	List<BoardBIOS> findHashConflictCandidates(
 			@org.springframework.data.repository.query.Param("boardModelId") Long boardModelId,

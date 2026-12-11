@@ -5,33 +5,8 @@
    상세 다형 카드에 필요한 최소 클래스만 보강한다.
    ============================================================ */
 
-/* ---- 공통 : 목록 행 클릭 / 모노 / muted ------------------- */
-.n-row-clickable {
-    cursor: pointer;
-}
-
-.n-row-clickable:hover td {
-    background: var(--n-bg-hover, #f5f5f4);
-}
-
-.n-row-link {
-    font-weight: 600;
-    color: var(--n-text);
-    text-decoration: none;
-}
-
-.n-row-link:hover {
-    text-decoration: underline;
-}
-
-.n-mono {
-    font-family: 'Courier New', monospace;
-    font-size: 12px;
-}
-
-.n-muted {
-    color: var(--n-text-muted);
-}
+/* .n-row-link · .n-muted 는 style.css 로(S17-2), .n-row-clickable 은 table-list.css 로 올렸다(S17-3 —
+   diagnostic-asset.css 와 중복 정의). */
 
 /* 배지를 여러 개 나열하는 셀/필드 공통 래퍼 */
 .n-badge-list {
@@ -43,28 +18,10 @@
 
 /* 패키지명 등 코드성 배지 */
 .n-badge-mono {
-    font-family: 'Courier New', monospace;
+    font-family: var(--n-font-mono);
 }
 
-/* ---- 상세 : 섹션 / 다형 단계 카드 -------------------------- */
-.n-detail-section {
-    margin-top: 28px;
-}
-
-.n-detail-section > .n-section-title {
-    font-size: 14px;
-    font-weight: 600;
-    margin-bottom: 10px;
-    color: var(--n-text);
-}
-
-.n-detail-empty {
-    color: var(--n-text-muted);
-    font-size: 13px;
-    margin: 0;
-    padding: 4px 0;
-}
-
+/* ---- 상세 : 다형 단계 카드 (.n-detail-section · .n-detail-empty 는 style.css §13) ---- */
 .n-card-body > .n-detail-table:last-child {
     margin-bottom: 0;
 }
@@ -106,9 +63,35 @@
     margin-bottom: 6px;
 }
 
-/* 단계 카드 summary — 제목이 flex:1 이므로 제거 버튼은 자연히 우측 정렬 */
-.n-step-card > .n-accordion-head .n-btn {
+/* 단계 카드 summary — 제목이 flex:1 이므로 제거 버튼(사유 tooltip 래퍼째, HF34)은 자연히 우측 정렬 */
+.n-step-card > .n-accordion-head > .n-btn-tooltip-wrap {
     flex-shrink: 0;
+}
+
+/* HF34 — 제거 차단 사유(버튼 곁 글자). 머리 한 줄의 가운데 정렬을 흐트리지 않게 힌트의 위아래 여백을 지운다. */
+.n-step-card > .n-accordion-head > .n-hint {
+    margin: 0;
+}
+
+/* HF34 — 머리 첫 줄의 [단계 제거] tooltip 이 카드 위로 열린다. 아코디언 공용 규칙의 overflow: hidden 이 그 상자를 잘라
+   단계 카드만 풀고, 잘라내기가 하던 일(배경을 칠하는 직계 자식 둘, 머리와 본문을 둥근 모서리 안에 두기)은 두 자식의
+   모서리 반경이 맡는다. 반경은 inherit 로 받지 못한다(브라우저가 summary 를 details 의 slot 에 넣어 그 slot 의 0 을
+   물려받음). 카드 반경에서 테두리 1px 을 뺀 값을 직접 준다. */
+.n-step-card {
+    overflow: visible;
+}
+
+.n-step-card > .n-accordion-head {
+    border-radius: calc(var(--n-radius-lg) - 1px);
+}
+
+.n-step-card[open] > .n-accordion-head {
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+}
+
+.n-step-card > .n-accordion-body {
+    border-radius: 0 0 calc(var(--n-radius-lg) - 1px) calc(var(--n-radius-lg) - 1px);
 }
 
 .n-step-title {
@@ -126,7 +109,7 @@
     text-align: center;
     padding: 28px 16px;
     color: var(--n-text-sec);
-    font-size: 13px;
+    font-size: 14px;
 }
 
 .n-step-guide-title {
@@ -147,13 +130,8 @@
 }
 
 /* n-row 안에서 입력 필드와 나란히 놓이는 체크박스 — 바닥선 정렬 */
-.n-checkbox-bottom {
-    display: flex;
-    align-items: flex-end;
-    padding-bottom: 4px;
-}
 
-/* 입력 + 체크박스 짝 (root 비밀번호 행 등) — 기본 n-row 보다 좁은 하단 여백 */
+/* 한 항목(n-form-group) 안에서 나란한 칸. 항목의 30px 가 아래 간격을 맡으므로 줄 자체의 여백은 없다 */
 .n-row.n-row-tight {
     margin-bottom: 0;
 }
@@ -171,18 +149,16 @@
 }
 
 .n-pane-title {
-    font-size: 11px;
-    font-weight: 600;
-    color: var(--n-text-muted);
-    letter-spacing: 0.7px;
-    text-transform: uppercase;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--n-text-sec);
     margin-bottom: 14px;
 }
 
-/* 패키지 그룹 체크박스 패널 */
+/* 체크박스 패널 (BIOS 세팅 템플릿) */
 .n-check-panel {
     border: 1px solid var(--n-border);
-    border-radius: 6px;
+    border-radius: var(--n-radius-lg);
     background: var(--n-surface);
     padding: 10px 12px;
     display: flex;
@@ -195,28 +171,33 @@
     padding: 3px 2px;
 }
 
+/* 나란한 두 판(설치 환경 · 추가 패키지 그룹)은 같은 높이로 늘어나고, 판 아래 여백은 감싼 n-form-group 이 맡는다 */
+.n-row > .n-card {
+    margin-bottom: 0;
+}
+
+/* 나란한 판의 머리 높이를 맞춘다. 한쪽에만 작은 버튼(전체 선택)이 서도 두 목록이 같은 줄에서 시작한다.
+   50 = 머리 위아래 여백 20 + 작은 버튼 29 + 아래 선 1 */
+.n-row > .n-card > .n-card-head {
+    min-height: 50px;
+}
+
 /* ---- 폼 인라인 테이블 (파티션/사용자/서비스) ---------------- */
 /* n-tbl-list(고정 레이아웃) 셀 안에서는 축소된 입력 크기를 쓴다 */
 .n-tbl-list .n-input,
 .n-tbl-list .n-select {
-    font-size: 13px;
+    font-size: 14px;
     padding: 4px 8px;
 }
 
 /* colgroup 폭 지정 (인라인 스타일 금지 — 클래스로 표현) */
 .n-col-8  { width: 8%; }
 .n-col-10 { width: 10%; }
-.n-col-11 { width: 11%; }
 .n-col-12 { width: 12%; }
-.n-col-13 { width: 13%; }
-.n-col-14 { width: 14%; }
-.n-col-15 { width: 15%; }
 .n-col-18 { width: 18%; }
-.n-col-22 { width: 22%; }
 .n-col-30 { width: 30%; }
-.n-col-36 { width: 36%; }
-.n-col-55 { width: 55%; }
-
+.n-col-24 { width: 24%; }
+.n-col-4 { width: 4%; }
 /* ---- 동적 선택지 필터 -------------------------------------- */
 /* 선택 불가 option / 패키지 그룹 행 숨김 (JS 가 토글) */
 .unavailable {
@@ -229,6 +210,15 @@
    (보드 자동 감지로 잠긴 BIOS/BMC select 의 차단 사유 tooltip 에 사용) */
 .n-btn-tooltip-wrap.n-tooltip-block {
     display: block;
+}
+
+/* R21-1 — 터치 기기에서 사유가 select 아래 글자로 설 때(style.css 의 막힌 사유 터치 절)도 select 가 폭을 다 쓰게 한다.
+   그 규칙이 (0,3,0) 이라 같은 깊이로 쓴다(이 시트가 뒤에 실려 이긴다). 마우스 기기는 말풍선이라 위 block 그대로다. */
+@media (hover: none), (pointer: coarse) {
+    .n-btn-tooltip-wrap.n-tooltip-block[data-tooltip] {
+        display: flex;
+        align-items: stretch;
+    }
 }
 
 /* deprecated 자원 뱃지(U2-3 lifecycle) — 라벨 아래 줄에 렌더되므로 select 와의 상하 간격 확보 */
@@ -245,18 +235,275 @@
 }
 
 /* BASIC_SETTING 템플릿 뱃지 링크(U2-2-3) — 뱃지 시각 유지 + 클릭 affordance */
+/* 서비스 지시처럼 (이름 + 배지) 를 한 묶음으로 나열하는 목록은 묶음 사이를 묶음 안보다 넓힌다. 6px 이면 앞 묶음의 배지와
+   다음 묶음의 이름이 붙어 어느 배지가 어느 이름 것인지 읽기 어려웠다(E4-1-b-7 CP6 검수). */
+.n-badge-list:has(> span > code) {
+    column-gap: 16px;
+}
+
 .n-badge-list a.n-badge { text-decoration: none; }
 .n-badge-list a.n-badge:hover { text-decoration: underline; }
 
 /* 펌웨어 부재 경고 힌트(U2-2-3) — deprecated 뱃지와 같은 노란 팔레트로 강조(사용자 지시).
    select 아래 한 줄 배너 형태: 배경+테두리로 n-hint 보다 시인성을 높인다. */
-.n-hint-warn {
+.n-hint-warn-panel {
     display: block;
     margin-top: 6px;
     padding: 6px 10px;
-    border-radius: 6px;
+    border-radius: var(--n-radius-lg);
     background: var(--n-yellow-bg);
     color: var(--n-yellow);
     border: 1px solid var(--n-yellow);
     font-weight: 600;
+}
+
+/* 패널형 힌트는 앞에 다른 힌트가 있어도 자기 위 여백을 지킨다. 전역의 '.n-hint + .n-hint'(위 여백 -2px)는 한 설명이 여러 줄로
+   갈린 경우를 위한 것인데, 앞 힌트가 숨어 있어도 걸려 패널이 선택 칸의 아래 테두리에 포개졌다(S25-1 CP5 D-5). */
+.n-hint + .n-hint-warn-panel {
+    margin-top: 6px;
+}
+
+/* ---- 디스크 묶음 행의 복합 셀 (U4-1-1) — 용량 = 방식 + 값 + 단위, 개수 = 값 + 방식 ---- */
+.n-tbl-list .n-cell-pair {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+}
+.n-tbl-list .n-cell-pair > .n-input,
+.n-tbl-list .n-cell-pair > .n-select {
+    min-width: 0;
+    flex: 1 1 0;
+}
+
+/* ---- CP7 검수 개정 (U4-1-1 v2) ---- */
+/* 라벨 + 도움 표식을 한 묶음으로 — .n-group-head 의 space-between 에서 왼쪽에 함께 남는다 */
+.n-label-with-help {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+/* ⓘ 도움 표식 — 채운 원 안의 물음표(기호로 읽히게), hover 상자는 전역 .n-tooltip 규칙 */
+.n-help-mark {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    background: var(--n-text-sec);
+    color: var(--n-on-accent);
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1;
+    cursor: help;
+    user-select: none;
+}
+.n-help-mark:hover,
+.n-help-mark:focus-visible {
+    background: var(--n-text);
+    outline: none;
+}
+/* 라벨 옆 표식의 tooltip 은 왼쪽 정렬로 열어 왼쪽 여백 안에서 펼쳐진다 */
+.n-label-with-help .n-tooltip[data-tooltip]:hover::after,
+.n-label-with-help .n-tooltip[data-tooltip]:focus-within::after {
+    left: 0;
+    transform: none;
+    text-align: left;
+    max-width: min(420px, 80vw);
+}
+/* 표 맨 오른쪽 열(묶음 표 '역할' 헤더)의 표식은 오른쪽 정렬 — 전역 data-tooltip-align="right" 변형을 위 규칙과 겹쳐 써
+   명시도를 넘긴다(같은 명시도면 적재 순서로 위 왼쪽 정렬이 이긴다). CP5 F-1. */
+.n-label-with-help .n-tooltip[data-tooltip-align="right"][data-tooltip]:hover::after,
+.n-label-with-help .n-tooltip[data-tooltip-align="right"][data-tooltip]:focus-within::after {
+    left: auto;
+    right: 0;
+    transform: none;
+}
+/* 용량 셀 — 방식 select 한 줄, '지정' 이면 그 아래 줄에 값 + 단위(열 폭을 넓히지 않는다) */
+.n-tbl-list .n-cell-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.n-tbl-list .n-cell-stack > .n-select { width: 100%; }
+.n-tbl-list .dgCapacityValue > .dgCapacitySize { flex: 1 1 48px; }
+.n-tbl-list .dgCapacityValue > .dgCapacityUnit { flex: 0 0 58px; }
+.n-tbl-list .n-cell-pair > .dgCountMode { flex: 0 0 78px; }
+/* U4-1-2 — 볼륨 우선순위 표(핸들 4 · 순위 8 · 종류 24 · 전송 24 · 용량 순서 30 · 삭제 10) */
+/* U4-1-3 — OS 설치 카드의 대상 볼륨 안내(두 줄) */
+.n-os-volume-target { margin: 4px 0 10px; }
+.n-os-volume-target > .n-hint + .n-hint { margin-top: 2px; }
+.n-hint.is-danger { color: var(--n-red); } /* OS 영역 힌트 · 도달 불가 안내 공용 — 스코프를 풀어 rcUnreachableHint 도 붉게(CP6 검수) */
+/* 순위 열 — 행 순서가 곧 우선순위라는 규칙을 숫자로 드러낸다(폼 · 상세 공용) */
+.n-rank {
+    display: inline-block;
+    min-width: 22px;
+    padding: 0 6px;
+    border-radius: var(--n-radius);
+    background: var(--n-bg);
+    color: var(--n-text);
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 22px;
+    text-align: center;
+}
+/* 순서 핸들 — 맨 앞 열, 끌어서 행 이동. 드래그 중 행은 흐리게, 놓일 자리는 위쪽 선으로 */
+.n-tbl-list .dgHandle {
+    display: inline-block;
+    color: var(--n-text-sec);
+    cursor: grab;
+    user-select: none;
+    font-size: 15px;
+    line-height: 1;
+}
+/* 표시 클래스는 공용 모듈(global/row-drag.js)이 붙이는 이름 — 화면마다 스타일만 다르다(E2-1-a 공통화). */
+/* 도달 불가 묶음 행(CP6 검수) — 앞 묶음에 완전 포섭된 행. 저장 시 400 인 오류 계열이라 붉은 배경 */
+#rcDiskGroupTable tr.is-unreachable > td { background: var(--n-red-bg); }
+.n-tbl-list tr.rd-dragging { opacity: 0.45; }
+.n-tbl-list tr.rd-drop-before > td { box-shadow: inset 0 2px 0 var(--n-blue); }
+.n-tbl-list tr.rd-drop-after > td { box-shadow: inset 0 -2px 0 var(--n-blue); }
+
+/* E3.5-6 — VD 파라미터 서브 행(접이식). 8축을 2열로, 600px 이하 1열 */
+#rcDiskGroupTable tr.dgVdRow > td { background: var(--n-bg); }
+/* 마지막 동작 칸(⚙, 삭제)은 8% 라 1024 폭에서 52px 다. 작은 버튼이 13px 가 된 뒤 2px 넘쳐(S22-4 overflow-scan) 칸 여백만 줄인다. */
+#rcDiskGroupTable tbody td:last-child { padding-left: 4px; padding-right: 4px; }
+.n-vd-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px 24px;
+    padding: 10px 12px;
+}
+.n-vd-grid label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 13.5px;
+    color: var(--n-text-sec);
+}
+.n-vd-grid .n-select { max-width: 260px; }
+.dgVdBadge {
+    margin-left: 4px;
+    padding: 0 6px;
+    border-radius: var(--n-radius);
+    background: var(--n-blue);
+    color: var(--n-on-accent);
+    font-size: 11px;
+}
+@media (max-width: 640px) {
+    .n-vd-grid { grid-template-columns: 1fr; }
+}
+
+/* ---- 목록 : 정의서 표의 열 폭 (S8-1 CP7) ---------------------
+   자동 레이아웃이면 그 쪽에 담긴 내용에 맞춰 열 폭을 다시 계산하므로, 필터 · 쪽을 바꿀 때마다 열이 흔들린다.
+   고정 레이아웃으로 폭을 정해 둔다(서버 목록 .n-table-servers 와 같은 방식). 정의서 명칭이 남는 폭을 모두 갖고,
+   값이 짧은 열(번호 · 활성 · 사용 중단 · 생성 일시)은 한 줄에 들어가는 만큼만 둔다. */
+.n-table-settings {
+    table-layout: fixed;
+    width: 100%;
+}
+
+.n-table-settings th:nth-child(1) { width: 56px; }
+.n-table-settings th:nth-child(3) { width: 64px; }
+.n-table-settings th:nth-child(4) { width: 112px; }
+.n-table-settings th:nth-child(5) { width: 30%; }
+.n-table-settings th:nth-child(6) { width: 176px; }   /* "2026-09-23 15:05" 약 134px + 셀 좌우 여백 28px + 여유 */
+
+.n-table-settings th:nth-child(1),
+.n-table-settings th:nth-child(3),
+.n-table-settings th:nth-child(4),
+.n-table-settings th:nth-child(6),
+.n-table-settings td:nth-child(1),
+.n-table-settings td:nth-child(3),
+.n-table-settings td:nth-child(4),
+.n-table-settings td:nth-child(6) {
+    white-space: nowrap;
+}
+
+/* 이름은 공백에서 접는다 — 끊을 자리가 없는 긴 이름만 글자 단위로(DESIGN §5 표 · 셀 값 처리) */
+.n-table-settings td:nth-child(2) {
+    overflow-wrap: anywhere;
+}
+
+/* E4-1-b-2 — OS 설치 카드의 ISO 고르기(Miller 2 열). 관리 화면용 뷰포트 높이 고정을 풀고 폼 안 자리의 치수만 덮는다
+   (DESIGN.md Miller 절: 화면 CSS 는 자리의 치수만). 목록 열은 파일 이름이 잘리지 않게 넓힌다. */
+.n-miller[data-iso-miller] {
+    height: auto;
+    min-height: 0;
+    max-height: none;
+}
+
+.n-miller[data-iso-miller] .n-miller-col-names {
+    width: 320px;
+}
+
+.n-miller[data-iso-miller] .n-miller-col-detail {
+    min-height: 240px;
+}
+
+.n-miller[data-iso-miller] .n-miller-empty {
+    height: auto;
+    padding: 48px 0;
+}
+
+/* 편집 표(고정 레이아웃)는 휴대폰 폭에서 칸이 버튼보다 좁아져 [삭제] 가 판 밖으로 나가고 머리 글자가 세로로 쌓였다(E4-1-b-7 CP5 O-4).
+   표를 감싸개(.n-table-scroll, DESIGN.md 4절)에 넣고 이 폭에서만 최소 폭을 주어 찌그러지는 대신 감싸개 안에서 가로로 민다. */
+@media (max-width: 640px) {
+    /* 8% 열(순위 · 순서 · Grow)이 머리 글자를 한 줄에 담는 폭(640 의 8% = 51px)과, 그 폭에서 머리 칸을 접지 않는다(CP5 재검증 F-R2). */
+    .n-table-scroll > .n-tbl-list {
+        min-width: 640px;
+    }
+
+    .n-table-scroll > .n-tbl-list thead th {
+        white-space: nowrap;
+        padding-left: 6px;
+        padding-right: 6px;
+    }
+
+    /* 단계 카드 머리: 제목 · 잠금 사유 · [단계 제거] 가 한 줄에 들지 않아 사유가 제목을 한 글자씩 쌓고 버튼을 판 밖으로 밀었다
+       (HF34 잠금 + E4-1-b-7 OS 설치 잠금, CP5 재검증 F-R1). 사유를 다음 줄 전체 폭으로 내린다. */
+    .n-step-card > .n-accordion-head {
+        flex-wrap: wrap;
+    }
+
+    .n-step-card > .n-accordion-head > .n-step-title {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+
+    .n-step-card > .n-accordion-head > [data-step-remove-reason] {
+        order: 1;
+        flex-basis: 100%;
+    }
+}
+
+/* E4-1-b-7 — 정의서 상세의 스크립트 원문. 자동 배치 표는 칸을 원문 폭만큼 늘려 판 밖으로 밀었다(CP5 F-3). 원문 칸이 든 표만
+   고정 배치로 두면(상세 표 클래스의 정의는 global/style.css 한 곳에 두므로 칸으로 고른다) 머리 칸은 다른 상세 표와 같은 180px 로 서고(값 칸에 폭을 몰면 머리 칸 열이 줄어 다른 표와 세로선이 어긋났다),
+   값 칸은 남는 폭에 묶여 원문이 블록 안에서 가로로 스크롤된다. 줄 번호는 줄마다 카운터로 붙이고 복사에 섞이지 않게 한다. */
+table:has(td.n-cell-code) {
+    table-layout: fixed;
+}
+
+/* 원문을 펼치면 행이 길어져 가운데 정렬된 머리 칸이 아래로 밀려 보이지 않았다. 이 행의 머리 칸만 위에 붙인다. */
+tr:has(> td.n-cell-code) > th {
+    vertical-align: top;
+}
+
+.n-code-lines {
+    counter-reset: code-line;
+}
+
+.n-code-lines > span {
+    display: block;
+}
+
+.n-code-lines > span::before {
+    counter-increment: code-line;
+    content: counter(code-line);
+    display: inline-block;
+    width: 3em;
+    margin-right: 12px;
+    text-align: right;
+    color: var(--n-text-muted);
+    user-select: none;
 }

@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<!--
+  E1-I-3-b → R16. PXE 인프라(dnsmasq) 임대 목록 (조회 전용).
+  ─────────────────────────────────────────────────────────
+  통합 시스템 자산 대시보드의 DHCP 영역 헤더는 서비스 상태 · 모드 · 활성 임대 건수만 요약한다. 개별 임대 명세
+  (IP · MAC · 만료 · 상태)는 이 페이지에서 본다. proxyDHCP 모드는 IP 를 배정하지 않으므로 임대 표 대신 안내를 낸다.
+
+  Model:
+    overview : PxeInfraOverviewResponse
+                 · configured    : boolean (dnsmasq 관측 설정 존재 — false 면 미구성 안내)
+                 · dhcpModeLabel : String  (자체 DHCP · proxyDHCP · 저장 전 null)
+                 · proxyMode     : boolean (true 면 임대 없음 안내)
+                 · activeCount   : int (현재 활성 · 미만료 임대 수)
+                 · totalCount    : int (파싱된 전체 임대 줄 수)
+                 · leases        : List<DhcpLeaseView> (ip / mac / ends / state / stateBadgeClass) — 활성 우선 · 만료 내림차순
+
+  만료 시각은 KST 표기다(dnsmasq 임대 파일은 epoch 초를 기록한다).
+-->
+<head>
+    <th:block th:replace="~{fragments/layout :: commonHead('proxy DHCP 임대')}"></th:block>
+</head>
+<body>
+<nav th:replace="~{fragments/layout :: navbar('pxe-infra')}"></nav>
+
+<div class="n-page">
+    <div class="n-page-header">
+        <h1 class="n-page-title">proxy DHCP 임대 (dnsmasq)</h1>
+        <div class="n-header-actions">
+            <a th:href="@{/system/asset}" class="n-back-link"><svg th:replace="~{fragments/icon :: icon('arrow-left')}"></svg>시스템 자산</a>
+            <a th:href="@{/system/pxe-infra/network}" class="n-btn n-btn-secondary n-btn-sm">네트워크 설정</a>
+        </div>
+    </div>
+
+    <!--/* 미구성: 관측 설정(pxe.dnsmasq.fragment-path)이 없으면 임대 표 대신 안내 */-->
+    <div th:unless="${overview.configured}" class="n-card">
+        <div class="n-empty">
+            <div class="n-empty-title">dnsmasq 구성 파일 경로가 설정되지 않아 임대 목록을 표시할 수 없습니다.</div>
+        </div>
+    </div>
+
+    <th:block th:if="${overview.configured}">
+        <!--/* proxyDHCP: 이 서버는 IP 를 배정하지 않으므로 임대가 없다 */-->
+        <div th:if="${overview.proxyMode}" class="n-card">
+            <div class="n-empty">
+                <div class="n-empty-title">proxy DHCP 모드: 이 서버는 임대를 만들지 않습니다.</div>
+                <div class="n-empty-desc">게스트 주소는 게스트 서버 목록에서 확인할 수 있습니다.</div>
+            </div>
+        </div>
+
+        <th:block th:unless="${overview.proxyMode}">
+            <div class="n-hint">
+                <span class="n-badge n-badge-gray" th:if="${overview.dhcpModeLabel != null}" th:text="${overview.dhcpModeLabel}">자체 DHCP</span>
+                <span class="n-badge n-badge-green" th:text="'활성 ' + ${overview.activeCount} + '건'"></span>
+                <span class="n-badge n-badge-gray" th:text="'전체 ' + ${overview.totalCount} + '건'"></span>
+            </div>
+
+            <div class="n-card">
+            <table class="n-table">
+                <thead>
+                <tr>
+                    <th>IP 주소</th>
+                    <th>MAC 주소</th>
+                    <th>만료(KST)</th>
+                    <th>상태</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:if="${overview.leases.isEmpty()}">
+                    <td class="n-text-muted" colspan="4">기록된 임대가 없습니다.</td>
+                </tr>
+                <tr th:each="lease : ${overview.leases}">
+                    <td th:text="${lease.ip}"></td>
+                    <td th:text="${lease.mac}"></td>
+                    <td th:text="${lease.ends}"></td>
+                    <td><span class="n-badge" th:classappend="${lease.stateBadgeClass}" th:text="${lease.state}"></span></td>
+                </tr>
+                </tbody>
+            </table>
+            </div>
+        </th:block>
+    </th:block>
+</div>
+</body>
+</html>

@@ -1,0 +1,984 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>S25-5-1 : BIOS 자료 수집의 시작과 굽기</title>
+<style>
+  :root {
+    --bg:#f6f8fa; --card:#fff; --text:#1f2328; --text-muted:#57606a;
+    --border:#d0d7de; --border-soft:#eaecef;
+    --blue:#0075de; --blue-bg:#e6f0ff; --orange:#dd5b00; --orange-bg:rgba(221,91,0,0.10);
+    --yellow:#C29343; --yellow-bg:#FAF3DD; --green:#1aae39; --green-bg:rgba(26,174,57,0.10);
+    --red:#bf2626; --red-bg:rgba(191,38,38,0.10); --purple:#6f4cdd; --purple-bg:rgba(111,76,221,0.10);
+    --code-kw:#cf222e; --code-str:#0a3069; --code-com:#6e7781; --code-ann:#8250df; --code-type:#953800; --code-key:#0550ae;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  }
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif;
+    margin:0; background:var(--bg); color:var(--text); line-height:1.65; font-size:14px; }
+
+  /* 헤더 (top sticky) */
+  header.page-header { background:linear-gradient(180deg,var(--card) 0%,var(--bg) 100%);
+    border-bottom:1px solid var(--border); padding:18px 24px; position:sticky; top:0; z-index:100; }
+  header h1 { margin:0 0 6px; font-size:20px; font-weight:700; letter-spacing:-0.2px; }
+  .meta { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--text-muted); }
+  .meta strong { color:var(--text); font-weight:600; }
+  .meta a { color:var(--blue); }
+
+  /* 2단 레이아웃 + ToC */
+  .layout { display:grid; grid-template-columns:220px 1fr; gap:24px; max-width:1680px; margin:0 auto; padding:24px; }
+  main { min-width:0; }
+  nav.toc { position:sticky; top:108px; align-self:start; background:var(--card); border:1px solid var(--border); border-radius:8px; padding:14px 16px; font-size:12px; max-height:calc(100vh - 130px); overflow-y:auto; }
+  nav.toc strong { display:block; margin-bottom:6px; font-size:11px; text-transform:uppercase; color:var(--text-muted); letter-spacing:0.5px; }
+  nav.toc ol { list-style:none; padding:0; margin:0 0 12px; }
+  nav.toc li { padding:3px 0; }
+  nav.toc a { color:var(--text-muted); text-decoration:none; display:block; padding:3px 6px; border-radius:4px; }
+  nav.toc a:hover { background:var(--bg); color:var(--blue); }
+  nav.toc a.preview { color:var(--orange); font-weight:600; }
+  nav.toc .toc-actions { display:flex; gap:6px; flex-wrap:wrap; }
+  nav.toc button { border:1px solid var(--border); background:var(--card); padding:4px 8px; font-size:11px; border-radius:4px; cursor:pointer; flex:1; }
+
+  /* 검색 */
+  .filter-box { width:100%; padding:9px 12px; font-size:13px; border:1px solid var(--border); border-radius:6px; margin-bottom:14px; background:var(--card); }
+  .filter-box:focus { outline:2px solid var(--blue); outline-offset:-1px; border-color:var(--blue); }
+
+  /* 접이식 섹션 */
+  details.section { background:var(--card); border:1px solid var(--border); border-radius:8px; margin-bottom:14px; overflow:hidden; }
+  details.section > summary { cursor:pointer; padding:14px 18px; font-size:15px; font-weight:600; list-style:none; user-select:none; display:flex; align-items:center; gap:10px; }
+  details.section > summary::-webkit-details-marker { display:none; }
+  details.section > summary::before { content:'›'; color:var(--text-muted); font-size:18px; transition:transform 0.15s; display:inline-block; width:14px; }
+  details.section[open] > summary::before { transform:rotate(90deg); color:var(--blue); }
+  details.section .body { padding:0 18px 18px; border-top:1px solid var(--border-soft); padding-top:14px; }
+  details.section.preview > summary { background:linear-gradient(90deg,var(--orange-bg) 0%,transparent 60%); }
+
+  /* 타이포, 표, 코드 */
+  h4 { margin:16px 0 6px; font-size:13.5px; color:var(--blue); }
+  h4:first-child { margin-top:0; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; font-size:13px; }
+  .table-scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  th,td { border-bottom:1px solid var(--border-soft); padding:7px 9px; text-align:left; vertical-align:middle; word-break:keep-all; overflow-wrap:break-word; min-width:10em; }
+  th:first-child, td:first-child { min-width:7em; }
+  th { background:var(--bg); font-weight:600; font-size:12px; color:var(--text-muted); }
+  tr:last-child td { border-bottom:none; }
+  code { background:var(--bg); padding:1px 5px; border-radius:3px; font-size:0.92em; font-family:var(--mono); }
+  pre { background:var(--bg); padding:12px 14px; border-radius:6px; overflow-x:auto; font-size:12px; font-family:var(--mono); line-height:1.5; }
+  pre code { background:none; padding:0; }
+  .tok-kw{color:var(--code-kw);font-weight:600;} .tok-str{color:var(--code-str);} .tok-com{color:var(--code-com);font-style:italic;} .tok-ann{color:var(--code-ann);} .tok-type{color:var(--code-type);} .tok-key{color:var(--code-key);}
+  ul,ol { padding-left:22px; } li { padding:2px 0; }
+
+  /* chip */
+  .chip { display:inline-block; white-space:nowrap; padding:1px 7px; border-radius:9px; font-size:11px; font-weight:600; letter-spacing:0.3px; }
+  .chip.cp1{background:var(--blue-bg);color:var(--blue);}  .chip.cp2{background:var(--green-bg);color:var(--green);}
+  .chip.cp3{background:var(--yellow-bg);color:var(--yellow);} .chip.cp4{background:var(--orange-bg);color:var(--orange);}
+  .chip.cp5{background:var(--red-bg);color:var(--red);} .chip.cp6{background:var(--purple-bg);color:var(--purple);}
+  .chip.cp7{background:var(--bg);color:var(--text-muted);}
+  .chip.fact{background:var(--green-bg);color:var(--green);} .chip.guess{background:var(--yellow-bg);color:var(--yellow);}
+
+  /* callout */
+  .callout { border-left:3px solid var(--blue); background:var(--blue-bg); padding:10px 14px; border-radius:0 6px 6px 0; margin:10px 0; font-size:13px; }
+  .callout.warn { border-color:var(--yellow); background:var(--yellow-bg); }
+  .callout.success { border-color:var(--green); background:var(--green-bg); }
+  .callout.danger { border-color:var(--red); background:var(--red-bg); }
+
+  /* 진행 체크리스트 */
+  ul.check-list { list-style:none; padding:0; }
+  ul.check-list li { padding:4px 0; }
+  ul.check-list label { cursor:pointer; display:inline-flex; align-items:flex-start; gap:8px; }
+  ul.check-list input[type="checkbox"] { margin-top:4px; cursor:pointer; }
+  ul.check-list label.done span { color:var(--text-muted); text-decoration:line-through; }
+  .hidden { display:none !important; }
+
+  /* 카드 그리드 */
+  .card-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; margin:12px 0; }
+  .card { background:var(--card); border:1px solid var(--border-soft); border-radius:6px; padding:14px; min-width:0; }
+  .card h4 { margin:0 0 8px; font-size:14px; font-family:var(--mono); }
+
+  /* 🎬 인터랙티브 미리보기 */
+  .ux-wrap { border:1px solid var(--border); border-radius:8px; background:var(--bg); padding:16px; margin:12px 0; }
+  .ux-toolbar { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px; align-items:center; }
+  .ux-toolbar .group-label { font-size:11px; color:var(--text-muted); margin-right:4px; min-width:118px; }
+  .ux-toolbar .seg { padding:5px 12px; font-size:12px; font-weight:600; border:1px solid var(--border); background:var(--card); border-radius:6px; cursor:pointer; }
+  .ux-toolbar .seg:hover { background:var(--blue-bg); }
+  .ux-toolbar .seg.active { background:var(--blue); color:var(--card); border-color:var(--blue); }
+  .ux-row { display:flex; align-items:center; flex-wrap:wrap; gap:10px; padding:9px 12px; background:var(--card); border:1px solid var(--border-soft); border-radius:6px; margin-bottom:6px; font-size:13px; }
+  .ux-row.muted { opacity:0.6; }
+  .ux-row .label { flex:1; min-width:0; }
+  .ux-row .badge { font-size:10px; padding:2px 7px; border-radius:8px; font-weight:600; white-space:nowrap; }
+  .ux-row .badge.on { background:var(--green-bg); color:var(--green); } .ux-row .badge.off { background:var(--bg); color:var(--text-muted); }
+  .ux-row .badge.dep { background:var(--yellow-bg); color:var(--yellow); } .ux-row .badge.del { background:var(--red-bg); color:var(--red); }
+  .n-demo-btn { padding:4px 11px; font-size:12px; border:1px solid var(--blue); color:var(--blue); background:var(--card); border-radius:5px; cursor:pointer; font-weight:600; }
+  .n-demo-btn:hover:not(:disabled) { background:var(--blue-bg); }
+  .n-demo-btn:disabled { opacity:1; cursor:not-allowed; background:var(--border-soft); border-color:transparent; color:var(--text-muted); }
+  .tip { position:relative; display:inline-block; }
+  .tip[data-tip]:hover::after { content:attr(data-tip); position:absolute; bottom:calc(100% + 7px); left:50%; transform:translateX(-50%);
+    background:var(--text); color:var(--card); font-size:11px; line-height:1.4; padding:7px 10px; border-radius:6px; width:240px; z-index:5; }
+  .tip[data-tip]:hover::before { content:''; position:absolute; bottom:calc(100% + 1px); left:50%; transform:translateX(-50%); border:6px solid transparent; border-top-color:var(--text); z-index:5; }
+  .ux-message { padding:10px 12px; border-radius:6px; font-size:12.5px; min-height:20px; border:1px solid var(--border-soft); background:var(--card); margin-top:10px; }
+  .ux-message.error { background:var(--red-bg); border-color:var(--red); color:var(--red); }
+  .ux-message.success { background:var(--green-bg); border-color:var(--green); color:var(--green); }
+
+  /* 데모 세 판 배치 (카탈로그 객체 .card-grid, .card, .ux-row 를 id 로 좁혀 쓴다) */
+  #demo-controls label { display:inline-flex; align-items:center; gap:4px; font-size:12px; margin-right:6px; }
+  #demo-panels small { display:block; color:var(--text-muted); font-size:11.5px; margin:8px 0 4px; }
+  #demo-panels { grid-template-columns:repeat(3,minmax(0,1fr)); align-items:start; word-break:keep-all; overflow-wrap:break-word; }
+  #demo-panels h4 { font-family:inherit; }
+  #demo-panels .ux-row { font-size:12.5px; gap:6px; }
+  #demo-panels .callout { font-size:12px; margin:6px 0; }
+  #demo-panels [data-role="did"] { font-size:12.5px; margin:2px 0 8px; }
+
+  /* 반응형 (명세 3장, 데스크톱 무변경) */
+  html { -webkit-text-size-adjust:100%; -moz-text-size-adjust:100%; text-size-adjust:100%; }
+  @media (max-width:1024px){
+    .layout { grid-template-columns:1fr; gap:16px; padding:16px; }
+    header.page-header { position:static; }
+    nav.toc { position:static; max-height:none; top:auto; }
+    code { overflow-wrap:break-word; }
+    #demo-panels { grid-template-columns:1fr; }
+  }
+  @media (max-width:600px){
+    body { font-size:13.5px; line-height:1.6; }
+    header.page-header { padding:14px 16px; }
+    header h1 { font-size:17px; line-height:1.35; }
+    .meta { gap:6px 12px; font-size:11px; }
+    .layout { padding:12px; gap:12px; }
+    details.section > summary { padding:12px 14px; font-size:14px; }
+    pre { font-size:11.5px; }
+    .ux-toolbar .group-label { min-width:0; width:100%; margin:0 0 2px; }
+    table { display:block; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    th, td { padding:9px 13px; }
+    th:first-child, td:first-child { white-space:nowrap; }
+    th:not(:first-child), td:not(:first-child) { min-width:15em; }
+    table code { font-size:11px; padding:1px 4px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="page-header">
+  <h1>S25-5-1 : BIOS 자료 수집의 시작과 굽기</h1>
+  <div class="meta">
+    <span><strong>단계</strong> S25-5-1</span>
+    <span><strong>상위</strong> S25-5 수집 프로비저닝</span>
+    <span><strong>작성</strong> 2026-12-07 22:31 KST</span>
+    <span><strong>브랜치</strong> <code>feat/S25_bios-fw-approval</code>(캠페인 브랜치를 이어 쓴다)</span>
+    <span><strong>Notion</strong> <a href="https://app.notion.com/p/42fef0e868f981a98246e770440e8a4b">S25-5-1</a></span>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc">
+    <strong>목차</strong>
+    <ol id="toc-list">
+      <li><a href="#s1">§1 현재 상태</a></li>
+      <li><a href="#s2">§2 요구사항 + 비목표</a></li>
+      <li><a href="#s2-preview" class="preview">🎬 미리보기 (라이브 데모)</a></li>
+      <li><a href="#s3">§3 URL / 데이터 흐름</a></li>
+      <li><a href="#s4">§4 도메인 모델 (SSOT)</a></li>
+      <li><a href="#s5">§5 12단계 + CP</a></li>
+      <li><a href="#s6">§6 통합 테스트</a></li>
+      <li><a href="#s7">§7 예외 계층</a></li>
+      <li><a href="#s8">§8 부산물 / 주의 / 결정</a></li>
+      <li><a href="#s9">§9 Verification</a></li>
+      <li><a href="#s10">§10 Critical Files</a></li>
+      <li><a href="#s11">§11 다음 마일스톤</a></li>
+    </ol>
+    <div class="toc-actions">
+      <button id="btn-expand">전부 펴기</button>
+      <button id="btn-collapse">전부 접기</button>
+    </div>
+  </nav>
+
+  <main>
+    <input type="text" class="filter-box" placeholder="섹션, 단어 검색" id="filter">
+
+    <!-- §1 현재 상태 -->
+    <details class="section" id="s1" open>
+      <summary>§1. 현재 상태(진단)</summary>
+      <div class="body">
+        <p>S25-5 의 토론(2026-12-07 종결)이 정한 것이다. 관리자가 개시하지 않은 서버에서 미승인 BIOS FW 를 굽고 자료를 받는 일을 '개시와 별개인 BIOS 자료 수집' 으로 만든다. 서버는 내내 개시 전이고 프로비저닝 기록에 남지 않는다. 이 단계는 그 가운데 시작과 굽기(버전 확인까지)다.</p>
+        <p>지금 코드로는 그 일을 할 수 없다. 조사(하위 에이전트 9, 2026-12-07)와 세션의 직접 확인으로 모은 사실이다.</p>
+
+        <p><b>표 1. 지금 코드와 수집에 걸리는 점</b></p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>자리</th><th>지금</th><th>근거</th></tr></thead>
+          <tbody>
+            <tr><td>굽기 워커</td><td>진행 커서가 굽기 step 인 서버만 집는다</td><td><span class="chip fact">실측</span> <code>FirmwareFlashWorker</code></td></tr>
+            <tr><td>실행 창</td><td>회수, 미개시, 실패, 종단이면 아무것도 하지 않는다</td><td><span class="chip fact">실측</span> <code>FlashContext.inExecutionWindow</code></td></tr>
+            <tr><td>커서</td><td>개시 전에는 진단 phase 밖으로 옮기면 예외다</td><td><span class="chip fact">실측</span> <code>ProvisioningProgress.positionAt</code></td></tr>
+            <tr><td>굽는 대상</td><td>활성 할당의 정의서에서만 나오고 미승인 BIOS 는 빠진다. BMC 선택이 필수다</td><td><span class="chip fact">실측</span> <code>FirmwareResolutionProviderImpl</code>, <code>BoardBiosCatalog.latestUsable</code></td></tr>
+            <tr><td>굽기 기록</td><td>서버의 프로비저닝 기록(<code>provisioning_history</code>)에 적고, 엔진은 그 기록 전부를 읽어 진행 위치를 되찾는다. 실행과 실행의 경계가 없다</td><td><span class="chip fact">실측</span> <code>FlashContext.closedRowOf</code></td></tr>
+            <tr><td>굽는 중 잠금</td><td>전원 조작과 회수의 잠금이 '개시한 서버' 를 조건으로 둔다</td><td><span class="chip fact">실측</span> <code>ProvisioningProgress.isDisruptionBlocked</code></td></tr>
+            <tr><td>할당과 개시</td><td>수집을 볼 자리가 없다</td><td><span class="chip fact">실측</span> <code>AssignmentBlockKind</code>, <code>ProvisioningStartBlocks</code></td></tr>
+            <tr><td>개시 전 서버의 재부팅</td><td>진단 실행기로 넘겨져 진단을 다시 하고 서버 정보의 BIOS 버전을 덮는다</td><td><span class="chip fact">실측</span> <code>BootScriptDispatcher</code>, <code>DiagnoseLinuxExecutor</code></td></tr>
+            <tr><td>진행 없이 부를 수 있는 부품</td><td>전원 제어, 굽기 요청과 작업 확인과 버전 읽기, 신원 확인, 이미지 토큰, 시한 정책</td><td><span class="chip fact">실측</span> <code>RedfishPowerService</code>, <code>FirmwareUpdateProvider</code>, <code>BmcIdentityProbe</code>, <code>FirmwareImageTokenRegistry</code>, <code>FlashTimeoutPolicy</code></td></tr>
+            <tr><td>서버 화면의 등급 판정</td><td>미검증 메인보드의 개시를 최고 관리자로 막는 것 하나뿐이다</td><td><span class="chip fact">실측</span> <code>ProvisioningStartBlocks</code></td></tr>
+          </tbody>
+        </table></div>
+        <p>굽기 기록을 프로비저닝 기록에 그대로 적으면 두 가지가 깨진다. 개시 전인데 서버 상세에 펌웨어 업데이트 판이 선다. 뒤에 본 프로비저닝을 개시하면 엔진이 "BIOS 는 이미 처리됨" 으로 읽어 정의서의 BIOS 를 굽지 않는다. 그래서 수집은 기록을 따로 둔다(Q59 = A).</p>
+      </div>
+    </details>
+
+    <!-- §2 요구사항 + 비목표 -->
+    <details class="section" id="s2" open>
+      <summary>§2. 요구사항 + 비목표</summary>
+      <div class="body">
+        <h4>요구사항</h4>
+        <ul>
+          <li><b>R1.</b> 서버 개요의 다음 행동에 [BIOS 자료 수집] 을 둔다. 그 서버의 메인보드에 휴지통이 아닌 미승인 BIOS FW 가 등록되어 있고, 서버가 회수되지 않았고 개시 전일 때, 관리자 이상에게 보인다(Q60 = A). 사용자 등급에게는 없다.</li>
+          <li><b>R2.</b> 누르면 FW 를 고르는 창이 뜬다. 후보는 그 메인보드의 미승인 FW 다. 고르고 [수집 시작] 을 누르면 수집이 시작된다.</li>
+          <li><b>R3.</b> 수집 기록을 새 표 <code>bios_collection</code> 에 둔다. 서버의 프로비저닝 기록에는 적지 않는다. 서버의 운영 상태는 내내 '개시 전' 이다.</li>
+          <li><b>R4.</b> 수집 전용 실행기가 전원 차단, BIOS 굽기, 전원 투입, 서버 복귀, 버전 확인을 차례로 한다. BMC 는 굽지 않는다(Q40 = A). 본 프로비저닝의 굽기 엔진은 고치지 않는다.</li>
+          <li><b>R5.</b> 굽기 요청은 굽기 시작 기록이 저장된 뒤에만 보낸다. 결과를 모르는 요청은 다시 보내지 않고 굽기 시한까지 기다린 뒤 실패로 닫는다(HF42 와 같은 규칙).</li>
+          <li><b>R6.</b> 수집이 진행되는 동안 그 서버의 정의서 할당, 재할당, 그룹 일괄 할당, 프로비저닝 개시, 전원 조작, 회수, 새 수집을 막는다. 그 FW 의 휴지통 이동, 승인과 승인 취소, 자료 올리기와 지우기를 막는다.</li>
+          <li><b>R7.</b> 실패는 서버 상태가 아니라 수집 기록에 남긴다. 실패의 종류마다 그 뒤가 다르다(표 4, Q62 = A).</li>
+          <li><b>R8.</b> 앱이 다시 뜨면 수집 기록을 읽어 이어서 한다.</li>
+          <li><b>R9.</b> 화면의 비활성 사유와 서버의 거절은 같은 판정을 쓴다.</li>
+          <li><b>R10.</b> 한 서버에 진행 중인 수집은 하나, 한 FW 에 진행 중인 수집도 하나다. DB 가 보장한다.</li>
+        </ul>
+        <div class="callout warn"><b>비목표</b>
+          <ul>
+            <li>속성 JSON 과 메뉴 XML 을 받아 저장하는 것(S25-5-2). 이 단계의 성공은 '버전 확인 완료' 다.</li>
+            <li>BIOS 파일 관리의 FW 칸에서 시작하는 것과 승인된 FW 의 재수집(S25-5-3).</li>
+            <li>본 프로비저닝의 굽기 엔진, 프로비저닝 기록, 게스트 서버의 운영 상태 다섯 가지의 변경.</li>
+            <li>실행 회차(다회 프로비저닝). 수집 기록에 실행 한 건이 가질 열(서버, FW, 실행한 사람, 시작과 종료, 결과)을 두어 나중에 이을 여지만 남긴다.</li>
+          </ul>
+        </div>
+      </div>
+    </details>
+
+    <!-- 🎬 미리보기 -->
+    <details class="section preview" id="s2-preview" open>
+      <summary>🎬 미리보기</summary>
+      <div class="body">
+        <p>개시 전 서버 한 대에서 수집을 시작해 끝까지 가는 길을 버튼으로 한 걸음씩 밟는다. 판정 함수는 서버와 같은 순서다(표 3, 표 4, 표 5). 예시의 메인보드는 MS73-HB1, FW 는 F47(미승인)과 F46(승인)이다.</p>
+
+        <div class="ux-wrap">
+          <div class="ux-toolbar" id="demo-scenarios">
+            <span class="group-label">원클릭 시나리오</span>
+            <button class="n-demo-btn" data-scenario="1">1 정상</button>
+            <button class="n-demo-btn" data-scenario="2">2 수집 중의 잠금</button>
+            <button class="n-demo-btn" data-scenario="3">3 요청 거절</button>
+            <button class="n-demo-btn" data-scenario="4">4 응답을 잃음</button>
+            <button class="n-demo-btn" data-scenario="5">5 서버가 돌아오지 않음</button>
+            <button class="n-demo-btn" data-scenario="6">6 버전 불일치</button>
+            <button class="n-demo-btn" data-scenario="7">7 굽는 중 앱 재기동</button>
+          </div>
+          <div id="demo-controls">
+            <div class="ux-toolbar">
+              <span class="group-label">등급</span>
+              <button class="seg" data-role-pick="사용자">사용자</button>
+              <button class="seg" data-role-pick="관리자">관리자</button>
+              <button class="seg" data-role-pick="최고 관리자">최고 관리자</button>
+            </div>
+            <div class="ux-toolbar">
+              <span class="group-label">FW F47</span>
+              <label><input type="checkbox" data-key="fileOk">파일 정상</label>
+            </div>
+            <div class="ux-toolbar">
+              <span class="group-label">모의 BMC 의 반응</span>
+              <label><input type="checkbox" data-key="bmcReject">굽기 요청을 거절</label>
+              <label><input type="checkbox" data-key="bmcLose">요청의 응답을 잃음</label>
+              <label><input type="checkbox" data-key="bmcFail">굽다가 실패</label>
+              <label><input type="checkbox" data-key="bmcWrong">구운 뒤 다른 버전을 답함</label>
+            </div>
+            <div class="ux-toolbar">
+              <span class="group-label">서버의 반응</span>
+              <label><input type="checkbox" data-key="noReturn">전원을 넣어도 돌아오지 않음</label>
+            </div>
+            <div class="ux-toolbar">
+              <span class="group-label">버튼</span>
+              <span class="tip" data-role="tb-start-tip"><button class="n-demo-btn" data-action="start">BIOS 자료 수집</button></span>
+              <button class="n-demo-btn" data-action="cycle">워커 주기</button>
+              <button class="n-demo-btn" data-action="bmcDone">BMC 가 굽기를 마침</button>
+              <span class="tip" data-role="tb-boot-tip"><button class="n-demo-btn" data-action="boot">서버가 부팅해 옴</button></span>
+              <button class="n-demo-btn" data-action="timeout">시한 경과</button>
+              <button class="n-demo-btn" data-action="restart">앱 재기동</button>
+              <span class="tip" data-role="tb-retry-tip"><button class="n-demo-btn" data-action="retry">재시도</button></span>
+              <button class="n-demo-btn" data-action="reset">처음으로</button>
+            </div>
+          </div>
+          <div class="ux-message" data-role="message">시나리오 버튼을 누르거나, 조작 줄을 바꾸고 버튼을 누른다.</div>
+          <div class="card-grid" id="demo-panels">
+            <div class="card" id="demo-overview">
+              <h4>판 1 서버 개요</h4>
+              <div class="ux-row"><strong>상태</strong><span class="label">MS73-HB1</span><span class="badge off" data-role="status">개시 전</span><span class="badge dep" data-role="collecting">BIOS 자료 수집 중</span></div>
+              <small>다음 행동</small>
+              <div class="ux-row" data-role="next-actions"></div>
+              <small>관리 탭</small>
+              <div class="ux-row" data-role="manage-actions"></div>
+              <div class="callout warn" data-role="reasons"></div>
+              <div data-role="guide">
+                <small>수집 안내</small>
+                <div class="ux-row"><strong>FW</strong><span class="label">F47</span></div>
+                <div class="ux-row" data-role="stage-line"></div>
+                <div class="callout danger" data-role="guide-failure"></div>
+                <div data-role="guide-retry"></div>
+              </div>
+            </div>
+            <div class="card" id="demo-record">
+              <h4>판 2 수집 기록</h4>
+              <div class="ux-row"><strong>단계</strong><span class="label" data-role="stage">-</span></div>
+              <div class="ux-row"><strong>결과</strong><span class="label"></span><span class="badge off" data-role="outcome">-</span></div>
+              <div class="ux-row"><strong>실패 사유</strong><span class="label" data-role="failure">-</span></div>
+              <div class="ux-row"><strong>작업 경로</strong><span class="label" data-role="task">-</span></div>
+              <small>방금 맞은 실행기의 행과 한 일</small>
+              <div data-role="did">-</div>
+            </div>
+            <div class="card" id="demo-server">
+              <h4>판 3 서버와 BMC</h4>
+              <div class="ux-row"><strong>전원</strong><span class="label"></span><span class="badge on" data-role="power">켜짐</span></div>
+              <div class="ux-row"><strong>지금 BIOS 버전</strong><span class="label" data-role="cur-bios">F46</span></div>
+              <div class="ux-row"><strong>서버 정보의 BIOS 버전</strong><span class="label" data-role="info-bios">F46</span></div>
+              <div class="ux-row"><strong>BMC 가 받은 굽기 요청의 수</strong><span class="label" data-role="bmc-count">0 건</span></div>
+              <div class="ux-row"><span class="label">프로비저닝 기록: 0 건</span></div>
+            </div>
+          </div>
+        </div>
+
+        <h4>조작 줄</h4>
+        <ul>
+          <li>등급: 사용자, 관리자, 최고 관리자(처음 값 관리자).</li>
+          <li>FW F47: '파일 정상'(체크, 처음에 켜짐).</li>
+          <li>모의 BMC 의 반응: '굽기 요청을 거절', '요청의 응답을 잃음', '굽다가 실패', '구운 뒤 다른 버전을 답함'(각각 체크, 처음에 모두 꺼짐).</li>
+          <li>서버의 반응: '전원을 넣어도 돌아오지 않음'(체크, 처음에 꺼짐).</li>
+          <li>버튼: [BIOS 자료 수집](F47 을 고른 것으로 친다), [워커 주기], [BMC 가 굽기를 마침], [서버가 부팅해 옴], [시한 경과], [앱 재기동], [재시도], [처음으로].</li>
+        </ul>
+
+        <h4>데모가 들고 있는 값</h4>
+        <ul>
+          <li>서버: 운영 상태(언제나 '개시 전'), 전원(켜짐, 꺼짐), 지금 BIOS 버전(처음 F46), 서버 정보의 BIOS 버전.</li>
+          <li>수집 기록: 단계(요청됨, 전원 차단됨, 굽는 중, 굽기 마침, 복귀 대기, 버전 확인 완료, 전원 되돌리는 중), 결과(진행 중, 성공, 실패), 실패 사유, 작업 경로 유무.</li>
+        </ul>
+
+        <h4>걸음의 규칙(서버와 같다)</h4>
+        <ul>
+          <li>[BIOS 자료 수집]: 표 3 의 시작 조건을 본다. 걸리면 눌리지 않고 사유를 보인다. 눌리면 수집 기록이 '요청됨' 으로 생긴다.</li>
+          <li>[워커 주기]: 표 5 에서 지금 단계에 맞는 행 하나를 실행한다. '요청됨' 이면 전원을 끄고 '전원 차단됨', '전원 차단됨' 이면 굽기 시작 기록을 적고 요청을 보내 '굽는 중' 이 된다. '굽는 중' 이면 작업을 확인한다.</li>
+          <li>'굽기 요청을 거절' 이 켜져 있으면 요청 뒤 '전원 되돌리는 중' 이 되고, 다음 주기에 전원을 켠 뒤 실패(요청 거절)로 닫힌다.</li>
+          <li>'요청의 응답을 잃음' 이 켜져 있으면 작업 경로 없이 '굽는 중' 으로 남는다. 주기를 돌려도 다시 보내지 않는다. [시한 경과] 뒤의 주기에서 실패(결과 불명)로 닫힌다.</li>
+          <li>[BMC 가 굽기를 마침]: '굽다가 실패' 가 꺼져 있으면 다음 주기에 '굽기 마침' 이 되고 지금 BIOS 버전이 F47 로 바뀐다. 켜져 있으면 실패(굽기 실패)로 닫힌다.</li>
+          <li>'굽기 마침' 의 주기: 전원을 켜고 '복귀 대기' 가 된다.</li>
+          <li>[서버가 부팅해 옴]: '돌아오지 않음' 이 꺼져 있을 때만 눌린다. 서버 정보의 BIOS 버전이 지금 버전으로 바뀐다(진단을 다시 한 것).</li>
+          <li>'복귀 대기' 의 주기: 서버가 부팅해 왔으면 버전을 읽는다. F47 이면 '버전 확인 완료' 와 성공. '다른 버전을 답함' 이 켜져 있으면 유예가 지난 뒤([시한 경과]) 실패(버전 불일치)로 닫힌다. 서버가 오지 않았으면 [시한 경과] 뒤 실패(복귀 실패)로 닫힌다.</li>
+          <li>[앱 재기동]: 수집 기록은 그대로 두고 메모리의 값(이미지 토큰)만 지운다. 다음 주기는 기록의 단계에서 이어 간다.</li>
+          <li>[재시도]: 재시도할 수 있는 실패에서만 눌린다. '굽기 마침' 으로 다시 열린다.</li>
+        </ul>
+
+        <h4>세 판</h4>
+        <ul>
+          <li>판 1 '서버 개요': 상태 배지 '개시 전'(바뀌지 않는다), 수집 중이면 'BIOS 자료 수집 중' 표지, 다음 행동의 버튼 셋([정의서 할당], [프로비저닝 개시], [BIOS 자료 수집])과 관리 탭의 버튼 둘([전원], [회수]), 막힌 사유(표 3 아래의 문장), 수집 안내(FW, 단계 줄, 실패면 사유와 [재시도]).</li>
+          <li>판 2 '수집 기록': 단계, 결과, 실패 사유, 작업 경로 유무, 방금 맞은 실행기의 행과 한 일.</li>
+          <li>판 3 '서버와 BMC': 전원, 지금 BIOS 버전, 서버 정보의 BIOS 버전, BMC 가 받은 굽기 요청의 수. 맨 아래에 "프로비저닝 기록: 0 건" 을 늘 보인다.</li>
+        </ul>
+
+        <h4>원클릭 시나리오 7 개(버튼 하나로 상태를 놓고 걸음을 차례로 밟은 뒤 설명 한 줄을 띄운다)</h4>
+        <ol>
+          <li>정상: 수집, 주기 둘, 굽기 마침, 주기 둘, 부팅, 주기. 성공. 서버는 개시 전, 할당과 개시가 다시 열린다.</li>
+          <li>수집 중의 잠금: 수집, 주기 하나. 할당, 개시, 전원, 회수, 새 수집이 모두 막힌 것을 보인다.</li>
+          <li>요청 거절: '굽기 요청을 거절' 을 켜고 수집, 주기 셋. 전원을 다시 켜고 실패로 닫힌다. 잠금이 풀린다.</li>
+          <li>응답을 잃음: '요청의 응답을 잃음' 을 켜고 수집, 주기 넷, 시한 경과, 주기. BMC 가 받은 요청은 1 건이다. 실패(결과 불명)이고 할당, 개시, 새 수집이 잠긴다.</li>
+          <li>서버가 돌아오지 않음: '돌아오지 않음' 을 켜고 굽기까지 간 뒤 시한 경과, 주기. 실패(복귀 실패). 잠기지 않고 [재시도] 가 열린다. 체크를 끄고 [재시도], 부팅, 주기 둘로 성공한다(전원 확인 한 번, 버전 확인 한 번).</li>
+          <li>버전 불일치: '다른 버전을 답함' 을 켜고 끝까지. 실패(버전 불일치)이고 잠긴다. 출구는 회수다.</li>
+          <li>굽는 중 앱 재기동: 수집, 주기 둘 뒤 [앱 재기동], 굽기 마침, 주기 둘, 부팅, 주기. 기록에서 이어 가 성공한다. BMC 가 받은 요청은 1 건이다.</li>
+        </ol>
+      </div>
+    </details>
+
+    <!-- §3 URL / 데이터 흐름 -->
+    <details class="section" id="s3">
+      <summary>§3. URL / 데이터 흐름</summary>
+      <div class="body">
+        <ul>
+          <li><code>GET /provisioning/server/{id}</code>: 서버 상세. 모델에 수집의 시작 판정(보일지, 막힌 사유, FW 후보)과 지금 수집 기록의 요약이 더해진다.</li>
+          <li><code>POST /provisioning/server/{id}/bios-collection</code>: 수집 시작. 폼 값은 <code>biosId</code>. 성공하면 서버 상세로 되돌아간다.</li>
+          <li><code>POST /provisioning/server/{id}/bios-collection/{collectionId}/retry</code>: 재시도.</li>
+        </ul>
+        <p>요청 한 건의 흐름이다.</p>
+        <ol>
+          <li>컨트롤러가 요청을 검증하고 <code>BiosCollectionCommandService.start</code> 를 부른다.</li>
+          <li>서비스가 등급, 서버 조건, FW 조건을 판정한다(표 3). 등급에 걸리면 403, 그 밖의 조건에 걸리면 409 다.</li>
+          <li>수집 기록을 '요청됨' 으로 저장하고 서버 변경 사건을 낸다.</li>
+          <li><code>BiosCollectionWorker</code> 가 10 초마다 진행 중인 기록을 집어 <code>BiosCollectionCycle.advance</code> 를 한 번씩 부른다. 주기 하나가 트랜잭션 하나다.</li>
+          <li>주기는 표 5 에서 처음 맞는 행 하나를 실행한다.</li>
+          <li>굽기 시작을 적은 주기가 커밋되면 <code>BiosCollectionFlashSender</code> 가 이미지 토큰을 발급하고 BMC 에 굽기 요청을 보낸다. 받은 작업 경로나 거절은 새 트랜잭션으로 적는다.</li>
+          <li>서버는 전원이 켜지면 PXE 로 부팅해 온다. 개시 전이라 진단 환경으로 들어가 진단을 다시 한다. 이 길은 지금 코드 그대로다.</li>
+          <li>주기가 BMC 에서 버전을 읽어 맞으면 기록을 성공으로 닫는다.</li>
+        </ol>
+      </div>
+    </details>
+
+    <!-- §4 도메인 모델 -->
+    <details class="section" id="s4">
+      <summary>§4. 도메인 모델(SSOT)</summary>
+      <div class="body">
+        <h4>4-1. 수집 기록 <code>BiosCollection</code></h4>
+        <p>패키지는 <code>execution.collection</code> 이다. 표는 <code>bios_collection</code> 하나다. 실행 한 건이 한 행이고 단계의 시각을 열로 둔다.</p>
+        <p><b>표 2. <code>bios_collection</code> 의 열</b></p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>열</th><th>뜻</th></tr></thead>
+          <tbody>
+            <tr><td><code>id</code></td><td>키</td></tr>
+            <tr><td><code>guest_server_id</code>, <code>bios_id</code></td><td>서버와 FW</td></tr>
+            <tr><td><code>firmware_name</code>, <code>target_version</code></td><td>시작할 때의 FW 이름과 버전(버전 확인의 기준)</td></tr>
+            <tr><td><code>requested_by</code></td><td>실행한 사람의 로그인 이름</td></tr>
+            <tr><td><code>stage</code></td><td>진행 위치(4-2)</td></tr>
+            <tr><td><code>outcome</code></td><td>진행 중, 성공, 실패</td></tr>
+            <tr><td><code>failure</code>, <code>failure_detail</code></td><td>실패의 종류(표 4)와 덧붙인 문장</td></tr>
+            <tr><td><code>flash_task_path</code></td><td>BMC 가 준 작업 경로</td></tr>
+            <tr><td><code>started_at</code>, <code>powered_off_at</code>, <code>flash_started_at</code>, <code>flash_finished_at</code>, <code>powered_on_at</code>, <code>finished_at</code></td><td>단계의 시각</td></tr>
+            <tr><td><code>wait_since</code></td><td>복귀와 버전 확인의 시한을 재는 기점</td></tr>
+            <tr><td><code>verified_version</code></td><td>BMC 에서 읽은 버전</td></tr>
+            <tr><td><code>retry_count</code></td><td>재시도한 횟수</td></tr>
+            <tr><td><code>active_server_id</code>, <code>active_bios_id</code></td><td>진행 중일 때만 서버와 FW 의 id, 닫히면 비운다. 각각 유일 색인</td></tr>
+            <tr><td><code>version</code></td><td>낙관적 잠금</td></tr>
+          </tbody>
+        </table></div>
+        <p><code>active_server_id</code> 와 <code>active_bios_id</code> 가 R10 을 보장한다. 진행 중인 행만 값을 갖고 유일 색인이 걸려 있어, 두 요청이 동시에 와도 하나만 저장된다.</p>
+
+        <h4>4-2. 단계와 실패</h4>
+        <p>단계 <code>BiosCollectionStage</code>: 요청됨(REQUESTED), 전원 차단됨(POWERED_OFF), 굽는 중(FLASHING), 굽기 마침(FLASHED), 복귀 대기(AWAITING_RETURN), 버전 확인 완료(VERIFIED), 전원 되돌리는 중(ABORTING).</p>
+        <p>'전원 되돌리는 중' 은 굽기 전에 그만둘 때 거친다. 전원을 끈 뒤에 굽지 못하게 됐으면 서버를 꺼진 채 두지 않고 다시 켠 다음 닫는다.</p>
+        <p>실패 <code>BiosCollectionFailure</code> 는 그 뒤의 처리 <code>Aftermath</code> 를 스스로 가진다. 분기문으로 가르지 않는다.</p>
+        <p><b>표 4. 실패의 종류와 그 뒤</b></p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>실패</th><th>BIOS</th><th>그 뒤</th><th>화면 문장</th></tr></thead>
+          <tbody>
+            <tr><td>펌웨어를 쓸 수 없음</td><td>그대로</td><td>풀림</td><td>펌웨어 파일을 쓸 수 없어 수집을 시작하지 못했습니다.</td></tr>
+            <tr><td>전원을 끄지 못함</td><td>그대로</td><td>풀림</td><td>서버 전원을 끄지 못해 수집을 그만두었습니다.</td></tr>
+            <tr><td>BMC 에 닿지 않음(굽기 전)</td><td>그대로</td><td>풀림</td><td>BMC 에 연결하지 못해 수집을 그만두었습니다.</td></tr>
+            <tr><td>BMC 가 다른 장비임(굽기 전)</td><td>그대로</td><td>풀림</td><td>BMC 가 이 서버의 것이 아니어서 수집을 그만두었습니다.</td></tr>
+            <tr><td>굽기 요청 거절</td><td>그대로</td><td>풀림</td><td>BMC 가 굽기 요청을 받아들이지 않았습니다.</td></tr>
+            <tr><td>굽기 실패</td><td>알 수 없음</td><td>잠김</td><td>BIOS 굽기가 실패했습니다.</td></tr>
+            <tr><td>굽기 시한 초과</td><td>알 수 없음</td><td>잠김</td><td>BIOS 굽기가 시한 안에 끝나지 않았습니다.</td></tr>
+            <tr><td>결과 불명</td><td>알 수 없음</td><td>잠김</td><td>굽기 요청이 BMC 에 전달됐는지 확인하지 못했습니다.</td></tr>
+            <tr><td>버전 불일치</td><td>다른 버전</td><td>잠김</td><td>구운 뒤 읽은 버전이 다릅니다.</td></tr>
+            <tr><td>복귀 실패</td><td>구워짐</td><td>재시도</td><td>전원을 넣은 뒤 서버가 돌아오지 않았습니다.</td></tr>
+            <tr><td>버전을 읽지 못함</td><td>구워짐</td><td>재시도</td><td>BMC 에서 BIOS 버전을 읽지 못했습니다.</td></tr>
+            <tr><td>BMC 에 닿지 않음(구운 뒤)</td><td>구워짐</td><td>재시도</td><td>구운 뒤 BMC 에 연결하지 못했습니다.</td></tr>
+          </tbody>
+        </table></div>
+        <ul>
+          <li>풀림: 잠금이 풀린다. 다시 수집하거나 할당, 개시할 수 있다.</li>
+          <li>잠김: 그 서버의 할당, 개시, 새 수집을 막는다. 전원 조작과 회수는 열어 둔다. 출구는 회수다(Q62 = A).</li>
+          <li>재시도: 잠그지 않는다. [재시도] 는 '굽기 마침' 으로 다시 열어 전원 확인부터 한다. 다시 굽지 않는다.</li>
+        </ul>
+        <p><b>Java 조각 1(실패가 뒤처리를 가진다)</b></p>
+<pre data-lang="java"><span class="tok-kw">public</span> <span class="tok-kw">enum</span> <span class="tok-type">BiosCollectionFailure</span> {
+    FLASH_REJECTED(<span class="tok-type">Aftermath</span>.RELEASED, <span class="tok-str">"BMC 가 굽기 요청을 받아들이지 않았습니다."</span>),
+    FLASH_UNSETTLED(<span class="tok-type">Aftermath</span>.LOCKED, <span class="tok-str">"굽기 요청이 BMC 에 전달됐는지 확인하지 못했습니다."</span>),
+    RETURN_TIMEOUT(<span class="tok-type">Aftermath</span>.RETRYABLE, <span class="tok-str">"전원을 넣은 뒤 서버가 돌아오지 않았습니다."</span>);
+    <span class="tok-com">// 나머지 상수는 표 4 와 같다</span>
+    <span class="tok-kw">public</span> <span class="tok-kw">enum</span> <span class="tok-type">Aftermath</span> { RELEASED, LOCKED, RETRYABLE }
+}</pre>
+
+        <h4>4-3. 잠금과 시작 조건</h4>
+        <p><code>BiosCollectionGuard</code> 가 잠금의 단일 출처다. 서버의 가드와 화면의 비활성 사유가 같은 메서드를 부른다.</p>
+        <p><b>표 3. 조작과 수집 상태의 판정</b></p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>조작</th><th>수집 진행 중</th><th>잠긴 실패</th><th>그 밖</th></tr></thead>
+          <tbody>
+            <tr><td>정의서 할당, 재할당, 그룹 일괄 할당</td><td>막힘</td><td>막힘</td><td>열림</td></tr>
+            <tr><td>프로비저닝 개시</td><td>막힘</td><td>막힘</td><td>열림</td></tr>
+            <tr><td>전원 조작</td><td>막힘</td><td>열림</td><td>열림</td></tr>
+            <tr><td>회수</td><td>막힘</td><td>열림</td><td>열림</td></tr>
+            <tr><td>새 수집</td><td>막힘</td><td>막힘</td><td>시작 조건을 본다</td></tr>
+            <tr><td>수집 재시도</td><td>해당 없음</td><td>해당 없음</td><td>재시도할 수 있는 실패일 때 열림</td></tr>
+            <tr><td>그 FW 의 휴지통 이동, 승인과 승인 취소, 자료 올리기와 지우기</td><td>막힘</td><td>열림</td><td>열림</td></tr>
+          </tbody>
+        </table></div>
+        <p>'그 밖' 은 수집한 적이 없거나, 성공했거나, 풀림이나 재시도로 끝난 실패다. '잠긴 실패' 는 그 서버의 가장 최근 수집이 잠김으로 끝난 경우다. 서버가 회수되어 다시 들어오면 새 서버 행이라 걸리지 않는다.</p>
+        <p><b>문장</b></p>
+        <ul>
+          <li>수집 진행 중(서버): "BIOS 자료 수집이 진행 중입니다. 끝난 뒤 다시 시도해야 합니다."</li>
+          <li>잠긴 실패: "BIOS 자료 수집이 굽는 도중 실패했습니다. 서버를 회수한 뒤 다시 등록해야 합니다."</li>
+          <li>수집 진행 중(FW): "이 펌웨어로 BIOS 자료 수집이 진행 중입니다. 끝난 뒤 다시 시도해야 합니다."</li>
+        </ul>
+        <p><b>거는 자리</b></p>
+        <ul>
+          <li>할당: <code>AssignmentBlockKind</code> 에 상수 하나를 더한다. <code>AssignmentEligibility</code> 가 사유를 싣는다. 개요, 계획 판, 그룹 일괄 할당이 모두 이 판정 하나를 지난다 <span class="chip fact">실측</span>.</li>
+          <li>개시: <code>ProvisioningStartBlocks</code> 의 사유 목록과 <code>assertStartable</code> 에 더한다.</li>
+          <li>전원 조작과 회수: 지금 굽는 중의 잠금을 보는 자리에서 함께 본다.</li>
+          <li>FW 쪽: <code>management.bios</code> 가 <code>execution</code> 을 알지 않게 포트 <code>BiosFirmwareUseProbe</code> 를 <code>management.bios</code> 에 두고 <code>execution.collection</code> 이 구현한다.</li>
+        </ul>
+        <p>시작 조건(<code>BiosCollectionEligibility</code>). 하나라도 걸리면 버튼이 비활성이고 사유를 보인다. 서버의 가드도 같은 판정이다.</p>
+        <ul>
+          <li>등급: <code>BiosAction</code> 에 <code>COLLECT</code>(관리자 이상)를 더한다.</li>
+          <li>서버: 회수되지 않음, 개시 전, 실패 상태가 아님, 진단 수집 완료, BMC 주소 있음, 허용 대역 판정 통과, 굽기 제공자가 지원함, 표 3 의 '새 수집' 이 열림.</li>
+          <li>FW: 그 서버의 메인보드의 것, 휴지통이 아님, 활성, 미승인, 파일과 무결성 표식이 정상, 그 FW 로 진행 중인 수집이 없음.</li>
+        </ul>
+        <p><b>Java 조각 2(가드의 꼴)</b></p>
+<pre data-lang="java"><span class="tok-kw">public</span> <span class="tok-kw">interface</span> <span class="tok-type">BiosCollectionGuard</span> {
+    <span class="tok-type">Optional</span>&lt;<span class="tok-type">ServerCollectionBlock</span>&gt; serverBlock(UUID guestServerId);   <span class="tok-com">// 진행 중 또는 잠긴 실패</span>
+    <span class="tok-type">Optional</span>&lt;<span class="tok-type">String</span>&gt; firmwareBlock(<span class="tok-type">Long</span> biosId);                       <span class="tok-com">// 그 FW 로 진행 중</span>
+}</pre>
+
+        <h4>4-4. 실행기</h4>
+        <p><code>BiosCollectionWorker</code> 가 주기마다 진행 중인 기록을 집고, <code>BiosCollectionCycle</code> 이 표 5 에서 처음 맞는 행 하나를 실행한다. 행은 <code>CollectionStep</code> 구현 하나씩이고 굽기 엔진의 단계 등록 방식(<code>WorkerStepRegistry</code>)을 그대로 쓴다.</p>
+        <p><b>표 5. 실행기의 행</b></p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>순서</th><th>맞는 단계</th><th>하는 일</th><th>실패</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td>굽는 중</td><td>작업 경로가 있으면 BMC 작업을 확인한다. 끝났으면 '굽기 마침'. 경로가 없으면 굽기 시한까지 기다린다</td><td>굽기 실패, 굽기 시한 초과, 결과 불명</td></tr>
+            <tr><td>2</td><td>요청됨</td><td>FW 를 다시 확인하고 BMC 의 신원을 확인한 뒤 전원을 끈다. '전원 차단됨'</td><td>펌웨어를 쓸 수 없음, BMC 에 닿지 않음, BMC 가 다른 장비임, 전원을 끄지 못함</td></tr>
+            <tr><td>3</td><td>전원 차단됨</td><td>전원이 꺼졌는지 읽고, 꺼졌으면 굽기 시작을 적고 사건을 낸다. '굽는 중'</td><td>전원을 끄지 못함</td></tr>
+            <tr><td>4</td><td>전원 되돌리는 중</td><td>전원을 켜고 확인한 뒤 적어 둔 실패로 닫는다</td><td>닫는 것이 이 행의 일이다</td></tr>
+            <tr><td>5</td><td>굽기 마침</td><td>BMC 의 신원을 확인하고 꺼져 있으면 전원을 켠다. '복귀 대기'</td><td>BMC 에 닿지 않음(구운 뒤), 복귀 실패</td></tr>
+            <tr><td>6</td><td>복귀 대기</td><td>서버가 부팅해 왔으면 버전을 읽는다. 맞으면 '버전 확인 완료' 와 성공</td><td>복귀 실패, 버전을 읽지 못함, 버전 불일치</td></tr>
+          </tbody>
+        </table></div>
+        <p><b>행마다의 규칙</b></p>
+        <ul>
+          <li>서버가 돌아왔는지는 부팅 도착 시각(<code>lastBootAt</code>)이 굽기를 마친 시각보다 늦은지로 본다. 접촉 시각(<code>lastSeenAt</code>)은 진단 환경의 주기 접촉이 30 초마다 올려 근거가 되지 못한다 <span class="chip fact">실측</span>.</li>
+          <li>복귀의 시한은 굽기 엔진과 같은 설정(<code>provision.execution.return-timeout</code>, 기본 20 분)을 쓴다. 굽기의 시한도 같은 정책(<code>FlashTimeoutPolicy</code>, BIOS 기본 15 분)이다.</li>
+          <li>버전은 서버가 부팅해 온 뒤에 읽는다. 읽지 못하거나 다르면 곧바로 닫지 않고 유예(기본 3 분) 동안 다시 읽는다. 본 프로비저닝은 한 번 읽어 다르면 곧바로 닫는데, 굽기 직후의 BMC 가 옛 값을 잠깐 답하는지 실기로 확인한 적이 없어 수집에서는 유예를 둔다.</li>
+          <li>2 행에서 전원을 끄는 명령이 보내지지 않으면 다음 주기에 다시 한다. 3 행에서 전원이 꺼진 것을 읽은 뒤에만 굽는다. 굽기 엔진은 전원이 꺼졌는지 다시 읽지 않는다 <span class="chip fact">실측</span>.</li>
+        </ul>
+        <p><b>Java 조각 3(커밋 뒤에 보낸다)</b></p>
+<pre data-lang="java"><span class="tok-ann">@TransactionalEventListener</span>(phase = <span class="tok-type">TransactionPhase</span>.AFTER_COMMIT)
+<span class="tok-kw">public</span> <span class="tok-kw">void</span> send(<span class="tok-type">CollectionFlashStartRecordedEvent</span> recorded) {
+    <span class="tok-com">// 토큰 발급, 굽기 요청. 작업 경로를 받으면 settlement.accepted, 받지 못하면 settlement.rejected.</span>
+    <span class="tok-com">// 보내다 예외가 나면 기록은 작업 경로 없이 '굽는 중' 으로 남고 1 행이 시한까지 기다린다.</span>
+}</pre>
+      </div>
+    </details>
+
+    <!-- §5 12 단계 + CP -->
+    <details class="section" id="s5">
+      <summary>§5. 12 단계 + CP</summary>
+      <div class="body">
+        <p><b>표 6. Step ↔ CP</b></p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>CP</th><th>Step</th><th>이 단계에서 하는 일</th></tr></thead>
+          <tbody>
+            <tr><td><span class="chip cp1">CP1</span></td><td>1</td><td>이 plan</td></tr>
+            <tr><td><span class="chip cp2">CP2</span></td><td>2 ~ 5</td><td>서버 개요의 버튼과 FW 고르기 창, 수집 안내, 컨트롤러와 요청, 서비스의 시그니처</td></tr>
+            <tr><td><span class="chip cp3">CP3</span></td><td>6 ~ 7</td><td><code>BiosCollection</code> 과 저장소, 단계와 실패의 enum</td></tr>
+            <tr><td><span class="chip cp4">CP4</span></td><td>8 ~ 9</td><td>시작과 재시도, 가드와 시작 조건, 실행기의 행 여섯, 전송과 정산, 가드를 거는 자리. DDL <code>ddl/S25-5-1_bios_collection.sql</code>. 단위와 통합 테스트</td></tr>
+            <tr><td><span class="chip cp5">CP5</span></td><td>10</td><td>모의 BMC 와 모의 게스트로 수집을 끝까지 밟고 서버 상세를 브라우저로 본다(s9)</td></tr>
+            <tr><td><span class="chip cp6">CP6</span></td><td>11</td><td>report</td></tr>
+            <tr><td><span class="chip cp7">CP7</span></td><td>12</td><td>실기 일괄(S 단계 묶음)</td></tr>
+          </tbody>
+        </table></div>
+        <p>S25 하위 단계의 무중단 지시(2026-12-03)에 따라 CP1 부터 CP6 까지 승인을 기다리지 않고 진행한다. 커밋은 지시가 있을 때 한다.</p>
+      </div>
+    </details>
+
+    <!-- §6 통합 테스트 -->
+    <details class="section" id="s6">
+      <summary>§6. Step 8 통합 테스트</summary>
+      <div class="body">
+        <ul>
+          <li>수집 시작: 성공(서버 상세로 되돌아감, 기록 '요청됨'), 400(<code>biosId</code> 없음), 403(사용자 등급), 409(시작 조건의 사유마다 하나씩: 개시한 서버, 진단 전, 진행 중인 수집, 잠긴 실패, 승인된 FW, 다른 메인보드의 FW, 진행 중인 FW), 404(없는 서버, 없는 FW).</li>
+          <li>재시도: 성공, 403(사용자 등급), 409(재시도할 수 없는 실패, 진행 중, 개시한 서버), 404(없는 기록, 다른 서버의 기록).</li>
+          <li>잠금: 수집 진행 중인 서버의 할당, 재할당, 개시, 전원 조작, 회수가 409 이고 사유가 실린다. 잠긴 실패의 서버는 할당과 개시가 409 이고 전원 조작과 회수는 통과한다. 수집 진행 중인 FW 의 휴지통 이동, 승인, 자료 올리기가 409 다.</li>
+          <li>서버 상세: 등급과 조건에 따라 버튼이 있고 없고 막히는 것, 수집 안내의 단계와 실패 문장.</li>
+          <li>단위: 기록의 전이(단계마다 다음 단계, 닫힌 뒤의 전이 거절), 실패와 뒤처리(표 4 전 행), 가드(표 3 전 칸), 시작 조건의 사유, 실행기의 행 여섯(행마다 정상 하나와 실패마다 하나), 재시도.</li>
+          <li>실제 트랜잭션: 굽기 시작을 적은 주기가 커밋된 뒤에만 요청이 나가는 것, 정산이 새 트랜잭션으로 적히는 것, 정산이 실패해도 요청이 다시 나가지 않는 것. 유일 색인이 같은 서버의 두 번째 진행 중인 행을 거절하는 것.</li>
+        </ul>
+      </div>
+    </details>
+
+    <!-- §7 예외 계층 -->
+    <details class="section" id="s7">
+      <summary>§7. 예외 계층</summary>
+      <div class="body">
+        <ul>
+          <li><code>BiosCollectionForbiddenException</code>(403): 등급이 모자람. 등급으로 막는 거절은 403 으로 한다(<code>docs/dev/permissions.md</code>).</li>
+          <li><code>BiosCollectionNotStartableException</code>(409): 시작 조건에 걸림. 사유 문장을 싣는다.</li>
+          <li><code>BiosCollectionNotRetryableException</code>(409): 재시도할 수 없음.</li>
+          <li><code>BiosCollectionNotFoundException</code>(404): 없는 기록, 다른 서버의 기록.</li>
+          <li><code>BiosFirmwareInUseException</code>(409): 수집 진행 중인 FW 의 조작.</li>
+          <li>할당, 개시, 전원 조작, 회수의 거절은 지금 있는 예외(<code>ServerNotAssignableException</code>, <code>ProvisioningStartRejectedException</code>, <code>DisruptiveActionRejectedException</code>)에 사유를 실어 쓴다. 새로 만들지 않는다.</li>
+        </ul>
+      </div>
+    </details>
+
+    <!-- §8 부산물 / 주의 / 결정 -->
+    <details class="section" id="s8">
+      <summary>§8. 부산물 / 주의 / 결정</summary>
+      <div class="body">
+        <h4>결정</h4>
+        <ul>
+          <li><b>D1.</b> 수집 전용 실행기를 따로 둔다. 본 프로비저닝의 굽기 엔진은 고치지 않는다. 탈락: 엔진에 수집 모드를 넣는 안(표 1 의 전제 여섯 곳을 풀어야 하고 되돌릴 수 없는 조작의 엔진을 건드린다), 엔진의 원장 접근을 추상으로 뽑아 두 기록이 같은 단계를 쓰게 하는 안(단계가 진행 커서에 묶여 있어 엔진을 크게 고친다).</li>
+          <li><b>D2.</b> 수집 기록은 표 하나에 단계의 시각을 열로 둔다. 탈락: 머리 행과 단계 행의 두 표(프로비저닝 기록과 같은 꼴이라 나중에 합치기 쉽지만 지금은 단계가 여섯뿐이다), 프로비저닝 기록을 함께 쓰는 안(s1 의 두 가지가 깨진다).</li>
+          <li><b>D3.</b> '수집 중' 과 잠금은 수집 기록에서 읽는다. 게스트 서버의 운영 상태는 늘리지 않는다. 탈락: 운영 상태에 값을 더하는 안(목록 필터와 상태 판정을 모두 고친다), 진행 행에 표지 열을 두는 안(프로비저닝 쪽 엔티티가 수집을 알게 된다).</li>
+          <li><b>D4.</b> 실패가 뒤처리를 스스로 가진다(표 4). 탈락: 닫는 자리에서 실패마다 분기하는 안.</li>
+          <li><b>D5.</b> 굽기 전에 그만둘 때는 전원을 되돌린 뒤 닫는다. 탈락: 꺼진 채로 닫는 안(잠금이 풀려도 운영자가 전원을 따로 켜야 한다).</li>
+          <li><b>D6.</b> 서버가 돌아왔는지는 부팅 도착 시각으로 본다. 탈락: 접촉 시각(진단 환경의 주기 접촉이 올린다).</li>
+          <li><b>D7.</b> 버전 확인은 유예 뒤에 판정한다. 탈락: 한 번 읽어 닫는 안(굽기 직후의 BMC 반응이 실기로 확인되지 않았다).</li>
+          <li><b>D8.</b> 진행 중의 유일성은 DB 의 유일 색인으로 보장한다. 탈락: 서비스의 검사만 두는 안(동시에 온 두 요청이 모두 지난다).</li>
+          <li><b>D9.</b> FW 는 창에서 고르고 확인한다. 후보가 하나여도 창을 거친다(전원을 끄고 굽는 조작이라 확인이 있어야 한다). 탈락: 후보가 하나면 곧바로 실행하는 안, 전체 화면으로 옮겨 고르는 안.</li>
+          <li><b>D10.</b> 굽기의 차례가 굽기 엔진과 수집 실행기 두 곳에 있게 된다. 아래 부품(전원 제어, 굽기 요청, 작업 확인, 버전 읽기, 신원 확인, 토큰, 시한)은 같이 쓴다. 차례 자체를 하나로 모으는 것은 실행 회차가 생길 때로 미룬다.</li>
+        </ul>
+        <h4>주의</h4>
+        <ul>
+          <li>이미지 토큰은 메모리에 있다. 굽는 중에 앱이 다시 뜨면 BMC 가 이미지를 다시 받으러 올 때 받지 못할 수 있다. 굽기 엔진도 같다. 이때 수집은 굽기 실패나 굽기 시한 초과로 닫힌다.</li>
+          <li>서버가 진단을 다시 하는 동안 BMC 계정 표준화가 한 번 더 시도된다. 이미 표준이면 아무것도 하지 않는다 <span class="chip fact">실측</span>. 첫 표준화가 실패했던 서버에서는 버전 읽기와 겹칠 수 있고, 그때 읽기는 유예 안에서 다시 한다.</li>
+          <li>수집을 마친 뒤 FW 를 승인하기 전에 그 서버를 개시하면, 정의서가 '최신' 일 때 승인된 다른 FW 로 덮어 굽는다. 지금 규칙 그대로 둔다(Q63 = A).</li>
+          <li>FW 의 파일과 무결성 표식은 프로비저닝의 굽기 해석(<code>FirmwareResolver</code>)과 같은 코드로 확인한다. 승인 여부만 보지 않는 메서드 하나를 그 클래스에 더한다. 버전의 비교도 굽기 엔진의 규칙(<code>FlashAxisStep.sameVersion</code>)을 그대로 부른다. 그 메서드의 공개 범위만 넓힌다.</li>
+          <li>굽는 도중 그 FW 를 휴지통으로 옮기는 것을 막는 가드가 지금 없다. R6 이 수집 중인 FW 에 대해 막는다. 본 프로비저닝이 굽는 중인 FW 는 이 단계의 범위가 아니다.</li>
+        </ul>
+        <h4>질문</h4>
+        <ul>
+          <li><b>Q65.</b> 재시도할 수 있는 실패(복귀 실패, 버전을 읽지 못함, 구운 뒤 BMC 에 닿지 않음)에서는 서버를 잠그지 않는다. BIOS 는 정상으로 구워졌고, 서버가 뒤늦게 돌아오면 그대로 쓸 수 있기 때문이다. 권장안으로 진행한다(무중단 지시).</li>
+          <li><b>Q66.</b> [BIOS 자료 수집] 버튼과 수집 안내의 자리, 문구, 창의 꼴은 구현한 뒤 디자인 세션의 검수를 받는다. <code>DESIGN.md</code> 는 고치지 않는다.</li>
+        </ul>
+      </div>
+    </details>
+
+    <!-- §9 Verification -->
+    <details class="section" id="s9">
+      <summary>§9. Verification</summary>
+      <div class="body">
+        <ul>
+          <li>전체 테스트(코딩 규약 검사 포함)가 통과한다.</li>
+          <li>샌드박스: 모의 BMC(<code>scripts/mock-redfish</code>)와 모의 게스트(<code>scripts/mock-guest</code>)로 개시 전 서버를 만들고 수집을 끝까지 밟는다. 서버 상세와 BIOS 파일 관리는 브라우저로 본다.</li>
+          <li>정상 흐름(A): 관리자가 수집을 시작해 성공까지. 서버는 개시 전이고 프로비저닝 탭에 기록이 없다. 서버 정보의 BIOS 버전이 바뀐다. 그 뒤 정의서를 할당하고 개시하면 본 프로비저닝의 펌웨어 업데이트 단계가 종전대로 BIOS 와 BMC 를 굽는다.</li>
+          <li>비정상 조작(B): 수집 중의 할당, 개시, 전원 조작, 회수, 새 수집, FW 의 휴지통 이동과 승인(화면과 직접 보낸 요청 둘 다). 요청 거절, 응답을 잃음(요청이 한 번만 나가는지), 굽기 실패, 서버가 돌아오지 않음과 재시도, 버전 불일치, 굽는 중의 앱 재기동, 같은 서버에 동시에 보낸 시작 요청 둘.</li>
+          <li>막는 방식(C): 등급마다 버튼이 있고 없는 것, 막힌 사유가 버튼 곁에 보이는 것, 잠긴 실패의 안내가 회수로 이끄는 것, 디자인 점검 도구(1440, 1024, 360).</li>
+        </ul>
+      </div>
+    </details>
+
+    <!-- §10 Critical Files -->
+    <details class="section" id="s10">
+      <summary>§10. Critical Files</summary>
+      <div class="body">
+        <ul>
+          <li>새로 만드는 것: <code>execution/collection/</code> 아래의 엔티티 <code>BiosCollection</code>, enum <code>BiosCollectionStage</code>, <code>BiosCollectionFailure</code>, 저장소 <code>BiosCollectionRepository</code>, <code>BiosCollectionCommandService</code>, <code>BiosCollectionQueryService</code>, <code>BiosCollectionGuard</code> 와 구현, <code>BiosCollectionEligibility</code>, <code>BiosCollectionWorker</code>, <code>BiosCollectionCycle</code>, 단계 여섯, <code>BiosCollectionFlashSender</code>, <code>BiosCollectionFlashSettlement</code>, 사건 <code>CollectionFlashStartRecordedEvent</code>, 컨트롤러 <code>BiosCollectionController</code>, 요청 <code>StartBiosCollectionRequest</code>, 응답 <code>BiosCollectionResponse</code>, 예외 다섯. <code>management/bios</code> 의 포트 <code>BiosFirmwareUseProbe</code>. <code>ddl/S25-5-1_bios_collection.sql</code>.</li>
+          <li>고치는 것: <code>AssignmentBlockKind</code>, <code>AssignmentEligibility</code> 와 그것을 만드는 자리, <code>ProvisioningStartBlocks</code>, 전원 조작과 회수의 가드, <code>BiosAction</code>, BIOS FW 의 휴지통 이동, 승인, 자료 올리기의 정책, 서버 상세의 조회 서비스와 <code>server-detail.html</code>, 상세의 접촉 표지 조각, <code>FirmwareResolver</code>(메서드 하나 추가), <code>docs/dev/permissions.md</code>, <code>docs/deploy/pending/S25.md</code>, <code>docs/T3-checklist.md</code>.</li>
+          <li>동작을 고치지 않는 것: <code>execution/engine/firmware/</code>(버전 비교 메서드 하나의 공개 범위만 넓힌다), <code>ProvisioningProgress</code>, <code>ProvisioningHistory</code>, <code>GuestServerStatus</code>.</li>
+          <li>게스트 서버 목록의 접촉 표지는 이 단계에서 고치지 않는다. 수집 중의 표지는 서버 상세에만 보인다.</li>
+        </ul>
+      </div>
+    </details>
+
+    <!-- §11 다음 마일스톤 -->
+    <details class="section" id="s11">
+      <summary>§11. 다음 마일스톤</summary>
+      <div class="body">
+        <ul class="check-list" data-storage="S25-5-1-next">
+          <li><label><input type="checkbox" data-key="s25-5-2"> <span>S25-5-2: 자료 받기와 저장. 이 단계의 '버전 확인 완료' 뒤에 속성 JSON 과 메뉴 XML 을 받아 그 FW 의 자료로 저장한다.</span></label></li>
+          <li><label><input type="checkbox" data-key="s25-5-3"> <span>S25-5-3: FW 칸에서 시작. 착수 전에 서버 개요만 두는 안으로 바꿀지 다시 묻는다(Q61 의 답).</span></label></li>
+          <li><label><input type="checkbox" data-key="s25-6-7"> <span>S25-6, S25-7.</span></label></li>
+          <li><label><input type="checkbox" data-key="t3"> <span>실기 확인: 굽기를 마친 직후 BMC 가 새 버전을 답하는지, 진단 환경이 떠 있는 서버의 전원을 끊어도 되는지, 굽기 뒤 서버가 PXE 로 다시 들어오는지.</span></label></li>
+        </ul>
+      </div>
+    </details>
+
+  </main>
+</div>
+
+<script>
+  // 4 불가침 동작: ToC 클릭, 전부 펴기와 접기, filter, check-list localStorage
+  document.querySelectorAll('nav.toc a').forEach(a => {
+    a.addEventListener('click', e => {
+      const href = a.getAttribute('href');
+      if (!href || !href.startsWith('#')) return;
+      e.preventDefault();
+      const target = document.querySelector(href);
+      if (!target) return;
+      target.open = true;
+      window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - 108, behavior: 'smooth' });
+    });
+  });
+  document.getElementById('btn-expand').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = true));
+  document.getElementById('btn-collapse').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = false));
+  document.getElementById('filter').addEventListener('input', e => {
+    const q = e.target.value.trim().toLowerCase();
+    document.querySelectorAll('details.section').forEach(d => {
+      if (!q) { d.classList.remove('hidden'); return; }
+      if (d.textContent.toLowerCase().includes(q)) { d.classList.remove('hidden'); d.open = true; }
+      else d.classList.add('hidden');
+    });
+  });
+  document.querySelectorAll('ul.check-list').forEach(ul => {
+    const key = ul.dataset.storage;
+    let stored = {};
+    try { stored = JSON.parse(localStorage.getItem(key) || '{}'); } catch (err) { stored = {}; }
+    ul.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      cb.checked = !!stored[cb.dataset.key];
+      cb.closest('label').classList.toggle('done', cb.checked);
+      cb.addEventListener('change', () => {
+        stored[cb.dataset.key] = cb.checked;
+        try { localStorage.setItem(key, JSON.stringify(stored)); } catch (err) { /* 저장소가 막힌 환경 */ }
+        cb.closest('label').classList.toggle('done', cb.checked);
+      });
+    });
+  });
+
+  // 🎬 데모: 표 3(잠금과 시작 조건), 표 4(실패와 그 뒤), 표 5(실행기의 행)를 서버와 같은 순서로 재현한다.
+  // 시각은 누를 때마다 하나씩 오르는 논리 시계로 센다. [시한 경과] 는 굽기 시한, 복귀 시한, 버전 유예를 한꺼번에 넘긴다.
+  const FAILURES = {
+    '펌웨어를 쓸 수 없음': ['RELEASED', '펌웨어 파일을 쓸 수 없어 수집을 시작하지 못했습니다.'],
+    '전원을 끄지 못함': ['RELEASED', '서버 전원을 끄지 못해 수집을 그만두었습니다.'],
+    'BMC 에 닿지 않음(굽기 전)': ['RELEASED', 'BMC 에 연결하지 못해 수집을 그만두었습니다.'],
+    'BMC 가 다른 장비임(굽기 전)': ['RELEASED', 'BMC 가 이 서버의 것이 아니어서 수집을 그만두었습니다.'],
+    '굽기 요청 거절': ['RELEASED', 'BMC 가 굽기 요청을 받아들이지 않았습니다.'],
+    '굽기 실패': ['LOCKED', 'BIOS 굽기가 실패했습니다.'],
+    '굽기 시한 초과': ['LOCKED', 'BIOS 굽기가 시한 안에 끝나지 않았습니다.'],
+    '결과 불명': ['LOCKED', '굽기 요청이 BMC 에 전달됐는지 확인하지 못했습니다.'],
+    '버전 불일치': ['LOCKED', '구운 뒤 읽은 버전이 다릅니다.'],
+    '복귀 실패': ['RETRYABLE', '전원을 넣은 뒤 서버가 돌아오지 않았습니다.'],
+    '버전을 읽지 못함': ['RETRYABLE', 'BMC 에서 BIOS 버전을 읽지 못했습니다.'],
+    'BMC 에 닿지 않음(구운 뒤)': ['RETRYABLE', '구운 뒤 BMC 에 연결하지 못했습니다.']
+  };
+  const SENT = {
+    serverInProgress: 'BIOS 자료 수집이 진행 중입니다. 끝난 뒤 다시 시도해야 합니다.',
+    lockedFailure: 'BIOS 자료 수집이 굽는 도중 실패했습니다. 서버를 회수한 뒤 다시 등록해야 합니다.',
+    firmwareInProgress: '이 펌웨어로 BIOS 자료 수집이 진행 중입니다. 끝난 뒤 다시 시도해야 합니다.'
+  };
+  const STAGE_PATH = ['요청됨', '전원 차단됨', '굽는 중', '굽기 마침', '복귀 대기', '버전 확인 완료'];
+  const TARGET = 'F47';
+  const SCENARIOS = {
+    1: { set: {}, steps: ['start', 'cycle', 'cycle', 'bmcDone', 'cycle', 'cycle', 'boot', 'cycle'],
+         line: '정상: 수집, 주기 둘, 굽기 마침, 주기 둘, 부팅, 주기. 성공. 서버는 개시 전, 할당과 개시가 다시 열린다.' },
+    2: { set: {}, steps: ['start', 'cycle'],
+         line: '수집 중의 잠금: 수집, 주기 하나. 할당, 개시, 전원, 회수, 새 수집이 모두 막힌 것을 보인다.' },
+    3: { set: { bmcReject: true }, steps: ['start', 'cycle', 'cycle', 'cycle'],
+         line: "요청 거절: '굽기 요청을 거절' 을 켜고 수집, 주기 셋. 전원을 다시 켜고 실패로 닫힌다. 잠금이 풀린다." },
+    4: { set: { bmcLose: true }, steps: ['start', 'cycle', 'cycle', 'cycle', 'cycle', 'timeout', 'cycle'],
+         line: "응답을 잃음: '요청의 응답을 잃음' 을 켜고 수집, 주기 넷, 시한 경과, 주기. BMC 가 받은 요청은 1 건이다. 실패(결과 불명)이고 할당, 개시, 새 수집이 잠긴다." },
+    5: { set: { noReturn: true }, steps: ['start', 'cycle', 'cycle', 'bmcDone', 'cycle', 'cycle', 'timeout', 'cycle', 'noReturnOff', 'retry', 'boot', 'cycle', 'cycle'],
+         line: "서버가 돌아오지 않음: '돌아오지 않음' 을 켜고 굽기까지 간 뒤 시한 경과, 주기. 실패(복귀 실패). 잠기지 않고 [재시도] 가 열린다. 체크를 끄고 [재시도], 부팅, 주기 둘로 성공한다(전원 확인 한 번, 버전 확인 한 번)." },
+    6: { set: { bmcWrong: true }, steps: ['start', 'cycle', 'cycle', 'bmcDone', 'cycle', 'cycle', 'boot', 'cycle', 'timeout', 'cycle'],
+         line: "버전 불일치: '다른 버전을 답함' 을 켜고 끝까지. 실패(버전 불일치)이고 잠긴다. 출구는 회수다." },
+    7: { set: {}, steps: ['start', 'cycle', 'cycle', 'restart', 'bmcDone', 'cycle', 'cycle', 'boot', 'cycle'],
+         line: '굽는 중 앱 재기동: 수집, 주기 둘 뒤 [앱 재기동], 굽기 마침, 주기 둘, 부팅, 주기. 기록에서 이어 가 성공한다. BMC 가 받은 요청은 1 건이다.' }
+  };
+
+  let demo;
+  function demoInitial() {
+    return {
+      role: '관리자',
+      toggles: { fileOk: true, bmcReject: false, bmcLose: false, bmcFail: false, bmcWrong: false, noReturn: false },
+      clock: 0, power: '켜짐', curBios: 'F46', infoBios: 'F46', lastBootAt: -1,
+      bmcRequests: 0, bmcReceived: false, bmcDone: false, imageToken: false, timeoutAt: -1,
+      coll: null, did: '-', message: null, messageKind: ''
+    };
+  }
+
+  // 표 3: 서버 쪽 잠금. 진행 중이면 progress, 가장 최근 수집이 잠김으로 끝났으면 locked.
+  function serverBlock(s) {
+    if (!s.coll) return null;
+    if (s.coll.outcome === '진행 중') return 'progress';
+    if (s.coll.outcome === '실패' && FAILURES[s.coll.failure][0] === 'LOCKED') return 'locked';
+    return null;
+  }
+  // 표 3 의 행마다 막힌 사유(없으면 null)
+  function demoBlocks(s) {
+    const b = serverBlock(s);
+    const both = b === 'progress' ? SENT.serverInProgress : b === 'locked' ? SENT.lockedFailure : null;
+    const progressOnly = b === 'progress' ? SENT.serverInProgress : null;
+    return { assign: both, start: both, power: progressOnly, recall: progressOnly, collect: collectBlock(s, b) };
+  }
+  // 시작 조건: 등급, 서버(표 3 의 '새 수집'), FW 의 순서
+  function collectBlock(s, b) {
+    if (s.role === '사용자') return '사용자 등급에게는 없다.';
+    if (b === 'progress') return SENT.serverInProgress;
+    if (b === 'locked') return SENT.lockedFailure;
+    if (!s.toggles.fileOk) return FAILURES['펌웨어를 쓸 수 없음'][1];
+    if (s.coll && s.coll.outcome === '진행 중') return SENT.firmwareInProgress;
+    return null;
+  }
+  function canRetry(s) {
+    return !!s.coll && s.coll.outcome === '실패' && FAILURES[s.coll.failure][0] === 'RETRYABLE';
+  }
+  function closeFailed(c, failure) { c.outcome = '실패'; c.failure = failure; }
+
+  function demoStart(s) {
+    if (collectBlock(s, serverBlock(s))) return;
+    s.coll = { stage: '요청됨', outcome: '진행 중', failure: null, task: false, retry: 0,
+               flashStartedAt: -1, flashFinishedAt: -1, waitSince: -1, graceSince: -1 };
+    s.bmcReceived = false; s.bmcDone = false;
+    s.did = "수집 기록이 '요청됨' 으로 생긴다.";
+  }
+
+  // 표 5: 지금 단계에 맞는 행 하나를 실행한다(주기 하나가 트랜잭션 하나).
+  const ROWS = [
+    { stage: '굽는 중', run: rowFlashing },
+    { stage: '요청됨', run: rowRequested },
+    { stage: '전원 차단됨', run: rowPoweredOff },
+    { stage: '전원 되돌리는 중', run: rowAborting },
+    { stage: '굽기 마침', run: rowFlashed },
+    { stage: '복귀 대기', run: rowAwaitingReturn }
+  ];
+  function demoCycle(s) {
+    const c = s.coll;
+    if (!c || c.outcome !== '진행 중') { s.did = '진행 중인 기록이 없다.'; return; }
+    const i = ROWS.findIndex(r => r.stage === c.stage);
+    s.did = (i + 1) + ' 행 ' + ROWS[i].stage + ': ' + ROWS[i].run(s, c);
+  }
+  function rowFlashing(s, c) {
+    if (!c.task) {
+      if (s.timeoutAt > c.flashStartedAt) { closeFailed(c, '결과 불명'); return '경로가 없으면 굽기 시한까지 기다린다. 실패(결과 불명)'; }
+      return '경로가 없으면 굽기 시한까지 기다린다';
+    }
+    if (s.bmcDone) {
+      if (s.toggles.bmcFail) { closeFailed(c, '굽기 실패'); return '작업 경로가 있으면 BMC 작업을 확인한다. 실패(굽기 실패)'; }
+      c.stage = '굽기 마침'; c.flashFinishedAt = s.clock; s.curBios = TARGET;
+      return "작업 경로가 있으면 BMC 작업을 확인한다. 끝났으면 '굽기 마침'.";
+    }
+    if (s.timeoutAt > c.flashStartedAt) { closeFailed(c, '굽기 시한 초과'); return '작업 경로가 있으면 BMC 작업을 확인한다. 실패(굽기 시한 초과)'; }
+    return '작업 경로가 있으면 BMC 작업을 확인한다.';
+  }
+  function rowRequested(s, c) {
+    if (!s.toggles.fileOk) { closeFailed(c, '펌웨어를 쓸 수 없음'); return 'FW 를 다시 확인한다. 실패(펌웨어를 쓸 수 없음)'; }
+    s.power = '꺼짐'; c.stage = '전원 차단됨';
+    return "FW 를 다시 확인하고 BMC 의 신원을 확인한 뒤 전원을 끈다. '전원 차단됨'";
+  }
+  function rowPoweredOff(s, c) {
+    c.stage = '굽는 중'; c.flashStartedAt = s.clock;
+    const done = "전원이 꺼졌는지 읽고, 꺼졌으면 굽기 시작을 적고 사건을 낸다. '굽는 중' ";
+    return done + demoSend(s, c);
+  }
+  // 커밋 뒤의 전송(BiosCollectionFlashSender): 토큰 발급, 굽기 요청, 정산은 새 트랜잭션
+  function demoSend(s, c) {
+    s.imageToken = true; s.bmcRequests += 1; s.bmcReceived = true;
+    if (s.toggles.bmcLose) return "보내다 예외가 나면 기록은 작업 경로 없이 '굽는 중' 으로 남고 1 행이 시한까지 기다린다.";
+    if (s.toggles.bmcReject) { c.stage = '전원 되돌리는 중'; c.failure = '굽기 요청 거절'; return '받지 못하면 settlement.rejected.'; }
+    c.task = true;
+    return '작업 경로를 받으면 settlement.accepted';
+  }
+  function rowAborting(s, c) {
+    s.power = '켜짐'; closeFailed(c, c.failure);
+    return '전원을 켜고 확인한 뒤 적어 둔 실패로 닫는다';
+  }
+  function rowFlashed(s, c) {
+    if (s.power === '꺼짐') s.power = '켜짐';
+    c.stage = '복귀 대기'; c.waitSince = s.clock; c.graceSince = -1;
+    return "BMC 의 신원을 확인하고 꺼져 있으면 전원을 켠다. '복귀 대기'";
+  }
+  function rowAwaitingReturn(s, c) {
+    const returned = s.lastBootAt > c.flashFinishedAt;
+    if (!returned) {
+      if (s.timeoutAt > c.waitSince) { closeFailed(c, '복귀 실패'); return '서버가 부팅해 왔으면 버전을 읽는다. 실패(복귀 실패)'; }
+      return '서버가 부팅해 왔으면 버전을 읽는다';
+    }
+    const read = s.toggles.bmcWrong ? '다른 버전' : s.curBios;
+    if (read === TARGET) { c.stage = '버전 확인 완료'; c.outcome = '성공'; return "서버가 부팅해 왔으면 버전을 읽는다. 맞으면 '버전 확인 완료' 와 성공"; }
+    if (c.graceSince < 0) c.graceSince = s.clock;
+    if (s.timeoutAt > c.graceSince) { closeFailed(c, '버전 불일치'); return '서버가 부팅해 왔으면 버전을 읽는다. 실패(버전 불일치)'; }
+    return '읽지 못하거나 다르면 곧바로 닫지 않고 유예(기본 3 분) 동안 다시 읽는다.';
+  }
+
+  function demoAct(s, action) {
+    s.clock += 1;
+    if (action === 'start') demoStart(s);
+    else if (action === 'cycle') demoCycle(s);
+    else if (action === 'bmcDone') { if (s.bmcReceived) s.bmcDone = true; }
+    else if (action === 'boot') { if (!s.toggles.noReturn) { s.lastBootAt = s.clock; s.infoBios = s.curBios; } }
+    else if (action === 'timeout') s.timeoutAt = s.clock;
+    else if (action === 'restart') { s.imageToken = false; s.did = '[앱 재기동]: 수집 기록은 그대로 두고 메모리의 값(이미지 토큰)만 지운다.'; }
+    else if (action === 'retry') {
+      if (!canRetry(s)) return;
+      const c = s.coll; c.outcome = '진행 중'; c.stage = '굽기 마침'; c.failure = null; c.retry += 1;
+      s.did = "[재시도]: '굽기 마침' 으로 다시 열린다.";
+    }
+    else if (action === 'noReturnOff') s.toggles.noReturn = false;
+  }
+
+  function demoBtn(action, label, reason) {
+    const t = reason ? ' data-tip="' + reason + '"' : '';
+    return '<span class="tip"' + t + '><button class="n-demo-btn" data-action="' + action + '"' + (reason ? ' disabled' : '') + '>' + label + '</button></span>';
+  }
+  function setBadge(el, text, kind) { el.textContent = text; el.className = 'badge ' + kind; }
+  function q(role) { return document.querySelector('[data-role="' + role + '"]'); }
+
+  function demoRender() {
+    const s = demo, b = demoBlocks(s), c = s.coll;
+    document.querySelectorAll('[data-role-pick]').forEach(x => x.classList.toggle('active', x.dataset.rolePick === s.role));
+    document.querySelectorAll('#demo-controls input[data-key]').forEach(x => { x.checked = !!s.toggles[x.dataset.key]; });
+
+    // 버튼 줄의 막힘
+    const tb = (role, action, reason) => {
+      const wrap = q(role), btn = wrap.querySelector('button');
+      btn.disabled = !!reason;
+      if (reason) wrap.setAttribute('data-tip', reason); else wrap.removeAttribute('data-tip');
+    };
+    tb('tb-start-tip', 'start', b.collect);
+    tb('tb-boot-tip', 'boot', s.toggles.noReturn ? '전원을 넣어도 돌아오지 않음' : null);
+    tb('tb-retry-tip', 'retry', canRetry(s) ? null : '재시도할 수 있는 실패일 때 열림');
+
+    // 판 1
+    q('collecting').classList.toggle('hidden', !(c && c.outcome === '진행 중'));
+    q('next-actions').innerHTML = demoBtn('assign', '정의서 할당', b.assign) + demoBtn('provision', '프로비저닝 개시', b.start)
+      + (s.role === '사용자' ? '' : demoBtn('start', 'BIOS 자료 수집', b.collect));
+    q('manage-actions').innerHTML = demoBtn('power', '전원', b.power) + demoBtn('recall', '회수', b.recall);
+    const reasons = [...new Set([b.assign, b.start, b.power, b.recall, s.role === '사용자' ? null : b.collect].filter(Boolean))];
+    q('reasons').innerHTML = reasons.map(r => '<div>' + r + '</div>').join('');
+    q('reasons').classList.toggle('hidden', reasons.length === 0);
+    q('guide').classList.toggle('hidden', !c);
+    if (c) {
+      const at = STAGE_PATH.indexOf(c.stage);
+      let line = STAGE_PATH.map((st, i) => {
+        const kind = c.stage === '전원 되돌리는 중' ? 'off' : i < at || (i === at && c.outcome === '성공') ? 'on' : i === at ? (c.outcome === '실패' ? 'del' : 'dep') : 'off';
+        return '<span class="badge ' + kind + '">' + st + '</span>';
+      }).join('');
+      if (c.stage === '전원 되돌리는 중') line += '<span class="badge dep">전원 되돌리는 중</span>';
+      q('stage-line').innerHTML = line;
+      q('guide-failure').classList.toggle('hidden', c.outcome !== '실패');
+      q('guide-failure').textContent = c.outcome === '실패' ? FAILURES[c.failure][1] : '';
+      q('guide-retry').innerHTML = canRetry(s) ? demoBtn('retry', '재시도', null) : '';
+    }
+
+    // 판 2
+    q('stage').textContent = c ? c.stage : '-';
+    setBadge(q('outcome'), c ? c.outcome : '-', !c ? 'off' : c.outcome === '성공' ? 'on' : c.outcome === '실패' ? 'del' : 'dep');
+    q('failure').textContent = c && c.failure ? c.failure : '-';
+    q('task').textContent = c ? (c.task ? '있음' : '없음') : '-';
+    q('did').textContent = s.did;
+
+    // 판 3
+    setBadge(q('power'), s.power, s.power === '켜짐' ? 'on' : 'off');
+    q('cur-bios').textContent = s.curBios;
+    q('info-bios').textContent = s.infoBios;
+    q('bmc-count').textContent = s.bmcRequests + ' 건';
+
+    const msg = q('message');
+    if (s.message) { msg.textContent = s.message; msg.className = 'ux-message' + (s.messageKind ? ' ' + s.messageKind : ''); }
+  }
+
+  function demoRunScenario(n) {
+    const sc = SCENARIOS[n];
+    demo = demoInitial();
+    Object.assign(demo.toggles, sc.set);
+    sc.steps.forEach(a => demoAct(demo, a));
+    const c = demo.coll;
+    demo.message = sc.line;
+    demo.messageKind = c && c.outcome === '성공' ? 'success' : c && c.outcome === '실패' ? 'error' : '';
+    demoRender();
+  }
+
+  document.getElementById('demo-scenarios').addEventListener('click', e => {
+    const btn = e.target.closest('[data-scenario]');
+    if (btn) demoRunScenario(btn.dataset.scenario);
+  });
+  document.querySelector('#s2-preview .ux-wrap').addEventListener('click', e => {
+    const btn = e.target.closest('button[data-action]');
+    if (!btn || btn.disabled) return;
+    const a = btn.dataset.action;
+    if (a === 'reset') { demo = demoInitial(); demoRender(); q('message').className = 'ux-message'; q('message').textContent = '시나리오 버튼을 누르거나, 조작 줄을 바꾸고 버튼을 누른다.'; return; }
+    if (['assign', 'provision', 'power', 'recall'].includes(a)) return;
+    demoAct(demo, a);
+    demo.message = ['cycle', 'restart', 'retry'].includes(a) ? demo.did : '[' + btn.textContent + ']';
+    demo.messageKind = '';
+    demoRender();
+  });
+  document.getElementById('demo-controls').addEventListener('click', e => {
+    const pick = e.target.closest('[data-role-pick]');
+    if (pick) { demo.role = pick.dataset.rolePick; demoRender(); }
+  });
+  document.getElementById('demo-controls').addEventListener('change', e => {
+    const k = e.target.dataset.key;
+    if (k) { demo.toggles[k] = e.target.checked; demoRender(); }
+  });
+
+  demo = demoInitial();
+  demoRender();   // 불가침: 파일 끝에서 1회 호출
+</script>
+</body>
+</html>

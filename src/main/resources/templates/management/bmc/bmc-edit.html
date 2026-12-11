@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <head>
-    <th:block th:replace="~{fragments/layout :: commonHead('BMC 메타 수정')}"></th:block>
+    <th:block th:replace="~{fragments/layout :: commonHead('BMC 정보 수정')}"></th:block>
     <link rel="stylesheet" th:href="@{/management/os/os-page.css}">
 </head>
 <body>
@@ -9,22 +9,23 @@
 
 <div class="n-page-md">
     <div class="n-page-header">
-        <h1 class="n-page-title">BMC 메타 수정</h1>
+        <h1 class="n-page-title">BMC 정보 수정</h1>
         <div class="n-header-actions">
-            <a th:href="@{/management/bmc(selectId=${bmcId})}" class="n-back-link">← 목록으로</a>
+            <a th:href="@{/management/bmc(selectId=${bmcId})}" class="n-back-link"><svg th:replace="~{fragments/icon :: icon('arrow-left')}"></svg>목록으로</a>
         </div>
     </div>
 
     <div class="n-card">
         <div class="n-card-body">
-            <div class="n-alert n-alert-muted" style="margin-bottom: 18px;">
-                대상 보드 : <strong th:text="${contextLabel}"></strong>
+            <div class="n-alert n-alert-muted">
+                대상 메인보드: <strong th:text="${contextLabel}"></strong>
             </div>
 
             <form th:action="@{/management/bmc/{boardId}/bmc/{bmcId}/edit(boardId=${boardId},bmcId=${bmcId})}"
                   th:object="${bmcForm}"
                   method="post"
-                  novalidate>
+                  novalidate
+                  data-native-submit="검증 실패 시 서버가 폼을 다시 렌더한다">
 
                 <!-- S4 폼 배너 슬롯 -->
                 <div class="n-form-banner n-alert n-alert-danger" role="alert" hidden></div>
@@ -43,15 +44,11 @@
                     <div class="n-error" th:if="${#fields.hasErrors('version')}" th:errors="*{version}"></div>
                 </div>
 
+                <!-- R12-2 — 펌웨어 파일 경로 : 읽기 전용 (treeRootPath + 파일명 합성 표시). -->
                 <div class="n-form-group">
-                    <label class="n-label strong">트리 루트 경로</label>
-                    <code th:text="${treeRootPath}"></code>
-                </div>
-
-                <div class="n-form-group">
-                    <label class="n-label strong">실행 대상 상대경로</label>
-                    <code th:text="${entrypointRelativePath}"></code>
-                    <div class="n-hint">번들 내용이나 실행 대상을 바꾸려면 삭제 후 새 번들로 다시 등록하세요.</div>
+                    <label class="n-label strong">펌웨어 파일 경로</label>
+                    <code th:text="${treeRootPath} + '/' + ${entrypointRelativePath}"></code>
+                    <div class="n-hint">펌웨어 파일을 바꾸려면 이 BMC 를 삭제한 뒤 재등록해야 합니다.</div>
                 </div>
 
                 <div class="n-form-group">

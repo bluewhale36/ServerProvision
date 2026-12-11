@@ -1,5 +1,6 @@
 package com.example.serverprovision.global.exception;
 
+
 import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -23,10 +24,13 @@ import org.springframework.web.bind.annotation.ResponseStatus;
  *   <li>모든 핸들러가 {@code produces = MediaType.TEXT_HTML_VALUE} — Spring 의
  *       {@code ExceptionHandlerExceptionResolver} 가 요청의 Accept 헤더를 보고
  *       {@link ApiExceptionHandler} 의 JSON 핸들러와 본 advice 의 HTML 핸들러 중 하나를 선택한다.</li>
- *   <li>{@code @Order(HIGHEST_PRECEDENCE)} 로 본 advice 를 먼저 시도한다 — 브라우저 navigation 의
- *       {@code Accept: text/html,...,*&#47;*;q=0.8} 같은 모호한 헤더에서도 text/html 을 우선 매칭하기 위함.
- *       명시적 {@code Accept: application/json} 만 보내는 XHR 은 본 advice 의 produces 매칭에 실패하여
- *       {@link ApiExceptionHandler} 로 fallthrough 된다.</li>
+ *   <li>{@code @Order(HIGHEST_PRECEDENCE)} 는 양 advice 가 같다. <b>순서만으로는 본 advice 가 선택되지
+ *       않는다</b> — advice 선택은 Accept 의 선호도(q값)를 보지 않고 등록 순서대로 "받아줄 수 있는 형식이면
+ *       채택" 하므로, {@code *&#47;*} 가 섞인 실제 브라우저 헤더에서는 {@link ApiExceptionHandler} 가 먼저
+ *       합격한다. 그래서 본 advice 는 오랫동안 브라우저에서 도달 불가능했다(S10 실측).
+ *       {@link DocumentNavigationAcceptFilter} 가 문서 이동 요청의 Accept 를 {@code text/html} 로 좁혀
+ *       주어야 비로소 본 advice 가 선택된다. 명시적 {@code Accept: application/json} XHR 은 종전대로
+ *       {@link ApiExceptionHandler} 로 간다.</li>
  *   <li>HTML 만 다루므로 보안 예외 / multipart 예외 / Bean Validation 예외는 본 advice 에서 다루지 않는다 —
  *       이들은 항상 JSON 으로 응답한다 (XHR 흐름에서만 발생).</li>
  * </ul>
@@ -40,6 +44,8 @@ import org.springframework.web.bind.annotation.ResponseStatus;
  * </ul>
  *
  * <p>{@link SecurityException} 은 본 advice 에서 다루지 않고 항상 {@link ApiExceptionHandler} 가 JSON 으로 응답한다.
+ * (R15-1 CP5 F-2 — SSR 폼이 보안 예외를 만나던 유일한 경로(변형 표 진입점)는 서비스가 정책 판정을 필드 오류 · 도메인 400 으로
+ * 옮겨 닫았다. text/html 보안 핸들러를 더하면 {@code *}{@code /*} XHR 이 HTML 로 갈라져 D4=B 불변식이 깨진다 — 시도 뒤 되돌림.)
  * 이유 : 보안 예외가 발생하는 엔드포인트군 (BIOS / BMC / OSMetadata / Subprogram 의 upload / upload-intent / browse) 은
  * 모두 {@code @ResponseBody} XHR 호출이며 클라이언트가 응답 사유를 파싱해 사용자에게 inline 노출한다. 본 advice 에
  * SSR variant 를 추가하면 {@code Accept: *}{@code /*} 매칭에서 XHR 에 HTML 가 회신되어 클라이언트 파싱이 깨진다.
@@ -72,7 +78,7 @@ public class WebExceptionHandler {
 				ex.getParentResourceType(), ex.getParentResourceId(),
 				ex.getParentState(), ex.getRequestedAction());
 		response.setStatus(HttpStatus.CONFLICT.value());
-		populate(model, 409, "Conflict", ex.getMessage());
+		populate(model, 409, ex.getMessage());
 		return "error";
 	}
 
@@ -84,8 +90,8 @@ public class WebExceptionHandler {
 		log.warn("OptimisticLockingFailureException : {}", ex.getMessage());
 		response.setStatus(HttpStatus.CONFLICT.value());
 		populate(
-				model, 409, "Conflict",
-				"다른 작업이 같은 항목을 동시에 수정했습니다. 페이지를 새로 고친 뒤 다시 시도해주세요."
+				model, 409,
+				"다른 작업이 같은 항목을 동시에 수정했습니다. 페이지를 새로 고친 뒤 다시 시도해야 합니다."
 		);
 		return "error";
 	}
@@ -98,18 +104,24 @@ public class WebExceptionHandler {
 		if (rs != null && rs.value().is4xxClientError()) {
 			ExceptionLogPolicy.record("advice.domain.mapped", ex, rs.value(), "html");
 			response.setStatus(rs.value().value());
-			populate(model, rs.value().value(), rs.value().getReasonPhrase(), ex.getMessage());
+			populate(model, rs.value().value(), ex.getMessage());
 			return "error";
 		}
 		ExceptionLogPolicy.record("advice.domain.unmapped", ex, HttpStatus.INTERNAL_SERVER_ERROR, "html");
 		response.setStatus(HttpStatus.INTERNAL_SERVER_ERROR.value());
-		populate(model, 500, "Internal Error", ex.getMessage());
+		populate(model, 500, ex.getMessage());
 		return "error";
 	}
 
-	private static void populate(Model model, int status, String statusLabel, String message) {
+	/**
+	 * HF5 — 상태 문구는 인자로 받지 않고 {@link ErrorStatusLabels} 에서 파생한다. 종전에는 호출부마다
+	 * 영어 reason phrase 를 직접 넘겨(예: "Conflict" · "Internal Error") 기본 {@code /error} 경로의 문구와
+	 * 갈라졌다. 파생으로 바꿔 두 경로가 같은 표를 보게 한다.
+	 */
+	private static void populate(Model model, int status, String message) {
 		model.addAttribute("status", status);
-		model.addAttribute("statusLabel", statusLabel);
-		model.addAttribute("message", message);
+		model.addAttribute("statusLabel", ErrorStatusLabels.of(status));
+		// S22-4 — JSON 응답(ApiErrorResponse)과 같은 화면 경계 다듬기를 오류 화면에도 적용한다(내부 식별자 제거, 대시와 가운뎃점 변환).
+		model.addAttribute("message", UserFacingMessage.withoutInternalIds(message));
 	}
 }

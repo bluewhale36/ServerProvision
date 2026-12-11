@@ -1,8 +1,12 @@
 package com.example.serverprovision.maintenance.reconciliation.controller;
 
 import com.example.serverprovision.global.job.dto.response.JobStartResponse;
+import com.example.serverprovision.maintenance.reconciliation.dto.request.DriftSnoozeRequest;
+import com.example.serverprovision.maintenance.reconciliation.dto.response.BulkApplyResponse;
 import com.example.serverprovision.maintenance.reconciliation.dto.response.DriftReportResponse;
+import jakarta.validation.Valid;
 import com.example.serverprovision.maintenance.reconciliation.service.PathReconciliationService;
+import com.example.serverprovision.maintenance.reconciliation.enums.ScanDepth;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -26,6 +30,7 @@ import java.util.Optional;
 public class ReconciliationRestController {
 
 	private final PathReconciliationService reconciliationService;
+	private final com.example.serverprovision.maintenance.reconciliation.service.DriftBulkApplyService bulkApplyService;
 	private final com.example.serverprovision.maintenance.reconciliation.service.recheck.DriftRecheckService driftRecheckService;
 	private final com.example.serverprovision.maintenance.reconciliation.service.HashAcceptService hashAcceptService;
 	private final com.example.serverprovision.maintenance.reconciliation.service.DuplicateResolveService duplicateResolveService;
@@ -65,7 +70,8 @@ public class ReconciliationRestController {
 			@RequestParam(name = "redirect", required = false) String redirect,
 			RedirectAttributes redirectAttributes
 	) {
-		String jobId = reconciliationService.triggerScan(deep);
+		// 요청 파라미터는 boolean 이지만 서비스 경계에서는 타입으로 올린다(MK4-3-2).
+		String jobId = reconciliationService.triggerScan(ScanDepth.of(deep));
 		return ResponseEntity.ok(new JobStartResponse(jobId));
 	}
 
@@ -87,8 +93,31 @@ public class ReconciliationRestController {
 	public RedirectView apply(@PathVariable Long driftId, RedirectAttributes redirectAttributes) {
 		reconciliationService.apply(driftId);
 		// R9-3 — JS 경로는 async 제출(토스트+reload)이라 flash 미소비. 이 flash 는 JS 불능 native submit fallback 용.
-		redirectAttributes.addFlashAttribute("flashMessage", "드리프트 적용 완료");
+		redirectAttributes.addFlashAttribute("flashMessage", "드리프트를 해결했습니다.");
 		return new RedirectView("/maintenance/reconciliation");
+	}
+
+	/**
+	 * MK4-4-2 — 후보 A 의 [전체 해결] : 그 회차에서 보인 문제 중 지금 해결할 수 있는 것 전부.
+	 *
+	 * <p>건별로 독립 트랜잭션이라 한 건의 실패가 나머지를 되돌리지 않는다(자세한 이유는
+	 * {@link com.example.serverprovision.maintenance.reconciliation.service.DriftBulkApplyService}).
+	 * 그래서 응답이 "성공/실패" 가 아니라 <b>몇 건 중 몇 건</b>이다.</p>
+	 */
+	@PostMapping("/reports/{reportId}/apply-all")
+	public BulkApplyResponse applyAllInReport(@PathVariable Long reportId) {
+		return bulkApplyService.applyAll(bulkApplyService.targetsInReport(reportId));
+	}
+
+	/**
+	 * MK4-4-2 — 후보 B 의 [전체 해결] : 지금 목록에 떠 있는 문제 중 해결할 수 있는 것 전부.
+	 *
+	 * <p>대상이 회차가 아니라 현재 상태라는 점만 위와 다르다. 이 범위 차이 자체가 두 후보의 비교
+	 * 대상이다 — 첫 화면이 무엇이냐에 따라 "전체" 의 뜻이 자연히 갈린다.</p>
+	 */
+	@PostMapping("/drifts/apply-all")
+	public BulkApplyResponse applyAllOpen() {
+		return bulkApplyService.applyAll(bulkApplyService.openTargets());
 	}
 
 	/**
@@ -128,14 +157,39 @@ public class ReconciliationRestController {
 			RedirectAttributes redirectAttributes
 	) {
 		duplicateResolveService.resolve(driftId, survivor);
-		redirectAttributes.addFlashAttribute("flashMessage", "자원 중복을 해소했습니다");
+		redirectAttributes.addFlashAttribute("flashMessage", "자원 중복을 해결했습니다.");
 		return new RedirectView("/maintenance/reconciliation");
 	}
 
-	@PostMapping("/drifts/{driftId}/dismiss")
-	public RedirectView dismiss(@PathVariable Long driftId, RedirectAttributes redirectAttributes) {
-		reconciliationService.dismiss(driftId);
-		redirectAttributes.addFlashAttribute("flashMessage", "드리프트 보고를 닫았습니다");
+	/**
+	 * MK4-1 — 종전 '보고 닫기' 를 대신하는 '보관'. 보관 기간(또는 조건)과 사유를 받는다.
+	 *
+	 * <p>{@code BindingResult} 를 받지 않는다 — 받으면 검증 실패를 이 메서드가 분기로 처리해야 하고,
+	 * 그 분기는 필드가 늘 때마다 같이 자란다. 대신 Spring 이 {@code MethodArgumentNotValidException}
+	 * 을 던지게 두고 {@code ApiExceptionHandler} 가 필드 오류를 담은 400 으로 옮긴다.</p>
+	 */
+	@PostMapping("/drifts/{driftId}/snooze")
+	public RedirectView snooze(
+			@PathVariable Long driftId,
+			@Valid @ModelAttribute DriftSnoozeRequest request,
+			RedirectAttributes redirectAttributes
+	) {
+		reconciliationService.snooze(driftId, request.window(), request.reason());
+		redirectAttributes.addFlashAttribute("flashMessage",
+				request.window().getLabel() + " 보관했습니다.");
 		return new RedirectView("/maintenance/reconciliation");
+	}
+
+	/**
+	 * MK4-4-3 — 보관을 앞당겨 푼다. 기간 만료를 기다리지 않고 지금 처리하겠다는 뜻이다.
+	 *
+	 * <p>거절은 보관 중이 아닌 것을 풀려 할 때뿐이고, 보관 목록에만 버튼이 있으므로 정상 흐름에서는
+	 * 도달하지 않는다({@code Drift.unsnoozeBlockReason} 이 화면과 서버 가드의 단일 소스).</p>
+	 */
+	@PostMapping("/drifts/{driftId}/unsnooze")
+	public RedirectView unsnooze(@PathVariable Long driftId, RedirectAttributes redirectAttributes) {
+		reconciliationService.unsnooze(driftId);
+		redirectAttributes.addFlashAttribute("flashMessage", "보관을 해제했습니다.");
+		return new RedirectView("/maintenance/reconciliation/snoozed");
 	}
 }
