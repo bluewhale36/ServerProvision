@@ -17,6 +17,7 @@ public enum BiosCollectionFailure {
     BMC_UNREACHABLE(Aftermath.RELEASED, null, "BMC 에 연결하지 못해 수집을 그만두었습니다."),
     BMC_IDENTITY_MISMATCH(Aftermath.RELEASED, null, "BMC 가 이 서버의 것이 아니어서 수집을 그만두었습니다."),
     FLASH_REJECTED(Aftermath.RELEASED, null, "BMC 가 굽기 요청을 받아들이지 않았습니다."),
+    FLASH_NOT_STARTED(Aftermath.RELEASED, null, "굽기 요청의 응답을 받지 못했고 BMC 가 굽기를 시작하지 않았습니다."),
     FLASH_FAILED(Aftermath.LOCKED, null, "BIOS 굽기가 실패했습니다."),
     FLASH_TIMEOUT(Aftermath.LOCKED, null, "BIOS 굽기가 시한 안에 끝나지 않았습니다."),
     FLASH_UNSETTLED(Aftermath.LOCKED, null, "굽기 요청이 BMC 에 전달됐는지 확인하지 못했습니다. "

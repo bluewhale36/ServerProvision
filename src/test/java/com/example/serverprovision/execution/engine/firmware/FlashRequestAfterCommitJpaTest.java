@@ -12,6 +12,7 @@ import com.example.serverprovision.execution.enums.ProvisioningStatus;
 import com.example.serverprovision.execution.repository.ProvisioningHistoryRepository;
 import com.example.serverprovision.execution.repository.ProvisioningProgressRepository;
 import com.example.serverprovision.execution.service.FirmwareImageTokenRegistry;
+import com.example.serverprovision.execution.service.ImagePullState;
 import com.example.serverprovision.global.redfish.RedfishTarget;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.AfterEach;
@@ -38,15 +39,16 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 /**
  * 굽기 요청이 시작 기록의 커밋 뒤에만 나가고, 그 결과가 새 트랜잭션으로 적히는지를 실제 트랜잭션과 실제 DB 로 확인한다.
@@ -62,6 +64,7 @@ class FlashRequestAfterCommitJpaTest {
 
     private static final LocalDateTime T = LocalDateTime.of(2026, 12, 4, 18, 0);
     private static final String TASK = "/redfish/v1/TaskService/TaskMonitors/14";
+    private static final String FOUND_TASK = "/redfish/v1/TaskService/Tasks/7";
 
     @TestConfiguration
     static class Fixtures {
@@ -87,6 +90,8 @@ class FlashRequestAfterCommitJpaTest {
     private final FirmwareUpdateProvider provider = mock(FirmwareUpdateProvider.class);
     private final AtomicInteger requests = new AtomicInteger();
     private final AtomicBoolean startRowCommittedAtRequest = new AtomicBoolean();
+    /** 모의 BMC 가 받은 이미지 URL 의 토큰. BMC 가 이미지를 당겨 가는 것을 재연할 때 쓴다. */
+    private final java.util.concurrent.atomic.AtomicReference<UUID> issuedToken = new java.util.concurrent.atomic.AtomicReference<>();
     private TransactionTemplate tx;
     private UUID serverId;
     private UUID startRowId;
@@ -112,7 +117,7 @@ class FlashRequestAfterCommitJpaTest {
     @Test
     @DisplayName("요청은 시작 기록이 커밋된 뒤에 나간다. 받아들여지면 작업 경로가 그 기록에 남는다")
     void requestLeavesAfterTheStartRowIsCommitted() {
-        answerRequestWith(Optional.of(TASK));
+        answerRequestWith(new FlashRequestOutcome.Accepted(TASK));
 
         tx.executeWithoutResult(status -> {
             recordStart();
@@ -130,7 +135,7 @@ class FlashRequestAfterCommitJpaTest {
     @Test
     @DisplayName("시작 기록이 커밋되지 못하면 요청이 나가지 않는다")
     void noRequestWhenTheStartRowIsRolledBack() {
-        answerRequestWith(Optional.of(TASK));
+        answerRequestWith(new FlashRequestOutcome.Accepted(TASK));
 
         tx.executeWithoutResult(status -> {
             recordStart();
@@ -144,7 +149,7 @@ class FlashRequestAfterCommitJpaTest {
     @Test
     @DisplayName("요청이 거절되면 시작 기록이 실패로 닫히고 프로비저닝도 실패가 된다. 그 결과가 커밋돼 남는다")
     void rejectedRequestIsCommittedAsFailure() {
-        answerRequestWith(Optional.empty());
+        answerRequestWith(new FlashRequestOutcome.Refused());
 
         tx.executeWithoutResult(status -> recordStart());
 
@@ -162,6 +167,7 @@ class FlashRequestAfterCommitJpaTest {
             requests.incrementAndGet();
             throw new IllegalStateException("요청을 보내다 끊겼다");
         });
+        given(provider.findActiveFlashTask(any())).willReturn(FlashTaskLookup.undetermined());
 
         // 커밋이 끝난 뒤의 실패는 주기의 호출자에게 올라오지 않는다.
         tx.executeWithoutResult(status -> recordStart());
@@ -187,14 +193,82 @@ class FlashRequestAfterCommitJpaTest {
         assertThat(progressRepository.findByGuestServer_Id(serverId).orElseThrow().isFailed()).isTrue();
     }
 
+    @Test
+    @DisplayName("응답을 받지 못한 요청의 시작 기록은 열린 채 커밋돼 남는다. 다음 주기가 BMC 에서 찾은 작업 경로를 적어 커밋한다")
+    void unansweredRequestIsResumedWithTheTaskFoundOnTheBmc() {
+        answerRequestWith(new FlashRequestOutcome.Unanswered());
+        given(provider.findActiveFlashTask(any())).willReturn(FlashTaskLookup.found(FOUND_TASK));
+        given(provider.pollTask(any(), eq(FOUND_TASK))).willReturn(FlashTaskState.RUNNING);
+
+        tx.executeWithoutResult(status -> recordStart());
+
+        ProvisioningHistory unsettled = historyRepository.findById(startRowId).orElseThrow();
+        assertThat(unsettled.getStatus()).isEqualTo(ProvisioningStatus.RUNNING);
+        assertThat(unsettled.flashTaskPath()).isEmpty();
+        assertThat(progressRepository.findByGuestServer_Id(serverId).orElseThrow().isFailed()).isFalse();
+        // 거절이 아니므로 토큰이 살아 있다. BMC 가 이미지를 당겨 갈 수 있다.
+        assertThat(tokenRegistry.pullStateOf(serverId, FirmwareAxis.BIOS)).isEqualTo(ImagePullState.ISSUED);
+
+        runPollCycleAt(T.plusSeconds(10));
+
+        assertThat(requests).hasValue(1);
+        ProvisioningHistory resumed = historyRepository.findById(startRowId).orElseThrow();
+        assertThat(resumed.getStatus()).isEqualTo(ProvisioningStatus.RUNNING);
+        assertThat(resumed.flashTaskPath()).isEqualTo(FOUND_TASK);
+
+        // 그다음 주기는 적힌 경로로 진행을 읽는다.
+        runPollCycleAt(T.plusSeconds(20));
+
+        verify(provider).pollTask(any(), eq(FOUND_TASK));
+        assertThat(historyRepository.findById(startRowId).orElseThrow().getStatus()).isEqualTo(ProvisioningStatus.RUNNING);
+    }
+
+    @Test
+    @DisplayName("응답을 받지 못했고 접수 확인 창 뒤에도 BMC 에 진행 중인 Task 와 이미지 요청이 없으면 굽지 못한 실패로 닫혀 커밋된다")
+    void unansweredRequestIsClosedAsNotStartedAfterTheWindow() {
+        answerRequestWith(new FlashRequestOutcome.Unanswered());
+        given(provider.findActiveFlashTask(any())).willReturn(FlashTaskLookup.noneActive());
+
+        tx.executeWithoutResult(status -> recordStart());
+        // 접수 확인 창 3 분 안이다. 닫지 않는다.
+        runPollCycleAt(T.plusMinutes(2));
+        assertThat(historyRepository.findById(startRowId).orElseThrow().getStatus()).isEqualTo(ProvisioningStatus.RUNNING);
+
+        runPollCycleAt(T.plusMinutes(4));
+
+        ProvisioningHistory closed = historyRepository.findById(startRowId).orElseThrow();
+        assertThat(closed.getStatus()).isEqualTo(ProvisioningStatus.FAILED);
+        assertThat(closed.flashFailureReason()).isEqualTo(FlashLedger.FLASH_EXCEPTION);
+        assertThat(closed.flashTaskPath()).isNullOrEmpty();
+        assertThat(progressRepository.findByGuestServer_Id(serverId).orElseThrow().isFailed()).isTrue();
+        assertThat(tokenRegistry.pullStateOf(serverId, FirmwareAxis.BIOS)).isEqualTo(ImagePullState.NO_TOKEN);
+        assertThat(requests).hasValue(1);
+    }
+
+    @Test
+    @DisplayName("BMC 가 이미지를 당겨 갔으면 진행 중인 Task 가 없어도 굽지 못한 실패로 닫지 않는다")
+    void pulledImageKeepsTheUnansweredRequestOpen() {
+        answerRequestWith(new FlashRequestOutcome.Unanswered());
+        given(provider.findActiveFlashTask(any())).willReturn(FlashTaskLookup.noneActive());
+
+        tx.executeWithoutResult(status -> recordStart());
+        tokenRegistry.pull(issuedToken.get());
+
+        runPollCycleAt(T.plusMinutes(4));
+
+        assertThat(historyRepository.findById(startRowId).orElseThrow().getStatus()).isEqualTo(ProvisioningStatus.RUNNING);
+        assertThat(progressRepository.findByGuestServer_Id(serverId).orElseThrow().isFailed()).isFalse();
+    }
+
     /** 진행을 읽는 행이 맡는 한 주기를 그 시각으로 돌린다. 열린 굽기 기록이 있으면 이 행이 맞는다. */
     private void runPollCycleAt(LocalDateTime now) {
         tx.executeWithoutResult(status -> {
             ProvisioningProgress progress = progressRepository.findByGuestServer_Id(serverId).orElseThrow();
             List<ProvisioningHistory> history = historyRepository.findAllByServerIdOrderByStartedAt(serverId);
             FlashContext context = new FlashContext(progress.getGuestServer(), progress, null, history, null, provider, now);
-            PollFlashTaskStep row2 = new PollFlashTaskStep(new FlashTimeoutPolicy(new MockEnvironment()), ledger,
-                    tokenRegistry, new WorkerObservations(), new FlashProgressBoard());
+            FlashTimeoutPolicy timeoutPolicy = new FlashTimeoutPolicy(new MockEnvironment());
+            PollFlashTaskStep row2 = new PollFlashTaskStep(timeoutPolicy, ledger, tokenRegistry, new WorkerObservations(),
+                    new FlashProgressBoard(), new FlashRequestConfirmation(timeoutPolicy, tokenRegistry));
             assertThat(row2.matches(context)).isTrue();
             row2.execute(context);
         });
@@ -218,14 +292,16 @@ class FlashRequestAfterCommitJpaTest {
     }
 
     /** 모의 BMC. 요청을 받는 그때 시작 기록이 다른 트랜잭션에서 보이는지, 곧 커밋됐는지를 함께 적는다. */
-    private void answerRequestWith(Optional<String> taskPath) {
+    private void answerRequestWith(FlashRequestOutcome outcome) {
         TransactionTemplate separate = new TransactionTemplate(transactionManager);
         separate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         given(provider.startFlash(any(), any(), any())).willAnswer(call -> {
             requests.incrementAndGet();
             startRowCommittedAtRequest.set(Boolean.TRUE.equals(
                     separate.execute(status -> historyRepository.findById(startRowId).isPresent())));
-            return taskPath;
+            String[] segments = call.<String>getArgument(2).split("/");
+            issuedToken.set(UUID.fromString(segments[segments.length - 2]));
+            return outcome;
         });
     }
 }

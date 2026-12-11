@@ -40,11 +40,11 @@ class FirmwareImageRestControllerTest {
     @TempDir Path tempDir;
 
     @Test
-    @DisplayName("200 — 발급된 토큰이면 파일을 그대로 내준다(BMC 가 이 URL 로 당겨 간다)")
+    @DisplayName("200 — 발급된 토큰이면 파일을 그대로 내준다(BMC 가 이 URL 로 당겨 간다). 발급소에는 당겨 갔다는 요청으로 묻는다")
     void download_returnsFile() throws Exception {
         Path image = Files.writeString(tempDir.resolve("image.RBU"), "FIRMWARE-BYTES");
         UUID token = UUID.randomUUID();
-        given(tokenRegistry.resolve(token)).willReturn(Optional.of(image));
+        given(tokenRegistry.pull(token)).willReturn(Optional.of(image));
 
         mvc.perform(get("/api/pxe/v1/firmware/{token}/image.RBU", token))
                 .andExpect(status().isOk())
@@ -55,7 +55,7 @@ class FirmwareImageRestControllerTest {
     @Test
     @DisplayName("404 — 위조 토큰. 존재 여부를 응답으로 흘리지 않는다")
     void download_forgedTokenIsNotFound() throws Exception {
-        given(tokenRegistry.resolve(any())).willReturn(Optional.empty());
+        given(tokenRegistry.pull(any())).willReturn(Optional.empty());
 
         mvc.perform(get("/api/pxe/v1/firmware/{token}/image.RBU", UUID.randomUUID()))
                 .andExpect(status().isNotFound());
@@ -65,7 +65,7 @@ class FirmwareImageRestControllerTest {
     @DisplayName("404 — 회수된 토큰도 위조와 같은 응답이다(집행이 끝나면 파일을 닫는다)")
     void download_revokedTokenIsNotFound() throws Exception {
         UUID token = UUID.randomUUID();
-        given(tokenRegistry.resolve(token)).willReturn(Optional.empty());
+        given(tokenRegistry.pull(token)).willReturn(Optional.empty());
 
         mvc.perform(get("/api/pxe/v1/firmware/{token}/image.RBU", token))
                 .andExpect(status().isNotFound());
@@ -75,7 +75,7 @@ class FirmwareImageRestControllerTest {
     @DisplayName("404 — 토큰은 살아 있으나 파일이 사라졌다. 500 으로 새지 않는다")
     void download_missingFileIsNotFound() throws Exception {
         UUID token = UUID.randomUUID();
-        given(tokenRegistry.resolve(token)).willReturn(Optional.of(tempDir.resolve("gone.RBU")));
+        given(tokenRegistry.pull(token)).willReturn(Optional.of(tempDir.resolve("gone.RBU")));
 
         mvc.perform(get("/api/pxe/v1/firmware/{token}/image.RBU", token))
                 .andExpect(status().isNotFound());

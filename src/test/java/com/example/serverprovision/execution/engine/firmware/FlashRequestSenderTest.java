@@ -16,7 +16,6 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -63,7 +62,7 @@ class FlashRequestSenderTest {
     @DisplayName("토큰을 내고 요청을 보낸 뒤, 받아들여지면 받은 작업 경로를 결과로 넘긴다")
     void acceptedRequestSettlesWithTheTaskPath() {
         given(provider.startFlash(TARGET, FirmwareAxis.BIOS, URL))
-                .willReturn(Optional.of("/redfish/v1/TaskService/TaskMonitors/14"));
+                .willReturn(new FlashRequestOutcome.Accepted("/redfish/v1/TaskService/TaskMonitors/14"));
 
         sender.send(recorded);
 
@@ -75,9 +74,9 @@ class FlashRequestSenderTest {
     }
 
     @Test
-    @DisplayName("요청이 받아들여지지 않으면 거절로 넘긴다")
+    @DisplayName("BMC 가 요청을 거절하면 거절로 넘긴다")
     void rejectedRequestSettlesAsRejected() {
-        given(provider.startFlash(TARGET, FirmwareAxis.BIOS, URL)).willReturn(Optional.empty());
+        given(provider.startFlash(TARGET, FirmwareAxis.BIOS, URL)).willReturn(new FlashRequestOutcome.Refused());
 
         sender.send(recorded);
 
@@ -86,14 +85,15 @@ class FlashRequestSenderTest {
     }
 
     @Test
-    @DisplayName("작업 경로가 비어 오면 거절로 넘긴다. 진행을 읽을 길이 없다")
-    void blankTaskPathIsARejection() {
-        given(provider.startFlash(TARGET, FirmwareAxis.BIOS, URL)).willReturn(Optional.of(" "));
+    @DisplayName("응답을 받지 못한 요청은 결과를 적지 않는다. BMC 가 굽는 중일 수 있어 거절로 닫지 않고 토큰도 거두지 않는다")
+    void unansweredRequestIsNotSettled() {
+        given(provider.startFlash(TARGET, FirmwareAxis.BIOS, URL)).willReturn(new FlashRequestOutcome.Unanswered());
 
         sender.send(recorded);
 
-        verify(settlement).rejected(recorded, NOW);
+        verify(settlement, never()).rejected(any(), any());
         verify(settlement, never()).accepted(any(), any());
+        verify(tokenRegistry, never()).revoke(any(), any());
     }
 
     @Test
@@ -111,7 +111,7 @@ class FlashRequestSenderTest {
     @DisplayName("결과를 적는 저장이 실패해도 예외를 올리지 않는다. 커밋이 끝난 뒤라 주기를 되돌릴 수 없다")
     void failureToSettleIsNotRethrown() {
         given(provider.startFlash(TARGET, FirmwareAxis.BIOS, URL))
-                .willReturn(Optional.of("/redfish/v1/TaskService/TaskMonitors/14"));
+                .willReturn(new FlashRequestOutcome.Accepted("/redfish/v1/TaskService/TaskMonitors/14"));
         willThrow(new org.springframework.dao.DataIntegrityViolationException("CONSTRAINT failed"))
                 .given(settlement).accepted(any(), any());
 

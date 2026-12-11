@@ -2,6 +2,7 @@ package com.example.serverprovision.execution.collection.engine;
 
 import com.example.serverprovision.execution.engine.firmware.FirmwareAxis;
 import com.example.serverprovision.execution.engine.firmware.FirmwareUpdateProvider;
+import com.example.serverprovision.execution.engine.firmware.FlashRequestOutcome;
 import com.example.serverprovision.execution.service.FirmwareImageTokenRegistry;
 import com.example.serverprovision.global.redfish.RedfishTarget;
 import org.junit.jupiter.api.BeforeEach;
@@ -15,7 +16,6 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -54,7 +54,7 @@ class BiosCollectionFlashSenderTest {
     @Test
     @DisplayName("토큰을 내고 요청을 보낸 뒤, 받아들여지면 받은 작업 경로를 결과로 넘긴다")
     void accepted() {
-        given(provider.startFlash(TARGET, FirmwareAxis.BIOS, URL)).willReturn(Optional.of(TASK));
+        given(provider.startFlash(TARGET, FirmwareAxis.BIOS, URL)).willReturn(new FlashRequestOutcome.Accepted(TASK));
 
         sender.send(recorded);
 
@@ -66,15 +66,26 @@ class BiosCollectionFlashSenderTest {
     }
 
     @Test
-    @DisplayName("요청이 받아들여지지 않거나 작업 경로가 비어 오면 거절로 넘긴다")
+    @DisplayName("BMC 가 요청을 거절하면 거절로 넘긴다")
     void rejected() {
-        given(provider.startFlash(TARGET, FirmwareAxis.BIOS, URL)).willReturn(Optional.empty(), Optional.of(" "));
+        given(provider.startFlash(TARGET, FirmwareAxis.BIOS, URL)).willReturn(new FlashRequestOutcome.Refused());
 
         sender.send(recorded);
-        sender.send(recorded);
 
-        verify(settlement, org.mockito.Mockito.times(2)).rejected(recorded, NOW);
+        verify(settlement).rejected(recorded, NOW);
         verify(settlement, never()).accepted(any(), any());
+    }
+
+    @Test
+    @DisplayName("응답을 받지 못한 요청은 결과를 적지 않는다. 거절로 닫으면 굽는 중일 수 있는 서버의 전원이 되돌려진다")
+    void unansweredIsNotSettled() {
+        given(provider.startFlash(TARGET, FirmwareAxis.BIOS, URL)).willReturn(new FlashRequestOutcome.Unanswered());
+
+        sender.send(recorded);
+
+        verify(settlement, never()).rejected(any(), any());
+        verify(settlement, never()).accepted(any(), any());
+        verify(tokenRegistry, never()).revoke(any(), any());
     }
 
     @Test
@@ -91,7 +102,7 @@ class BiosCollectionFlashSenderTest {
     @Test
     @DisplayName("결과를 적는 저장이 실패해도 예외를 올리지 않는다. 커밋이 끝난 뒤라 주기를 되돌릴 수 없다")
     void failureToSettleIsNotRethrown() {
-        given(provider.startFlash(TARGET, FirmwareAxis.BIOS, URL)).willReturn(Optional.of(TASK));
+        given(provider.startFlash(TARGET, FirmwareAxis.BIOS, URL)).willReturn(new FlashRequestOutcome.Accepted(TASK));
         willThrow(new org.springframework.dao.DataIntegrityViolationException("저장 실패"))
                 .given(settlement).accepted(any(), any());
 

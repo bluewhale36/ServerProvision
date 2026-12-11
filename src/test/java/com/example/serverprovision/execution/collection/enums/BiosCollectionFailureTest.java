@@ -18,7 +18,7 @@ class BiosCollectionFailureTest {
     private static final Set<BiosCollectionFailure> RELEASED = EnumSet.of(
             BiosCollectionFailure.FIRMWARE_UNUSABLE, BiosCollectionFailure.POWER_OFF_FAILED,
             BiosCollectionFailure.BMC_UNREACHABLE, BiosCollectionFailure.BMC_IDENTITY_MISMATCH,
-            BiosCollectionFailure.FLASH_REJECTED);
+            BiosCollectionFailure.FLASH_REJECTED, BiosCollectionFailure.FLASH_NOT_STARTED);
     private static final Set<BiosCollectionFailure> LOCKED = EnumSet.of(
             BiosCollectionFailure.FLASH_FAILED, BiosCollectionFailure.FLASH_TIMEOUT,
             BiosCollectionFailure.FLASH_UNSETTLED, BiosCollectionFailure.VERSION_MISMATCH);
@@ -28,7 +28,7 @@ class BiosCollectionFailureTest {
             BiosCollectionFailure.MATERIAL_NOT_STORED);
 
     @Test
-    @DisplayName("실패 열넷이 세 뒤처리 가운데 하나에 빠짐없이 든다")
+    @DisplayName("실패 열다섯이 세 뒤처리 가운데 하나에 빠짐없이 든다")
     void everyFailureHasAnAftermath() {
         assertThat(RELEASED.size() + LOCKED.size() + RETRYABLE.size()).isEqualTo(BiosCollectionFailure.values().length);
         assertThat(Arrays.stream(BiosCollectionFailure.values()))

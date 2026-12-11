@@ -140,6 +140,22 @@ class GuestServerQueryServiceExecutionViewTest {
     }
 
     @Test
+    @DisplayName("진리표 1행: 열린 굽기 기록에 작업 경로가 없으면 굽는 중이라고 말하지 않는다. 굽기 시작을 확인하는 중이다")
+    void stageRow1_unsettledRequestIsNotCalledFlashing() {
+        ProvisioningHistory unsettled = ProvisioningHistory.openRunning(server, ProvisioningPhaseStep.BIOS_UPDATING,
+                now.minusMinutes(5), ProvisioningHistory.flashTargetMeta("BIOS 표준", "F29", 1L, null));
+
+        GuestServerDetailResponse detail = detailWith(
+                flashingAt(ProvisioningPhaseStep.BIOS_UPDATING, now.minusMinutes(6)), List.of(unsettled));
+
+        assertThat(detail.firmwareFlash().stageText()).isEqualTo("BIOS 굽기 시작을 확인하는 중");
+        // 남은 시간은 굽기 시한까지다. 확인되지 않으면 그때까지 잠긴다.
+        assertThat(detail.firmwareFlash().stageRemainingMinutes()).isBetween(9L, 10L);
+        // 개요의 국면 한 줄에도 이 문구만 나간다. 앞에 '굽는 중' 이 붙으면 굽는지 모른다는 말과 어긋난다.
+        assertThat(detail.currentStageText()).startsWith("BIOS 굽기 시작을 확인하는 중").doesNotContain("굽는 중");
+    }
+
+    @Test
     @DisplayName("진리표 1행 — 열린 굽기가 있으면 '{축} 굽는 중' + 기점은 그 행 startedAt(엔진과 같은 시계)")
     void stageRow1_running() {
         ProvisioningHistory running = ProvisioningHistory.openRunning(server, ProvisioningPhaseStep.BIOS_UPDATING,

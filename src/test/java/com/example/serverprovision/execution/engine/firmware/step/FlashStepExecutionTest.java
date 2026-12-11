@@ -9,7 +9,9 @@ import com.example.serverprovision.execution.engine.firmware.FirmwareAxisReason;
 import com.example.serverprovision.execution.engine.firmware.FirmwareResolution;
 import com.example.serverprovision.execution.engine.firmware.FirmwareUpdateProvider;
 import com.example.serverprovision.execution.engine.firmware.FlashLedger;
+import com.example.serverprovision.execution.engine.firmware.FlashRequestConfirmation;
 import com.example.serverprovision.execution.engine.firmware.FlashStartRecordedEvent;
+import com.example.serverprovision.execution.engine.firmware.FlashTaskLookup;
 import com.example.serverprovision.execution.engine.firmware.FlashTaskState;
 import com.example.serverprovision.execution.engine.firmware.FlashTimeoutPolicy;
 import com.example.serverprovision.execution.engine.phase.PhaseCursorAdvancer;
@@ -78,6 +80,7 @@ class FlashStepExecutionTest {
     private final com.example.serverprovision.execution.engine.WorkerObservations observations = new com.example.serverprovision.execution.engine.WorkerObservations();
     private final com.example.serverprovision.execution.engine.firmware.FlashProgressBoard progressBoard = new com.example.serverprovision.execution.engine.firmware.FlashProgressBoard();
     private BmcIdentityGuard guard;
+    private FlashRequestConfirmation confirmation;
     /** 굽기 행이 연 시작 기록. 작업 경로는 요청이 받아들여진 뒤에 다른 자리에서 적힌다. */
     private ProvisioningHistory opened;
     /** 그 기록을 열 때의 상세. */
@@ -92,6 +95,9 @@ class FlashStepExecutionTest {
             return opened;
         });
         timeoutPolicy = new FlashTimeoutPolicy(new MockEnvironment());
+        confirmation = new FlashRequestConfirmation(timeoutPolicy, tokenRegistry);
+        // 기본은 BMC 가 조회에 답하지 않는 상태다. 결과를 모르는 요청은 굽기 시한까지 기다린다.
+        given(provider.findActiveFlashTask(any())).willReturn(FlashTaskLookup.undetermined());
         // E3-1 — 판정 · 주소 재발견은 Probe 로 옮겨졌다. mock 재발견을 실물 Probe 로 감싸면 행동은 종전과 같다.
         guard = new BmcIdentityGuard(new BmcIdentityProbe(rediscovery), timeoutPolicy, ledger);
         given(provider.verifyIdentity(any(), any())).willReturn(BmcIdentity.MATCHED);
@@ -326,7 +332,9 @@ class FlashStepExecutionTest {
         ProvisioningHistory unsettled = unsettledStartRow();
 
         // 시작한 지 14 분이다. BIOS 의 굽기 시한은 15 분이다.
-        runCycle(new FlashContext(server(), progress, detail(), List.of(unsettled), ready(), provider, T.plusMinutes(14)));
+        FlashContext waiting = new FlashContext(server(), progress, detail(), List.of(unsettled), ready(), provider,
+                T.plusMinutes(14));
+        runCycle(waiting);
 
         // 굽는 중일 수 있다. 기록을 열어 두면 서버가 굽는 창에 머물러 전원과 회수의 잠금이 이어진다.
         assertThat(unsettled.getStatus()).isEqualTo(ProvisioningStatus.RUNNING);
@@ -336,6 +344,116 @@ class FlashStepExecutionTest {
         verify(events, never()).publishEvent(any(Object.class));
         verify(recorder, never()).openRunning(any(), any(), any(), any());
         verify(provider, never()).pollTask(any(), any());
+        // 화면의 마지막 확인 줄이 지금 무엇을 기다리는지 말한다.
+        assertThat(observations.latestOf(waiting.server().getId())).isPresent()
+                .get().extracting(com.example.serverprovision.execution.engine.WorkerObservations.Observation::note)
+                .isEqualTo("BMC 가 굽기를 시작했는지 확인하고 있습니다.");
+    }
+
+    @Test
+    @DisplayName("폴링: 응답을 받지 못한 요청이라도 BMC 에 진행 중인 갱신 Task 가 있으면 그 경로를 적고, 다음 주기부터 그 경로로 읽는다")
+    void poll_unansweredRequestResumesWithTheActiveTask() {
+        ProvisioningProgress progress = flashing(FirmwareAxis.BIOS);
+        ProvisioningHistory unsettled = unsettledStartRow();
+        given(provider.findActiveFlashTask(any())).willReturn(FlashTaskLookup.found("/redfish/v1/TaskService/Tasks/7"));
+        given(provider.pollTask(any(), eq("/redfish/v1/TaskService/Tasks/7"))).willReturn(FlashTaskState.COMPLETED);
+
+        runCycle(new FlashContext(server(), progress, detail(), List.of(unsettled), ready(), provider, T.plusSeconds(10)));
+
+        assertThat(unsettled.getStatus()).isEqualTo(ProvisioningStatus.RUNNING);
+        assertThat(unsettled.flashTaskPath()).isEqualTo("/redfish/v1/TaskService/Tasks/7");
+        assertThat(progress.isFailed()).isFalse();
+        // BMC 가 이미지를 당겨 가는 중일 수 있다. 토큰은 굽기가 끝날 때 거둔다.
+        verify(tokenRegistry, never()).revoke(any(), any());
+
+        runCycle(new FlashContext(server(), progress, detail(), List.of(unsettled), ready(), provider, T.plusSeconds(20)));
+
+        assertThat(unsettled.getStatus()).isEqualTo(ProvisioningStatus.SUCCEEDED);
+        verify(tokenRegistry).revoke(any(), eq(FirmwareAxis.BIOS));
+    }
+
+    @Test
+    @DisplayName("폴링: 접수 확인 창이 지났고 진행 중인 Task 가 없고 BMC 가 이미지를 당겨 가지 않았으면 굽지 못한 실패로 닫는다")
+    void poll_unansweredRequestIsClosedAsNotStarted() {
+        ProvisioningProgress progress = flashing(FirmwareAxis.BIOS);
+        ProvisioningHistory unsettled = unsettledStartRow();
+        given(provider.findActiveFlashTask(any())).willReturn(FlashTaskLookup.noneActive());
+        given(tokenRegistry.revokeIfNeverPulled(any(), eq(FirmwareAxis.BIOS))).willReturn(true);
+
+        // 접수 확인 창은 3 분이다.
+        runCycle(new FlashContext(server(), progress, detail(), List.of(unsettled), ready(), provider, T.plusMinutes(4)));
+
+        assertThat(unsettled.getStatus()).isEqualTo(ProvisioningStatus.FAILED);
+        // 굽기 기록, 이 사유 코드, 작업 경로 없음의 조합이 굽지 못한 실패다.
+        assertThat(unsettled.flashFailureReason()).isEqualTo(FlashLedger.FLASH_EXCEPTION);
+        assertThat(unsettled.flashTaskPath()).isNullOrEmpty();
+        assertThat(unsettled.flashDetail()).isEqualTo("굽기 요청의 응답을 받지 못했고 BMC 가 굽기를 시작하지 않았습니다.");
+        assertThat(unsettled.flashResourceName()).isEqualTo("MS73-HB1 BIOS");
+        assertThat(progress.isFailed()).isTrue();
+        // '당겨 간 적 없음' 을 확인하는 그 자리에서 토큰을 거둔다. 따로 거두는 호출을 두지 않는다.
+        verify(tokenRegistry).revokeIfNeverPulled(any(), eq(FirmwareAxis.BIOS));
+        verify(events, never()).publishEvent(any(Object.class));
+    }
+
+    @Test
+    @DisplayName("폴링: 진행 중인 Task 가 없어도 접수 확인 창 안에서는 닫지 않는다. BMC 가 늦게 시작할 수 있어 토큰도 거두지 않는다")
+    void poll_noActiveTaskWithinTheConfirmWindowWaits() {
+        ProvisioningProgress progress = flashing(FirmwareAxis.BIOS);
+        ProvisioningHistory unsettled = unsettledStartRow();
+        given(provider.findActiveFlashTask(any())).willReturn(FlashTaskLookup.noneActive());
+        given(tokenRegistry.revokeIfNeverPulled(any(), eq(FirmwareAxis.BIOS))).willReturn(true);
+
+        runCycle(new FlashContext(server(), progress, detail(), List.of(unsettled), ready(), provider, T.plusMinutes(2)));
+
+        assertThat(unsettled.getStatus()).isEqualTo(ProvisioningStatus.RUNNING);
+        assertThat(progress.isDisruptionBlocked()).isTrue();
+        verify(tokenRegistry, never()).revoke(any(), any());
+        verify(tokenRegistry, never()).revokeIfNeverPulled(any(), any());
+    }
+
+    @Test
+    @DisplayName("폴링: 첫 주기에 Task 가 아직 없어 기다렸더라도, 다음 주기에 BMC 가 Task 를 만들었으면 그 경로로 이어 읽는다")
+    void poll_taskAppearingLaterIsResumed() {
+        ProvisioningProgress progress = flashing(FirmwareAxis.BIOS);
+        ProvisioningHistory unsettled = unsettledStartRow();
+        given(provider.findActiveFlashTask(any())).willReturn(FlashTaskLookup.noneActive(),
+                FlashTaskLookup.found("/redfish/v1/TaskService/Tasks/7"));
+
+        runCycle(new FlashContext(server(), progress, detail(), List.of(unsettled), ready(), provider, T.plusSeconds(10)));
+        assertThat(unsettled.flashTaskPath()).isNullOrEmpty();
+        assertThat(unsettled.getStatus()).isEqualTo(ProvisioningStatus.RUNNING);
+
+        runCycle(new FlashContext(server(), progress, detail(), List.of(unsettled), ready(), provider, T.plusSeconds(20)));
+        assertThat(unsettled.flashTaskPath()).isEqualTo("/redfish/v1/TaskService/Tasks/7");
+        assertThat(unsettled.getStatus()).isEqualTo(ProvisioningStatus.RUNNING);
+        assertThat(progress.isFailed()).isFalse();
+    }
+
+    @Test
+    @DisplayName("폴링: BMC 가 이미지를 당겨 갔으면 진행 중인 Task 가 없어도 굽지 못한 실패로 닫지 않는다. 이미 다 구웠을 수 있다")
+    void poll_pulledImageIsNeverClosedAsNotStarted() {
+        ProvisioningProgress progress = flashing(FirmwareAxis.BIOS);
+        ProvisioningHistory unsettled = unsettledStartRow();
+        given(provider.findActiveFlashTask(any())).willReturn(FlashTaskLookup.noneActive());
+        given(tokenRegistry.revokeIfNeverPulled(any(), eq(FirmwareAxis.BIOS))).willReturn(false);
+
+        runCycle(new FlashContext(server(), progress, detail(), List.of(unsettled), ready(), provider, T.plusMinutes(4)));
+
+        assertThat(unsettled.getStatus()).isEqualTo(ProvisioningStatus.RUNNING);
+        assertThat(progress.isDisruptionBlocked()).isTrue();
+    }
+
+    @Test
+    @DisplayName("폴링: 굽기 제공자가 없으면 물어볼 곳이 없다. 닫지 않고 굽기 시한까지 기다린다")
+    void poll_unsettledStartRowWithoutProviderWaits() {
+        ProvisioningProgress progress = flashing(FirmwareAxis.BIOS);
+        ProvisioningHistory unsettled = unsettledStartRow();
+        given(tokenRegistry.revokeIfNeverPulled(any(), eq(FirmwareAxis.BIOS))).willReturn(true);
+
+        runCycle(new FlashContext(server(), progress, detail(), List.of(unsettled), ready(), null, T.plusMinutes(4)));
+
+        assertThat(unsettled.getStatus()).isEqualTo(ProvisioningStatus.RUNNING);
+        verify(tokenRegistry, never()).revokeIfNeverPulled(any(), any());
     }
 
     @Test
@@ -356,6 +474,8 @@ class FlashStepExecutionTest {
         verify(events, never()).publishEvent(any(Object.class));
         verify(recorder, never()).openRunning(any(), any(), any(), any());
         verify(provider, never()).pollTask(any(), any());
+        // 굽기 시한이 지나면 BMC 를 더 조회하지 않는다.
+        verify(provider, never()).findActiveFlashTask(any());
     }
 
     @Test
@@ -367,7 +487,7 @@ class FlashStepExecutionTest {
         FlashContext ctx = context(progress, List.of(row), ready());
         progressBoard.note(ctx.server().getId(), new com.example.serverprovision.execution.engine.firmware.FlashProgress(90, "Flashing", "BIOS"));
 
-        new PollFlashTaskStep(timeoutPolicy, ledger, tokenRegistry, observations, progressBoard).execute(ctx);
+        new PollFlashTaskStep(timeoutPolicy, ledger, tokenRegistry, observations, progressBoard, confirmation).execute(ctx);
 
         assertThat(row.getStatus()).isEqualTo(ProvisioningStatus.SUCCEEDED);
         assertThat(progress.isFailed()).isFalse();
@@ -388,7 +508,7 @@ class FlashStepExecutionTest {
                 new com.example.serverprovision.execution.engine.firmware.FlashProgress(37, "Flashing", "BIOS")));
 
         FlashContext ctx = context(progress, List.of(row), ready());
-        new PollFlashTaskStep(timeoutPolicy, ledger, tokenRegistry, observations, progressBoard).execute(ctx);
+        new PollFlashTaskStep(timeoutPolicy, ledger, tokenRegistry, observations, progressBoard, confirmation).execute(ctx);
 
         assertThat(row.getStatus()).isEqualTo(ProvisioningStatus.RUNNING);
         assertThat(observations.latestOf(ctx.server().getId())).isPresent()
@@ -406,7 +526,7 @@ class FlashStepExecutionTest {
         ProvisioningHistory row = openFlashRow(FirmwareAxis.BIOS);
         given(provider.pollTask(any(), any())).willReturn(FlashTaskState.FAILED);
 
-        new PollFlashTaskStep(timeoutPolicy, ledger, tokenRegistry, observations, progressBoard).execute(context(progress, List.of(row), ready()));
+        new PollFlashTaskStep(timeoutPolicy, ledger, tokenRegistry, observations, progressBoard, confirmation).execute(context(progress, List.of(row), ready()));
 
         assertThat(row.getStatus()).isEqualTo(ProvisioningStatus.FAILED);
         assertThat(row.getStatusMeta()).contains(FlashLedger.FLASH_EXCEPTION);
@@ -420,7 +540,7 @@ class FlashStepExecutionTest {
         ProvisioningHistory row = openFlashRow(FirmwareAxis.BIOS);
         given(provider.pollTask(any(), any())).willReturn(FlashTaskState.UNREACHABLE);
 
-        new PollFlashTaskStep(timeoutPolicy, ledger, tokenRegistry, observations, progressBoard).execute(context(progress, List.of(row), ready()));
+        new PollFlashTaskStep(timeoutPolicy, ledger, tokenRegistry, observations, progressBoard, confirmation).execute(context(progress, List.of(row), ready()));
 
         assertThat(row.getFinishedAt()).isNull();
         assertThat(progress.isFailed()).isFalse();
@@ -435,7 +555,7 @@ class FlashStepExecutionTest {
 
         FlashContext late = new FlashContext(server(), progress, detail(), List.of(row), ready(), provider,
                 T.plusMinutes(16));   // BIOS 기본 시한 15분
-        new PollFlashTaskStep(timeoutPolicy, ledger, tokenRegistry, observations, progressBoard).execute(late);
+        new PollFlashTaskStep(timeoutPolicy, ledger, tokenRegistry, observations, progressBoard, confirmation).execute(late);
 
         assertThat(row.getStatus()).isEqualTo(ProvisioningStatus.FAILED);
         assertThat(row.getStatusMeta()).contains(FlashLedger.BMC_UNREACHABLE);
@@ -561,7 +681,7 @@ class FlashStepExecutionTest {
     private void runCycle(FlashContext ctx) {
         new FlashStepRegistry(List.of(
                 new SkipOutOfWindowStep(),
-                new PollFlashTaskStep(timeoutPolicy, ledger, tokenRegistry, observations, progressBoard),
+                new PollFlashTaskStep(timeoutPolicy, ledger, tokenRegistry, observations, progressBoard, confirmation),
                 new SkipUnreadyStep(),
                 new BeginFlashStep(guard, powerService, ledger),
                 new FlashAxisStep(guard, ledger, events),

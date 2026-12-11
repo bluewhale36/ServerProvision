@@ -34,7 +34,7 @@ class FlashStepMatchingTest {
 
     private final FlashStepRegistry registry = new FlashStepRegistry(List.of(
             new SkipOutOfWindowStep(),
-            new PollFlashTaskStep(null, null, null, null, null),
+            new PollFlashTaskStep(null, null, null, null, null, null),
             new SkipUnreadyStep(),
             new BeginFlashStep(null, null, null),
             new FlashAxisStep(null, null, null),
@@ -278,9 +278,9 @@ class FlashStepMatchingTest {
                     verifyIdentity(com.example.serverprovision.global.redfish.RedfishTarget t, String serial) {
                 return com.example.serverprovision.execution.engine.firmware.BmcIdentity.MATCHED;
             }
-            @Override public java.util.Optional<String> startFlash(
+            @Override public com.example.serverprovision.execution.engine.firmware.FlashRequestOutcome startFlash(
                     com.example.serverprovision.global.redfish.RedfishTarget t, FirmwareAxis a, String uri) {
-                return java.util.Optional.empty();
+                return new com.example.serverprovision.execution.engine.firmware.FlashRequestOutcome.Refused();
             }
             @Override public com.example.serverprovision.execution.engine.firmware.FlashTaskState pollTask(
                     com.example.serverprovision.global.redfish.RedfishTarget t, String path) {

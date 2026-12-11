@@ -4,6 +4,8 @@ import com.example.serverprovision.execution.engine.firmware.BmcIdentity;
 import com.example.serverprovision.execution.engine.firmware.FirmwareAxis;
 import com.example.serverprovision.execution.engine.firmware.FirmwareUpdateProvider;
 import com.example.serverprovision.execution.engine.firmware.FlashProgress;
+import com.example.serverprovision.execution.engine.firmware.FlashRequestOutcome;
+import com.example.serverprovision.execution.engine.firmware.FlashTaskLookup;
 import com.example.serverprovision.execution.engine.firmware.FlashTaskState;
 import com.example.serverprovision.execution.entity.GuestServer;
 import com.example.serverprovision.execution.entity.GuestServerDetail;
@@ -16,7 +18,11 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
+import java.util.Comparator;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.StreamSupport;
 
 /**
  * Redfish SimpleUpdate 흐름의 집행 구현(E2-2) — 굽는 것도 확인하는 것도 BMC 를 거친다.
@@ -71,12 +77,20 @@ public class RedfishSimpleUpdateProvider implements FirmwareUpdateProvider {
     }
 
     @Override
-    public Optional<String> startFlash(RedfishTarget target, FirmwareAxis axis, String imageUri) {
+    public FlashRequestOutcome startFlash(RedfishTarget target, FirmwareAxis axis, String imageUri) {
         try {
-            return updateService.simpleUpdate(target, axis.getUpdateComponent(), imageUri);
+            FlashRequestOutcome outcome = FlashRequestOutcome.ofTaskPath(
+                    updateService.simpleUpdate(target, axis.getUpdateComponent(), imageUri));
+            if (outcome instanceof FlashRequestOutcome.Unanswered) {
+                // 예외 없이 미수신이 되는 유일한 길이다. 다음 주기가 왜 BMC 를 조회하는지 로그만으로 알 수 있게 남긴다.
+                log.warn("[flash] {} — {} 굽기 요청의 응답에 작업 경로가 없다. 접수됐는지 BMC 의 갱신 Task 로 확인한다",
+                        target.bmcIp(), axis.label());
+            }
+            return outcome;
         } catch (RedfishRequestException e) {
             log.warn("[flash] {} — {} 굽기 요청 실패 : {}", target.bmcIp(), axis.label(), e.getMessage());
-            return Optional.empty();
+            // 적용되지 않은 것이 확실할 때만 거절이다. 그 밖에는 BMC 가 요청을 받아 굽는 중일 수 있다.
+            return e.notApplied() ? new FlashRequestOutcome.Refused() : new FlashRequestOutcome.Unanswered();
         }
     }
 
@@ -104,6 +118,11 @@ public class RedfishSimpleUpdateProvider implements FirmwareUpdateProvider {
             if (e.getError() == RedfishError.NOT_FOUND && taskPath.contains(TASK_MONITOR_SEGMENT)) {
                 return finalStateAfterMonitorGone(target, taskPath);
             }
+            // 조회로 찾아 적은 경로는 Task 경로다. 그 Task 가 사라졌을 때도 마지막 상태를 목록에서 찾는다.
+            // Task 경로의 번호는 그 Task 자신의 번호다. 번호가 더 작은 Task 는 앞선 굽기의 것이라 판정에 쓰지 않는다.
+            if (e.getError() == RedfishError.NOT_FOUND) {
+                return latestUpdateTaskState(target, taskPath, ownTaskNumber(taskPath));
+            }
             // BMC 가 굽기를 마친 직후 스스로 재기동하는 구간이다 — 즉시 실패로 보면 정상 완료를 뒤집는다.
             return FlashTaskState.UNREACHABLE;
         }
@@ -126,18 +145,30 @@ public class RedfishSimpleUpdateProvider implements FirmwareUpdateProvider {
                 return FlashTaskState.UNREACHABLE;
             }
         }
+        // TaskMonitor 의 번호는 Task 의 번호와 어긋날 수 있어 번호로 거르지 않는다.
+        return latestUpdateTaskState(target, monitorPath, ANY_TASK_NUMBER);
+    }
+
+    private static final long ANY_TASK_NUMBER = Long.MIN_VALUE;
+
+    /**
+     * 읽던 경로가 사라졌을 때 Task 목록에서 번호가 가장 큰 Task 의 상태를 읽는다. 펌웨어 갱신 Task 일 때만 판정에 쓴다.
+     * 그 번호가 {@code atLeast} 보다 작으면 읽던 굽기의 Task 가 아니므로 쓰지 않고 응답 없음으로 둔다.
+     */
+    private FlashTaskState latestUpdateTaskState(RedfishTarget target, String gonePath, long atLeast) {
         try {
-            Optional<String> latest = latestMemberPath(updateService.task(target, TASK_COLLECTION_PATH));
+            Optional<String> latest = latestMemberPath(updateService.task(target, TASK_COLLECTION_PATH))
+                    .filter(path -> taskNumberOf(path) >= atLeast);
             if (latest.isEmpty()) {
                 return FlashTaskState.UNREACHABLE;
             }
             JsonNode task = updateService.task(target, latest.get());
-            if (!task.path("Name").asString("").contains("Update")) {
+            if (!isUpdateTask(task)) {
                 log.warn("[flash] {} — 최신 Task 가 펌웨어 갱신이 아니다 : {}", target.bmcIp(), latest.get());
                 return FlashTaskState.UNREACHABLE;
             }
-            log.info("[flash] {} — Task 번호 어긋남, 컬렉션 최신 Task 로 판정 : monitor={}, task={}",
-                    target.bmcIp(), monitorPath, latest.get());
+            log.info("[flash] {} — 읽던 경로가 사라져 컬렉션 최신 Task 로 판정 : 읽던 경로={}, task={}",
+                    target.bmcIp(), gonePath, latest.get());
             return stateOf(task);
         } catch (RedfishRequestException e) {
             log.warn("[flash] {} — Task 컬렉션 판독 실패 : {}", target.bmcIp(), e.getMessage());
@@ -147,17 +178,81 @@ public class RedfishSimpleUpdateProvider implements FirmwareUpdateProvider {
 
     /** {@code Members[].@odata.id} 중 끝 번호가 가장 큰 경로. */
     private static Optional<String> latestMemberPath(JsonNode collection) {
-        String best = null;
-        long bestNo = -1;
-        for (JsonNode member : collection.path("Members")) {
-            String path = member.path("@odata.id").asString("");
-            java.util.regex.Matcher m = TRAILING_NUMBER.matcher(path);
-            if (m.find() && Long.parseLong(m.group(1)) > bestNo) {
-                bestNo = Long.parseLong(m.group(1));
-                best = path;
+        return memberPathsNewestFirst(collection).stream().filter(path -> taskNumberOf(path) >= 0).findFirst();
+    }
+
+    /** 멤버 경로를 끝 번호가 큰 것부터 늘어놓는다. 번호가 없는 경로는 맨 뒤에 둔다. */
+    private static List<String> memberPathsNewestFirst(JsonNode collection) {
+        return StreamSupport.stream(collection.path("Members").spliterator(), false)
+                .map(member -> member.path("@odata.id").asString(""))
+                .sorted(Comparator.comparingLong(RedfishSimpleUpdateProvider::taskNumberOf).reversed())
+                .toList();
+    }
+
+    private static long taskNumberOf(String path) {
+        java.util.regex.Matcher m = TRAILING_NUMBER.matcher(path);
+        return m.find() ? Long.parseLong(m.group(1)) : -1L;
+    }
+
+    /** Task 경로가 가리키는 Task 의 번호. 번호를 읽지 못하면 어느 Task 도 같은 굽기의 것으로 보지 않는다. */
+    private static long ownTaskNumber(String taskPath) {
+        long number = taskNumberOf(taskPath);
+        return number >= 0 ? number : Long.MAX_VALUE;
+    }
+
+    private static boolean isUpdateTask(JsonNode task) {
+        return task.path("Name").asString("").contains("Update");
+    }
+
+    /** 조회 한 번에 읽는 Task 수의 상한. 이보다 많으면 읽지 않은 Task 가 굽는 중일 수 있어 '없음' 을 내지 않는다. */
+    private static final int LOOKUP_MEMBER_LIMIT = 32;
+
+    /**
+     * Task 목록을 번호가 큰 것부터 읽어 진행 중인 펌웨어 갱신 Task 를 찾는다.
+     * '없음' 은 목록을 끝까지 읽었고 전부 끝난 Task 일 때만 낸다. 읽지 못한 것이 하나라도 있으면 판정 불가다.
+     * 멤버 하나를 읽지 못하면 그 자리에서 끝낸다. 응답 없는 BMC 가 워커를 붙잡는 시간을 요청 한 번으로 묶는다.
+     */
+    @Override
+    public FlashTaskLookup findActiveFlashTask(RedfishTarget target) {
+        try {
+            JsonNode collection = updateService.task(target, TASK_COLLECTION_PATH);
+            if (!collection.path("Members").isArray()) {
+                return FlashTaskLookup.undetermined();
             }
+            List<String> members = memberPathsNewestFirst(collection);
+            boolean allFinished = members.size() <= LOOKUP_MEMBER_LIMIT && !collection.has("Members@odata.nextLink");
+            for (String memberPath : members.subList(0, Math.min(members.size(), LOOKUP_MEMBER_LIMIT))) {
+                JsonNode task = updateService.task(target, memberPath);
+                TaskActivity activity = TaskActivity.of(task.path("TaskState").asString(""));
+                if (activity == TaskActivity.ACTIVE && isUpdateTask(task)) {
+                    return FlashTaskLookup.found(task.path("@odata.id").asString(memberPath));
+                }
+                allFinished &= activity == TaskActivity.FINISHED;
+            }
+            return allFinished ? FlashTaskLookup.noneActive() : FlashTaskLookup.undetermined();
+        } catch (RedfishRequestException e) {
+            log.info("[flash] {} — 진행 중인 갱신 Task 조회 실패 : {}", target.bmcIp(), e.getMessage());
+            return FlashTaskLookup.undetermined();
         }
-        return Optional.ofNullable(best);
+    }
+
+    /** Task 하나가 지금 움직이는 중인가. 목록에 없는 상태 값은 모르는 것으로 두어 '진행 중인 Task 없음' 의 근거로 쓰지 않는다. */
+    private enum TaskActivity {
+        ACTIVE("New", "Starting", "Running", "Pending"),
+        FINISHED("Completed", "Exception", "Killed", "Cancelled"),
+        UNKNOWN;
+
+        private final Set<String> taskStates;
+
+        TaskActivity(String... taskStates) {
+            this.taskStates = Set.of(taskStates);
+        }
+
+        static TaskActivity of(String taskState) {
+            return java.util.Arrays.stream(values())
+                    .filter(activity -> activity.taskStates.contains(taskState))
+                    .findFirst().orElse(UNKNOWN);
+        }
     }
 
     private FlashTaskState stateOf(JsonNode task) {
