@@ -1,16 +1,18 @@
 package com.example.serverprovision.provisioning.biossetting.vo;
 
-import java.util.ArrayList;
-import java.util.List;
-import com.example.serverprovision.provisioning.exception.InvalidBiosValueException;
-import com.example.serverprovision.provisioning.domain.vo.BiosEnumOption;
-import com.example.serverprovision.provisioning.domain.BiosAttribute;
 import com.example.serverprovision.provisioning.biossetting.enums.BiosStaleKind;
+import com.example.serverprovision.provisioning.domain.BiosAttribute;
 import com.example.serverprovision.provisioning.domain.vo.BiosAttributeName;
 import com.example.serverprovision.provisioning.domain.vo.BiosAttributeValue;
+import com.example.serverprovision.provisioning.exception.InvalidBiosValueException;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 
 /**
  * 템플릿이 담는 BIOS 설정 값 집합 — 기본값 대비 <b>변경분(diff)만</b>, coerce 후 타입 보존.
@@ -26,46 +28,49 @@ public record BiosSettingValues(Map<BiosAttributeName, BiosAttributeValue> entri
             // 도메인 invariant — 빈 템플릿은 존재 의미가 없다. 요청 검증(emptyDiff 400)의 최종 방어선.
             throw new IllegalArgumentException("BIOS 세팅 값은 최소 1개 속성을 가져야 합니다.");
         }
-        entries = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(entries));
+        entries = Collections.unmodifiableMap(new LinkedHashMap<>(entries));
     }
 
     public int size() {
         return entries.size();
     }
 
+    /** 템플릿이 바꾸는 속성의 이름들. */
+    public Set<BiosAttributeName> names() {
+        return entries.keySet();
+    }
+
     /**
-     * 이 값들이 주어진 레지스트리와 어긋나는 것들(E3-3 R4) — 속성 부재 · 값 불허. 템플릿 상세 경고 · 할당 차단 ·
-     * 집행 전 검증이 전부 이 규칙 하나를 부른다. 값 규칙은 {@code BiosAttributeType.validate} 에 위임해
-     * 편집기 저장 검증과 같은 판정을 쓴다.
+     * 이 값들이 주어진 속성 JSON 과 어긋나는 것들. 속성이 없거나, 읽기 전용이거나, 값이 허용 값이 아니면 어긋난다.
+     * 상세의 경고 행, 호환 펌웨어 판정, 할당 차단, BIOS 설정 직전 대조가 모두 이 규칙 하나를 부른다.
+     * 값 규칙은 {@code BiosAttributeType.validate} 에 맡겨 편집 화면의 저장 검증과 같은 판정을 쓴다.
      */
-    public java.util.List<BiosStaleValue> staleAgainst(
-            Map<BiosAttributeName, BiosAttribute> registry) {
-        java.util.List<BiosStaleValue> stale = new java.util.ArrayList<>();
+    public List<BiosStaleValue> staleAgainst(Map<BiosAttributeName, BiosAttribute> registry) {
+        List<BiosStaleValue> stale = new ArrayList<>();
         for (Map.Entry<BiosAttributeName, BiosAttributeValue> entry : entries.entrySet()) {
             String raw = String.valueOf(entry.getValue().jsonValue());
-            BiosAttribute attr = registry.get(entry.getKey());
-            if (attr == null) {
-                stale.add(new BiosStaleValue(entry.getKey(), raw,
-                        BiosStaleKind.MISSING_ATTRIBUTE, List.of()));
-                continue;
-            }
-            try {
-                attr.type().validate(attr, raw);
-            } catch (InvalidBiosValueException notAllowed) {
-                stale.add(new BiosStaleValue(entry.getKey(), raw,
-                        BiosStaleKind.VALUE_NOT_ALLOWED, allowedOf(attr)));
-            }
+            staleKindOf(registry.get(entry.getKey()), raw).ifPresent(found ->
+                    stale.add(new BiosStaleValue(entry.getKey(), raw, found.kind(), found.allowed())));
         }
         return List.copyOf(stale);
     }
 
-    private static java.util.List<String> allowedOf(BiosAttribute attr) {
-        return switch (attr.type()) {
-            case ENUMERATION -> attr.options().stream()
-                    .map(com.example.serverprovision.provisioning.domain.vo.BiosEnumOption::valueName).toList();
-            case INTEGER -> List.of(attr.bounds().lower() + "~" + attr.bounds().upper());
-            case BOOLEAN -> List.of("true", "false");
-            default -> List.of();   // PASSWORD 등 템플릿에 실리지 않는 타입 — 허용 목록이 없다
-        };
+    private static Optional<Found> staleKindOf(BiosAttribute attr, String raw) {
+        if (attr == null) {
+            return Optional.of(new Found(BiosStaleKind.MISSING_ATTRIBUTE, List.of()));
+        }
+        if (attr.readOnly()) {
+            return Optional.of(new Found(BiosStaleKind.READ_ONLY, List.of()));
+        }
+        try {
+            attr.type().validate(attr, raw);
+            return Optional.empty();
+        } catch (InvalidBiosValueException notAllowed) {
+            return Optional.of(new Found(BiosStaleKind.VALUE_NOT_ALLOWED, attr.type().allowedValues(attr)));
+        }
+    }
+
+    /** 어긋난 방식과 그때 보일 허용 값. */
+    private record Found(BiosStaleKind kind, List<String> allowed) {
     }
 }

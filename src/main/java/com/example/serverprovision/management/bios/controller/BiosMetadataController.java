@@ -1,14 +1,20 @@
 package com.example.serverprovision.management.bios.controller;
 
 import com.example.serverprovision.global.lifecycle.dto.ResourceListQuery;
+import com.example.serverprovision.global.security.springsecurity.session.CurrentActor;
 import com.example.serverprovision.global.web.list.ListLinks;
 import com.example.serverprovision.management.bios.dto.request.BiosCreateRequest;
 import com.example.serverprovision.management.bios.dto.request.BiosUpdateRequest;
 import com.example.serverprovision.management.bios.dto.response.BiosResponse;
+import com.example.serverprovision.management.bios.dto.response.BoardWithBiosListResponse;
+import com.example.serverprovision.management.bios.enums.BiosAction;
 import com.example.serverprovision.management.bios.service.BiosFirmwareFilePolicy;
 import com.example.serverprovision.management.bios.service.BiosService;
+import com.example.serverprovision.management.bios.service.approval.BiosFirmwareApprovalQueryService;
+import com.example.serverprovision.management.bios.spi.BiosFirmwareCollectionStatusProvider;
 import com.example.serverprovision.management.board.dto.response.BoardModelResponse;
 import com.example.serverprovision.management.board.service.metadata.BoardModelMetadataService;
+import com.example.serverprovision.provisioning.biossetting.service.BiosMaterialQueryService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Controller;
@@ -20,6 +26,8 @@ import com.example.serverprovision.management.bios.dto.request.BiosRankRequest;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
 
 /**
  * BIOS 번들 메타데이터 (Miller 목록 / 폼 / CRUD) 진입점.
@@ -36,6 +44,9 @@ public class BiosMetadataController {
 	private final BiosService biosService;
 	private final BoardModelMetadataService boardModelService;
 	private final BiosFirmwareFilePolicy biosFirmwareFilePolicy;
+	private final BiosFirmwareApprovalQueryService approvalQueryService;
+	private final BiosMaterialQueryService materialQueryService;
+	private final BiosFirmwareCollectionStatusProvider collectionStatusProvider;
 
 	// ==== 목록 ========================================================
 
@@ -49,7 +60,14 @@ public class BiosMetadataController {
 			Model model
 	) {
 		Long initialBoardId = selectBoardId != null ? selectBoardId : selectedBoardId;
-		model.addAttribute("boards", biosService.findAllGrouped(query));   // S8-3 — 조회 조건
+		List<BoardWithBiosListResponse> boards = biosService.findAllGrouped(query);   // S8-3 — 조회 조건
+		List<Long> biosIds = boards.stream().flatMap(board -> board.biosList().stream()).map(BiosResponse::id).toList();
+		model.addAttribute("boards", boards);
+		model.addAttribute("biosApprovals", approvalQueryService.forFirmwares(biosIds, CurrentActor.roles()));
+		model.addAttribute("biosMaterials", materialQueryService.forFirmwares(biosIds, CurrentActor.roles()));
+		model.addAttribute("biosCollections", collectionStatusProvider.statusOf(biosIds));
+		model.addAttribute("editBlockReason", BiosAction.EDIT.blockReason(CurrentActor.roles()).orElse(null));
+		model.addAttribute("collectBlockReason", BiosAction.COLLECT.blockReason(CurrentActor.roles()).orElse(null));
 		model.addAttribute("includeDeleted", query.includeDeleted());
 		model.addAttribute("links", links);   // S8-3 — 조건만 푸는 초기화 주소
 		model.addAttribute("selectId", selectId);
@@ -113,9 +131,7 @@ public class BiosMetadataController {
 						BiosControllerSupport.nullToEmpty(bios.description())
 				)
 		);
-		model.addAttribute("treeRootPath", bios.treeRootPath());
-		model.addAttribute("entrypointRelativePath", bios.entrypointRelativePath());
-		BiosControllerSupport.populateFormContext(model, boardId, biosId, board);
+		populateEditContext(model, bios, board);
 		return "management/bios/bios-edit";
 	}
 
@@ -130,13 +146,20 @@ public class BiosMetadataController {
 		if (bindingResult.hasErrors()) {
 			BiosResponse bios = biosService.findBios(boardId, biosId);
 			BoardModelResponse board = boardModelService.findById(boardId);
-			model.addAttribute("treeRootPath", bios.treeRootPath());
-			model.addAttribute("entrypointRelativePath", bios.entrypointRelativePath());
-			BiosControllerSupport.populateFormContext(model, boardId, biosId, board);
+			populateEditContext(model, bios, board);
 			return "management/bios/bios-edit";
 		}
 		biosService.update(boardId, biosId, request);
 		return BiosControllerSupport.redirectToListWithSelect(biosId);
+	}
+
+	/** 수정 화면이 다시 그려질 때마다 필요한 값. 승인된 펌웨어는 버전 칸을 잠그고 그 사유를 보인다. */
+	private void populateEditContext(Model model, BiosResponse bios, BoardModelResponse board) {
+		model.addAttribute("treeRootPath", bios.treeRootPath());
+		model.addAttribute("entrypointRelativePath", bios.entrypointRelativePath());
+		model.addAttribute("versionLockReason",
+				approvalQueryService.versionLockReason(bios.boardId(), bios.id()).orElse(null));
+		BiosControllerSupport.populateFormContext(model, bios.boardId(), bios.id(), board);
 	}
 
 	/**

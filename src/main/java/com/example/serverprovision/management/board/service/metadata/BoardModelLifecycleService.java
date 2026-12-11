@@ -1,6 +1,8 @@
 package com.example.serverprovision.management.board.service.metadata;
 
 import com.example.serverprovision.global.lifecycle.LifecycleService;
+import com.example.serverprovision.management.bios.exception.BiosFirmwareInUseException;
+import com.example.serverprovision.management.bios.spi.BiosFirmwareUseProbe;
 import com.example.serverprovision.management.board.entity.BoardModel;
 import com.example.serverprovision.management.board.exception.DuplicateBoardModelException;
 import com.example.serverprovision.management.board.exception.IllegalBoardModelStateException;
@@ -14,6 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Optional;
 
 /**
  * R3-3 — BoardModelService 3분할 중 <b>lifecycle 상태 전이</b> 책임. {@link LifecycleService} 구현.
@@ -43,6 +46,7 @@ public class BoardModelLifecycleService implements LifecycleService {
 	// R3-4 — board-scoped 자식(BIOS/BMC/Subprogram) cascade 어댑터. @Order 로 순회 순서 고정.
 	private final List<BoardScopedChildLifecycle> children;
 	private final BoardModelPurgeGuard purgeGuard;
+	private final BiosFirmwareUseProbe firmwareUseProbe;
 
 	/**
 	 * R4-1 — Board 활성/비활성 토글 + 자식 effective 재계산 (양방향).
@@ -93,6 +97,11 @@ public class BoardModelLifecycleService implements LifecycleService {
 		children.forEach(child -> child.recomputeEffective(id));
 	}
 
+	/** 휴지통 이동을 막는 사유. 하위 펌웨어가 다른 작업에 쓰이는 동안 막는다. 화면의 비활성과 서버의 가드가 함께 본다. */
+	public Optional<String> softDeleteBlockReason(Long id) {
+		return firmwareUseProbe.boardInUseReason(id);
+	}
+
 	/**
 	 * S5-2-3 정합화 — Board soft-delete + 자식 BIOS / BMC / Subprogram 동반 trash 이동.
 	 * <p>R3-4 — 자식 동반 trash 이동을 어댑터 다형 순회로 위임(어댑터가 자식 service.softDelete 호출).
@@ -102,6 +111,9 @@ public class BoardModelLifecycleService implements LifecycleService {
 	@Transactional
 	public void softDelete(Long id) {
 		BoardModel board = BoardModelGuards.requireActiveBoard(boardModelRepository, id);
+		softDeleteBlockReason(id).ifPresent(reason -> {
+			throw new BiosFirmwareInUseException(reason);
+		});
 		children.forEach(child -> child.softDeleteActive(id));
 		// Board 자체 — 메타 자원 lifecycle 메타만 갱신 (자식 동반 이동 後).
 		board.softDelete();

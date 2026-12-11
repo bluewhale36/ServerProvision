@@ -3,7 +3,7 @@ package com.example.serverprovision.execution.engine.setting.step;
 import com.example.serverprovision.execution.engine.firmware.BmcIdentity;
 import com.example.serverprovision.execution.engine.firmware.FlashTimeoutPolicy;
 import com.example.serverprovision.execution.engine.setting.SettingAxis;
-import com.example.serverprovision.execution.engine.setting.BiosRegistryCapturePort;
+import com.example.serverprovision.execution.engine.setting.BiosRegistryCheckPort;
 import com.example.serverprovision.execution.engine.setting.RegistryCheck;
 import com.example.serverprovision.execution.engine.setting.SettingLedger;
 import com.example.serverprovision.execution.entity.ProvisioningHistory;
@@ -40,7 +40,7 @@ public class BeginSettingStep implements SettingStep {
     private final RedfishBiosService biosService;
     private final RedfishPowerService powerService;
     private final FlashTimeoutPolicy timeoutPolicy;
-    private final BiosRegistryCapturePort registryPort;
+    private final BiosRegistryCheckPort registryPort;
     private final SettingFailure failure;
     private final Clock clock;
 
@@ -79,12 +79,11 @@ public class BeginSettingStep implements SettingStep {
 
         ProvisioningHistory row = resumed.orElseGet(() -> ledger.open(context.server(), context.target(), context.now()));
         Map<String, Object> attributes = context.target().attributes();
-        // 실제 BIOS 버전의 레지스트리로 먼저 대조한다(E3-3 R6) — 불허면 PATCH 없이 도메인 언어로 닫는다. 채집 불가는
-        // 판정 없음이지 정합이 아니므로 종전 경로(PATCH → BMC 400 사유)로 간다(Q2).
-        RegistryCheck check = registryPort.captureAndCheck(context.server().getId(), target, attributes);
+        // BMC 에서 지금의 속성 JSON 을 받아 먼저 대조한다. 어긋나면 값을 보내지 않고 닫는다. 받지 못한 것은
+        // 판정이 없는 것이지 맞는 것이 아니므로 값을 그대로 보내 BMC 의 400 에 맡긴다.
+        RegistryCheck check = registryPort.check(context.server().getId(), target, attributes);
         if (check.hasViolations()) {
-            String detail = "BIOS 설정 템플릿이 이 보드의 BIOS(" + check.biosVersion() + ")와 맞지 않습니다: " + String.join(", ", check.violations());
-            failure.close(context, row, SettingLedger.VALUE_NOT_IN_REGISTRY, detail);   // PATCH 없이 닫는다
+            failure.close(context, row, SettingLedger.VALUE_NOT_IN_REGISTRY, check.mismatchDetail());   // PATCH 없이 닫는다
             return;
         }
         try {

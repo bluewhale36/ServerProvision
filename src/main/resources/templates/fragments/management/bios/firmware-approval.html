@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<!--
+  BIOS 펌웨어 목록 셋째 칸의 '승인 상태' 필드. 같은 칸의 '무결성' 필드도 미검증이라는 말을 쓰므로 라벨로 구분한다.
+  approval : BiosFirmwareApprovalResponse (statusLabel, approved, changedAt, changedBy, actionBlockReason)
+  boardId, biosId : 승인과 승인 취소 요청의 주소 조각
+  상태를 바꾸는 조작은 그 상태가 보이는 필드에 둔다(상태, 사용 중단 권고 필드와 같은 방식). 막힌 사유는 감싸개가 그린다.
+  두 조작 모두 확인 창을 거친다. 창의 조각은 data-confirm-url 에서 누를 때 받는다(bios-approval-confirm.js).
+-->
+<body>
+<div th:fragment="field(approval, boardId, biosId)" class="n-accordion-field">
+    <dt>승인 상태</dt>
+    <dd>
+        <div class="n-actions">
+            <span class="n-badge" th:classappend="${approval.approved} ? 'n-badge-green' : 'n-badge-gray'"
+                  th:text="${approval.statusLabel}">미검증</span>
+            <th:block th:with="actionUrl=${approval.approved} ? @{/management/bios/{b}/bios/{i}/approval/revoke(b=${boardId},i=${biosId})} : @{/management/bios/{b}/bios/{i}/approval/approve(b=${boardId},i=${biosId})},
+                               actionLabel=${approval.approved} ? '승인 취소' : '승인',
+                               actionClass=${approval.approved} ? 'n-btn-outline' : 'n-btn-outline-success'">
+                <form th:if="${approval.canAct()}" th:action="${actionUrl}" method="post"
+                      data-confirm-approval th:data-confirm-url="|${actionUrl}/confirm|">
+                    <button type="submit" class="n-btn n-btn-sm" th:classappend="${actionClass}" th:text="${actionLabel}">승인</button>
+                </form>
+                <span th:unless="${approval.canAct()}" class="n-btn-tooltip-wrap" th:data-tooltip="${approval.actionBlockReason}">
+                    <button type="button" class="n-btn n-btn-sm" th:classappend="${actionClass}" disabled th:text="${actionLabel}">승인</button>
+                </span>
+            </th:block>
+        </div>
+        <div class="n-note" th:if="${approval.changedAt != null}" th:text="|${approval.changedAt} ${approval.changedBy}|">2026-11-30 14:00 sbxadmin</div>
+    </dd>
+</div>
+</body>
+</html>

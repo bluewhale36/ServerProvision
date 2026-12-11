@@ -1,15 +1,19 @@
 package com.example.serverprovision.provisioning.biossetting.service;
 
 import com.example.serverprovision.management.bios.entity.BoardBIOS;
-import com.example.serverprovision.management.bios.repository.BiosRepository;
 import com.example.serverprovision.management.board.entity.BoardModel;
-import com.example.serverprovision.provisioning.biossetting.entity.BiosRegistrySnapshot;
-import com.example.serverprovision.provisioning.biossetting.enums.BiosRegistrySource;
+import com.example.serverprovision.provisioning.biossetting.enums.BiosMaterialOrigin;
+import com.example.serverprovision.provisioning.biossetting.exception.BiosCatalogNotFoundException;
 import com.example.serverprovision.provisioning.biossetting.repository.BiosRegistrySnapshotRepository;
+import com.example.serverprovision.provisioning.biossetting.repository.BiosRegistrySummary;
+import com.example.serverprovision.provisioning.biossetting.repository.BiosSetupDataSnapshotRepository;
+import com.example.serverprovision.provisioning.biossetting.repository.BiosSetupDataSummary;
+import com.example.serverprovision.provisioning.exception.BiosResourceLoadException;
+import com.example.serverprovision.provisioning.biossetting.vo.BiosVersion;
 import com.example.serverprovision.provisioning.biossetting.vo.ResolvedBiosRegistry;
-import com.example.serverprovision.provisioning.config.BiosResourceProperties;
 import com.example.serverprovision.provisioning.domain.BiosSetupMenu;
 import com.example.serverprovision.provisioning.service.BiosSetupLoader;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -18,132 +22,131 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
-import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.BDDMockito.given;
-import static org.mockito.Mockito.mock;
+import static com.example.serverprovision.support.BiosMaterialFixtures.approvedFirmware;
+import static com.example.serverprovision.support.BiosMaterialFixtures.board;
+import static com.example.serverprovision.support.BiosMaterialFixtures.registrySummary;
+import static com.example.serverprovision.support.BiosMaterialFixtures.setupDataSummary;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static com.example.serverprovision.support.BiosMaterialFixtures.uploadedRegistry;
+import static com.example.serverprovision.support.BiosMaterialFixtures.uploadedSetupData;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.mock;
 
 /**
- * E3-3 R2 · D-3 — "이 보드의 레지스트리" 해석 순서: 굽기 목표 버전 채집본 → 최신 채집본 → 자료 파일.
- * 목표 버전 술어는 {@code BoardBiosCatalog.latestEnabled}(순위 1위 활성)와 같다.
+ * BIOS 펌웨어의 자료를 여는 규칙. 템플릿 화면은 고른 펌웨어의 자료를 그대로 쓰고 다른 펌웨어의 자료로 대신하지 않는다.
+ * 할당 판정만, 그 할당이 끝났을 때의 펌웨어를 모르면 굽기 목표 펌웨어의 자료로 대신한다.
  */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
 class BiosRegistryResolverTest {
 
-    private static final String KEY = "MD72-HB3";
-    private static final LocalDateTime AT = LocalDateTime.of(2026, 8, 27, 15, 31);
-
-    @Mock BiosRegistrySnapshotRepository snapshotRepository;
-    @Mock BiosRepository biosRepository;
+    @Mock BiosRegistrySnapshotRepository registryRepository;
+    @Mock BiosSetupDataSnapshotRepository setupDataRepository;
     @Mock BiosSetupLoader loader;
 
-    private final BiosResourceProperties properties = new BiosResourceProperties("redfish_materials",
-            List.of(new BiosResourceProperties.Board(KEY, "r.json", "s.xml")));
-    private final BiosSetupMenu fileMenu = new BiosSetupMenu(KEY, List.of(), Map.of(), Map.of(), List.of());
-    private final BiosSetupMenu snapshotMenu = new BiosSetupMenu(KEY, List.of(), Map.of(), Map.of(), List.of());
+    private final BoardModel board = board(5L, "MS04-CE0");
+    private long nextRowId = 100;
+
+    @BeforeEach
+    void setUp() {
+        given(loader.load(anyString(), any(), any())).willReturn(mock(BiosSetupMenu.class));
+    }
 
     private BiosRegistryResolver resolver() {
-        return new BiosRegistryResolver(snapshotRepository, biosRepository, properties, loader);
+        return new BiosRegistryResolver(registryRepository, setupDataRepository, loader);
     }
 
-    private static BoardModel board() {
-        BoardModel board = mock(BoardModel.class);
-        given(board.getId()).willReturn(5L);
-        given(board.getModelName()).willReturn(KEY);
-        return board;
+    private void materialsOf(BoardBIOS bios) {
+        registryOf(bios);
+        menuOf(bios);
     }
 
-    private static BoardBIOS bios(String version, boolean enabled) {
-        BoardBIOS bios = mock(BoardBIOS.class);
-        given(bios.getVersion()).willReturn(version);
-        given(bios.isEnabled()).willReturn(enabled);
-        given(bios.isDeleted()).willReturn(false);
-        return bios;
+    private void registryOf(BoardBIOS bios) {
+        given(registryRepository.findByBoardBios_Id(bios.getId()))
+                .willReturn(Optional.of(uploadedRegistry(nextRowId++, bios, "{}")));
+        given(registryRepository.existsByBoardBios_Id(bios.getId())).willReturn(true);
     }
 
-    private static BiosRegistrySnapshot snapshot(long id, String version) {
-        BiosRegistrySnapshot s = mock(BiosRegistrySnapshot.class);
-        given(s.getId()).willReturn(id);
-        given(s.getBiosVersion()).willReturn(version);
-        given(s.getCapturedAt()).willReturn(AT);
-        given(s.getSourceBmcIp()).willReturn("192.168.1.130");
-        given(s.getRegistryJson()).willReturn("{}");
-        return s;
+    private void menuOf(BoardBIOS bios) {
+        given(setupDataRepository.findByBoardBios_Id(bios.getId()))
+                .willReturn(Optional.of(uploadedSetupData(nextRowId++, bios)));
+        given(setupDataRepository.existsByBoardBios_Id(bios.getId())).willReturn(true);
     }
 
     @Test
-    @DisplayName("목표 버전 채집본이 있으면 그것 — 배지에 버전 · 채집일 · BMC 가 실린다")
-    void targetSnapshot_wins() {
-        List<BoardBIOS> ranked = List.of(bios("F45", false), bios("F44", true), bios("F33", true));   // 1위는 비활성 → F44 가 목표
-        BiosRegistrySnapshot f44 = snapshot(9L, "F44");
-        given(biosRepository.findAllByBoardModel_IdAndIsDeletedFalseOrderByVersionRankAsc(5L)).willReturn(ranked);
-        given(snapshotRepository.findByBoardModel_IdAndBiosVersion(5L, "F44")).willReturn(Optional.of(f44));
-        given(loader.load(eq(KEY), eq(9L), any())).willReturn(snapshotMenu);
+    @DisplayName("고른 펌웨어의 자료를 연다. 굽기 목표가 F31 이어도 F30 을 고르면 F30 의 자료다")
+    void resolvesTheGivenFirmware() {
+        BoardBIOS f31 = approvedFirmware(1L, board, "F31");
+        BoardBIOS f30 = approvedFirmware(2L, board, "F30");
+        materialsOf(f31);
+        materialsOf(f30);
 
-        ResolvedBiosRegistry resolved = resolver().resolve(board());
+        ResolvedBiosRegistry resolved = resolver().resolve(f30);
 
-        assertThat(resolved.source()).isEqualTo(BiosRegistrySource.SNAPSHOT_TARGET);
-        assertThat(resolved.menu()).isSameAs(snapshotMenu);
-        assertThat(resolved.label()).isEqualTo("F44, 2026-08-27 채집, 192.168.1.130");
-        verify(loader, never()).load(KEY);
+        assertThat(resolved.firmwareVersion()).isEqualTo(BiosVersion.of("F30"));
+        assertThat(resolved.registryOriginBadge()).isEqualTo("2026-11-30 업로드");
+        assertThat(resolver().hasMaterials(f30)).isTrue();
+    }
+
+    private void summariesOf(BoardBIOS bios, long registryRowId, long menuRowId) {
+        given(registryRepository.findByBoardBios_IdIn(List.of(bios.getId()), BiosRegistrySummary.class))
+                .willReturn(List.of(registrySummary(registryRowId, bios.getId(), BiosMaterialOrigin.UPLOADED, 1)));
+        given(setupDataRepository.findByBoardBios_IdIn(List.of(bios.getId()), BiosSetupDataSummary.class))
+                .willReturn(List.of(setupDataSummary(menuRowId, bios.getId(), BiosMaterialOrigin.UPLOADED, 1)));
     }
 
     @Test
-    @DisplayName("목표 버전이 미채집이면 보드의 최신 채집본 — 배지가 목표 미채집을 알린다")
-    void latestSnapshot_fallback() {
-        List<BoardBIOS> ranked = List.of(bios("F45", true));
-        BiosRegistrySnapshot f44 = snapshot(9L, "F44");
-        given(biosRepository.findAllByBoardModel_IdAndIsDeletedFalseOrderByVersionRankAsc(5L)).willReturn(ranked);
-        given(snapshotRepository.findByBoardModel_IdAndBiosVersion(5L, "F45")).willReturn(Optional.empty());
-        given(snapshotRepository.findFirstByBoardModel_IdOrderByCapturedAtDesc(5L)).willReturn(Optional.of(f44));
-        given(loader.load(eq(KEY), eq(9L), any())).willReturn(snapshotMenu);
+    @DisplayName("읽을 수 없는 자료: 처음 묻는 자료는 한 번 열어 보고, 해석하지 못하면 예외 없이 읽을 수 없다고 답한다")
+    void unreadableMaterials_answeredWithoutException() {
+        BoardBIOS f31 = approvedFirmware(1L, board, "F31");
+        BoardBIOS f30 = approvedFirmware(2L, board, "F30");
+        materialsOf(f31);
+        materialsOf(f30);
+        summariesOf(f31, 100L, 101L);
+        summariesOf(f30, 102L, 103L);
+        given(loader.load(anyString(), argThat(row -> row != null && row.getBoardBios() == f31), any()))
+                .willThrow(new BiosResourceLoadException("BIOS 자료 해석 실패"));
 
-        ResolvedBiosRegistry resolved = resolver().resolve(board());
-
-        assertThat(resolved.source()).isEqualTo(BiosRegistrySource.SNAPSHOT_LATEST);
-        assertThat(resolved.label()).isEqualTo("최신 채집 F44, 목표 F45 미채집");
+        assertThat(resolver().hasUnreadableMaterials(f31)).isTrue();
+        assertThat(resolver().hasUnreadableMaterials(f30)).isFalse();
     }
 
     @Test
-    @DisplayName("채집본이 하나도 없으면 자료 파일 — 어느 버전의 것인지 모른다는 배지")
-    void file_fallback() {
-        given(biosRepository.findAllByBoardModel_IdAndIsDeletedFalseOrderByVersionRankAsc(5L)).willReturn(List.of());
-        given(snapshotRepository.findFirstByBoardModel_IdOrderByCapturedAtDesc(5L)).willReturn(Optional.empty());
-        given(loader.load(KEY)).willReturn(fileMenu);
+    @DisplayName("읽을 수 없는 자료: 메뉴로 만들어 둔 적이 있는 자료는 본문을 다시 가져오지 않고 읽을 수 있다고 답한다. 자료가 없는 펌웨어도 열어 보지 않는다")
+    void unreadableMaterials_skipsBodiesWhenAlreadyLoaded() {
+        BoardBIOS f31 = approvedFirmware(1L, board, "F31");
+        BoardBIOS empty = approvedFirmware(3L, board, "F29");
+        summariesOf(f31, 100L, 101L);
+        given(loader.hasLoaded(100L, 101L)).willReturn(true);
 
-        ResolvedBiosRegistry resolved = resolver().resolve(board());
+        assertThat(resolver().hasUnreadableMaterials(f31)).isFalse();
+        assertThat(resolver().hasUnreadableMaterials(empty)).isFalse();
 
-        assertThat(resolved.source()).isEqualTo(BiosRegistrySource.FILE);
-        assertThat(resolved.menu()).isSameAs(fileMenu);
-        assertThat(resolved.label()).isEqualTo("파일(버전 미상)");
-        verify(snapshotRepository, never()).findByBoardModel_IdAndBiosVersion(anyLong(), any());
+        verify(registryRepository, never()).findByBoardBios_Id(any());
+        verify(setupDataRepository, never()).findByBoardBios_Id(any());
+        verify(loader, never()).load(anyString(), any(), any());
     }
 
     @Test
-    @DisplayName("편집 가능 판정(Q3) — 자료 항목(XML)이 있고 채집본 또는 레지스트리 파일이 있으면 가능")
-    void available_requiresXmlEntry_andSnapshotOrFile() {
-        BoardModel md72 = board();
-        given(snapshotRepository.existsByBoardModel_Id(5L)).willReturn(true);
-        given(loader.registryFileExists(KEY)).willReturn(false);
-        assertThat(resolver().available(md72)).isTrue();
+    @DisplayName("자료 한 가지가 없으면 열 수 없다. 있는지 묻는 판정은 false, 여는 쪽은 404 예외다")
+    void missingMaterial_cannotResolve() {
+        BoardBIOS f31 = approvedFirmware(1L, board, "F31");
+        registryOf(f31);
+        given(setupDataRepository.findByBoardBios_Id(1L)).willReturn(Optional.empty());
 
-        given(snapshotRepository.existsByBoardModel_Id(5L)).willReturn(false);
-        assertThat(resolver().available(md72)).isFalse();
-
-        BoardModel unknown = mock(BoardModel.class);
-        given(unknown.getId()).willReturn(6L);
-        given(unknown.getModelName()).willReturn("NO-SUCH");
-        given(snapshotRepository.existsByBoardModel_Id(6L)).willReturn(true);
-        assertThat(resolver().available(unknown)).isFalse();   // 채집본이 있어도 메뉴 골격(XML)이 없으면 열 수 없다
+        assertThat(resolver().hasMaterials(f31)).isFalse();
+        assertThat(resolver().materialsOf(f31)).isEmpty();
+        assertThatThrownBy(() -> resolver().resolve(f31))
+                .isInstanceOf(BiosCatalogNotFoundException.class)
+                .hasMessage("BIOS 자료가 없는 펌웨어는 고를 수 없습니다.");
     }
 }

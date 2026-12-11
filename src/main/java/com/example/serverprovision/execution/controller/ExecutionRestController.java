@@ -4,6 +4,7 @@ import com.example.serverprovision.execution.dto.BootIPXEInfoRequest;
 import com.example.serverprovision.execution.engine.boot.BootService;
 import com.example.serverprovision.execution.engine.boot.IpxeScripts;
 import com.example.serverprovision.execution.engine.boot.PxeBootUrls;
+import com.example.serverprovision.execution.engine.boot.PxeRetryNotice;
 import com.example.serverprovision.global.exception.ExceptionLogPolicy;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -50,7 +51,10 @@ public class ExecutionRestController {
     public String convertToRetryScript(Exception ex, HttpServletRequest request) {
         HttpStatus mapped = statusOf(ex);
         ExceptionLogPolicy.record("pxe.boot.converted", ex, mapped, "ipxe");
-        return IpxeScripts.retryAfterError(pxeBootUrls.reentry(request.getQueryString()));
+        String reentry = pxeBootUrls.reentry(request.getQueryString());
+        return ex instanceof PxeRetryNotice notice
+                ? IpxeScripts.retryAfterError(notice.pxeNotice(), reentry)
+                : IpxeScripts.retryAfterError(reentry);
     }
 
     /** 로그 분류용 상태. 요청 검증 실패처럼 Spring 이 상태를 정한 예외(ErrorResponse)는 그 값을 쓴다(E4-1-b-7 CP5 O-5). */

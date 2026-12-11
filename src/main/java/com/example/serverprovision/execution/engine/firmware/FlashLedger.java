@@ -32,6 +32,8 @@ public class FlashLedger {
     public static final String IDENTITY_MISMATCH = "bmc-identity-mismatch";
     public static final String BMC_UNREACHABLE = "bmc-unreachable";
     public static final String RESOLVE_SKIPPED = "resolve-skipped";
+    /** 착수한 뒤, 건너뛸 수 없는 펌웨어를 구울 수 없게 됐다. 운영자가 볼 것은 장비가 아니라 펌웨어 자원과 BIOS 세팅 템플릿이다. */
+    public static final String RESOLVE_BLOCKED = "resolve-blocked";
     /** 전원 차단 사건(E2-4 Q4) — 되돌릴 수 없는 일회 사건이라 원장에 남긴다. */
     public static final String POWER_OFF = "power-off";
     /** 전원 투입 사건(E2-4 Q4) — detail 에 무장(BootSourceOverride) 결과가 함께 실린다. */
@@ -40,13 +42,13 @@ public class FlashLedger {
     public static final String PXE_REARM = "pxe-rearm";
 
     /**
-     * 축이 아니라 <b>phase 수준에서 일어난 사건</b>의 사유들. 기록은 "실패 지점 = 커서" 규약(ES-2 D-5)에
-     * 따라 커서 step 자리에 남지만, 그것이 <b>그 축의 결과는 아니다</b> — 화면이 이 구분을 못 하면
-     * 이미 성공한 축이 실패로 뒤집혀 보인다(CP5 F-2). 전원 사건 행(E2-4)도 같은 자리라 여기 든다 —
-     * 이 목록에 없으면 축 처리 판정({@code FlashContext.closedRowOf})까지 오염된다.
+     * BIOS 나 BMC 한쪽 굽기의 결과가 아니라 <b>단계 전체에서 일어난 사건</b>의 사유들. 기록은 실패 지점이 커서라는 규약에 따라
+     * 커서 step 자리에 남지만 그쪽 굽기의 결과는 아니다. 전원 사건과, 굽기를 시작하기 전의 실패인 자원 대기 시한 만료가 여기 든다.
+     * 이 목록에 없으면 화면이 그쪽 굽기를 실패로 보이고, 처리 판정({@code FlashContext.closedRowOf})이 그쪽을 끝난 것으로 읽어
+     * 재시도한 뒤 굽지 않는다.
      */
-    private static final java.util.Set<String> PHASE_LEVEL_REASONS =
-            java.util.Set.of(RETURN_TIMEOUT, IDENTITY_MISMATCH, BMC_UNREACHABLE, POWER_OFF, POWER_ON, PXE_REARM);
+    private static final java.util.Set<String> PHASE_LEVEL_REASONS = java.util.Set.of(RETURN_TIMEOUT, IDENTITY_MISMATCH,
+            BMC_UNREACHABLE, POWER_OFF, POWER_ON, PXE_REARM, ProvisioningHistory.HOLD_TTL_ORIGIN);
 
     /** 이 사유가 축의 결과인가, 아니면 phase 수준 사건인가. */
     public static boolean isPhaseLevel(String reason) {
@@ -130,6 +132,9 @@ public class FlashLedger {
         if (row.isFlashRecord()) {
             return FLASH_EXCEPTION.equals(reason) && !row.hasFlashTask()
                     ? FirmwareFailureKind.NOT_FLASHED : FirmwareFailureKind.FLASH_UNCERTAIN;
+        }
+        if (RESOLVE_BLOCKED.equals(reason)) {
+            return FirmwareFailureKind.NOT_FLASHED;
         }
         boolean resumable = row.isHoldTtlOrigin() || (reason != null && RESUMABLE_REASONS.contains(reason));
         return resumable ? FirmwareFailureKind.RESUMABLE : FirmwareFailureKind.FLASH_UNCERTAIN;

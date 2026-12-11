@@ -39,7 +39,7 @@ class FlashStepMatchingTest {
             new BeginFlashStep(null, null, null),
             new FlashAxisStep(null, null, null),
             new PowerOnStep(null, null, null, null),
-            new VerifyFlashStep(null, null, null, null)));
+            new VerifyFlashStep(null, null, null)));
 
     @Test
     @DisplayName("1행 — 실패한 게스트는 집지 않는다(펌웨어 실패에 자동 재시도는 없다)")
@@ -73,6 +73,19 @@ class FlashStepMatchingTest {
     @DisplayName("3행 — 착수 전 판정이 BLOCKED 면 진입하지 않는다(결손 사다리가 받는다)")
     void blockedBeforeStartSkips() {
         assertThat(matched(context(awaitingBoot(), List.of(), blocked()))).isInstanceOf(SkipUnreadyStep.class);
+    }
+
+    @Test
+    @DisplayName("3행 — BIOS 설정이 걸린 차단도 착수 전이면 진입하지 않는다(BMC 를 구울 수 있어도 전원을 끄지 않는다)")
+    void biosSettingBlockBeforeStartSkips() {
+        assertThat(matched(context(awaitingBoot(), List.of(), biosSettingBlocked()))).isInstanceOf(SkipUnreadyStep.class);
+    }
+
+    @Test
+    @DisplayName("5행 — 착수한 뒤 BIOS 설정이 걸린 차단을 만나면 굽기 행이 받는다(그 행이 건너뛰지 않고 실패로 닫는다)")
+    void biosSettingBlockAfterStartGoesToFlashAxisStep() {
+        assertThat(matched(context(flashing(FirmwareAxis.BIOS), List.of(), biosSettingBlocked())))
+                .isInstanceOf(FlashAxisStep.class);
     }
 
     @Test
@@ -248,6 +261,14 @@ class FlashStepMatchingTest {
         return new FirmwareResolution(
                 AxisResolution.of(FirmwareAxisReason.SIGNATURE_INVALID),
                 AxisResolution.of(FirmwareAxisReason.NO_CANDIDATE));
+    }
+
+    /** BIOS 설정이 뒤따르는 할당에서 BIOS 를 구울 수 없다. BMC 는 구울 수 있다. */
+    private static FirmwareResolution biosSettingBlocked() {
+        return new FirmwareResolution(
+                AxisResolution.of(FirmwareAxisReason.BIOS_SETTING_BLOCKED,
+                        "BIOS 설정에 앞서 구울 BIOS 펌웨어를 쓸 수 없습니다. 펌웨어 파일을 찾을 수 없습니다."),
+                AxisResolution.selected(2L, "13.06.27", "/opt/fw/bmc/image.ima_enc"));
     }
 
     private static FirmwareUpdateProvider provider() {

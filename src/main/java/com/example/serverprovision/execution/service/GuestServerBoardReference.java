@@ -1,7 +1,8 @@
 package com.example.serverprovision.execution.service;
 
 import com.example.serverprovision.execution.repository.GuestServerDetailRepository;
-import com.example.serverprovision.management.board.service.purge.BoardModelPurgeBlocker;
+import com.example.serverprovision.global.lifecycle.PurgeBlocker;
+import com.example.serverprovision.global.marker.ResourceType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -10,9 +11,14 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @RequiredArgsConstructor
-public class GuestServerBoardReference implements BoardModelPurgeBlocker {
+public class GuestServerBoardReference implements PurgeBlocker {
 
 	private final GuestServerDetailRepository guestServerDetailRepository;
+
+	@Override
+	public ResourceType guards() {
+		return ResourceType.BOARD_MODEL;
+	}
 
 	@Override
 	public String remainingReference(Long boardModelId) {

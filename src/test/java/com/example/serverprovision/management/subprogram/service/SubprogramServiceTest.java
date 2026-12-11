@@ -308,7 +308,7 @@ class SubprogramServiceTest {
     @DisplayName("findAllGrouped(S8-3) : 평소에는 공용 행 · 빈 보드가 남고, 조건 중에는 맞는 항목이 있는 범위만 남는다")
     void findAllGrouped_emptyScopesHiddenOnlyWhenFiltered() {
         BoardModel board = activeBoard();   // MS03-CE0
-        BoardModel empty = BoardModel.builder().id(20L).vendor(Vendor.ASUS).modelName("P13R")
+        BoardModel empty = BoardModel.builder().id(20L).vendor(Vendor.GIGABYTE).modelName("P13R")
                 .isEnabled(true).isDeleted(false).build();
         given(boardModelRepository.findAllByIsDeletedFalseOrderByVendorAscCreatedAtDesc()).willReturn(List.of(board, empty));
         given(subprogramRepository.findAllByKindAndIsDeletedFalse(SubprogramKind.DRIVER))

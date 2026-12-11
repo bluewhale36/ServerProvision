@@ -54,7 +54,9 @@ import static org.mockito.Mockito.verify;
 @ExtendWith(MockitoExtension.class)
 class AssignmentCommandServiceEligibilityTest {
 
-    @Mock com.example.serverprovision.provisioning.biossetting.service.BiosTemplateStaleInspector staleInspector;   // E3-3 — 기본 mock = 정합(null)
+    @Mock com.example.serverprovision.execution.collection.service.BiosCollectionGuard biosCollectionGuard;   // 기본 mock 은 빈 값이라 BIOS 자료 수집의 잠금이 없다
+
+    @Mock BiosSettingApplicability biosSettingApplicability;   // 기본 mock 은 빈 값이라 BIOS 설정 사유가 없다
     @Mock RaidCardRequirementReader raidCardReader;   // R20 — 기본 mock = RAID 단계 없음 · 인벤토리 미수집
 
     @Mock SettingAssignmentSnapshotRepository assignmentRepository;
@@ -203,6 +205,61 @@ class AssignmentCommandServiceEligibilityTest {
         assertThat(service.assign(GUEST, DEF_ID).definitionName()).isEqualTo("bios-ms03");
     }
 
+    // ─────────────────────────── BIOS 설정 ───────────────────────────
+
+    private static final String BIOS_BLOCKED =
+            "BIOS 세팅 템플릿(표준 BIOS)이 구울 BIOS 펌웨어(F47)를 기준이나 호환으로 두지 않습니다. 템플릿에 호환 펌웨어로 추가해야 합니다.";
+
+    @Test
+    @DisplayName("assign 차단: 정의서의 BIOS 설정을 이 서버에 적용할 수 없으면 409 이고 판정이 낸 문장이 그대로 사유다. 스냅숏을 저장하지 않는다")
+    void assign_biosSettingBlocked_rejected() {
+        given(guestServerRepository.findById(GUEST)).willReturn(Optional.of(server(false)));
+        given(definitionRepository.findByIdAndIsDeletedFalse(DEF_ID))
+                .willReturn(Optional.of(boardSpecificDefinition()));
+        givenServerBoard(REQUIRED_BOARD, "MS03-CE0");
+        givenBoardName();
+        given(biosSettingApplicability.assignBlockReason(DEF_ID, REQUIRED_BOARD)).willReturn(Optional.of(BIOS_BLOCKED));
+
+        assertThatThrownBy(() -> service.assign(GUEST, DEF_ID))
+                .isInstanceOf(com.example.serverprovision.provisioning.assignment.exception.BiosSettingNotApplicableException.class)
+                .hasMessage(BIOS_BLOCKED);
+
+        verify(assignmentRepository, never()).save(any(SettingAssignmentSnapshot.class));
+    }
+
+    @Test
+    @DisplayName("reassign 차단: BIOS 설정을 적용할 수 없으면 재할당도 막는다")
+    void reassign_biosSettingBlocked_rejected() {
+        given(guestServerRepository.findById(GUEST)).willReturn(Optional.of(server(false)));
+        given(definitionRepository.findByIdAndIsDeletedFalse(DEF_ID))
+                .willReturn(Optional.of(boardSpecificDefinition()));
+        givenServerBoard(REQUIRED_BOARD, "MS03-CE0");
+        givenBoardName();
+        given(biosSettingApplicability.assignBlockReason(DEF_ID, REQUIRED_BOARD)).willReturn(Optional.of(BIOS_BLOCKED));
+
+        assertThatThrownBy(() -> service.reassign(GUEST, DEF_ID))
+                .isInstanceOf(com.example.serverprovision.provisioning.assignment.exception.BiosSettingNotApplicableException.class)
+                .hasMessage(BIOS_BLOCKED);
+
+        verify(assignmentRepository, never()).save(any(SettingAssignmentSnapshot.class));
+    }
+
+    @Test
+    @DisplayName("assign: 하드웨어 수집 전 서버는 메인보드 없이 BIOS 설정 판정을 묻는다. 판정은 메인보드를 모르면 막지 않는다")
+    void assign_unknownServerHardware_asksBiosSettingWithoutBoard() {
+        given(guestServerRepository.findById(GUEST)).willReturn(Optional.of(server(false)));
+        given(definitionRepository.findByIdAndIsDeletedFalse(DEF_ID))
+                .willReturn(Optional.of(boardSpecificDefinition()));
+        given(guestServerDetailRepository.findByServerIdWithBoardModel(GUEST)).willReturn(Optional.empty());
+        givenBoardName();
+        given(assignmentRepository.save(any(SettingAssignmentSnapshot.class)))
+                .willAnswer(invocation -> invocation.getArgument(0));
+
+        service.assign(GUEST, DEF_ID);
+
+        verify(biosSettingApplicability).assignBlockReason(DEF_ID, null);
+    }
+
     // ─────────────────────────── RAID 카드(R20) ───────────────────────────
 
     /** RAID 구성 단계가 카드 2 번을 지정한 정의서(보드 요구 없음). */
@@ -255,4 +312,24 @@ class AssignmentCommandServiceEligibilityTest {
 
         verify(assignmentRepository).save(any(SettingAssignmentSnapshot.class));
     }
+    // ─────────────────────────── BIOS 자료 수집 ───────────────────────────
+
+    @Test
+    @DisplayName("assign 차단: BIOS 자료 수집이 막는 서버는 그 사유로 409 다. 스냅숏을 저장하지 않는다")
+    void assign_biosCollection_rejected() {
+        given(guestServerRepository.findById(GUEST)).willReturn(Optional.of(server(false)));
+        given(definitionRepository.findByIdAndIsDeletedFalse(DEF_ID))
+                .willReturn(Optional.of(boardSpecificDefinition()));
+        givenBoardName();
+        givenServerBoard(REQUIRED_BOARD, "MS03-CE0");
+        given(biosCollectionGuard.assignAndStartBlockReason(GUEST))
+                .willReturn(Optional.of("BIOS 자료 수집이 진행 중입니다. 끝난 뒤 다시 시도해야 합니다."));
+
+        assertThatThrownBy(() -> service.assign(GUEST, DEF_ID))
+                .isInstanceOf(ServerNotAssignableException.class)
+                .hasMessage("BIOS 자료 수집이 진행 중입니다. 끝난 뒤 다시 시도해야 합니다.");
+
+        verify(assignmentRepository, never()).save(any(SettingAssignmentSnapshot.class));
+    }
+
 }

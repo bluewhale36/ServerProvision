@@ -47,7 +47,7 @@
 
         <div class="n-form-banner n-alert n-alert-danger" role="alert"
              th:if="${#fields.hasErrors('*')}">
-            <ul class="n-error-list">
+            <ul class="n-alert-list">
                 <li th:each="err : ${#fields.errors('*')}" th:text="${err}"></li>
             </ul>
         </div>

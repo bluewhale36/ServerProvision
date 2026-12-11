@@ -41,6 +41,7 @@ class TrashControllerExtendFlowTest {
 	@Autowired
 	MockMvc mvc;
 
+	@MockitoBean com.example.serverprovision.global.trash.TrashActionGuards trashActionGuards;
 	@MockitoBean UserPurgeService userPurgeService;   // HF31 — 컨트롤러 의존성(영구 삭제 단일 진입점)
 	@MockitoBean
 	TrashTtlExtensionService trashTtlExtensionService;

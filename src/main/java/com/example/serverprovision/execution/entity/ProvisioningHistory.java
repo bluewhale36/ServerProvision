@@ -65,6 +65,9 @@ public class ProvisioningHistory extends BaseTimeEntity {
         return stepCode != null ? stepCode.getPhaseType() : null;
     }
 
+    /** 자원 대기 시한 만료로 실패한 기록의 origin. 굽기를 시작하기 전의 사건이라 어느 펌웨어의 굽기 결과도 아니다. */
+    public static final String HOLD_TTL_ORIGIN = "hold-ttl";
+
     /**
      * 자원 결손 대기의 시한 만료로 실패 전환된 기록의 statusMeta(E2-1-b). 무엇이 왜 막혔는지와 시한은 나중에
      * 되짚을 수 없어 사건 시점에 적는다. 요약에는 펌웨어 버전이 들어가므로 어떤 글자가 와도 JSON 이 되게 쓴다.
@@ -72,12 +75,12 @@ public class ProvisioningHistory extends BaseTimeEntity {
     public static String holdTtlMeta(String wireSummary, java.time.Duration ttl) {
         // detail(S22-3) — 화면 사유 칸이 원인 코드("hold-ttl") 대신 읽을 문장. 코드 요약(shortage)은 원문 그대로 남긴다.
         String detail = "자원 대기 시한(" + ttl.toHours() + "시간)이 지나 실패했습니다. 자원을 되살린 뒤 재시도해야 합니다.";
-        return written(metaOf("hold-ttl").put("ttl", ttl.toString()).put("shortage", wireSummary).put("detail", detail));
+        return written(metaOf(HOLD_TTL_ORIGIN).put("ttl", ttl.toString()).put("shortage", wireSummary).put("detail", detail));
     }
 
     /** 이 행이 자원 결손 시한 만료의 기록인가(E2-1-b) — 재시도 차단 판정이 이 사실을 읽는다. */
     public boolean isHoldTtlOrigin() {
-        return statusMeta != null && statusMeta.contains("\"origin\":\"hold-ttl\"");
+        return statusMeta != null && statusMeta.contains("\"origin\":\"" + HOLD_TTL_ORIGIN + "\"");
     }
 
     /**

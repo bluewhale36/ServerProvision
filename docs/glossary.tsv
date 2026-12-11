@@ -81,3 +81,11 @@ Redfish	약어	BMC 표준 관리 API
 정렬	액션	목록의 순서를 항목과 방향(오름차순 · 내림차순)으로 정하는 것	소팅 · 정렬하기(라벨) · 순서 바꾸기	global/web/list/SortField	S8-1
 페이지	용어	목록을 표시 개수 단위로 나눈 한 쪽. 표기는 "n / N 페이지" · "표시 개수"	쪽(화면 라벨) · 페이지네이션(라벨)	global/web/list/ListLinks · fragments/ui/pagination	S8-1
 초기화	액션	검색 · 필터 · 정렬 · 페이지를 모두 버리고 기본 목록으로 돌아가는 것. 링크 라벨 "초기화"	리셋 · 재설정 · 지우기	messages action.reset	S8-1
+BIOS 자료	도메인	BIOS 펌웨어 하나에 딸린 자료 두 가지(속성 JSON, 메뉴 XML)를 함께 부르는 말. 관리자가 BIOS 파일 관리 화면에서 올린다		provisioning/biossetting/entity/BiosMaterialRow	S25-1
+속성 JSON	도메인	BMC 가 주는 BIOS 속성 정의 파일(BiosAttributeRegistry). 속성마다 타입과 허용값, 기본값을 담는다. 템플릿 값의 대조 기준이다	레지스트리(화면에는 쓰지 않는다. 코드와 표 이름에는 남아 있다)	provisioning/biossetting/enums/BiosMaterialKind.REGISTRY, BiosRegistrySnapshot	S25-1
+메뉴 XML	도메인	AMI BIOS 설정 화면의 메뉴 구성 파일(SetupData.xml). BIOS 세팅 템플릿 편집 화면의 메뉴 골격이 된다	메뉴 자료, SetupData(화면에는 쓰지 않는다)	provisioning/biossetting/enums/BiosMaterialKind.SETUP_DATA, BiosSetupDataSnapshot	S25-1
+승인 상태	도메인	BIOS 펌웨어를 굽기 목표로 써도 되는지를 나타내는 상태. 미검증과 승인 둘이고 최고 관리자가 바꾼다. 같은 화면의 무결성 필드가 쓰는 미검증(파일을 아직 검증하지 않음)과 다른 것이다	검증 상태	management/bios/vo/BiosFirmwareApproval, BiosFirmwareApprovalStatus	S25-1
+굽기 목표	도메인	한 메인보드에서 '최신 버전' 이 가리키는 BIOS 펌웨어. 순위 순으로 휴지통이 아니고 활성이고 승인된 첫 펌웨어다. 목록의 최신 표시와 실행의 굽기 대상이 같은 펌웨어를 본다. 템플릿 화면도 이 펌웨어에 '최신' 표지를 붙인다		management/bios/BoardBiosCatalog.latestUsable	S25-1, S25-2 에서 템플릿 편집 화면의 자료는 기준 펌웨어로 바뀌었다
+기준 펌웨어	도메인	BIOS 세팅 템플릿을 만들 때 고르는 승인된 BIOS 펌웨어 하나. 편집 화면의 선택지와 저장 검증이 이 펌웨어의 자료를 쓴다. 작성 뒤에는 바뀌지 않고, 다른 펌웨어를 기준으로 삼으려면 템플릿을 복제한다	기반 펌웨어, 원본 펌웨어	provisioning/biossetting/entity/BiosSettingTemplate.baseBios	S25-2
+호환 펌웨어	도메인	BIOS 세팅 템플릿을 그대로 쓸 수 있다고 운영자가 정한, 기준 펌웨어 밖의 승인된 BIOS 펌웨어. 템플릿이 바꾸는 속성이 그 펌웨어에 있고 읽기 전용이 아니며 값이 허용 값이어야 추가할 수 있다	지원 펌웨어	provisioning/biossetting/entity/BiosSettingTemplate.compatibleFirmwares, BiosTemplateFirmwarePolicy	S25-2
+불일치	상태	템플릿의 값이 어느 BIOS 펌웨어의 속성 JSON 과 맞지 않는 것. 속성이 없거나, 읽기 전용이거나, 값이 허용 값이 아닌 경우다. 주황 배지로 보인다	부적합, 비호환	provisioning/biossetting/enums/BiosStaleKind	S25-2 에서 읽기 전용을 더했다

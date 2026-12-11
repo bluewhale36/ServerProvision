@@ -29,7 +29,7 @@ class GuestServerLookupServiceTest {
         given(detailRepository.findBoardLookupRows()).willReturn(List.of(
                 new BoardLookupRow(1L, "MD72-HB3", Vendor.GIGABYTE, 31L, true, false),
                 new BoardLookupRow(2L, "MS04-CE0", Vendor.GIGABYTE, 0L, true, true),     // 사용 중단 — 늘 후보
-                new BoardLookupRow(3L, "P13R-E", Vendor.ASUS, 0L, false, false)));       // 비활성 — 토글 켤 때만
+                new BoardLookupRow(3L, "P13R-E", Vendor.GIGABYTE, 0L, false, false)));       // 비활성 — 토글 켤 때만
     }
 
     @Test
@@ -43,7 +43,8 @@ class GuestServerLookupServiceTest {
     @DisplayName("S8-6 — 검색어는 이름 또는 제조사 표시명에 부분 일치(대소문자 무시)")
     void lookupBoards_query() {
         assertThat(service.lookupBoards("ms0", false)).extracting(BoardLookupRow::name).containsExactly("MS04-CE0");
-        assertThat(service.lookupBoards("asus", true)).extracting(BoardLookupRow::name).containsExactly("P13R-E");
+        assertThat(service.lookupBoards("p13r", true)).extracting(BoardLookupRow::name).containsExactly("P13R-E");
+        assertThat(service.lookupBoards("gigabyte", false)).extracting(BoardLookupRow::name).containsExactly("MD72-HB3", "MS04-CE0");
         assertThat(service.lookupBoards("없음", true)).isEmpty();
     }
 

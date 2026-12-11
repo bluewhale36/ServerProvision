@@ -51,6 +51,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 @ExtendWith(MockitoExtension.class)
 class GuestServerQueryServiceTest {
 
+    @Mock com.example.serverprovision.execution.collection.service.BiosCollectionGuard biosCollectionGuard;   // 기본 mock 은 빈 값이라 BIOS 자료 수집의 잠금이 없다
+
     @Mock GuestServerRepository guestServerRepository;
     @Mock GuestServerDetailRepository detailRepository;
     @Mock HostNicBindingRepository nicRepository;

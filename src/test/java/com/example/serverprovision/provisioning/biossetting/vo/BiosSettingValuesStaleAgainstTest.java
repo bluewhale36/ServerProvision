@@ -83,6 +83,37 @@ class BiosSettingValuesStaleAgainstTest {
     }
 
     @Test
+    @DisplayName("읽기 전용: 속성이 있고 값이 허용 값이어도 그 BIOS 에서 바꿀 수 없으면 어긋난다")
+    void readOnlyAttribute() {
+        BiosAttribute readOnly = new BiosAttribute(BiosAttributeName.of("Whitley0000"), BiosAttributeType.ENUMERATION,
+                "SpeedStep", null, null, true, false, "Enable",
+                List.of(new BiosEnumOption("Disable", "Disable"), new BiosEnumOption("Enable", "Enable")), null, null);
+
+        List<BiosStaleValue> stale = values("Whitley0000", "Disable").staleAgainst(Map.of(readOnly.name(), readOnly));
+
+        assertThat(stale).singleElement().satisfies(v -> {
+            assertThat(v.kind()).isEqualTo(BiosStaleKind.READ_ONLY);
+            assertThat(v.allowed()).isEmpty();
+            assertThat(v.message()).isEqualTo("Whitley0000(이 BIOS 에서 바꿀 수 없는 항목)");
+            assertThat(v.detail()).isEqualTo("이 BIOS 에서 바꿀 수 없는 항목");
+        });
+    }
+
+    @Test
+    @DisplayName("사유 부분: 화면이 항목 이름을 따로 그릴 때 쓰는 detail 은 문장에서 이름을 뺀 것이다")
+    void detailIsMessageWithoutTheName() {
+        Map<BiosAttributeName, BiosAttribute> registry = Map.of(
+                BiosAttributeName.of("Whitley0000"), enumAttr("Whitley0000", "Disable", "Enable"));
+
+        List<BiosStaleValue> stale = values("Gone0001", "X", "Whitley0000", "Disabled").staleAgainst(registry);
+
+        assertThat(stale).extracting(BiosStaleValue::detail)
+                .containsExactly("이 BIOS 에 없는 항목", "Disabled(허용 값: Disable, Enable)");
+        assertThat(stale).extracting(BiosStaleValue::message)
+                .containsExactly("Gone0001(이 BIOS 에 없는 항목)", "Whitley0000 = Disabled(허용 값: Disable, Enable)");
+    }
+
+    @Test
     @DisplayName("정수 범위 밖 — INTEGER 는 bounds 를 허용 표기로 낸다")
     void integerOutOfBounds() {
         Map<BiosAttributeName, BiosAttribute> registry = Map.of(BiosAttributeName.of("I1"), intAttr("I1", 0, 10));

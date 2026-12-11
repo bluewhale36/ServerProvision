@@ -23,6 +23,10 @@
     · badgeOn · btnOn · btnOff — 어휘. 자원은 'Deprecated' · 'Deprecated 표시' · 'Deprecated 해제',
       세팅 정의서는 '사용 중단' · '사용 중단 권고' · '사용 중단 권고 해제'(문구 통일은 S16-2).
   버튼 색은 결과 상태를 말한다(DESIGN.md 6절) — 활성화 초록 · 비활성화 중립 · 권고 노랑 · 해제 중립.
+  lifecycleDenied — 조각 인자가 아니라 호출하는 자리가 th:with 로 주는 지역 변수다(BIOS, 메인보드 화면).
+    참이면 그 등급으로는 상태를 바꿀 수 없다는 뜻이고, 두 조각 모두 지금 상태에 맞는 버튼 하나를 비활성으로만 그린다.
+    사유는 화면 위 안내 띠가 한 번 말하므로 버튼마다 감싸지 않는다(DESIGN.md 4절 버튼). 주지 않는 화면은 종전대로 그려진다
+    (변수가 없으면 null 이라 조건을 != true 로 쓴다).
   확인 모달 마커(data-confirm-*)의 값이 'true' 인 이유 — th:attr 는 null 뿐 아니라 빈 문자열도 속성을 지운다
   (S17-2 CP5 F-1: '' 를 주자 마커가 통째로 사라져 모달 없이 즉시 제출됐다). JS 는 form[data-confirm-*] 의
   존재만 보므로 값은 무엇이든 된다.
@@ -36,10 +40,13 @@
         <span class="n-badge"
               th:classappend="${enabled} ? 'n-badge-green' : 'n-badge-off'"
               th:text="${enabled} ? '활성' : '비활성'"></span>
-        <span th:if="${!enabled and blockEnable}" class="n-btn-tooltip-wrap" th:data-tooltip="${blockTip}">
+        <button th:if="${lifecycleDenied}" type="button" class="n-btn n-btn-sm"
+                th:classappend="${enabled} ? 'n-btn-outline' : 'n-btn-outline-success'"
+                disabled th:text="${enabled} ? '비활성화' : '활성화'"></button>
+        <span th:if="${lifecycleDenied != true and !enabled and blockEnable}" class="n-btn-tooltip-wrap" th:data-tooltip="${blockTip}">
             <button type="button" class="n-btn n-btn-sm n-btn-outline-success" disabled>활성화</button>
         </span>
-        <form th:unless="${!enabled and blockEnable}" th:action="${toggleUrl}" method="post">
+        <form th:if="${lifecycleDenied != true and !(!enabled and blockEnable)}" th:action="${toggleUrl}" method="post">
             <input type="hidden" name="selectKey" th:if="${selectKey != null}" th:value="${selectKey}"/>
             <input type="hidden" name="includeDeleted" th:if="${includeDeleted}" value="true"/>
             <button type="submit"
@@ -56,7 +63,10 @@
     <span class="n-badge"
           th:classappend="${deprecated} ? 'n-badge-yellow' : 'n-badge-gray'"
           th:text="${deprecated} ? ${badgeOn} : '정상'"></span>
-    <form th:unless="${deprecated}" th:action="${deprecateUrl}" method="post"
+    <button th:if="${lifecycleDenied}" type="button" class="n-btn"
+            th:classappend="${deprecated} ? 'n-btn-outline' : 'n-btn-outline-warning'"
+            disabled th:text="${deprecated} ? ${btnOff} : ${btnOn}">사용 중단 권고</button>
+    <form th:if="${lifecycleDenied != true and !deprecated}" th:action="${deprecateUrl}" method="post"
           th:attr="data-confirm-deprecate=${deprecateConfirm} ? 'true' : null,
                    data-resource-label=${deprecateConfirm} ? ${label} : null,
                    data-resource-extra=${deprecateConfirm} ? ${extra} : null">
@@ -64,10 +74,10 @@
         <input type="hidden" name="includeDeleted" th:if="${includeDeleted}" value="true"/>
         <button type="submit" class="n-btn n-btn-outline-warning" th:text="${btnOn}">사용 중단 권고</button>
     </form>
-    <span th:if="${deprecated and blockUndeprecate}" class="n-btn-tooltip-wrap" th:data-tooltip="${blockTip}">
+    <span th:if="${lifecycleDenied != true and deprecated and blockUndeprecate}" class="n-btn-tooltip-wrap" th:data-tooltip="${blockTip}">
         <button type="button" class="n-btn n-btn-outline" disabled th:text="${btnOff}">사용 중단 권고 해제</button>
     </span>
-    <form th:if="${deprecated and !blockUndeprecate}" th:action="${undeprecateUrl}" method="post"
+    <form th:if="${lifecycleDenied != true and deprecated and !blockUndeprecate}" th:action="${undeprecateUrl}" method="post"
           th:attr="data-confirm-undeprecate=${undeprecateConfirm} ? 'true' : null,
                    data-resource-type=${undeprecateConfirm} ? ${resourceType} : null,
                    data-resource-id=${undeprecateConfirm} ? ${resourceId} : null,

@@ -1,6 +1,6 @@
 package com.example.serverprovision.provisioning.assignment.enums;
 
-import com.example.serverprovision.provisioning.assignment.exception.BiosTemplateStaleException;
+import com.example.serverprovision.provisioning.assignment.exception.BiosSettingNotApplicableException;
 import com.example.serverprovision.provisioning.assignment.exception.DefinitionHardwareMismatchException;
 import com.example.serverprovision.provisioning.assignment.exception.ServerNotAssignableException;
 import com.example.serverprovision.provisioning.assignment.vo.AssignmentEligibility;
@@ -42,6 +42,24 @@ public enum AssignmentBlockKind {
     },
 
     /** 정의서가 요구하는 메인보드와 서버의 보드가 다르다 — 정의서마다 다르므로 화면은 옵션 단위로 잠근다. */
+    /** BIOS 자료 수집이 진행 중이거나 굽는 도중 실패한 서버. 사유는 수집의 가드가 만든 것을 그대로 싣는다. */
+    BIOS_COLLECTION {
+        @Override
+        public String reasonFor(AssignmentEligibility context) {
+            return context.biosCollectionBlockReason();
+        }
+
+        @Override
+        public RuntimeException toException(UUID guestServerId, String reason) {
+            return new ServerNotAssignableException(guestServerId, reason);
+        }
+
+        @Override
+        public boolean hardwareIncompatible() {
+            return false;
+        }
+    },
+
     BOARD_MISMATCH {
         @Override
         public String reasonFor(AssignmentEligibility context) {
@@ -82,15 +100,18 @@ public enum AssignmentBlockKind {
             return true;
         }
     },
-    /** 정의서의 BIOS 템플릿 값이 서버 보드의 레지스트리와 어긋난다(E3-3) — 그대로 집행하면 PATCH 가 거절된다. */
-    TEMPLATE_STALE {
+    /**
+     * 정의서의 BIOS 설정을 이 서버에 적용할 수 없다. 템플릿이 구울 BIOS 펌웨어를 기준이나 호환으로 두지 않거나 값이 그 펌웨어와
+     * 맞지 않는 경우다. 판정은 {@code BiosSettingApplicability} 가 한다.
+     */
+    BIOS_SETTING_BLOCKED {
         @Override
         public String reasonFor(AssignmentEligibility context) {
-            return context.templateStaleReason();
+            return context.biosSettingBlockReason();
         }
         @Override
         public RuntimeException toException(UUID guestServerId, String reason) {
-            return new BiosTemplateStaleException(guestServerId, reason);
+            return new BiosSettingNotApplicableException(guestServerId, reason);
         }
         @Override
         public boolean hardwareIncompatible() {
@@ -125,7 +146,7 @@ public enum AssignmentBlockKind {
 
     /**
      * 하드웨어 축({@link #hardwareIncompatible()})만 훑는다 — 이미 든 할당이 이 서버에서 실행 단계까지 갈 수 있는가(R20).
-     * 회수는 폼을 닫는 다른 사유이고, BIOS 템플릿 정합은 할당 시점의 데이터 품질이라 이 질문에 들지 않는다.
+     * 회수는 폼을 닫는 다른 사유이고, BIOS 설정의 판정은 개시 판정이 따로 다시 하므로 이 질문에 들지 않는다.
      */
     public static AssignmentBlock evaluateHardware(AssignmentEligibility context) {
         return firstBlock(context, AssignmentBlockKind::hardwareIncompatible);

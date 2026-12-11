@@ -1,38 +1,37 @@
 package com.example.serverprovision.provisioning.biossetting.service;
 
+import com.example.serverprovision.provisioning.domain.vo.BiosMenuPath;
+import com.example.serverprovision.management.bios.entity.BoardBIOS;
+import com.example.serverprovision.management.bios.repository.BiosRepository;
+import com.example.serverprovision.management.board.entity.BoardModel;
+import com.example.serverprovision.provisioning.biossetting.BiosSettingTemplateUsageChecker;
 import com.example.serverprovision.provisioning.biossetting.dto.response.BiosSettingTemplateDetailResponse;
 import com.example.serverprovision.provisioning.biossetting.dto.response.BiosSettingTemplateEditViewResponse;
+import com.example.serverprovision.provisioning.biossetting.dto.response.BiosSettingTemplateSummaryResponse;
+import com.example.serverprovision.provisioning.biossetting.dto.response.BiosTemplateFirmwareResponse.Badge;
 import com.example.serverprovision.provisioning.biossetting.entity.BiosSettingTemplate;
-import com.example.serverprovision.provisioning.biossetting.exception.BiosSettingTemplateNotFoundException;
 import com.example.serverprovision.provisioning.biossetting.exception.BiosCatalogNotFoundException;
+import com.example.serverprovision.provisioning.biossetting.exception.BiosSettingTemplateNotFoundException;
 import com.example.serverprovision.provisioning.biossetting.repository.BiosSettingTemplateRepository;
-import com.example.serverprovision.management.board.entity.BoardModel;
-import com.example.serverprovision.management.board.repository.BoardModelRepository;
-import com.example.serverprovision.provisioning.biossetting.dto.response.BiosSettingBoardCardResponse;
 import com.example.serverprovision.provisioning.biossetting.vo.BiosSettingValues;
-import com.example.serverprovision.provisioning.config.BiosResourceProperties;
 import com.example.serverprovision.provisioning.domain.BiosAttribute;
-import com.example.serverprovision.provisioning.domain.BiosAttributeControl;
-import com.example.serverprovision.provisioning.domain.BiosPage;
 import com.example.serverprovision.provisioning.domain.BiosSetupMenu;
 import com.example.serverprovision.provisioning.domain.enums.BiosAttributeType;
-import com.example.serverprovision.provisioning.domain.enums.BiosComplexHint;
 import com.example.serverprovision.provisioning.domain.vo.BiosAttributeName;
 import com.example.serverprovision.provisioning.domain.vo.BiosAttributeValue;
 import com.example.serverprovision.provisioning.domain.vo.BiosEnumOption;
 import com.example.serverprovision.provisioning.domain.vo.IntegerBounds;
-import com.example.serverprovision.provisioning.domain.vo.PageId;
-import com.example.serverprovision.provisioning.dto.response.BiosSetupPageResponse;
 import com.example.serverprovision.provisioning.dto.response.BiosWidgetRowResponse;
-import com.example.serverprovision.provisioning.exception.BiosBoardNotFoundException;
 import com.example.serverprovision.provisioning.service.BiosRedfishPayloadAssembler;
-import com.example.serverprovision.provisioning.service.BiosSetupLoader;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.junit.jupiter.MockitoSettings;
+import org.mockito.quality.Strictness;
+import org.springframework.data.domain.Sort;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.util.LinkedHashMap;
@@ -40,269 +39,300 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import static com.example.serverprovision.support.BiosMaterialFixtures.approvedFirmware;
+import static com.example.serverprovision.support.BiosMaterialFixtures.board;
+import static com.example.serverprovision.support.BiosTemplateFixtures.enumAttr;
+import static com.example.serverprovision.support.BiosTemplateFixtures.menu;
+import static com.example.serverprovision.support.BiosTemplateFixtures.readOnly;
+import static com.example.serverprovision.support.BiosTemplateFixtures.resolved;
+import static com.example.serverprovision.support.BiosTemplateFixtures.template;
+import static com.example.serverprovision.support.BiosTemplateFixtures.values;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 /**
- * U2-2-2 CP4 — 상세(재조인 그룹·stale·Redfish 프리뷰·degraded) + 수정 편집기 overlay 단위 테스트.
- * 재조인·조립 로직이 실제로 실행되도록 registry/조립기는 실 인스턴스, repository/loader 만 mock.
+ * 이미 있는 템플릿의 목록, 상세, 수정 편집 화면. 화면은 기준 펌웨어의 자료로 그린다.
+ * 정책은 실제 것을 쓰고 자료를 여는 해석기만 대역으로 세운다. 굽기 목표가 기준과 다른 메인보드에서 본다(F33 이 최신, 기준은 F32).
  */
 @ExtendWith(MockitoExtension.class)
+@MockitoSettings(strictness = Strictness.LENIENT)
 class BiosSettingTemplateQueryServiceTest {
 
     @Mock BiosSettingTemplateRepository repository;
-    @Mock com.example.serverprovision.provisioning.biossetting.BiosSettingTemplateUsageChecker usageChecker;
-    @Mock BoardModelRepository boardModelRepository;
-    @Mock BiosSetupLoader loader;
-    @Mock com.example.serverprovision.provisioning.biossetting.repository.BiosRegistrySnapshotRepository snapshotRepository;
-    @Mock com.example.serverprovision.management.bios.repository.BiosRepository biosRepository;
+    @Mock BiosSettingTemplateUsageChecker usageChecker;
+    @Mock BiosRepository biosRepository;
+    @Mock BiosRegistryResolver registryResolver;
 
     private BiosSettingTemplateQueryService service;
 
-    private static final String BOARD = "MS73-HB1";
-
-    // 카탈로그 존재 판정용 실 properties — MS73-HB1 만 등록(카탈로그 보유), 그 외 미보유.
-    private final BiosResourceProperties properties = new BiosResourceProperties("redfish_materials",
-            List.of(new BiosResourceProperties.Board(BOARD, "r.json", "s.xml")));
+    private final BoardModel board = board(6L, "MS73-HB1");
+    private final BoardBIOS f33 = approvedFirmware(1L, board, "F33");
+    private final BoardBIOS f32 = approvedFirmware(2L, board, "F32");
+    private final BoardBIOS f31 = approvedFirmware(3L, board, "F31");
 
     @BeforeEach
     void setUp() {
-        // 해석기는 실 인스턴스 — 스냅샷 · BIOS 자원 mock 이 비어 있으므로 파일(loader) 폴백으로 종전 시나리오를 그대로 지난다.
-        org.mockito.Mockito.lenient().when(loader.registryFileExists(BOARD)).thenReturn(true);
-        service = new BiosSettingTemplateQueryService(
-                repository, usageChecker, boardModelRepository,
-                new BiosRegistryResolver(snapshotRepository, biosRepository, properties, loader),
-                new BiosRedfishPayloadAssembler(), JsonMapper.builder().build());
+        service = new BiosSettingTemplateQueryService(repository, usageChecker, biosRepository, registryResolver,
+                new BiosTemplateFirmwarePolicy(registryResolver), new BiosRedfishPayloadAssembler(), JsonMapper.builder().build());
+        given(biosRepository.findAllByBoardModel_IdAndIsDeletedFalseOrderByVersionRankAsc(6L)).willReturn(List.of(f33, f32, f31));
+        given(registryResolver.hasMaterials(any())).willReturn(true);
     }
 
-    // FK 전환 — BoardModel 은 mock(getId/getModelName/getVendor 만 소비).
-    private static BoardModel boardMock(Long id, String modelName) {
-        BoardModel board = org.mockito.Mockito.mock(BoardModel.class);
-        org.mockito.Mockito.lenient().when(board.getId()).thenReturn(id);
-        org.mockito.Mockito.lenient().when(board.getModelName()).thenReturn(modelName);
-        return board;
+    private void materials(BoardBIOS firmware, BiosSetupMenu menu) {
+        given(registryResolver.resolve(firmware)).willReturn(resolved(firmware, menu));
+        given(registryResolver.materialsOf(firmware)).willReturn(Optional.of(resolved(firmware, menu)));
     }
 
-    private static BiosAttribute enumAttr(String name, String menuPath, boolean resetRequired) {
-        return new BiosAttribute(BiosAttributeName.of(name), BiosAttributeType.ENUMERATION,
-                "  TPM State", null, menuPath, false, resetRequired, "Disable",
-                List.of(new BiosEnumOption("Disable", "비활성"), new BiosEnumOption("Enable", "활성")),
-                null, null);
+    private static BiosAttribute tpm(boolean resetRequired) {
+        return new BiosAttribute(BiosAttributeName.of("TCG003"), BiosAttributeType.ENUMERATION,
+                "  TPM State", null, new BiosMenuPath("./Advanced/Trusted Computing"), false, resetRequired, "Disable",
+                List.of(new BiosEnumOption("Disable", "비활성"), new BiosEnumOption("Enable", "활성")), null, null);
     }
 
-    private static BiosAttribute intAttr(String name, String menuPath) {
-        return new BiosAttribute(BiosAttributeName.of(name), BiosAttributeType.INTEGER,
-                "Link Timeout", null, menuPath, false, false, "1000",
+    private static BiosAttribute timeout() {
+        return new BiosAttribute(BiosAttributeName.of("IIO0012"), BiosAttributeType.INTEGER,
+                "Link Timeout", null, new BiosMenuPath("./Chipset/IIO"), false, false, "1000",
                 List.of(), new IntegerBounds(10, 10000, 10), null);
     }
 
-    private static BiosSetupMenu menu(BiosAttribute... attrs) {
-        Map<BiosAttributeName, BiosAttribute> registry = new LinkedHashMap<>();
-        for (BiosAttribute a : attrs) registry.put(a.name(), a);
-        // 편집기 overlay 테스트용 페이지 1장 — leaf 컨트롤로 registry 속성 전부 배치.
-        List<com.example.serverprovision.provisioning.domain.BiosControl> controls = new java.util.ArrayList<>();
-        for (BiosAttribute a : attrs) controls.add(new BiosAttributeControl(a.name(), BiosComplexHint.NONE));
-        BiosPage page = new BiosPage(PageId.of("0x1"), PageId.ROOT, "Advanced", "0x0", List.copyOf(controls));
-        return new BiosSetupMenu(BOARD, List.of(PageId.of("0x1")), Map.of(PageId.of("0x1"), page), registry, List.of());
+    private BiosSettingTemplate saved(BiosSettingValues values, BoardBIOS... compatible) {
+        BiosSettingTemplate template = template(1L, "Rocky9 표준", f32, values, compatible);
+        given(repository.findById(1L)).willReturn(Optional.of(template));
+        return template;
     }
 
-    private static BiosSettingTemplate template(Map<BiosAttributeName, BiosAttributeValue> values) {
-        return BiosSettingTemplate.builder()
-                .name("Rocky9 표준").description("설명").boardModel(boardMock(6L, BOARD))
-                .values(new BiosSettingValues(values)).build();
-    }
+    /* ─────────────────────────── 목록 ─────────────────────────── */
 
     @Test
-    @DisplayName("findBoards — BoardModel 실데이터 + 카탈로그 보유 판정(catalogAvailable)")
-    void findBoards_flagsCatalogAvailability() {
-        BoardModel withCatalog = boardMock(6L, BOARD);
-        BoardModel withoutCatalog = boardMock(3L, "RX1330M6");
-        org.mockito.Mockito.lenient().when(withCatalog.getVendor()).thenReturn(com.example.serverprovision.management.board.enums.Vendor.GIGABYTE);
-        org.mockito.Mockito.lenient().when(withoutCatalog.getVendor()).thenReturn(com.example.serverprovision.management.board.enums.Vendor.FUJITSU);
-        given(boardModelRepository.findAllByIsDeletedFalseOrderByVendorAscCreatedAtDesc())
-                .willReturn(List.of(withCatalog, withoutCatalog));
+    @DisplayName("목록: 행마다 기준 펌웨어의 버전과 표지가 실린다. 굽기 목표가 기준이면 '최신' 이 붙는다")
+    void findAll_carriesBaseFirmware() {
+        BiosSettingTemplate onLatest = template(2L, "최신 기준", f33, values("TCG003", "Enable"));
+        BiosSettingTemplate onOlder = template(1L, "이전 기준", f32, values("TCG003", "Enable"));
+        given(repository.findAll(any(Sort.class))).willReturn(List.of(onLatest, onOlder));
+        given(usageChecker.isInUse(1L)).willReturn(true);
 
-        List<BiosSettingBoardCardResponse> boards = service.findBoards();
+        List<BiosSettingTemplateSummaryResponse> rows = service.findAll();
 
-        assertThat(boards).hasSize(2);
-        assertThat(boards.get(0).catalogAvailable()).isTrue();   // MS73-HB1 — properties 등록
-        assertThat(boards.get(1).catalogAvailable()).isFalse();  // RX1330M6 — 카탈로그 미보유 → UI disabled
+        assertThat(rows).extracting(row -> row.baseFirmware().version()).containsExactly("F33", "F32");
+        assertThat(rows.get(0).baseFirmware().badges()).containsExactly(new Badge("최신", "n-badge-blue"));
+        assertThat(rows.get(1).baseFirmware().badges()).isEmpty();
+        assertThat(rows.get(1).inUse()).isTrue();
+        // 같은 메인보드의 템플릿이 여럿이어도 그 메인보드의 펌웨어 목록은 한 번만 읽는다
+        verify(biosRepository).findAllByBoardModel_IdAndIsDeletedFalseOrderByVersionRankAsc(6L);
     }
 
+    /* ─────────────────────────── 상세 ─────────────────────────── */
+
     @Test
-    @DisplayName("findDetail — MenuPath 그룹 + DisplayName 라벨 + enum 표시명 + default→stored + resetRequired OR")
-    void findDetail_joinsAndGroups() {
+    @DisplayName("상세: 기준 펌웨어의 자료로 메뉴 경로별로 묶고, 화면 이름과 선택지의 표시 이름으로 보인다")
+    void findDetail_joinsAgainstBaseFirmware() {
         Map<BiosAttributeName, BiosAttributeValue> values = new LinkedHashMap<>();
         values.put(BiosAttributeName.of("TCG003"), BiosAttributeValue.ofString("Enable"));
         values.put(BiosAttributeName.of("IIO0012"), BiosAttributeValue.ofLong(500L));
-        BiosSettingTemplate fixture = template(values);
-        given(repository.findById(1L)).willReturn(Optional.of(fixture));
-        given(loader.load(BOARD)).willReturn(menu(
-                enumAttr("TCG003", "./Advanced/Trusted Computing", true),
-                intAttr("IIO0012", "./Chipset/IIO")));
+        saved(new BiosSettingValues(values));
+        materials(f32, menu(tpm(true), timeout()));
 
         BiosSettingTemplateDetailResponse detail = service.findDetail(1L);
 
-        assertThat(detail.catalogMissing()).isFalse();
+        assertThat(detail.editBlocked()).isFalse();
+        assertThat(detail.baseFirmware().version()).isEqualTo("F32");
+        assertThat(detail.baseOrigin()).isEqualTo("2026-11-30 업로드");
         assertThat(detail.groups()).hasSize(2);
-        BiosSettingTemplateDetailResponse.Group tpm = detail.groups().get(0);
-        assertThat(tpm.menuPath()).isEqualTo("./Advanced/Trusted Computing");
-        BiosSettingTemplateDetailResponse.Entry entry = tpm.entries().get(0);
-        // 라벨 = trimmed DisplayName, 값 표시 = valueDisplayName(원시값은 raw 로 보존).
+        BiosSettingTemplateDetailResponse.Entry entry = detail.groups().get(0).entries().get(0);
+        assertThat(detail.groups().get(0).menuPath()).isEqualTo("./Advanced/Trusted Computing");
         assertThat(entry.displayName()).isEqualTo("TPM State");
         assertThat(entry.defaultDisplay()).isEqualTo("비활성");
         assertThat(entry.storedDisplay()).isEqualTo("활성");
         assertThat(entry.storedRaw()).isEqualTo("Enable");
-        assertThat(entry.resetRequired()).isTrue();
-        // resetRequired OR — TPM 이 true 이므로 전체 true.
         assertThat(detail.redfish().resetRequired()).isTrue();
+        // 굽기 목표인 F33 의 자료는 열지 않는다
+        verify(registryResolver, never()).resolve(f33);
     }
 
     @Test
-    @DisplayName("findDetail — Redfish body 는 저장 flat 의 무변환 투영(타입 보존 + Attributes 래핑)")
+    @DisplayName("상세: Redfish 요청 본문은 저장한 값을 타입 그대로 Attributes 에 담는다")
     void findDetail_redfishBodyMirrorsStoredValues() {
         Map<BiosAttributeName, BiosAttributeValue> values = new LinkedHashMap<>();
         values.put(BiosAttributeName.of("IIO0012"), BiosAttributeValue.ofLong(500L));
-        BiosSettingTemplate fixture = template(values);
-        given(repository.findById(1L)).willReturn(Optional.of(fixture));
-        given(loader.load(BOARD)).willReturn(menu(intAttr("IIO0012", "./Chipset/IIO")));
+        saved(new BiosSettingValues(values));
+        materials(f32, menu(timeout()));
 
         BiosSettingTemplateDetailResponse.RedfishPreview redfish = service.findDetail(1L).redfish();
 
         assertThat(redfish.method()).isEqualTo("PATCH");
         assertThat(redfish.target()).isEqualTo("/redfish/v1/Systems/Self/Bios/SD");
-        // 타입 보존: 정수는 따옴표 없는 숫자.
         assertThat(redfish.bodyJson()).contains("\"Attributes\"").contains("\"IIO0012\" : 500");
         assertThat(redfish.resetRequired()).isFalse();
     }
 
     @Test
-    @DisplayName("findDetail — registry 에 없어진 저장 속성은 stale 로 분리(경고), 나머지는 정상 그룹")
-    void findDetail_staleSeparated() {
-        Map<BiosAttributeName, BiosAttributeValue> values = new LinkedHashMap<>();
-        values.put(BiosAttributeName.of("TCG003"), BiosAttributeValue.ofString("Enable"));
-        values.put(BiosAttributeName.of("OLD0001_Removed"), BiosAttributeValue.ofString("Legacy"));
-        BiosSettingTemplate fixture = template(values);
-        given(repository.findById(1L)).willReturn(Optional.of(fixture));
-        given(loader.load(BOARD)).willReturn(menu(enumAttr("TCG003", "./Advanced/TC", false)));
+    @DisplayName("상세: 기준 펌웨어의 속성 JSON 과 어긋난 값은 따로 가르고 사유를 붙인다. 없는 속성, 읽기 전용, 허용 값이 아닌 값")
+    void findDetail_staleSeparatedWithReason() {
+        saved(values("TCG003", "Enable", "OLD0001", "Legacy", "RO1", "On", "E2", "Disabled"));
+        materials(f32, menu(tpm(false), readOnly(enumAttr("RO1", "Lock", "On", "On", "Off")),
+                enumAttr("E2", "SpeedStep", "Enable", "Enable", "Disable")));
 
         BiosSettingTemplateDetailResponse detail = service.findDetail(1L);
 
         assertThat(detail.groups()).hasSize(1);
-        assertThat(detail.stale()).singleElement()
-                .satisfies(s -> {
-                    assertThat(s.attributeName()).isEqualTo("OLD0001_Removed");
-                    assertThat(s.storedRaw()).isEqualTo("Legacy");
-                });
-        // stale 도 Redfish body 에는 포함(silent drop 금지 — 실행 시 전송될 저장분 그대로).
-        assertThat(detail.redfish().bodyJson()).contains("OLD0001_Removed");
+        assertThat(detail.stale())
+                .extracting(BiosSettingTemplateDetailResponse.StaleEntry::attributeName,
+                        BiosSettingTemplateDetailResponse.StaleEntry::detail)
+                .containsExactly(
+                        org.assertj.core.api.Assertions.tuple("OLD0001", "이 BIOS 에 없는 항목"),
+                        org.assertj.core.api.Assertions.tuple("RO1", "이 BIOS 에서 바꿀 수 없는 항목"),
+                        org.assertj.core.api.Assertions.tuple("E2", "Disabled(허용 값: Enable, Disable)"));
+        // 어긋난 값도 Redfish 본문에는 저장한 그대로 실린다
+        assertThat(detail.redfish().bodyJson()).contains("OLD0001");
     }
 
     @Test
-    @DisplayName("findDetail — 보드가 카탈로그 목록에서 사라짐 → catalogMissing + 전건 stale(raw) degraded")
-    void findDetail_catalogMissing_degraded() {
-        Map<BiosAttributeName, BiosAttributeValue> values = new LinkedHashMap<>();
-        values.put(BiosAttributeName.of("TCG003"), BiosAttributeValue.ofString("Enable"));
-        BiosSettingTemplate fixture = template(values);
-        given(repository.findById(1L)).willReturn(Optional.of(fixture));
-        given(loader.load(BOARD)).willThrow(new BiosBoardNotFoundException(BOARD));
+    @DisplayName("상세: 호환 펌웨어를 순위 순으로 보이고, 값이 맞지 않는 펌웨어에 불일치 표지를 단다")
+    void findDetail_compatibleFirmwares() {
+        saved(values("E2", "Disable"), f31, f33);
+        materials(f32, menu(enumAttr("E2", "SpeedStep", "Enable", "Enable", "Disable")));
+        materials(f33, menu(enumAttr("E2", "SpeedStep", "Enable", "Enable", "Disable")));
+        materials(f31, menu(enumAttr("E2", "SpeedStep", "Enabled", "Enabled", "Disabled")));
 
         BiosSettingTemplateDetailResponse detail = service.findDetail(1L);
 
-        assertThat(detail.catalogMissing()).isTrue();
+        assertThat(detail.compatibleFirmwares())
+                .extracting(c -> c.firmware().version(), BiosSettingTemplateDetailResponse.CompatibleFirmware::mismatched)
+                .containsExactly(
+                        org.assertj.core.api.Assertions.tuple("F33", false),
+                        org.assertj.core.api.Assertions.tuple("F31", true));
+        assertThat(detail.compatibleFirmwares().get(0).firmware().badges()).containsExactly(new Badge("최신", "n-badge-blue"));
+    }
+
+    @Test
+    @DisplayName("상세: 승인이 취소된 호환 펌웨어는 미검증 표지로 남고, 그 자료로는 대 보지 않는다")
+    void findDetail_revokedCompatibleIsNotJudged() {
+        saved(values("E2", "Disable"), f31);
+        f31.revokeApproval("root", com.example.serverprovision.support.BiosMaterialFixtures.AT);
+        materials(f32, menu(enumAttr("E2", "SpeedStep", "Enable", "Enable", "Disable")));
+
+        BiosSettingTemplateDetailResponse detail = service.findDetail(1L);
+
+        assertThat(detail.compatibleFirmwares()).singleElement().satisfies(compatible -> {
+            assertThat(compatible.firmware().badges()).containsExactly(new Badge("미검증", "n-badge-gray"));
+            assertThat(compatible.mismatched()).isFalse();
+        });
+        verify(registryResolver, never()).resolve(f31);
+        verify(registryResolver, never()).materialsOf(f31);
+    }
+
+    @Test
+    @DisplayName("상세: 기준 펌웨어의 승인이 취소되면 수정이 막힌 사유를 내고, 저장한 값을 사유 없이 원래 값 그대로 보인다")
+    void findDetail_baseRevoked_degraded() {
+        saved(values("TCG003", "Enable"));
+        f32.revokeApproval("root", com.example.serverprovision.support.BiosMaterialFixtures.AT);
+
+        BiosSettingTemplateDetailResponse detail = service.findDetail(1L);
+
+        assertThat(detail.editBlocked()).isTrue();
+        assertThat(detail.editBlockReason())
+                .isEqualTo("기준 펌웨어가 승인되지 않은 상태라 수정할 수 없습니다. 기준 펌웨어를 승인하거나 다른 펌웨어를 기준으로 복제해야 합니다.");
+        assertThat(detail.baseFirmware().badges()).containsExactly(new Badge("미검증", "n-badge-gray"));
+        assertThat(detail.baseOrigin()).isNull();
         assertThat(detail.groups()).isEmpty();
-        assertThat(detail.stale()).hasSize(1);
-        // degraded 여도 Redfish body 는 저장 flat 만으로 조립 가능.
+        assertThat(detail.stale()).singleElement().satisfies(entry -> {
+            assertThat(entry.attributeName()).isEqualTo("TCG003");
+            assertThat(entry.storedRaw()).isEqualTo("Enable");
+            assertThat(entry.detail()).isNull();
+        });
         assertThat(detail.redfish().bodyJson()).contains("TCG003");
+        verify(registryResolver, never()).resolve(any());
     }
 
     @Test
-    @DisplayName("findDetail — properties 에는 있으나 카탈로그 파일이 사라진 보드 → degraded, 로더 미호출 (HF14 앵커 ③)")
-    void findDetail_catalogFileMissing_degradedWithoutLoader() {
-        Map<BiosAttributeName, BiosAttributeValue> values = new LinkedHashMap<>();
-        values.put(BiosAttributeName.of("TCG003"), BiosAttributeValue.ofString("Enable"));
-        BiosSettingTemplate fixture = template(values);
-        given(repository.findById(1L)).willReturn(Optional.of(fixture));
-        // 편집기 가드와 같은 판정 — 파일이 없으면 available=false. 종전에는 loader.load 가 IO 실패(500)로 샜다.
-        given(loader.registryFileExists(BOARD)).willReturn(false);
+    @DisplayName("상세: 기준 펌웨어의 자료를 읽을 수 없으면 예외 없이 수정이 막힌 사유를 내고, 저장한 값을 원래 값 그대로 보인다")
+    void findDetail_baseUnreadable_degraded() {
+        saved(values("TCG003", "Enable"));
+        given(registryResolver.hasUnreadableMaterials(f32)).willReturn(true);
 
         BiosSettingTemplateDetailResponse detail = service.findDetail(1L);
 
-        assertThat(detail.catalogMissing()).isTrue();
-        assertThat(detail.stale()).hasSize(1);
-        org.mockito.Mockito.verify(loader, org.mockito.Mockito.never()).load(org.mockito.ArgumentMatchers.anyString());
+        assertThat(detail.editBlocked()).isTrue();
+        assertThat(detail.editBlockReason())
+                .isEqualTo("기준 펌웨어의 BIOS 자료를 읽을 수 없어 수정할 수 없습니다. 다른 펌웨어를 기준으로 복제해야 합니다.");
+        assertThat(detail.groups()).isEmpty();
+        assertThat(detail.stale()).singleElement().satisfies(entry -> {
+            assertThat(entry.storedRaw()).isEqualTo("Enable");
+            assertThat(entry.detail()).isNull();
+        });
+        verify(registryResolver, never()).resolve(any());
     }
 
     @Test
-    @DisplayName("editorViewFor — storedValue 는 위젯 선택값으로만 주입되고 diff 기준선(defaultValue)은 불변")
-    void editorViewFor_overlaysStoredValueOnly() {
-        Map<BiosAttributeName, BiosAttributeValue> values = new LinkedHashMap<>();
-        values.put(BiosAttributeName.of("TCG003"), BiosAttributeValue.ofString("Enable"));
-        BiosSettingTemplate saved = template(values);
-        given(repository.findById(1L)).willReturn(Optional.of(saved));
-        given(loader.load(BOARD)).willReturn(menu(
-                enumAttr("TCG003", "./Advanced/TC", false),
-                intAttr("IIO0012", "./Chipset/IIO")));
+    @DisplayName("수정 화면: 기준 펌웨어의 자료를 읽을 수 없으면 404 이고 사유에 다음에 할 일이 실린다")
+    void editorViewFor_baseUnreadable_throwsNotFound() {
+        saved(values("TCG003", "Enable"));
+        given(registryResolver.hasUnreadableMaterials(f32)).willReturn(true);
 
-        BiosSettingTemplateEditViewResponse editView = service.editorViewFor(1L);
-        BiosSetupPageResponse bios = editView.bios();
-
-        BiosWidgetRowResponse tpm = (BiosWidgetRowResponse) bios.pages().get(0).rows().get(0);
-        BiosWidgetRowResponse timeout = (BiosWidgetRowResponse) bios.pages().get(0).rows().get(1);
-        // 저장된 속성만 storedValue 보유, 기준선은 registry 기본값 그대로.
-        assertThat(tpm.storedValue()).isEqualTo("Enable");
-        assertThat(tpm.defaultValue()).isEqualTo("Disable");
-        assertThat(timeout.storedValue()).isNull();
-        assertThat(timeout.defaultValue()).isEqualTo("1000");
-        assertThat(editView.name()).isEqualTo("Rocky9 표준");
-    }
-
-    @Test
-    @DisplayName("editorView — 카탈로그 보유 보드 → 편집기 뷰모델(페이지 · 위젯)")
-    void editorView_catalogAvailable_returnsPages() {
-        BoardModel withCatalog = boardMock(6L, BOARD);
-        given(boardModelRepository.findByIdAndIsDeletedFalse(6L)).willReturn(Optional.of(withCatalog));
-        given(loader.load(BOARD)).willReturn(menu(enumAttr("TCG003", "./Advanced/TC", false)));
-
-        BiosSetupPageResponse bios = service.editorView(6L);
-
-        assertThat(bios.pages()).hasSize(1);
-        assertThat(bios.pages().get(0).rows()).hasSize(1);
-    }
-
-    @Test
-    @DisplayName("editorView — 카탈로그 미보유 보드(direct GET) → BiosCatalogNotFoundException, 로더 미호출 (HF14)")
-    void editorView_catalogMissing_throwsNotFound() {
-        BoardModel withoutCatalog = boardMock(3L, "RX1330M6");
-        given(boardModelRepository.findByIdAndIsDeletedFalse(3L)).willReturn(Optional.of(withoutCatalog));
-
-        assertThatThrownBy(() -> service.editorView(3L))
+        assertThatThrownBy(() -> service.editorViewFor(1L))
                 .isInstanceOf(BiosCatalogNotFoundException.class)
-                .hasMessageContaining("RX1330M6");
-        org.mockito.Mockito.verify(loader, org.mockito.Mockito.never()).load(org.mockito.ArgumentMatchers.anyString());
+                .hasMessage("기준 펌웨어의 BIOS 자료를 읽을 수 없어 수정할 수 없습니다. 다른 펌웨어를 기준으로 복제해야 합니다.");
+        verify(registryResolver, never()).resolve(any());
     }
 
     @Test
-    @DisplayName("editorViewFor — 템플릿의 보드가 카탈로그 미보유 → BiosCatalogNotFoundException (수정 버튼 disabled 의 서버 안전망)")
-    void editorViewFor_catalogMissing_throwsNotFound() {
-        Map<BiosAttributeName, BiosAttributeValue> values = new LinkedHashMap<>();
-        values.put(BiosAttributeName.of("TCG003"), BiosAttributeValue.ofString("Enable"));
-        BiosSettingTemplate saved = BiosSettingTemplate.builder()
-                .name("구형 보드").description("설명").boardModel(boardMock(3L, "RX1330M6"))
-                .values(new BiosSettingValues(values)).build();
-        given(repository.findById(2L)).willReturn(Optional.of(saved));
-
-        assertThatThrownBy(() -> service.editorViewFor(2L))
-                .isInstanceOf(BiosCatalogNotFoundException.class);
-    }
-
-    @Test
-    @DisplayName("findDetail — 없는 id → BiosSettingTemplateNotFoundException")
+    @DisplayName("상세: 없는 id 는 404")
     void findDetail_notFound() {
         given(repository.findById(99L)).willReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.findDetail(99L))
                 .isInstanceOf(BiosSettingTemplateNotFoundException.class);
+    }
+
+    /* ─────────────────────────── 수정 편집 화면 ─────────────────────────── */
+
+    @Test
+    @DisplayName("수정 화면: 저장한 값은 선택 칸에만 채우고 기준선(기본값)은 그대로다. 기준 펌웨어와 호환 목록을 함께 든다")
+    void editorViewFor_overlaysStoredValueOnly() {
+        saved(values("TCG003", "Enable"), f31, f33);
+        materials(f32, menu(tpm(false), timeout()));
+
+        BiosSettingTemplateEditViewResponse editView = service.editorViewFor(1L);
+
+        BiosWidgetRowResponse tpmRow = (BiosWidgetRowResponse) editView.bios().pages().get(0).rows().get(0);
+        BiosWidgetRowResponse timeoutRow = (BiosWidgetRowResponse) editView.bios().pages().get(0).rows().get(1);
+        assertThat(tpmRow.storedValue()).isEqualTo("Enable");
+        assertThat(tpmRow.defaultValue()).isEqualTo("Disable");
+        assertThat(timeoutRow.storedValue()).isNull();
+        assertThat(timeoutRow.defaultValue()).isEqualTo("1000");
+        assertThat(editView.name()).isEqualTo("Rocky9 표준");
+        assertThat(editView.baseFirmware().version()).isEqualTo("F32");
+        assertThat(editView.baseOrigin()).isEqualTo("2026-11-30 업로드");
+        assertThat(editView.compatibleBiosIds()).containsExactly(1L, 3L);
+    }
+
+    @Test
+    @DisplayName("수정 화면: 굽기 목표가 바뀌어도 기준 펌웨어의 자료로 연다")
+    void editorViewFor_usesBaseEvenWhenFlashTargetDiffers() {
+        saved(values("TCG003", "Enable"));
+        materials(f32, menu(tpm(false)));
+
+        service.editorViewFor(1L);
+
+        verify(registryResolver).resolve(f32);
+        verify(registryResolver, never()).resolve(f33);
+    }
+
+    @Test
+    @DisplayName("수정 화면: 기준 펌웨어가 휴지통에 있으면 404 이고 사유에 다음에 할 일이 실린다")
+    void editorViewFor_baseInTrash_throwsNotFound() {
+        BoardBIOS trashed = BoardBIOS.builder().id(9L).boardModel(board).name("BIOS F30").version("F30")
+                .versionRank(4).isEnabled(true).isDeleted(true).build();
+        trashed.approve("root", com.example.serverprovision.support.BiosMaterialFixtures.AT);
+        given(repository.findById(2L)).willReturn(Optional.of(template(2L, "옛 기준", trashed, values("TCG003", "Enable"))));
+
+        assertThatThrownBy(() -> service.editorViewFor(2L))
+                .isInstanceOf(BiosCatalogNotFoundException.class)
+                .hasMessage("기준 펌웨어가 휴지통에 있어 수정할 수 없습니다. 기준 펌웨어를 복구하거나 다른 펌웨어를 기준으로 복제해야 합니다.");
+        verify(registryResolver, never()).resolve(any());
     }
 }

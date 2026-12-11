@@ -136,6 +136,56 @@ class FirmwareResolverTest {
         assertThat(bios.outcome()).isEqualTo(AxisResolution.AxisOutcome.SKIPPED);
     }
 
+    // ==== 승인 — BIOS 는 승인된 펌웨어만 굽기 목표다 ======================
+
+    @Test
+    @DisplayName("LATEST : 새로 등록한 미검증 펌웨어가 1 위여도 건너뛰고 승인된 다음 순위를 고른다")
+    void latest_skipsUnverifiedTop() {
+        given(biosRepository.findAllByBoardModel_IdAndIsDeletedFalseOrderByVersionRankAsc(BOARD_ID))
+                .willReturn(List.of(unverifiedBios(1L, "F32", 1), bios(2L, "F31", 2, true)));
+
+        AxisResolution bios = resolver.resolve(autoBoard(), BOARD_ID).bios();
+
+        assertThat(bios.isSelected()).isTrue();
+        assertThat(bios.display()).isEqualTo("F31");
+        assertThat(bios.firmwareId()).isEqualTo(2L);
+    }
+
+    @Test
+    @DisplayName("LATEST : 승인된 펌웨어가 없으면 SKIPPED(NO_CANDIDATE)다. 막지 않고 건너뛴다")
+    void latest_noApprovedCandidate_skips() {
+        given(biosRepository.findAllByBoardModel_IdAndIsDeletedFalseOrderByVersionRankAsc(BOARD_ID))
+                .willReturn(List.of(unverifiedBios(1L, "R25", 1), unverifiedBios(2L, "R24", 2)));
+
+        AxisResolution bios = resolver.resolve(autoBoard(), BOARD_ID).bios();
+
+        assertThat(bios.reason()).isEqualTo(FirmwareAxisReason.NO_CANDIDATE);
+        assertThat(bios.outcome()).isEqualTo(AxisResolution.AxisOutcome.SKIPPED);
+    }
+
+    @Test
+    @DisplayName("SPECIFIED : 지정한 펌웨어가 미검증(승인 취소 포함)이면 SKIPPED(NOT_APPROVED)다. 파일과 마커는 보지 않는다")
+    void specified_unapproved_skips() {
+        given(biosRepository.findByIdAndBoardModel_Id(7L, BOARD_ID)).willReturn(Optional.of(unverifiedBios(7L, "F29", 1)));
+
+        AxisResolution bios = resolver.resolve(specifiedBios(7L), BOARD_ID).bios();
+
+        assertThat(bios.reason()).isEqualTo(FirmwareAxisReason.NOT_APPROVED);
+        assertThat(bios.outcome()).isEqualTo(AxisResolution.AxisOutcome.SKIPPED);
+        assertThat(bios.message("BIOS")).contains("정의서가 지정한 펌웨어가 승인되지 않아 건너뜁니다");
+        org.mockito.Mockito.verifyNoInteractions(provisionMarkerService);
+    }
+
+    @Test
+    @DisplayName("BMC 는 승인을 보지 않는다: 종전대로 순위 1 위 활성 후보를 고른다")
+    void bmc_ignoresApproval() {
+        given(biosRepository.findAllByBoardModel_IdAndIsDeletedFalseOrderByVersionRankAsc(BOARD_ID)).willReturn(List.of());
+        given(bmcRepository.findAllByBoardModel_IdAndIsDeletedFalseOrderByVersionRankAsc(BOARD_ID))
+                .willReturn(List.of(bmc(2L, "13.06.26")));
+
+        assertThat(resolver.resolve(autoBoard(), BOARD_ID).bmc().isSelected()).isTrue();
+    }
+
     // ==== SPECIFIED — 소프트참조라 부재가 정상 상태다 =====================
 
     @Test
@@ -260,7 +310,18 @@ class FirmwareResolverTest {
         return biosBuilder(id, version, 1, true, treeRoot);
     }
 
+    /** 기본은 승인된 펌웨어다. 굽기 목표는 승인된 것만이라, 미검증 시나리오는 {@link #unverifiedBios} 로 따로 만든다. */
     private BoardBIOS biosBuilder(long id, String version, int rank, boolean enabled, String treeRoot) {
+        BoardBIOS bios = unapprovedBuilder(id, version, rank, enabled, treeRoot);
+        bios.approve("root", java.time.LocalDateTime.of(2026, 11, 30, 10, 0));
+        return bios;
+    }
+
+    private BoardBIOS unverifiedBios(long id, String version, int rank) {
+        return unapprovedBuilder(id, version, rank, true, liveTree.toString());
+    }
+
+    private BoardBIOS unapprovedBuilder(long id, String version, int rank, boolean enabled, String treeRoot) {
         return BoardBIOS.builder()
                 .id(id).boardModel(board()).name("bios" + id).version(version)
                 .treeRootPath(treeRoot).entrypointRelativePath("f.nsh")
@@ -285,4 +346,38 @@ class FirmwareResolverTest {
     private MarkerContent marker() {
         return new MarkerContent("BIOS_BUNDLE", 1L, Map.of(), Instant.now(), "h", "sig");
     }
+    // ==== 승인 여부를 보지 않는 해석 (BIOS 자료 수집) ====================
+
+    @Test
+    @DisplayName("승인 여부를 보지 않는 해석: 미검증 펌웨어도 파일과 표식이 정상이면 고르고 이미지 경로를 싣는다")
+    void ignoringApproval_selectsAnUnverifiedFirmware() {
+        BoardBIOS unverified = unapprovedBuilder(7L, "F47", 1, true, liveTree.toString());
+        given(biosRepository.findByIdAndBoardModel_Id(7L, BOARD_ID)).willReturn(Optional.of(unverified));
+
+        AxisResolution collected = resolver.resolveBiosIgnoringApproval(7L, BOARD_ID);
+
+        assertThat(collected.isSelected()).isTrue();
+        assertThat(collected.firmwareId()).isEqualTo(7L);
+        assertThat(collected.display()).isEqualTo("F47");
+        assertThat(collected.imagePath()).startsWith(liveTree.toString());
+    }
+
+    @Test
+    @DisplayName("승인 여부를 보지 않는 해석: 파일이 없거나 표식이 틀리면 프로비저닝의 해석과 같은 사유를 낸다")
+    void ignoringApproval_keepsTheFileChecks() {
+        BoardBIOS missing = unapprovedBuilder(8L, "F48", 1, true, tmp.resolve("gone").toString());
+        given(biosRepository.findByIdAndBoardModel_Id(8L, BOARD_ID)).willReturn(Optional.of(missing));
+        assertThat(resolver.resolveBiosIgnoringApproval(8L, BOARD_ID).reason()).isEqualTo(FirmwareAxisReason.FILE_MISSING);
+
+        BoardBIOS tampered = unapprovedBuilder(9L, "F49", 1, true, liveTree.toString());
+        given(biosRepository.findByIdAndBoardModel_Id(9L, BOARD_ID)).willReturn(Optional.of(tampered));
+        given(provisionMarkerService.verifySignature(any())).willReturn(false);
+        assertThat(resolver.resolveBiosIgnoringApproval(9L, BOARD_ID).reason())
+                .isEqualTo(FirmwareAxisReason.SIGNATURE_INVALID);
+
+        given(biosRepository.findByIdAndBoardModel_Id(10L, BOARD_ID)).willReturn(Optional.empty());
+        assertThat(resolver.resolveBiosIgnoringApproval(10L, BOARD_ID).reason())
+                .isEqualTo(FirmwareAxisReason.REFERENCE_GONE);
+    }
+
 }

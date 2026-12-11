@@ -13,6 +13,7 @@ import com.example.serverprovision.provisioning.setting.dto.request.AbstractProc
 import com.example.serverprovision.provisioning.setting.dto.request.BasicUpdateRequest;
 import com.example.serverprovision.provisioning.setting.enums.SettingProcessType;
 import com.example.serverprovision.provisioning.setting.exception.DisabledResourceReferenceException;
+import com.example.serverprovision.provisioning.setting.exception.UnapprovedFirmwareReferenceException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -57,6 +58,10 @@ public class BasicUpdateReferenceInspector implements ProcessReferenceInspector 
                     .orElseThrow(() -> new BiosNotFoundException(boardModelId, biosId));
             if (!bios.isEnabled()) {
                 throw new DisabledResourceReferenceException("bios", "BIOS " + bios.getVersion());
+            }
+            // 승인된 펌웨어만 굽기 목표가 된다. 화면은 미승인 펌웨어를 선택지로 그리지 않고, 여기는 직접 보낸 요청의 안전망이다.
+            if (!bios.isApproved()) {
+                throw new UnapprovedFirmwareReferenceException("bios", "BIOS " + bios.getVersion());
             }
         }
         if (!firmware.getBmc().isLatest()) {

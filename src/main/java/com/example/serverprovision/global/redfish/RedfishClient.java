@@ -49,6 +49,23 @@ public class RedfishClient {
         }
     }
 
+    /**
+     * GET 으로 본문의 바이트를 받는다. 글자로 받으면 형식 표기대로 풀려 원본을 되찾을 수 없는 응답에 쓴다.
+     * 메뉴 XML 은 형식 표기가 JSON 인데 본문은 UTF-16LE 다.
+     */
+    public byte[] getBytes(String bmcIp, BmcCredentials credentials, String path) {
+        try {
+            byte[] body = restClient.get()
+                    .uri(url(bmcIp, path))
+                    .headers(headers -> headers.setBasicAuth(credentials.username(), credentials.password()))
+                    .retrieve()
+                    .body(byte[].class);
+            return body == null ? new byte[0] : body;
+        } catch (Exception e) {
+            throw classify(e, "GET " + path);
+        }
+    }
+
     /** GET → 본문 + ETag 헤더 — 후속 PATCH 의 If-Match 재료(fresh 필수 · 재사용 시 412, E0-4-1 실측). */
     public RedfishResource getForResource(String bmcIp, BmcCredentials credentials, String path) {
         try {

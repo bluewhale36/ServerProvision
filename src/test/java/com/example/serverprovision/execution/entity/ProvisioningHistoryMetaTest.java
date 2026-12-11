@@ -50,6 +50,31 @@ class ProvisioningHistoryMetaTest {
     }
 
     @Test
+    @DisplayName("굽기 결과 행의 문장에 큰따옴표, 역슬래시, 줄바꿈이 있어도 유효한 JSON 으로 적히고 되읽으면 원문이다")
+    void flashOutcomeMeta_escapesSentence() {
+        String sentence = "BIOS: BIOS 세팅 템플릿(표준 \"BIOS\" C:\\fw)이 구울 BIOS 펌웨어(F47)를 기준이나 호환으로 두지 않습니다.\n둘째 줄";
+
+        String meta = ProvisioningHistory.flashOutcomeMeta("resolve-blocked", sentence);
+        ProvisioningHistory row = ProvisioningHistory.instant(server(), ProvisioningPhaseStep.BIOS_UPDATING,
+                ProvisioningStatus.FAILED, meta, T);
+
+        assertThat(ProvisioningHistory.storableMeta(meta)).isEqualTo(meta);   // JSON 이 아니면 문자열로 감싸져 달라진다
+        assertThat(row.displayNote()).isEqualTo(sentence);
+        assertThat(row.flashFailureReason()).isEqualTo("resolve-blocked");
+    }
+
+    @Test
+    @DisplayName("굽기 결과 행의 종전 고정 문장은 이스케이프를 더한 뒤에도 글자 하나 다르지 않다")
+    void flashOutcomeMeta_keepsPlainSentencesByteIdentical() {
+        assertThat(ProvisioningHistory.flashOutcomeMeta("verify-mismatch", "목표 F29 · 확인 F27"))
+                .isEqualTo("{\"origin\":\"verify-mismatch\",\"detail\":\"목표 F29 · 확인 F27\"}");
+        assertThat(ProvisioningHistory.flashOutcomeMeta("power-off", "전원 차단(ForceOff) — 굽는 동안 꺼진 채 유지됩니다"))
+                .isEqualTo("{\"origin\":\"power-off\",\"detail\":\"전원 차단(ForceOff) — 굽는 동안 꺼진 채 유지됩니다\"}");
+        assertThat(ProvisioningHistory.flashOutcomeMeta("return-timeout", null))
+                .isEqualTo("{\"origin\":\"return-timeout\",\"detail\":\"\"}");
+    }
+
+    @Test
     @DisplayName("E3.5-5-a F-2 — 게스트 원문 보고에 중첩된 raid.detail 은 사유가 아니다(최상위 키만 판독)")
     void displayNote_ignoresNestedKeysInRawReport() {
         String rawReport = "{\"boardSerial\":\"X\",\"disks\":[],\"raid\":{\"reason\":\"TOOL_MISSING\",\"detail\":\"storcli64 not found\"}}";

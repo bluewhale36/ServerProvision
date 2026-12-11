@@ -44,7 +44,9 @@ import static org.mockito.Mockito.mock;
 @ExtendWith(MockitoExtension.class)
 class AssignmentQueryServiceGroupPreviewTest {
 
-    @Mock com.example.serverprovision.provisioning.biossetting.service.BiosTemplateStaleInspector staleInspector;   // E3-3 — 기본 mock = 정합(null)
+    @Mock com.example.serverprovision.execution.collection.service.BiosCollectionGuard biosCollectionGuard;   // 기본 mock 은 빈 값이라 BIOS 자료 수집의 잠금이 없다
+
+    @Mock BiosSettingApplicability biosSettingApplicability;   // 기본 mock 은 빈 값이라 BIOS 설정 사유가 없다
     @Mock RaidCardRequirementReader raidCardReader;   // R20 — 기본 mock = RAID 단계 없음 · 인벤토리 미수집
 
     @Mock SettingAssignmentSnapshotRepository assignmentRepository;
@@ -202,6 +204,30 @@ class AssignmentQueryServiceGroupPreviewTest {
             assertThat(preview.willAssignCount()).isZero();
             assertThat(preview.blocked()).isTrue();
         });
+    }
+
+    private static final String BIOS_BLOCKED =
+            "BIOS 세팅 템플릿(표준 BIOS)이 구울 BIOS 펌웨어(F47)를 기준이나 호환으로 두지 않습니다. 템플릿에 호환 펌웨어로 추가해야 합니다.";
+
+    @Test
+    @DisplayName("BIOS 설정을 적용할 수 없는 멤버는 빠진다. 같은 정의서라도 서버의 메인보드에 따라 갈리고, 수집 전 멤버는 막지 않는다")
+    void biosSettingBlockedMemberIsExcluded() {
+        givenFourMembers();
+        given(biosSettingApplicability.assignBlockReason(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
+                .willAnswer(invocation -> {
+                    Long definitionId = invocation.getArgument(0);
+                    Long boardModelId = invocation.getArgument(1);
+                    boolean asusBoard = Long.valueOf(2L).equals(boardModelId);
+                    return definitionId == 1L && asusBoard ? java.util.Optional.of(BIOS_BLOCKED) : java.util.Optional.empty();
+                });
+
+        GroupApplyPreviewResponse auto = service.groupPreview(fourMembers(), twoDefinitions()).get(0);
+
+        assertThat(of(auto, SRV_MS03).outcome()).isEqualTo(MemberApplyOutcome.WILL_ASSIGN);
+        assertThat(of(auto, SRV_ASUS).outcome()).isEqualTo(MemberApplyOutcome.BLOCKED);
+        assertThat(of(auto, SRV_ASUS).reason()).isEqualTo(BIOS_BLOCKED);
+        assertThat(of(auto, SRV_UNVERIFIED).outcome()).isEqualTo(MemberApplyOutcome.WILL_ASSIGN);
+        assertThat(auto.willAssignCount()).isEqualTo(2);
     }
 
     @Test

@@ -25,7 +25,7 @@ import java.util.List;
  * @param server        회수 여부의 출처
  * @param detail        서버가 실제로 가진 하드웨어. 아직 수집 전이면 {@code null}
  * @param requiredBoard 정의서가 요구하는 메인보드. 요구하지 않으면(AUTO 또는 해당 단계 없음) {@code null}
- * @param templateStaleReason 정의서의 BIOS 템플릿이 서버 보드 레지스트리와 어긋날 때의 문구(E3-3) — 정합이면 {@code null}
+ * @param biosSettingBlockReason 정의서의 BIOS 설정을 이 서버에 적용할 수 없는 사유. 적용할 수 있으면 {@code null}
  * @param requiredRaidCard 정의서의 RAID 구성 단계가 지정한 카드(R20) — 그 단계가 없으면 {@code null}
  * @param raidInventory    서버에 저장된 RAID 인벤토리 — 수집 전이면 {@code null}
  */
@@ -33,20 +33,33 @@ public record AssignmentEligibility(
         GuestServer server,
         GuestServerDetail detail,
         RequiredBoardModel requiredBoard,
-        String templateStaleReason,
+        String biosSettingBlockReason,
         RequiredRaidCard requiredRaidCard,
-        RaidInventory raidInventory
+        RaidInventory raidInventory,
+        String biosCollectionBlockReason
 ) {
+    public AssignmentEligibility(GuestServer server, GuestServerDetail detail, RequiredBoardModel requiredBoard,
+                                 String biosSettingBlockReason, RequiredRaidCard requiredRaidCard,
+                                 RaidInventory raidInventory) {
+        this(server, detail, requiredBoard, biosSettingBlockReason, requiredRaidCard, raidInventory, null);
+    }
 
-    /** 레지스트리 · 카드 대조가 없는 호출자용. */
+    /** BIOS 자료 수집이 이 서버의 할당을 막는 사유를 실은 사본. 막지 않으면 null 을 싣는다. */
+    public AssignmentEligibility withBiosCollectionBlock(String reason) {
+        return new AssignmentEligibility(server, detail, requiredBoard, biosSettingBlockReason, requiredRaidCard,
+                raidInventory, reason);
+    }
+
+
+    /** BIOS 설정 판정과 카드 대조가 없는 호출자용. */
     public AssignmentEligibility(GuestServer server, GuestServerDetail detail, RequiredBoardModel requiredBoard) {
         this(server, detail, requiredBoard, null, null, null);
     }
 
     /** 카드 대조가 없는 호출자용. */
     public AssignmentEligibility(GuestServer server, GuestServerDetail detail, RequiredBoardModel requiredBoard,
-                                 String templateStaleReason) {
-        this(server, detail, requiredBoard, templateStaleReason, null, null);
+                                 String biosSettingBlockReason) {
+        this(server, detail, requiredBoard, biosSettingBlockReason, null, null);
     }
 
     /** 서버가 보고한 메인보드 id — 수집 전이면 {@code null}. */

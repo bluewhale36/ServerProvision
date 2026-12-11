@@ -9,6 +9,8 @@ import com.example.serverprovision.provisioning.assignment.exception.ServerNotAs
 import com.example.serverprovision.provisioning.assignment.service.AssignmentCommandService;
 import com.example.serverprovision.provisioning.assignment.service.AssignmentQueryService;
 import com.example.serverprovision.provisioning.assignment.service.AssignmentStartService;
+import com.example.serverprovision.provisioning.assignment.service.ProvisioningStartBlocks;
+import com.example.serverprovision.provisioning.assignment.service.StartBlockVerdict;
 import com.example.serverprovision.provisioning.group.service.GuestServerGroupQueryService;
 import com.example.serverprovision.provisioning.setting.service.SettingQueryService;
 import org.junit.jupiter.api.DisplayName;
@@ -52,6 +54,22 @@ class GuestServerControllerEligibilityTest {
     @MockitoBean AssignmentCommandService assignmentCommandService;
     @MockitoBean AssignmentQueryService assignmentQueryService;
     @MockitoBean AssignmentStartService assignmentStartService;
+    @MockitoBean ProvisioningStartBlocks provisioningStartBlocks;   // S23-2-3
+    @MockitoBean com.example.serverprovision.execution.collection.service.BiosCollectionQueryService biosCollectionQueryService;
+    /** BIOS 자료 수집의 판 기본값: 버튼 없음, 수집 기록 없음. 수집 화면을 검사하는 테스트가 따로 덮는다. */
+    @org.junit.jupiter.api.BeforeEach
+    void noBiosCollectionByDefault() {
+        org.mockito.BDDMockito.given(biosCollectionQueryService.panelOf(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
+                .willReturn(new com.example.serverprovision.execution.collection.dto.response.BiosCollectionPanelResponse(
+                        false, java.util.List.of(), java.util.List.of(), false, null));
+    }
+
+    /** S23-2-3 — 개시 사유 판정 기본값: 막는 사유 없음. 개시 화면을 검사하는 테스트가 따로 덮는다. */
+    @org.junit.jupiter.api.BeforeEach
+    void openStartBlocksByDefault() {
+        org.mockito.BDDMockito.given(provisioningStartBlocks.of(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
+                .willReturn(new StartBlockVerdict(java.util.List.of(), false));
+    }
     @MockitoBean SettingQueryService settingQueryService;
     @MockitoBean GuestServerGroupQueryService groupQueryService;
     @MockitoBean com.example.serverprovision.execution.service.GuestServerLookupService lookupService;
@@ -167,15 +185,15 @@ class GuestServerControllerEligibilityTest {
                 .andExpect(jsonPath("$.message").value(RAID_CARD_MISMATCH));
     }
 
-    // ==== 409 — BIOS 템플릿 드리프트(E3-3 신규 예외 시나리오) ==========================
+    // ==== 409: BIOS 설정을 이 서버에 적용할 수 없음 ===================================
 
     @Test
-    @DisplayName("POST /assignment — 레지스트리와 어긋난 템플릿의 정의서를 직접 실어 보내면 409 + 어긋난 속성을 알린다")
-    void assign_templateStale_returns409() throws Exception {
+    @DisplayName("POST /assignment: 템플릿이 구울 BIOS 펌웨어를 기준이나 호환으로 두지 않는 정의서를 직접 보내면 409 와 사유")
+    void assign_biosSettingNotApplicable_returns409() throws Exception {
         UUID id = UUID.randomUUID();
-        String reason = "BIOS 템플릿 'MD72-HB3 공장 표준 세팅' 의 값이 보드 레지스트리(F44, 2026-08-27 채집, 192.168.1.130)와 어긋납니다: Whitley0000 = Disabled(허용 값: Disable, Enable)";
+        String reason = "BIOS 세팅 템플릿(MD72-HB3 공장 표준 세팅)이 구울 BIOS 펌웨어(F44)를 기준이나 호환으로 두지 않습니다. 템플릿에 호환 펌웨어로 추가해야 합니다.";
         given(assignmentCommandService.assign(eq(id), eq(DEF_ID)))
-                .willThrow(new com.example.serverprovision.provisioning.assignment.exception.BiosTemplateStaleException(id, reason));
+                .willThrow(new com.example.serverprovision.provisioning.assignment.exception.BiosSettingNotApplicableException(id, reason));
 
         mvc.perform(post("/provisioning/server/{id}/assignment", id)
                         .contentType(MediaType.APPLICATION_JSON)

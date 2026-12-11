@@ -1,5 +1,6 @@
 package com.example.serverprovision.provisioning.assignment.service;
 
+import com.example.serverprovision.provisioning.setting.enums.FirmwareSelectionMode;
 import com.example.serverprovision.execution.engine.firmware.AxisResolution;
 import com.example.serverprovision.execution.engine.firmware.FirmwareAxisReason;
 import com.example.serverprovision.execution.engine.firmware.FirmwareResolution;
@@ -56,14 +57,14 @@ public class FirmwareResolver {
             return new FirmwareResolution(mismatch, mismatch);
         }
         return new FirmwareResolution(
-                resolveAxis(firmware.getBios(), serverBoardModelId, biosCatalog()),
+                resolveAxis(firmware.getBios(), serverBoardModelId, biosCatalog(FirmwareResolver::approvalReasonOf)),
                 resolveAxis(firmware.getBmc(), serverBoardModelId, bmcCatalog()));
     }
 
     /**
-     * 한 축의 판정. LATEST 는 순위 1위 활성 후보 — 순서의 SSOT 는 운영자가 자원 페이지에서 정한
-     * {@code version_rank} 다(E2-1-a). 1위 자원의 파일이 사라졌다고 2위로 내려가지는 않는다:
-     * 자동 다운그레이드는 "최신으로" 라는 운영자 의도를 조용히 어기는 의외 동작이다.
+     * 한 축의 판정. LATEST 는 쓸 수 있는 후보 가운데 순위 1 위다. 순서는 운영자가 자원 화면에서 정한 {@code version_rank} 다.
+     * BIOS 는 승인된 펌웨어만 후보라서, 등록만 하고 승인하지 않은 펌웨어는 1 위여도 고르지 않는다.
+     * 1 위 자원의 파일이 사라졌다고 2 위로 내려가지는 않는다. 운영자가 고른 대상을 조용히 바꾸는 일이기 때문이다.
      */
     private <T extends LifecycleEntity> AxisResolution resolveAxis(
             FirmwareSelectionRequest selection, Long boardModelId, Catalog<T> catalog) {
@@ -81,6 +82,10 @@ public class FirmwareResolver {
         if (!firmware.isEnabled()) {
             // 운영자가 내려 둔 자원이다 — 그 의도를 존중해 굽지 않되, 진행 자체는 막지 않는다.
             return AxisResolution.of(FirmwareAxisReason.DISABLED);
+        }
+        Optional<FirmwareAxisReason> unusable = catalog.unusableReasonOf(firmware);
+        if (unusable.isPresent()) {
+            return AxisResolution.of(unusable.get());
         }
         Path treeRoot = Path.of(catalog.treeRootOf(firmware));
         Path imageFile = treeRoot.resolve(catalog.entrypointOf(firmware));
@@ -114,7 +119,13 @@ public class FirmwareResolver {
             Function<T, String> boardName,
             Function<T, String> version,
             Function<T, String> treeRoot,
-            Function<T, String> entrypoint) {
+            Function<T, String> entrypoint,
+            Function<T, Optional<FirmwareAxisReason>> unusableReason) {
+
+        /** 활성인데도 굽기 목표로 쓸 수 없는 사유. BIOS 의 미승인이 여기에 든다. */
+        Optional<FirmwareAxisReason> unusableReasonOf(T firmware) {
+            return unusableReason.apply(firmware);
+        }
 
         String nameOf(T firmware) {
             return name.apply(firmware);
@@ -149,13 +160,27 @@ public class FirmwareResolver {
         }
     }
 
-    private Catalog<BoardBIOS> biosCatalog() {
+    /**
+     * 승인 여부를 보지 않고 BIOS 펌웨어 하나의 파일과 무결성 표식을 확인한다.
+     * 승인 전의 펌웨어를 굽는 BIOS 자료 수집이 쓴다. 프로비저닝의 굽기 목표는 {@link #resolve} 가 정한다.
+     */
+    public AxisResolution resolveBiosIgnoringApproval(Long biosId, Long boardModelId) {
+        return resolveAxis(new FirmwareSelectionRequest(FirmwareSelectionMode.SPECIFIED, biosId), boardModelId,
+                biosCatalog(bios -> Optional.empty()));
+    }
+
+    private static Optional<FirmwareAxisReason> approvalReasonOf(BoardBIOS bios) {
+        return bios.isApproved() ? Optional.empty() : Optional.of(FirmwareAxisReason.NOT_APPROVED);
+    }
+
+    private Catalog<BoardBIOS> biosCatalog(Function<BoardBIOS, Optional<FirmwareAxisReason>> unusableReason) {
         return new Catalog<>(
-                boardId -> BoardBiosCatalog.latestEnabled(biosRepository.findAllByBoardModel_IdAndIsDeletedFalseOrderByVersionRankAsc(boardId)),
+                boardId -> BoardBiosCatalog.latestUsable(biosRepository.findAllByBoardModel_IdAndIsDeletedFalseOrderByVersionRankAsc(boardId)),
                 (id, boardId) -> biosRepository.findByIdAndBoardModel_Id(id, boardId).filter(b -> !b.isDeleted()),
                 BoardBIOS::getId, BoardBIOS::getName, b -> b.getBoardModel() == null ? null : b.getBoardModel().getModelName(),
                 BoardBIOS::getVersion,
-                BoardBIOS::getTreeRootPath, BoardBIOS::getEntrypointRelativePath);
+                BoardBIOS::getTreeRootPath, BoardBIOS::getEntrypointRelativePath,
+                unusableReason);
     }
 
     private Catalog<BoardBMC> bmcCatalog() {
@@ -164,7 +189,8 @@ public class FirmwareResolver {
                 (id, boardId) -> bmcRepository.findByIdAndBoardModel_Id(id, boardId).filter(b -> !b.isDeleted()),
                 BoardBMC::getId, BoardBMC::getName, b -> b.getBoardModel() == null ? null : b.getBoardModel().getModelName(),
                 BoardBMC::getVersion,
-                BoardBMC::getTreeRootPath, BoardBMC::getEntrypointRelativePath);
+                BoardBMC::getTreeRootPath, BoardBMC::getEntrypointRelativePath,
+                bmc -> Optional.empty());
     }
 
     /**

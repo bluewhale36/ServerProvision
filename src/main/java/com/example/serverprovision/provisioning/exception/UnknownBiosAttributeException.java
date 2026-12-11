@@ -10,6 +10,6 @@ import com.example.serverprovision.provisioning.domain.vo.BiosAttributeName;
 public class UnknownBiosAttributeException extends NotFoundException {
 
 	public UnknownBiosAttributeException(BiosAttributeName name) {
-		super("레지스트리에 존재하지 않는 BIOS 속성입니다: " + name.value());
+		super("속성 JSON 에 없는 BIOS 속성입니다: " + name.value());
 	}
 }

@@ -1,6 +1,7 @@
 package com.example.serverprovision.global.systemsetting.controller;
 
 import com.example.serverprovision.global.security.springsecurity.domain.Role;
+import com.example.serverprovision.global.security.springsecurity.session.CurrentActor;
 import com.example.serverprovision.global.systemsetting.dto.request.ProvisioningAllowedRangeRequest;
 import com.example.serverprovision.global.systemsetting.dto.response.SystemSettingResponse;
 import com.example.serverprovision.global.systemsetting.enums.SystemSettingKey;
@@ -12,9 +13,6 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.GrantedAuthority;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
@@ -42,7 +40,7 @@ public class SystemSettingController {
 
     @GetMapping
     public String page(Model model) {
-        List<SystemSettingResponse> settings = systemSettingService.accessibleSettings(currentRoles());
+        List<SystemSettingResponse> settings = systemSettingService.accessibleSettings(CurrentActor.roles());
         String current = settings.stream()
                 .filter(s -> s.key() == SystemSettingKey.PROVISIONING_ALLOWED_RANGE)
                 .findFirst().map(SystemSettingResponse::value).orElse(null);
@@ -54,7 +52,7 @@ public class SystemSettingController {
     public String saveProvisioningAllowedRange(
             @Valid @ModelAttribute("rangeForm") ProvisioningAllowedRangeRequest form, BindingResult binding,
             RedirectAttributes redirectAttributes, Model model, HttpServletResponse response) {
-        Set<Role> roles = currentRoles();
+        Set<Role> roles = CurrentActor.roles();
         // 권한이 먼저다. 권한이 없는 화면에는 이 카드가 없어 필드 오류를 그릴 자리가 없다.
         systemSettingService.assertAccessible(SystemSettingKey.PROVISIONING_ALLOWED_RANGE, roles);
         if (binding.hasErrors()) {
@@ -85,14 +83,5 @@ public class SystemSettingController {
         model.addAttribute("rangeSetting", settings.stream()
                 .filter(s -> s.key() == SystemSettingKey.PROVISIONING_ALLOWED_RANGE).findFirst().orElse(null));
         return VIEW;
-    }
-
-    /** 세션 컨텍스트에서 읽는다. {@code @AuthenticationPrincipal} 은 보안 MVC 통합이 없는 슬라이스 테스트에서 풀리지 않는다. */
-    private static Set<Role> currentRoles() {
-        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        if (auth == null) {
-            return Set.of();
-        }
-        return Role.fromAuthorityNames(auth.getAuthorities().stream().map(GrantedAuthority::getAuthority).toList());
     }
 }

@@ -1,5 +1,6 @@
 package com.example.serverprovision.management.bios.controller;
 
+import org.springframework.security.test.context.support.WithMockUser;
 import com.example.serverprovision.global.trash.service.UserPurgeService;
 import com.example.serverprovision.global.marker.ResourceType;
 import com.example.serverprovision.global.lifecycle.dto.ResourceListQuery;
@@ -38,11 +39,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         BiosLifecycleController.class,
         BiosMetadataController.class
 })
+@WithMockUser(roles = "ADMIN")   // BIOS 펌웨어와 메인보드의 상태 변경은 관리자 이상이다(경로 가드)
 class BiosControllerPurgeFlowTest {
     @org.springframework.test.context.bean.override.mockito.MockitoBean com.example.serverprovision.global.trash.service.TypedNameVerifier typedNameVerifier;
 
     @Autowired MockMvc mvc;
 
+    @MockitoBean com.example.serverprovision.management.bios.service.approval.BiosFirmwareApprovalQueryService approvalQueryService;
+    @MockitoBean com.example.serverprovision.provisioning.biossetting.service.BiosMaterialQueryService materialQueryService;
     @MockitoBean BiosService biosService;
     @MockitoBean UserPurgeService userPurgeService;   // HF31 — 영구 삭제 단일 진입점
     @MockitoBean com.example.serverprovision.management.bios.service.BiosFirmwareFilePolicy biosFirmwareFilePolicy;
@@ -56,6 +60,7 @@ class BiosControllerPurgeFlowTest {
     @MockitoBean DirectoryBrowseService directoryBrowseService;
     @MockitoBean com.example.serverprovision.global.lifecycle.DeleteIntentRegistry deleteIntentRegistry;
     @MockitoBean JpaMetamodelMappingContext jpaMetamodelMappingContext;
+    @MockitoBean com.example.serverprovision.management.bios.spi.BiosFirmwareCollectionStatusProvider collectionStatusProvider;
 
     @Test
     @DisplayName("BIOS purge — typedName 일치 → 302 redirect")
@@ -90,6 +95,49 @@ class BiosControllerPurgeFlowTest {
 
         mvc.perform(post("/management/bios/99/bios/5/purge").param("typedName", "anything"))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("BIOS purge — BIOS 세팅 템플릿이 쓰는 펌웨어는 409 이고 본문에 가드의 사유가 실린다")
+    void purge_referencedByTemplate_returns409WithReason() throws Exception {
+        String reason = "이 BIOS 펌웨어를 참조하는 다음 항목이 남아 있어 영구 삭제할 수 없습니다: BIOS 세팅 템플릿 3 개.";
+        willThrow(new com.example.serverprovision.management.bios.exception.IllegalBiosStateException(reason))
+                .given(userPurgeService)
+                .purge(eq(ResourceType.BIOS_BUNDLE), eq(5L), eq("R23_MS73-HB1_Uni"));
+
+        mvc.perform(post("/management/bios/2/bios/5/purge").param("typedName", "R23_MS73-HB1_Uni")
+                        .accept(org.springframework.http.MediaType.APPLICATION_JSON))
+                .andExpect(status().isConflict())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.message").value(reason));
+    }
+
+    @Test
+    @DisplayName("GET /management/bios — 템플릿이 쓰는 휴지통 펌웨어는 [영구 삭제] 가 비활성이고 사유가 곁에 실린다")
+    void list_referencedFirmware_rendersDisabledPurgeWithReason() throws Exception {
+        String reason = "이 BIOS 펌웨어를 참조하는 다음 항목이 남아 있어 영구 삭제할 수 없습니다: BIOS 세팅 템플릿 3 개.";
+        var blocked = new com.example.serverprovision.management.bios.dto.response.BiosResponse(
+                7L, 3L, "R23_MS73-HB1_Uni", "R23", "/opt/bios/gigabyte/ms73-hb1/r23", "flash.nsh", "hash-stub",
+                0, 0L, null, com.example.serverprovision.global.marker.IntegrityStatus.NOT_VERIFIED,
+                false, true, false, false, false, false, false, reason);
+        var free = new com.example.serverprovision.management.bios.dto.response.BiosResponse(
+                8L, 3L, "R22_MS73-HB1_Uni", "R22", "/opt/bios/gigabyte/ms73-hb1/r22", "flash.nsh", "hash-stub",
+                0, 0L, null, com.example.serverprovision.global.marker.IntegrityStatus.NOT_VERIFIED,
+                false, true, false, false, false, false, false, null);
+        given(biosService.findAllGrouped(ResourceListQuery.unfiltered(false))).willReturn(java.util.List.of(
+                new com.example.serverprovision.management.bios.dto.response.BoardWithBiosListResponse(
+                        3L, com.example.serverprovision.management.board.enums.Vendor.GIGABYTE, "Gigabyte", "MS73-HB1",
+                        false, null, java.util.List.of(blocked, free))));
+
+        String html = mvc.perform(get("/management/bios"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        org.assertj.core.api.Assertions.assertThat(html).contains("data-tooltip=\"" + reason + "\"");
+        org.assertj.core.api.Assertions.assertThat(html)
+                .containsPattern("(?s)<button type=\"submit\" class=\"n-btn n-btn-danger\"\\s+disabled=\"disabled\">영구 삭제</button>");
+        // 참조가 없는 펌웨어의 버튼은 열려 있고 사유 속성이 없다
+        org.assertj.core.api.Assertions.assertThat(html)
+                .containsPattern("(?s)<button type=\"submit\" class=\"n-btn n-btn-danger\"\\s*>영구 삭제</button>");
     }
 
     // S8-3 — '삭제된 항목 포함' 은 조회 띠 폼 필드다(토글 스크립트 폐기) · inline onchange 부재 회귀.
@@ -141,7 +189,7 @@ class BiosControllerPurgeFlowTest {
                 0, 0L,
                 null,
                 com.example.serverprovision.global.marker.IntegrityStatus.NOT_VERIFIED,
-                false, true, false, false, false, false);
+                false, true, false, false, false, false, false, null);
         var boardWithBios = new com.example.serverprovision.management.bios.dto.response.BoardWithBiosListResponse(
                 3L, com.example.serverprovision.management.board.enums.Vendor.GIGABYTE,
                 "Gigabyte", "MS73-HB1", false,
@@ -162,7 +210,7 @@ class BiosControllerPurgeFlowTest {
     void renders_form_fragment_for_ajax_request() throws Exception {
         var board = new com.example.serverprovision.management.board.dto.response.BoardModelResponse(
                 3L, com.example.serverprovision.management.board.enums.Vendor.GIGABYTE, "MS73-HB1",
-                "desc", 0, 0, 0, true, false, false,
+                "desc", true, false, false,
                 com.example.serverprovision.global.lifecycle.LifecycleStage.ACTIVE, null);
         given(boardModelService.findById(3L)).willReturn(board);
 

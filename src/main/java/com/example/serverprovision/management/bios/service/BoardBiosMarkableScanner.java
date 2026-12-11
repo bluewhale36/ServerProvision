@@ -29,6 +29,7 @@ public class BoardBiosMarkableScanner implements MarkableScanner {
 	private final BiosRepository biosRepository;
 	private final BundleManifestService bundleManifestService;
 	private final BiosLifecycleService biosLifecycleService;
+	private final BiosPurgeGuard purgeGuard;
 
 	@Override
 	public ResourceType supportedType() {
@@ -124,6 +125,12 @@ public class BoardBiosMarkableScanner implements MarkableScanner {
 		biosLifecycleService.purge(resourceId);
 	}
 
+	/** 휴지통의 [영구 삭제] 와 유령 기록 [정리] 를 먼저 막는 사유. 서버 가드와 같은 판정이다. */
+	@Override
+	public String purgeBlockReason(Long resourceId) {
+		return purgeGuard.reasonFor(resourceId);
+	}
+
 	// ---- MK3-1 — Ghost SPI -------------------------------------------
 
 	@Override
@@ -149,6 +156,7 @@ public class BoardBiosMarkableScanner implements MarkableScanner {
 		if (!GhostEvaluator.isGhost(bios)) {
 			throw new GhostClearTargetNotGhostException(supportedType().name() + "#" + resourceId);
 		}
+		purgeGuard.assertPurgeable(resourceId);
 		biosRepository.delete(bios);
 		log.info("[ghost] BIOS row 정리. biosId={}", resourceId);
 	}
@@ -159,6 +167,8 @@ public class BoardBiosMarkableScanner implements MarkableScanner {
 		// MK3-2 (DCM3-2.5) — 사용자 명시 "강제 정리". lifecycle / FS 검증 없이 row hard-delete.
 		BoardBIOS bios = biosRepository.findById(resourceId)
 				.orElseThrow(() -> new IllegalStateException("BIOS not found for forced clear: " + resourceId));
+		// 강제 정리도 행을 지운다. 템플릿이 쓰는 펌웨어는 여기서도 같은 사유로 거절한다
+		purgeGuard.assertPurgeable(resourceId);
 		biosRepository.delete(bios);
 		log.info("[forced-clear] BIOS row 정리. biosId={}", resourceId);
 	}
