@@ -954,7 +954,7 @@
                                           th:text="|(잔여 ${server.firmwareFlash.stageRemainingMinutes}분)|">(잔여 12분)</span>
                                 </p>
                                 <div th:if="${server.firmwareFlash.poweredOff}" class="n-alert n-alert-warning"
-                                     th:text="#{provisioning.firmware.flash.powered-off}">이 서버는 지금 꺼져 있습니다.</div>
+                                     th:text="#{provisioning.firmware.flash.powered-off}">펌웨어 업데이트가 끝나지 않은 채 서버가 꺼져 있고, 자동으로 켜지지 않습니다.</div>
                             </th:block>
                         </th:block>
 

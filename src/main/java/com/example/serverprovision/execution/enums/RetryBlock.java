@@ -15,6 +15,9 @@ public enum RetryBlock {
     /** 펌웨어를 쓰다가 난 실패. 원인을 모른 채 다시 쓰면 장비가 부팅하지 못할 수 있다(DEC-4). 판정은 원장 사실이 필요해 RetryPolicy 가 한다. */
     FIRMWARE_FLASH(null, "provisioning.retry.blocked.tooltip", "provisioning.retry.blocked.hint.firmware",
             "펌웨어를 쓰는 도중 실패한 서버는 원인을 확인하기 전에 다시 시도할 수 없습니다."),
+    /** 그 펌웨어를 굽지 못한 실패. 엔진이 그 펌웨어를 처리한 것으로 읽어 다시 시도해도 굽지 않는다. 판정은 RetryPolicy 가 한다. */
+    FIRMWARE_NOT_FLASHED(null, "provisioning.retry.blocked.not-flashed", "provisioning.retry.blocked.hint.not-flashed",
+            "펌웨어를 굽지 못한 채 실패한 서버는 다시 시도할 수 없습니다."),
     /** OS 후처리는 설치 중에 적용되어 같은 할당으로 다시 해도 결과가 같고, 설치 뒤 서버는 PXE 를 타지 않아 되감을 곳이 없다. */
     OS_SETTING_APPLIED(ProvisioningPhase.OS_SETTING, "provisioning.retry.blocked.os-setting",
             "provisioning.retry.blocked.hint.os-setting",

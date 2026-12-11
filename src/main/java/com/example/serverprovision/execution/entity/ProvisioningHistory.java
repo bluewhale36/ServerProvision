@@ -186,6 +186,17 @@ public class ProvisioningHistory extends BaseTimeEntity {
         return extractMeta("target");
     }
 
+    /** 이 행이 굽기 기록인가. 굽기 기록은 닫힌 뒤에도 목표 버전을 갖고, 그 자리에서 적는 단발 행에는 없다. */
+    public boolean isFlashRecord() {
+        return flashTargetVersion() != null;
+    }
+
+    /** 굽기 요청이 받아들여져 작업 경로가 적힌 굽기 기록인가. 거절된 요청과 결과를 모르는 요청에는 경로가 없다. */
+    public boolean hasFlashTask() {
+        String task = flashTaskPath();
+        return task != null && !task.isBlank();
+    }
+
     /** 이 행의 사유 코드 — 화면이 무엇 때문에 멈췄는지 가릴 때 읽는다(E2-2). */
     public String flashFailureReason() {
         return extractMeta("origin");
