@@ -1,5 +1,6 @@
 package com.example.serverprovision.management.board.controller;
 
+import org.springframework.security.test.context.support.WithMockUser;
 import com.example.serverprovision.global.trash.service.UserPurgeService;
 import com.example.serverprovision.global.lifecycle.dto.ResourceListQuery;
 import org.junit.jupiter.api.DisplayName;
@@ -32,6 +33,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * 컨트롤러 · 바인딩 · 인터셉터 · 템플릿은 실제로 실행된다.</p>
  */
 @WebMvcTest(controllers = {BoardModelMetadataController.class, BoardModelLifecycleController.class})
+@WithMockUser(roles = "ADMIN")   // BIOS 펌웨어와 메인보드의 상태 변경은 관리자 이상이다(경로 가드)
 class BoardModelListQueryFlowTest {
 
     @Autowired MockMvc mvc;
@@ -42,6 +44,7 @@ class BoardModelListQueryFlowTest {
 
     @MockitoBean com.example.serverprovision.global.trash.service.TypedNameVerifier typedNameVerifier;
     @MockitoBean JpaMetamodelMappingContext jpaMetamodelMappingContext;
+    @MockitoBean com.example.serverprovision.management.board.service.support.BoardSupportQueryService boardSupportQueryService;   // S23-2-3
 
     @Test
     @DisplayName("GET /management/board — 조건이 ResourceListQuery 로 묶여 서비스에 가고, 조회 띠가 값 · 선택 보존 · 조건만 푼 초기화 주소를 그린다")

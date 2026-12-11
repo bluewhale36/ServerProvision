@@ -46,6 +46,7 @@ public class GuestServerCommandService {
     private final PhaseCursorAdvancer phaseCursorAdvancer;   // R13 — 개시 시 유보된 완주 판정의 소급 집행
     private final ApplicationEventPublisher eventPublisher;
     private final com.example.serverprovision.execution.engine.WorkerObservations workerObservations;   // E2-4 O-3
+    private final com.example.serverprovision.execution.collection.service.BiosCollectionGuard biosCollectionGuard;
     private final com.example.serverprovision.execution.engine.phase.PhaseExecutorRegistry phaseExecutorRegistry;   // E4-1-a-3 — 수동 실패의 phase 뒷정리 훅
 
     @Transactional(readOnly = true)
@@ -84,6 +85,8 @@ public class GuestServerCommandService {
         provisioningProgressRepository.findByGuestServer_Id(id)
                 .filter(ProvisioningProgress::isDisruptionBlocked)
                 .ifPresent(p -> { throw new DisruptiveActionRejectedException(id); });
+        biosCollectionGuard.powerAndRecallBlockReason(id)
+                .ifPresent(reason -> { throw new DisruptiveActionRejectedException(id, reason); });
         // 회수 직전 인메모리 관측 파괴(E2-4 O-3 확정) — 재투입 화면이 지난 집행의 관측으로 거짓을 말하지 않게.
         workerObservations.clear(id);
         server.decommission(LocalDateTime.now());

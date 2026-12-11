@@ -8,8 +8,9 @@ import lombok.RequiredArgsConstructor;
 import java.util.Arrays;
 
 /**
- * 메인보드 제조사. A2 MVP 는 실제 보유 장비 기준 3종.
- * 새 제조사를 지원하려면 이 열거형에 상수를 추가한다 — 런타임 등록은 지원하지 않는다.
+ * 메인보드 제조사. 실행 경로(펌웨어 굽기, BMC 계정 표준화의 신원 확인, PCIe 장착 구분)가 동작하는 제조사만 둔다(지금은 GIGABYTE).
+ * 새 제조사를 지원하려면 그 실행 경로를 구현한 뒤 상수를 추가한다(관리 포인트 '새 메인보드 제조사'). 런타임 등록은 지원하지 않는다.
+ * ASUS · FUJITSU 는 자동화 구현 일정이 한참 뒤라 목록에서 뺐다(S23-2-3, 사용자 결정 2026-11-22).
  */
 @Getter
 @RequiredArgsConstructor
@@ -26,9 +27,7 @@ public enum Vendor {
 			return reportedModel == null ? null
 					: GIGABYTE_REPORT_SUFFIX.matcher(reportedModel.trim()).replaceFirst("");
 		}
-	},
-	ASUS("Asus", "Asus"),
-	FUJITSU("Fujitsu", "FUJITSU");
+	};
 
 	private static final java.util.regex.Pattern GIGABYTE_REPORT_SUFFIX = java.util.regex.Pattern.compile("-\\d+$");
 

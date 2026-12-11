@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<!--
+  BIOS 세팅 템플릿 화면이 BIOS 펌웨어 하나를 보이는 조각. 버전과 그 곁의 표지를 그린다.
+  fw : BiosTemplateFirmwareResponse (version, badges[label, cssClass])
+  표지를 붙일지와 그 문구, 색은 서버(BiosTemplateFirmwareBadge)가 정한다. 편집 화면의 호환 펌웨어 표는 스크립트가 같은 목록을 그린다.
+  감싸개는 부르는 쪽이 가진다(표 칸, 상세 표의 값 칸).
+-->
+<body>
+<th:block th:fragment="label(fw)">
+    <code th:text="${fw.version}">F31</code>
+    <span th:each="badge : ${fw.badges}" class="n-badge" th:classappend="${badge.cssClass}" th:text="${badge.label}">최신</span>
+</th:block>
+</body>
+</html>

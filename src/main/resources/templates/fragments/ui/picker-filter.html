@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<!--
+  조회 창의 검색칸과 조회 조건 창 (S25-8)
+  ─────────────────────────────────────────────────────────
+  정의서 고르기 창 둘, BIOS 자료 수집의 서버 고르기 창, BIOS 펌웨어 승인 창이 같은 껍데기를 쓴다. 모양은 목록 화면의 조회 띠
+  (fragments/ui/list-filter)와 같다. 검색칸은 Enter 로 검색하고, 옆 [Search] 는 조건 창(popover)을 연다. 창 아래의 [검색] 이
+  적용한다. 목록과 다른 점은 적용이 화면 이동이 아니라 결과 영역 갈아끼우기라는 것이다(global/picker-search.js).
+
+  band(q, ariaLabel, panelId, rows)
+    q         : 검색칸에 그릴 값
+    ariaLabel : 검색칸이 무엇을 찾는지
+    panelId   : 조건 창의 id. 한 화면에 조회 창이 둘이면 서로 달라야 한다
+    rows      : 조건 줄 묶음(마크업 조각). 호출하는 쪽이 n-filter-rows 상자째 넘긴다. 줄의 꼴은 list-filter 와 같다
+  조건 창은 검색 뒤에도 갈아끼우지 않는다. 고른 조건이 그대로 남는다. 창을 다시 열면 처음 상태로 새로 받는다.
+-->
+<body>
+<th:block th:fragment="band(q, ariaLabel, panelId, rows)">
+    <div class="n-filter-search n-picker-filter-search">
+        <input class="n-input" type="text" data-picker-q autocomplete="off" th:value="${q}"
+               th:placeholder="#{common.list.search-placeholder}" th:aria-label="${ariaLabel}">
+        <button type="button" class="n-btn n-btn-primary n-btn-sm n-filter-open" th:popovertarget="${panelId}"
+                th:text="#{common.list.search-open}">Search</button>
+    </div>
+
+    <div th:id="${panelId}" class="n-filter-panel" popover="auto" data-picker-filter role="dialog"
+         th:aria-label="#{common.list.panel-label}">
+        <div class="n-filter-rows" th:replace="${rows}"></div>
+        <div class="n-filter-panel-actions">
+            <button type="button" class="n-btn n-btn-primary n-btn-sm" data-picker-search th:text="#{action.search}">검색</button>
+            <button type="button" class="n-btn n-btn-secondary n-btn-sm" th:popovertarget="${panelId}"
+                    popovertargetaction="hide" th:text="#{action.close}">닫기</button>
+        </div>
+    </div>
+</th:block>
+</body>
+</html>

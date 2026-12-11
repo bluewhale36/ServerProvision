@@ -53,8 +53,10 @@ public class BiosLifecycleService implements LifecycleService {
 	private final BiosRepository biosRepository;
 	private final BoardModelRepository boardModelRepository;
 	private final TrashLifecycleService trashLifecycleService;
+	private final com.example.serverprovision.management.bios.spi.BiosFirmwareUseProbe firmwareUseProbe;
 	private final SoftDeleteIntentService softDeleteIntentService;
 	private final BundleTreeCleanupService bundleTreeCleanupService;
+	private final BiosPurgeGuard purgeGuard;
 
 	// ==== URL forging 가드 (controller 가 lifecycle 호출 직전에 호출) =========
 
@@ -108,6 +110,7 @@ public class BiosLifecycleService implements LifecycleService {
 	@Transactional
 	public void softDelete(Long biosId) {
 		BoardBIOS bios = requireLiveBios(biosId);
+		rejectIfInUse(biosId);
 		// MK3-2 (DCM3-2.1) — Files.exists 사전조건. flag false 면 통과.
 		softDeleteIntentService.checkPrecondition(bios);
 		trashLifecycleService.softDeleteToTrash(bios);
@@ -119,6 +122,7 @@ public class BiosLifecycleService implements LifecycleService {
 	 */
 	@Transactional
 	public void softDeleteWithIntent(Long biosId, DeleteAction action) {
+		rejectIfInUse(biosId);
 		switch (action) {
 			case CORRECT_PATH_THEN_DELETE -> softDeleteIntentService.reconcileThenDelete(
 					ResourceType.BIOS_BUNDLE, biosId,
@@ -216,8 +220,8 @@ public class BiosLifecycleService implements LifecycleService {
 	// ==== purge ========================================================
 
 	/**
-	 * MK2 — SoftDeleted 자원의 영구 삭제. 트리·marker 물리 삭제 후 DB row 제거.
-	 * SoftDeleted 가 아닌 자원에 호출되면 명시적 충돌로 거절 (활성 자원의 우발 영구 삭제 방어).
+	 * 휴지통에 있는 BIOS 를 영구 삭제한다. 원래 자리의 트리와 마커를 지운 뒤 행을 지운다.
+	 * 휴지통에 없는 BIOS 와 BIOS 세팅 템플릿이 기준이나 호환으로 쓰는 BIOS 는 409 로 거절한다.
 	 */
 	@Override
 	@Transactional
@@ -227,6 +231,7 @@ public class BiosLifecycleService implements LifecycleService {
 			throw new IllegalBiosStateException(
 					"휴지통에 있는 BIOS 만 영구 삭제할 수 있습니다. 먼저 삭제해야 합니다.");
 		}
+		purgeGuard.assertPurgeable(biosId);
 		bundleTreeCleanupService.purgeOwnedTree(bios, "purgeBios");   // HF31 — 원래 경로가 이 자원의 트리일 때만
 		biosRepository.delete(bios);
 		renumberVersionRanks(bios.getBoardModel().getId());   // 밀집 순위 유지(E2-1-a)
@@ -271,5 +276,11 @@ public class BiosLifecycleService implements LifecycleService {
 		Long parentId = bios.getBoardModel().getId();
 		return boardModelRepository.findById(parentId)
 				.orElseThrow(() -> new BoardModelNotFoundException(parentId));
+	}
+	/** 다른 작업이 쓰고 있는 펌웨어는 휴지통으로 옮기지 않는다. 굽는 중에 파일이 사라지면 BMC 가 이미지를 받지 못한다. */
+	private void rejectIfInUse(Long biosId) {
+		firmwareUseProbe.inUseReason(biosId).ifPresent(reason -> {
+			throw new com.example.serverprovision.management.bios.exception.BiosFirmwareInUseException(reason);
+		});
 	}
 }

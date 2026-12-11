@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<!--
+  BIOS 파일 관리의 펌웨어 칸에서 여는 서버 고르기 창의 내용. 창을 열 때 받아 넣고, 다시 검색할 때 같은 조각을 받아
+  결과 영역(data-picker-results)만 갈아끼운다(global/picker-search.js).
+  picker      : BiosCollectionServerPickerResponse
+  pickerQuery : BiosCollectionServerPickerRequest(기간은 기본 범위로 채운 값)
+  groupBadges : Map<UUID, GroupBadgeResponse> 소속 그룹
+  rangeDefaultFrom, rangeDefaultTo, rangeToday : ListDateRangeDefaults(기간 줄 조각이 읽는다)
+  고를 수 없는 서버는 빼지 않고 사유와 함께 보인다. 그 줄에는 고르는 표지(data-picker-row)를 달지 않는다.
+  펌웨어가 수집할 수 없는 상태이거나 후보가 처음부터 없으면 검색 줄과 표 없이 그 사정만 보인다.
+-->
+<body>
+<th:block th:fragment="servers">
+    <div th:if="${picker.firmwareBlocked()}" class="n-empty">
+        <div class="n-empty-title">이 펌웨어로는 수집할 수 없습니다.</div>
+        <div class="n-empty-desc" th:text="${picker.firmwareBlockReason}">펌웨어 파일을 사용할 수 없습니다.</div>
+    </div>
+    <div th:if="${!picker.firmwareBlocked() and !picker.hasCandidates()}" class="n-empty">
+        <div class="n-empty-title">수집할 수 있는 서버가 없습니다.</div>
+        <div class="n-empty-desc">이 메인보드의 개시 전 서버가 없습니다.</div>
+    </div>
+    <th:block th:if="${!picker.firmwareBlocked() and picker.hasCandidates()}">
+        <p th:if="${picker.approved}" class="cm-message">승인된 펌웨어입니다. 받은 속성 JSON 이 승인된 자료와 다르면 자료를 저장하지 않습니다.</p>
+        <th:block th:replace="~{fragments/ui/picker-filter :: band(${pickerQuery.q}, '서버 검색', 'collectionServerFilter', ~{::#collectionServerFilterRows})}">
+            <div id="collectionServerFilterRows" class="n-filter-rows">
+                <div class="n-filter-row" data-filter-row>
+                    <span class="n-filter-row-label">수집 가능</span>
+                    <div class="n-filter-row-field n-filter-group" role="group" aria-label="수집 가능">
+                        <label class="n-chip">
+                            <input type="checkbox" name="selectableOnly" value="true" th:checked="${pickerQuery.isSelectableOnly()}">
+                            <span>수집 가능한 것만</span>
+                        </label>
+                    </div>
+                </div>
+                <div th:replace="~{fragments/ui/date-range-row :: row('등록 시각', ${pickerQuery})}"></div>
+            </div>
+        </th:block>
+        <div class="n-lookup-results" data-picker-results>
+            <table class="n-table n-lookup-table n-picker-table">
+                <thead>
+                <tr><th>서버</th><th>그룹</th><th>사내 시리얼 번호</th><th>SMBIOS UUID</th><th>등록 시각</th></tr>
+                </thead>
+                <tbody>
+                <tr th:each="server : ${picker.servers}"
+                    th:with="name=${server.name != null ? server.name : '(이름 미지정)'}"
+                    th:classappend="${!server.selectable()} ? 'n-lookup-row-disabled'"
+                    th:attr="data-picker-row=${server.selectable() ? 'true' : null},tabindex=${server.selectable() ? 0 : null},data-picker-id=${server.id},data-picker-name=${name}">
+                    <td>
+                        <button th:if="${server.selectable()}" type="button" class="n-lookup-pick" tabindex="-1" th:text="${name}">srv-01</button>
+                        <span th:unless="${server.selectable()}" th:text="${name}">srv-02</span>
+                        <!--/* 막힌 사유는 이름 바로 아래에 둔다. 흐린 줄 안에서도 보통 글자색이다 */-->
+                        <span class="n-option-reason" th:if="${server.blockReason != null}" th:text="${server.blockReason}">진단 수집이 끝나지 않았습니다.</span>
+                    </td>
+                    <td th:with="badge=${groupBadges.get(server.id)}" th:text="${badge != null} ? ${badge.name} : '-'">8월 2차</td>
+                    <td th:text="${server.serialNumber != null} ? ${server.serialNumber} : '-'">-</td>
+                    <td class="n-mono" th:text="${server.systemUuid}">-</td>
+                    <td th:text="${#temporals.format(server.registeredAt, 'yyyy-MM-dd HH:mm')}">2026-08-11 16:00</td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(picker.servers)}">
+                    <td colspan="5" class="n-lookup-empty" th:text="#{common.lookup.empty}">검색 결과가 없습니다.</td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </th:block>
+</th:block>
+</body>
+</html>

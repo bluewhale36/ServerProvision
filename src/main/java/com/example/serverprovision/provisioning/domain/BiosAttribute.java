@@ -1,5 +1,6 @@
 package com.example.serverprovision.provisioning.domain;
 
+import com.example.serverprovision.provisioning.domain.vo.BiosMenuPath;
 import com.example.serverprovision.provisioning.domain.enums.BiosAttributeType;
 import com.example.serverprovision.provisioning.domain.vo.BiosAttributeName;
 import com.example.serverprovision.provisioning.domain.vo.BiosEnumOption;
@@ -23,7 +24,7 @@ public record BiosAttribute(
 		BiosAttributeType type,
 		String displayName,
 		String helpText,
-		String menuPath,
+		BiosMenuPath menuPath,
 		boolean readOnly,
 		boolean resetRequired,
 		String defaultValue,

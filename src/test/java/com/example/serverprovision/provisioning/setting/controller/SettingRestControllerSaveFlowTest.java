@@ -43,6 +43,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -83,6 +84,12 @@ class SettingRestControllerSaveFlowTest {
                              "count": {"mode": "EXACT", "value": 2}, "role": "OS"}]}
             """;
 
+    /** 단계의 종류가 관심사가 아닌 시나리오의 유효한 단계 하나. BIOS 설정은 펌웨어 업데이트와 함께만 저장되므로 채움 단계로 쓰지 않는다. */
+    private static final String ANY_VALID_STEP =
+            "{\"type\": \"BASIC_UPDATE\", \"boardModel\": {\"mode\": \"AUTO\"}, \"bios\": {\"mode\": \"LATEST\"}, \"bmc\": {\"mode\": \"LATEST\"}}";
+    private static final String BIOS_SETTING_STEP =
+            "{\"type\": \"BASIC_SETTING\", \"boardModel\": {\"mode\": \"AUTO\"}, \"biosSettingTemplateIds\": [1]}";
+
     private static String withOsVolume(String osInstallProcess) {
         return osInstallProcess + "," + OS_RAID_STEP;
     }
@@ -99,7 +106,7 @@ class SettingRestControllerSaveFlowTest {
 
         mvc.perform(post("/provisioning/setting")
                         .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
-                        .content(body("{\"type\": \"BASIC_SETTING\", \"boardModel\": {\"mode\": \"AUTO\"}, \"biosSettingTemplateIds\": [1]}")))
+                        .content(body(ANY_VALID_STEP)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors[?(@.field == 'rootPassword')]").exists());
     }
@@ -113,7 +120,7 @@ class SettingRestControllerSaveFlowTest {
 
         mvc.perform(post("/provisioning/setting")
                         .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
-                        .content(body("{\"type\": \"BASIC_SETTING\", \"boardModel\": {\"mode\": \"AUTO\"}, \"biosSettingTemplateIds\": [1]}")))
+                        .content(body(ANY_VALID_STEP)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors[?(@.field == 'partitions')]").exists());
     }
@@ -126,7 +133,7 @@ class SettingRestControllerSaveFlowTest {
 
         mvc.perform(post("/provisioning/setting")
                         .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
-                        .content(body("{\"type\": \"BASIC_SETTING\", \"boardModel\": {\"mode\": \"AUTO\"}, \"biosSettingTemplateIds\": [1]}")))
+                        .content(body(ANY_VALID_STEP)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors[?(@.field == 'packageGroupIds')]").exists());
     }
@@ -140,9 +147,58 @@ class SettingRestControllerSaveFlowTest {
 
         mvc.perform(post("/provisioning/setting")
                         .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
-                        .content(body("{\"type\": \"BASIC_SETTING\", \"boardModel\": {\"mode\": \"AUTO\"}, \"biosSettingTemplateIds\": [1]}")))
+                        .content(body(ANY_VALID_STEP)))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.fieldErrors[?(@.field == 'boardModel')]").exists());
+    }
+
+    @Test
+    @DisplayName("POST — 승인되지 않은 BIOS 펌웨어를 버전으로 지정 → 409 + fieldErrors[bios] 와 사유(직접 보낸 요청의 안전망)")
+    void create_unapprovedFirmware_returns409_fieldBound() throws Exception {
+        given(commandService.create(any())).willThrow(
+                new com.example.serverprovision.provisioning.setting.exception.UnapprovedFirmwareReferenceException(
+                        "bios", "BIOS F29"));
+
+        mvc.perform(post("/provisioning/setting")
+                        .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
+                        .content(body(ANY_VALID_STEP)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.fieldErrors[?(@.field == 'bios')]").exists())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(
+                        "승인되지 않은 펌웨어는 정의서에 사용할 수 없습니다: BIOS F29")));
+    }
+
+    @Test
+    @DisplayName("POST: BIOS 설정만 있고 펌웨어 업데이트가 없으면 400 과 fieldErrors[biosSettingWithFirmwareUpdate]. 화면은 둘을 함께 넣어 먼저 막는다")
+    void create_biosSettingWithoutFirmwareUpdate_returns400() throws Exception {
+        mvc.perform(post("/provisioning/setting")
+                        .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
+                        .content(body(BIOS_SETTING_STEP)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[?(@.field == 'biosSettingWithFirmwareUpdate')].message")
+                        .value("BIOS 설정 단계는 펌웨어 업데이트 단계와 함께 있어야 합니다."));
+        verify(commandService, org.mockito.Mockito.never()).create(any());
+    }
+
+    @Test
+    @DisplayName("PUT: 수정도 같은 검증을 거친다. BIOS 설정만 남기면 400")
+    void update_biosSettingWithoutFirmwareUpdate_returns400() throws Exception {
+        mvc.perform(put("/provisioning/setting/{id}", 5L)
+                        .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
+                        .content(body(BIOS_SETTING_STEP)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[?(@.field == 'biosSettingWithFirmwareUpdate')]").exists());
+    }
+
+    @Test
+    @DisplayName("POST: BIOS 설정과 펌웨어 업데이트가 함께 있으면 201")
+    void create_biosSettingWithFirmwareUpdate_returns201() throws Exception {
+        given(commandService.create(any())).willReturn(saved(11L));
+
+        mvc.perform(post("/provisioning/setting")
+                        .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
+                        .content(body(ANY_VALID_STEP + ", " + BIOS_SETTING_STEP)))
+                .andExpect(status().isCreated());
     }
 
     @Test
@@ -151,12 +207,12 @@ class SettingRestControllerSaveFlowTest {
         // 빈 목록 — @NotEmpty
         mvc.perform(post("/provisioning/setting")
                         .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
-                        .content(body("{\"type\": \"BASIC_SETTING\", \"boardModel\": {\"mode\": \"AUTO\"}, \"biosSettingTemplateIds\": []}")))
+                        .content(body(ANY_VALID_STEP + ", {\"type\": \"BASIC_SETTING\", \"boardModel\": {\"mode\": \"AUTO\"}, \"biosSettingTemplateIds\": []}")))
                 .andExpect(status().isBadRequest());
         // 목록 내 중복 — @AssertTrue(templateIdsUnique)
         mvc.perform(post("/provisioning/setting")
                         .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
-                        .content(body("{\"type\": \"BASIC_SETTING\", \"boardModel\": {\"mode\": \"AUTO\"}, \"biosSettingTemplateIds\": [1, 1]}")))
+                        .content(body(ANY_VALID_STEP + ", {\"type\": \"BASIC_SETTING\", \"boardModel\": {\"mode\": \"AUTO\"}, \"biosSettingTemplateIds\": [1, 1]}")))
                 .andExpect(status().isBadRequest());
         // 보드 SPECIFIED 인데 템플릿 2개 — @AssertTrue(basicSettingTemplateCountConsistent)
         String specifiedWithTwo = """
@@ -467,7 +523,7 @@ class SettingRestControllerSaveFlowTest {
 
         mvc.perform(put("/provisioning/setting/{id}", 1L)
                         .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
-                        .content(body("{\"type\": \"BASIC_SETTING\", \"boardModel\": {\"mode\": \"AUTO\"}, \"biosSettingTemplateIds\": [1]}")))
+                        .content(body(ANY_VALID_STEP)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(1));
     }
@@ -494,7 +550,7 @@ class SettingRestControllerSaveFlowTest {
     void create_blankName_returns400() throws Exception {
         mvc.perform(post("/provisioning/setting")
                         .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
-                        .content("{\"name\": \"\", \"processList\": [{\"type\": \"BASIC_SETTING\", \"boardModel\": {\"mode\": \"AUTO\"}, \"biosSettingTemplateIds\": [1]}]}"))
+                        .content("{\"name\": \"\", \"processList\": [" + ANY_VALID_STEP + "]}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors[?(@.field == 'name')]").exists());
     }
@@ -608,7 +664,7 @@ class SettingRestControllerSaveFlowTest {
 
         mvc.perform(put("/provisioning/setting/{id}", 99L)
                         .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
-                        .content(body("{\"type\": \"BASIC_SETTING\", \"boardModel\": {\"mode\": \"AUTO\"}, \"biosSettingTemplateIds\": [1]}")))
+                        .content(body(ANY_VALID_STEP)))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.message").exists());
     }

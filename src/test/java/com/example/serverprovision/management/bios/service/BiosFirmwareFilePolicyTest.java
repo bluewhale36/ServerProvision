@@ -2,8 +2,6 @@ package com.example.serverprovision.management.bios.service;
 
 import com.example.serverprovision.management.common.firmware.exception.FirmwareFilePolicyMissingException;
 import com.example.serverprovision.management.common.firmware.exception.InvalidFirmwareFileException;
-import com.example.serverprovision.management.bios.firmware.AsusFirmwareFilePolicyStrategy;
-import com.example.serverprovision.management.bios.firmware.FujitsuFirmwareFilePolicyStrategy;
 import com.example.serverprovision.management.bios.firmware.GigabyteFirmwareFilePolicyStrategy;
 import com.example.serverprovision.management.board.enums.Vendor;
 import org.junit.jupiter.api.DisplayName;
@@ -22,22 +20,15 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class BiosFirmwareFilePolicyTest {
 
     private final BiosFirmwareFilePolicy policy = new BiosFirmwareFilePolicy(List.of(
-            new GigabyteFirmwareFilePolicyStrategy(),
-            new AsusFirmwareFilePolicyStrategy(),
-            new FujitsuFirmwareFilePolicyStrategy()
+            new GigabyteFirmwareFilePolicyStrategy()
     ));
 
     @Test
-    @DisplayName("vendor 격리 : 같은 파일명이 GIGABYTE 에선 거절, ASUS · FUJITSU 에선 통과")
-    void vendorIsolation() {
+    @DisplayName("GIGABYTE 는 .RBU 만 받는다(제조사 목록은 S23-2-3 부터 GIGABYTE 하나)")
+    void gigabyteOnlyRbu() {
         assertThatThrownBy(() -> policy.assertAllowed(Vendor.GIGABYTE, "bios.cap", "firmwareFile"))
                 .isInstanceOf(InvalidFirmwareFileException.class);
-        assertThatCode(() -> policy.assertAllowed(Vendor.ASUS, "bios.cap", "firmwareFile"))
-                .doesNotThrowAnyException();
-        assertThatCode(() -> policy.assertAllowed(Vendor.FUJITSU, "anything.bin", "firmwareFile"))
-                .doesNotThrowAnyException();
-        // 금지 파일명도 GIGABYTE 전용 — 다른 제조사에 횡전파되지 않는다.
-        assertThatCode(() -> policy.assertAllowed(Vendor.ASUS, "PFR1.RBU", "firmwareFile"))
+        assertThatCode(() -> policy.assertAllowed(Vendor.GIGABYTE, "image.RBU", "firmwareFile"))
                 .doesNotThrowAnyException();
     }
 
@@ -51,17 +42,12 @@ class BiosFirmwareFilePolicyTest {
     }
 
     @Test
-    @DisplayName("뷰 파생 : accept 속성은 소문자 · 대문자 두 표기, 제약 없는 vendor 는 전부 빈 문자열")
+    @DisplayName("뷰 파생 : accept 속성은 소문자 · 대문자 두 표기")
     void viewDerivations() {
         assertThat(policy.acceptAttribute(Vendor.GIGABYTE)).isEqualTo(".rbu,.RBU");
         assertThat(policy.allowedExtensionsCsv(Vendor.GIGABYTE)).isEqualTo("rbu");
         assertThat(policy.forbiddenNamesCsv(Vendor.GIGABYTE)).isEqualTo("PFR1.RBU,PFR2.RBU");
         assertThat(policy.invalidExtensionMessage(Vendor.GIGABYTE)).contains(".RBU");
 
-        assertThat(policy.acceptAttribute(Vendor.ASUS)).isEmpty();
-        assertThat(policy.allowedExtensionsCsv(Vendor.ASUS)).isEmpty();
-        assertThat(policy.forbiddenNamesCsv(Vendor.ASUS)).isEmpty();
-        assertThat(policy.forbiddenMessage(Vendor.ASUS)).isEmpty();
-        assertThat(policy.invalidExtensionMessage(Vendor.FUJITSU)).isEmpty();
     }
 }

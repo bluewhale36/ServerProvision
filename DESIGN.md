@@ -150,6 +150,10 @@
 | 표나 판 안의 "데이터 없음" 한 줄 | `n-detail-empty`, 표의 빈 행은 `n-table-empty` | `n-empty` |
 | 오류, 주의, 정보 안내 | `n-alert-danger`, `n-alert-warning`, `n-alert-info`(뜻은 7절 위계) | 색만 바꾼 글자 |
 | 판 안에서 이름만 있는 후보 고르기(하나는 라디오, 여럿은 체크박스) | `n-card-body n-check-list` 안에 `label.n-checkbox` | 판 안의 `n-check-panel`(자기 테두리가 판과 겹쳐 선이 두 겹이 된다) |
+| 판 안에서 설명이나 사유가 딸린 후보 고르기(하나는 라디오, 여럿은 체크박스) | `n-option-row` 안에 입력과 `label`(이름 `n-option-title`, 보조 줄 `n-option-desc`). 고를 수 없는 후보는 빼지 않고 입력을 `disabled` 로 두며, 막힌 사유는 이름 바로 아래 `n-option-reason` 으로 둔다 | 이름만 있는 후보에 쓰기(`n-check-list`), 고를 수 없는 후보를 목록에서 빼기, 사유를 흐린 보조 줄에 두기 |
+| 창 안에서 검색해야 찾을 만큼 많은 후보 가운데 하나 고르기 | 조회 창. 판은 `cm-card-wide cm-card-picker`, 목록 상자는 `n-picker-body n-picker-body-lookup`, 검색칸과 조회 조건 창은 조각 `picker-filter :: band`, 표는 `n-lookup-results` 안의 `n-table n-lookup-table n-picker-table` 이다. 고를 수 있는 줄에만 표지 `data-picker-row` 를 단다. 고를 수 없는 줄은 빼지 않고 `n-lookup-row-disabled` 로 흐리게 두며(이름 버튼도 칸 글자색을 따른다) 사유는 이름 바로 아래 `n-option-reason` 으로 둔다 | 수십 줄의 `n-option-row` 를 늘어놓기, 고를 수 없는 줄을 빼기 |
+| 조회 창에서 여럿 고르기 | 같은 조회 창의 표 하나에 묶음 둘. 고른 줄은 위 묶음에 모이고 검색해도 남는다. 아래 묶음에는 검색 결과 가운데 고르지 않은 줄이 보인다. 줄의 첫 칸은 체크 칸과 이름을 묶은 `label.n-checkbox` 다. 체크와 위 묶음은 늘 같다. 이미 들어 있어 고를 일이 없는 줄(호환, 기준)도 체크 없이 막고 상태 배지가 사정을 말한다. 체크는 위 묶음에 있다는 뜻이기 때문이다 | 검색으로 가려지는 줄의 체크만으로 고른 것을 들기, 고른 것을 따로 든 표를 하나 더 두기 |
+| 한 표의 줄을 묶음으로 가르기 | 묶음마다 `tbody` 를 따로 두고 맨 위에 묶음 머리 줄 `tr.n-table-group`(여러 열을 잇는 `th` 하나). 묶음에 딸린 동작은 그 칸 안의 `n-table-group-action` | 표를 둘로 나누기, 묶음 사이에 빈 줄 두기 |
 | 입력에 딸린 주석 | `n-hint`, 주의면 `n-hint-warn` | 판 크기의 알림 |
 | 값 칸 안의 길어질 수 있는 목록(관측 서버처럼 수가 정해지지 않은 것) | `details.n-disclosure`, 요약 줄에 개수, 펼친 몸통은 `n-disclosure-body` | 쉼표로 이어 쓴 글자, 판 크기의 `n-accordion` |
 | 폼 안에서 후보를 상세와 견주며 하나 고르기 | `n-miller` 2 열 + `n-miller-item-choice` | 셀렉트만 두고 상세를 따로 그리기 |
@@ -195,6 +199,8 @@
 화면 CSS 가 `td:nth-child(n)` 로 열 폭을 나눈 표는 640 이하 절에서 그 폭을 `width: auto` 로 푼다. 폭 규칙의 명시도(0,2,1)가 휴대폰 카드 칸 규칙보다 높아, 풀지 않으면 카드 안에서도 그 비율이 남아 값이 몇 글자 폭으로 꺾인다(2026-11-21, 서버 그룹 목록).
 
 표 안의 배지는 왼쪽 보정을 하지 않는다. 격자선이 칸 경계를 그리므로 배지는 자기 상자로 읽힌다.
+
+묶음 머리 줄(`n-table-group`)은 판 안 구획 머리(`n-section`)와 같은 꼴이다. 꺼진 면에 왼쪽 3px 파란 선, 굵은 13px 본문색 글자다. 흐린 줄(`n-lookup-row-disabled`)도 꺼진 면이라 바탕만으로는 두 줄이 갈리지 않는다. 앞 묶음의 마지막 줄은 아래 선이 없으므로 뒤 묶음의 머리 줄이 위 선을 갖는다. 640 이하에서는 카드가 되지 않고 한 줄 띠로 남는다.
 
 `n-table` 과 `n-tbl-list`(폼 안 인라인 편집, `table-list.css` 가 격자와 머리를 스스로 그린다)는 서로 배타적이다. 한 표에 둘을 같이 쓰지 않는다. 키-값 상세는 `n-detail-table` 이다. 셋의 고르기는 이 절 첫머리의 표가 정한다.
 
@@ -245,7 +251,7 @@ Miller 의 상태 태그(`n-miller-status-tag-on`, `-off`, `-warn`)는 같은 �
 
 ### 폼
 
-항목(`n-form-group`) 사이는 30px 이다. 항목 안의 쌓임(라벨 6px, 힌트 4px)보다 확실히 벌려야 힌트가 다음 라벨과 한 덩어리로 읽히지 않는다. 라벨(`n-label`)은 14px, 굵기 600, 본문색으로 항목의 닻이 된다. 폼 안 항목의 라벨은 `n-label strong`(15px)이다. 힌트(`n-hint`)는 13px 이고 딸린 입력의 폭을 따른다. 입력 위아래에 힌트를 겹쳐 붙이지 않는다. 주의를 끌어야 하는 힌트는 `n-hint-warn` 으로 색만 바꾼다.
+항목(`n-form-group`) 사이는 30px 이다. 항목 안의 쌓임(라벨 6px, 힌트 4px)보다 확실히 벌려야 힌트가 다음 라벨과 한 덩어리로 읽히지 않는다. 라벨(`n-label`)은 14px, 굵기 600, 본문색으로 항목의 닻이 된다. 폼 안 항목의 라벨은 `n-label strong`(15px)이다. 힌트(`n-hint`)는 13px 이고 딸린 입력의 폭을 따른다. 입력 위아래에 힌트를 겹쳐 붙이지 않는다. 주의를 끌어야 하는 힌트는 `n-hint-warn` 으로 색만 바꾼다. 고르면 사라지는 안내처럼 글자가 들어갔다 빠지는 힌트는 `n-hint-hidden` 으로 글자만 감추고 자리는 남긴다. 줄이 빠지면 아래 버튼이 올라가 누르려던 자리가 바뀐다.
 
 한 설정이 입력 여럿으로 이루어지면(시간대의 대륙과 도시, 그 아래 딸린 RTC 체크) 전부를 `n-form-group` 하나에 담는다. 나란한 칸은 `n-row n-row-tight` 안의 클래스 없는 `div` 로 세우고, 칸마다 `n-form-group` 을 달지 않는다. 칸에 단 `n-form-group` 의 30px 에 `n-row` 의 18px 가 더해지면 한 설정의 짝이 다른 설정보다 멀어진다. 서로 다른 설정을 나란히 둘 때(BIOS 와 BMC)는 칸마다 `n-form-group` 이다.
 
@@ -279,6 +285,10 @@ Miller 의 상태 태그(`n-miller-status-tag-on`, `-off`, `-warn`)는 같은 �
 
 확인 모달(`cm-*`)과 오류 모달(`gem-*`)의 판은 반지름 6px, 입력과 상태 줄은 4px 이다. 오버레이는 `position: fixed` 라 사이드바와 무관하게 뷰포트 전체를 덮는다. 자원 단위 확인은 서버가 내려주는 모달(`/ui/confirm-modal/{type}`)을, 페이지 단위 동작의 확인은 정적 generic 모달(`ConfirmModal.open()`)을 쓴다. 모달 문구는 7절을 따른다.
 
+후보가 많아질 수 있는 고르기 창은 판에 `cm-card-picker` 를 더하고 후보 목록을 `n-picker-body` 로 감싼다. 제목, 안내, 버튼은 늘 보이고 목록만 남는 높이 안에서 민다. `n-picker-body` 의 vh 높이만 쓰면 위 안내가 긴 창에서 판도 함께 밀려 스크롤이 두 겹이 된다(S25-5-3, 서버 40 대). 정의는 `css/confirm-modal.css` 에 있다.
+
+후보를 검색해서 고르는 창은 조회 창으로 만든다(S25-8). 목록 화면의 조회 띠와 같은 꼴이다. 검색칸에서 Enter 로 검색하고, 옆의 Search 가 조회 조건 창을 열고, 그 창의 [검색] 이 조건을 한 번에 적용한다. 적용은 화면 이동이 아니라 결과 영역(`data-picker-results`) 갈아끼우기다. 목록 상자에 `n-picker-body-lookup` 을 더하면 상자는 밀리지 않고 조회 표(`n-lookup-results`)만 남는 높이 안에서 민다. 동작은 `global/picker-search.js` 가, 여럿 고르기는 `global/picker-multi.js` 가 맡는다. 고르던 것이 클릭 한 번에 사라지지 않게 바깥의 어두운 자리로는 닫지 않고, Esc 는 조회 조건 창이 열려 있으면 그 창만 닫는다. 쓰는 곳은 세팅 정의서 고르기 창 둘, BIOS 자료 수집의 서버 고르기 창, BIOS 펌웨어 승인 창이다. 표 아래에 펼침이 있는 정의서 창만 제 높이 값(`n-picker-body-search`, `provisioning/server.css`)을 쓴다. 640 이하에서는 목록 상자가 밀지 않고 판 하나가 민다. 휴대폰에서는 위 안내가 길어 목록 상자에 남는 높이가 카드 한 장보다 낮기 때문이다(S25-8 승인 창, 360 x 740 에서 148px). 아래 줄(버튼 줄)은 판 바닥에 붙어 판을 어디까지 밀어도 닿는다.
+
 ### Miller
 
 `n-miller` 는 관리 자원 화면의 3열 선택 패널이다. 열 머리(`n-miller-col-header`)는 표 머리와 같은 `--n-thead` 면이고, 항목 위에 올리면 `--n-row-hover` 다. 세팅 정의서 작성 화면의 ISO 고르기가 2 열(목록 + 상세)로 같은 컴포넌트를 쓰고, 화면 CSS 는 폼 안이라는 자리의 치수만 덮는다. 1024 이하 거동은 4절을 따른다.
@@ -310,10 +320,11 @@ BIOS 설정 편집기(`bios-console`)는 펌웨어 화면을 흉내내던 옛 �
 | 사용 중단 권고 | 사용 중단 | `n-badge-yellow` | 사용 중단 권고: `n-btn-outline-warning`, 사용 중단 권고 해제는 `n-btn-outline` (조각 `fragments/ui/lifecycle-actions`) |
 | 휴지통 | 삭제 | `n-badge-gray` | 삭제: `n-btn-outline-danger`, 복구: `n-btn-outline-info` |
 | 영구 삭제 | - | - | 영구 삭제: `n-btn-danger` |
-| 주의 | 미설정, 불일치, 정의서 지정 | `n-badge-orange` | - |
+| 주의 | 미설정, 불일치, 대조 불가, 정의서 지정 | `n-badge-orange` | - |
 | 실패 | 실패 | `n-badge-red` | - |
 | 정보 | 등록, 현재 단계 | `n-badge-blue` | - |
-| 완료 | 완료, 연결 | `n-badge-teal` | - |
+| 고를 수 있는 후보(고르기 창) | 가능, 추가 가능 | `n-badge-green` | - |
+| 완료 | 완료, 연결, 호환 | `n-badge-teal` | - |
 
 문구는 7절을 따른다. 배지 문구와 버튼 문구는 다르다. 배지는 상태(활성), 버튼은 동작(활성화)이다.
 
@@ -441,6 +452,7 @@ OS 관리 화면의 업로드 진행 표시(`n-upload-*`)는 `management/os/os-p
 | `sort-selects :: selects(fields, query, sortDefault)` | 조회 띠의 정렬 항목 · 방향 셀렉트 둘 | 같음 |
 | `lookup-field :: field(name, label, lookupUrl, chips, disabledToggle)` | 조회 조건 창의 검색 선택기 줄 + 검색 팝업(칩 · 반복 파라미터) | 게스트 서버(보드 · 소속 그룹) |
 | `date-range-row :: row(label, query)` | 조회 조건 창의 기간 줄(날짜 둘 · 기본 범위 data-default · 빠른 기간 칩) | 세팅 정의서 · 서버 그룹 · 게스트 서버 |
+| `picker-filter :: band(q, ariaLabel, panelId, rows)` | 조회 창의 검색칸, Search 버튼, 조회 조건 창(조건 줄은 창이 넘김) | 세팅 정의서 고르기 창 둘, BIOS 자료 수집의 서버 고르기 창, BIOS 펌웨어 승인 창 |
 | `list-filter :: search(q, ariaLabel, rows)` | 조회 띠의 검색칸 · Search 버튼 · 토큰 자리 · 조회 조건 창(조건 줄은 화면이 넘김) | 목록 아홉 화면 |
 | `resource-filter :: bar(action, query, count, keep, resetUrl)` | 자원 관리 Miller 화면의 조회 띠(창 안 조건: 활성 · 사용 중단 · 삭제된 항목 / 결과 건수 · 초기화) | 자원 관리 여섯 화면 |
 | `provisioning/server-badges :: statusBadge(server)`, `contactBadge(server)` | 게스트 서버의 운영 상태 배지와 접촉 배지 | 게스트 서버 상세의 머리 띠와 개요 판. 같은 사실을 두 자리에 그리므로 조각 하나다 |
@@ -455,6 +467,6 @@ OS 관리 화면의 업로드 진행 표시(`n-upload-*`)는 `management/os/os-p
 
 `n-section` 은 `n-card-body` 의 직접 자식으로만 둔다. `n-row` 안에 중첩하거나 범용 제목으로 쓰지 않는다.
 
-`n-form-actions` 는 폼의 최종 동작 줄이다. 폼당 하나다. 판 안에 두면 위 구분선으로 본문과 갈리고, 판 뒤에 두면 선 없이 판 아래 여백만 둔다(5절 구분선). 폼 중간의 인라인 동작에는 `n-actions` 를 쓴다.
+`n-form-actions` 는 폼의 최종 동작 줄이다. 폼당 하나다. 판 안에 두면 위 구분선으로 본문과 갈리고, 판 뒤에 두면 선 없이 판 아래 여백만 둔다(5절 구분선). 폼 중간의 인라인 동작에는 `n-actions` 를 쓴다. 좁은 폭에서 버튼이 줄에 다 들지 않으면 줄을 바꿔 오른쪽에 모인 채 쌓인다. 오른쪽 맞춤 줄이 넘치면 앞 버튼이 화면 왼쪽 밖으로 나가는데, 페이지 가로 스크롤이 생기지 않아 넘침 점검에도 잡히지 않는다(S25-5-3).
 
 `n-page-header` 는 페이지 최상단의 제목과 동작 영역이다. 페이지당 하나, 메인 카드 앞에 둔다.

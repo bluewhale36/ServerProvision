@@ -1,5 +1,6 @@
 package com.example.serverprovision.execution.service;
 
+import com.example.serverprovision.execution.collection.service.BiosCollectionGuard;
 import com.example.serverprovision.execution.engine.osinstall.OsFamilyInstaller;
 import com.example.serverprovision.execution.engine.osinstall.OsFamilyNameProvider;
 import com.example.serverprovision.execution.engine.osinstall.OsInstallLedger;
@@ -49,7 +50,6 @@ import com.example.serverprovision.execution.exception.GuestServerNotFoundExcept
 import com.example.serverprovision.execution.repository.GuestServerDetailRepository;
 import com.example.serverprovision.execution.repository.GuestServerRepository;
 import com.example.serverprovision.execution.repository.HostNicBindingRepository;
-import com.example.serverprovision.execution.vo.StartNetworkBlock;
 import com.example.serverprovision.execution.repository.ProvisioningProgressRepository;
 import com.example.serverprovision.execution.repository.ProvisioningHistoryRepository;
 import com.example.serverprovision.execution.vo.HardwareSpec;
@@ -95,7 +95,6 @@ public class GuestServerQueryService {
     private final com.example.serverprovision.execution.repository.RaidVolumeRepository raidVolumeRepository;
     private final GuestServerDetailRepository detailRepository;
     private final HostNicBindingRepository nicRepository;
-    private final StartNetworkPolicy startNetworkPolicy;
     private final ProvisioningProgressRepository progressRepository;
     private final ProvisioningHistoryRepository provisioningHistoryRepository;
     private final FirmwareResolutionProvider firmwareResolutionProvider;   // E2-1-b — 조회 시 해석 1회
@@ -112,6 +111,7 @@ public class GuestServerQueryService {
     private final Clock clock;   // HF13 — 이 클래스의 모든 "지금" 은 이 시계 하나(그룹 눈금 · 잔여 분 · 접촉 판정)
     private final com.example.serverprovision.execution.engine.firmware.FlashProgressBoard flashProgressBoard;   // 굽기 진행률(2026-09-17)
     private final com.example.serverprovision.execution.engine.WorkerStallBoard workerStallBoard;
+    private final BiosCollectionGuard biosCollectionGuard;
 
     private static final DateTimeFormatter OBSERVATION_TIME = DateTimeFormatter.ofPattern("HH:mm:ss");
 
@@ -427,12 +427,7 @@ public class GuestServerQueryService {
                 progress.isManualFailable(server.getDecommissionedAt()),
                 retryPolicy.isRetryable(progress, steps),
                 retryPolicy.blockOf(progress, steps).orElse(null),
-                progress.isDisruptionBlocked(),
-                // U7 — 개시 409 가드와 같은 판정. 미개시일 때만 의미가 있어 그때만 계산한다.
-                progress.isStartableWith(server.getDecommissionedAt())
-                        ? startNetworkPolicy.blocksOf(detail == null ? null : detail.getBmcIp(), nics).stream()
-                                .map(StartNetworkBlock::message).toList()
-                        : List.of());
+                progress.isDisruptionBlocked());
 
         List<GuestServerDetailResponse.Step> stepResponses = steps.stream()
                 .map(s -> new GuestServerDetailResponse.Step(
@@ -454,7 +449,7 @@ public class GuestServerQueryService {
                 server.getSerialNumber(),
                 server.getSystemUUID(),
                 server.systemUUIDSuffix(),
-                server.powerControlBlockReason(progress),
+                powerBlockReasonOf(server, progress),
                 server.getMemo(),
                 deriveStatus(server, progress),                    // 도출
                 server.getDecommissionedAt(),
@@ -816,7 +811,7 @@ public class GuestServerQueryService {
     /**
      * 한 축의 진행 — 그 축의 마지막 원장 행이 곧 상태다(D-4, 저장된 진행 상태를 따로 두지 않는다).
      *
-     * <p>단 <b>phase 수준 사건</b>(복귀 시한 만료 · 신원 불일치 · BMC 도달 불가 · 전원 사건)의 행은 제외한다.
+     * <p>단 <b>phase 수준 사건</b>(복귀 시한 만료 · 신원 불일치 · BMC 도달 불가 · 전원 사건 · 자원 대기 시한 만료)의 행은 제외한다.
      * 그 기록은 "실패 지점 = 커서" 규약에 따라 커서 step 자리에 남을 뿐 그 축의 결과가 아니라서,
      * 함께 세면 이미 성공한 축이 실패로 뒤집혀 보인다(CP5 F-2).</p>
      */
@@ -1071,5 +1066,10 @@ public class GuestServerQueryService {
         } catch (RuntimeException e) {
             return null;
         }
+    }
+    /** 전원 조작을 막는 사유. 서버 자신의 사유가 먼저이고 그다음이 진행 중인 BIOS 자료 수집이다. */
+    private String powerBlockReasonOf(GuestServer server, ProvisioningProgress progress) {
+        String own = server.powerControlBlockReason(progress);
+        return own != null ? own : biosCollectionGuard.powerAndRecallBlockReason(server.getId()).orElse(null);
     }
 }

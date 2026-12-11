@@ -126,6 +126,25 @@ public final class IpxeScripts {
 
     /** 처리 중 예외의 안전 응답(PXE 한정 advice 전용) — JSON 이 iPXE 로 새는 것을 막는다. */
     public static String retryAfterError(String reentryUrl) {
-        return waitAndChain("server error. retrying...", reentryUrl);
+        return retryAfterError("server error. retrying...", reentryUrl);
+    }
+
+    /** 사유를 아는 오류의 재시도(S23-2-4). 사유는 {@link PxeRetryNotice} 가 ASCII 로 준다. */
+    public static String retryAfterError(String notice, String reentryUrl) {
+        return waitAndChain(notice, reentryUrl);
+    }
+
+    /** 이번 부팅에서 보드를 자동 등록했음을 알리는 문구(S23-2-4). 보드 이름은 등록 때 모델명 글자만 받았다. */
+    public static String boardAutoRegisteredNotice(String modelName) {
+        return "new board model " + modelName + " registered as unverified. SUPPORT APPROVAL IS REQUIRED BEFORE PROVISIONING.";
+    }
+
+    /** 어떤 스크립트든 첫 줄({@code #!ipxe}) 바로 뒤에 안내 한 줄을 끼운다. */
+    public static String withNotice(String script, String notice) {
+        int lineEnd = script.indexOf('\n');
+        if (!script.startsWith("#!ipxe") || lineEnd < 0) {
+            throw new IllegalArgumentException("iPXE 스크립트가 아닙니다.");
+        }
+        return script.substring(0, lineEnd + 1) + "echo [provision] " + notice + "\n" + script.substring(lineEnd + 1);
     }
 }

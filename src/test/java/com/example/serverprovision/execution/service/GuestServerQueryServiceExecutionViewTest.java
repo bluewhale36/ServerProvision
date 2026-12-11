@@ -4,6 +4,11 @@ import com.example.serverprovision.execution.dto.response.GuestServerDetailRespo
 import com.example.serverprovision.execution.dto.response.GuestServerSummaryResponse;
 import com.example.serverprovision.execution.engine.ProvisioningHistoryRecorder;
 import com.example.serverprovision.execution.engine.WorkerObservations;
+import com.example.serverprovision.execution.engine.firmware.AxisFlashState;
+import com.example.serverprovision.execution.engine.firmware.AxisResolution;
+import com.example.serverprovision.execution.engine.firmware.FirmwareAxisReason;
+import com.example.serverprovision.execution.engine.firmware.FirmwareResolution;
+import com.example.serverprovision.execution.engine.phase.ReadinessGrade;
 import com.example.serverprovision.execution.engine.firmware.FirmwareResolutionProvider;
 import com.example.serverprovision.execution.engine.raid.RaidConfigurationResolutionProvider;
 import com.example.serverprovision.execution.repository.RaidVolumeRepository;
@@ -82,7 +87,7 @@ class GuestServerQueryServiceExecutionViewTest {
         given(recorder.openRunning(any(), any(), any(), any())).willAnswer(inv -> ProvisioningHistory.openRunning(
                 inv.getArgument(0), inv.getArgument(1), inv.getArgument(2), inv.getArgument(3)));
         service = new GuestServerQueryService(guestServerRepository, raidConfigurationResolutionProvider,
-                raidVolumeRepository, detailRepository, nicRepository, org.mockito.Mockito.mock(com.example.serverprovision.execution.service.StartNetworkPolicy.class),
+                raidVolumeRepository, detailRepository, nicRepository,
                 progressRepository, historyRepository, firmwareResolutionProvider, holdTtlPolicy, retryPolicy,
                 new FlashTimeoutPolicy(new MockEnvironment()), settingLedger, observations, new ObjectMapper(),
                 org.mockito.Mockito.mock(com.example.serverprovision.execution.engine.osinstall.OsInstallingExecutor.class),   // 계열 설치기 없음 = 카드 없음
@@ -91,7 +96,8 @@ class GuestServerQueryServiceExecutionViewTest {
                 org.mockito.Mockito.mock(com.example.serverprovision.execution.engine.rhel.ossetting.OsSettingLedger.class),
                 java.time.Clock.systemDefaultZone(),
                 new com.example.serverprovision.execution.engine.firmware.FlashProgressBoard(),
-                stallBoard);
+                stallBoard,
+                org.mockito.Mockito.mock(com.example.serverprovision.execution.collection.service.BiosCollectionGuard.class));
         given(guestServerRepository.findById(server.getId())).willReturn(Optional.of(server));
         given(detailRepository.findByServerIdWithBoardModel(server.getId())).willReturn(Optional.empty());
         given(nicRepository.findAllByServerIdOrderByPrimary(server.getId())).willReturn(List.of());
@@ -309,6 +315,24 @@ class GuestServerQueryServiceExecutionViewTest {
                 ProvisioningHistory.holdTtlMeta("BIOS=MARKER_MISSING BMC=13.06.27", java.time.Duration.ofHours(48)), now);
 
         assertThat(detailWith(expired, List.of(ttlRow)).firmwareFlash().poweredOff()).isFalse();
+    }
+
+    @Test
+    @DisplayName("집행 줄 — 대기 시한 만료의 실패는 BIOS 굽기의 결과가 아니다. 두 줄 모두 대기로 남는다")
+    void holdTtlFailureIsNotAnAxisResult() {
+        ProvisioningProgress expired = progressAt(ProvisioningPhaseStep.BIOS_UPDATING, now.minusMinutes(2));
+        expired.holdForShortage(now.minusMinutes(1));
+        expired.markFailed(now);
+        ProvisioningHistory ttlRow = ProvisioningHistory.instant(server, ProvisioningPhaseStep.BIOS_UPDATING,
+                ProvisioningStatus.FAILED,
+                ProvisioningHistory.holdTtlMeta("BIOS=BIOS_SETTING_BLOCKED BMC=13.06.27", java.time.Duration.ofHours(48)), now);
+
+        GuestServerDetailResponse detail = detailWith(expired, List.of(ttlRow));
+
+        assertThat(detail.firmwareFlash().axes()).extracting(GuestServerDetailResponse.AxisFlash::state)
+                .containsExactly(AxisFlashState.PENDING, AxisFlashState.PENDING);
+        assertThat(detail.steps()).extracting(GuestServerDetailResponse.Step::note)
+                .containsExactly("자원 대기 시한(48시간)이 지나 실패했습니다. 자원을 되살린 뒤 재시도해야 합니다.");
     }
 
     @Test
@@ -670,5 +694,45 @@ class GuestServerQueryServiceExecutionViewTest {
 
         assertThat(detail.firmwareFlash().running()).isFalse();
         assertThat(detail.currentStageText()).isEqualTo("BIOS 재부팅 뒤 설정 값을 확인하는 중");
+    }
+
+    @Test
+    @DisplayName("착수한 뒤 건너뛸 수 없는 BIOS 를 구울 수 없게 된 실패 — BIOS 줄이 실패와 그 문장을 보이고, 전원을 끈 뒤라 꺼져 있다고 알린다")
+    void resolveBlockedFailureShowsSentenceAndPoweredOff() {
+        String sentence = "BIOS: BIOS 설정에 앞서 구울 BIOS 펌웨어를 쓸 수 없습니다. 펌웨어 파일을 찾을 수 없습니다.";
+        ProvisioningProgress failed = progressAt(ProvisioningPhaseStep.BIOS_UPDATING, now.minusMinutes(5));
+        failed.markFailed(now);
+        ProvisioningHistory powerOff = powerEvent(ProvisioningPhaseStep.BIOS_UPDATING, FlashLedger.POWER_OFF,
+                "전원 차단(ForceOff) — 굽는 동안 꺼진 채 유지됩니다", now.minusMinutes(1));
+        ProvisioningHistory blocked = ProvisioningHistory.instant(server, ProvisioningPhaseStep.BIOS_UPDATING,
+                ProvisioningStatus.FAILED, ProvisioningHistory.flashOutcomeMeta(FlashLedger.RESOLVE_BLOCKED, sentence), now);
+
+        GuestServerDetailResponse.FirmwareFlash flash = detailWith(failed, List.of(powerOff, blocked)).firmwareFlash();
+
+        assertThat(flash.poweredOff()).isTrue();
+        assertThat(flash.axes().get(0).state()).isEqualTo(AxisFlashState.FAILED);
+        assertThat(flash.axes().get(0).detail()).isEqualTo(sentence);
+        assertThat(flash.axes().get(1).state()).isEqualTo(AxisFlashState.PENDING);   // BMC 는 손대지 않았다
+    }
+
+    @Test
+    @DisplayName("갱신 계획 — BIOS 설정이 걸린 차단이면 BIOS 줄이 그 문장을 보이고, 대기 중이면 남은 시간을 함께 싣는다")
+    void firmwarePlanShowsBiosSettingBlockSentence() {
+        String sentence = "BIOS 세팅 템플릿(표준 BIOS)이 구울 BIOS 펌웨어(F47)를 기준이나 호환으로 두지 않습니다. 템플릿에 호환 펌웨어로 추가해야 합니다.";
+        given(firmwareResolutionProvider.resolveFor(server.getId())).willReturn(Optional.of(new FirmwareResolution(
+                AxisResolution.of(FirmwareAxisReason.BIOS_SETTING_BLOCKED, sentence),
+                AxisResolution.selected(2L, "13.06.27", "/firmware/bmc/image.ima_enc"))));
+        given(holdTtlPolicy.remainingMinutes(any(), any())).willReturn(2879L);
+        ProvisioningProgress holding = progressAt(ProvisioningPhaseStep.BIOS_UPDATING, now.minusMinutes(2));
+        holding.holdForShortage(now.minusMinutes(1));
+
+        GuestServerDetailResponse.FirmwarePlan plan = detailWith(holding, List.of()).firmwarePlan();
+
+        assertThat(plan.grade()).isEqualTo(ReadinessGrade.BLOCKED);
+        assertThat(plan.holding()).isTrue();
+        assertThat(plan.holdRemainingMinutes()).isEqualTo(2879L);
+        assertThat(plan.bios().selected()).isFalse();
+        assertThat(plan.bios().message()).isEqualTo("BIOS: " + sentence);
+        assertThat(plan.bmc().message()).isEqualTo("BMC 13.06.27 적용 예정");
     }
 }

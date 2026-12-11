@@ -49,13 +49,19 @@
 
 ## 새 메인보드 도입
 
-운영자는 메인보드 모델을 등록하고 BIOS, BMC 펌웨어를 올리지만, BIOS 설정 편집기와 BMC 팬 설정이 보드별 자료 파일과 설정 항목을 읽으므로 저장소와 application.properties 도 고쳐야 한다.
+처음 보는 모델의 서버가 PXE 로 부팅하면 그 보드가 미검증으로 자동 등록된다. 운영자는 BIOS, BMC 펌웨어를 등록하고 BIOS 펌웨어마다 BIOS 자료(속성 JSON, 메뉴 XML)를 올린 뒤 그 펌웨어를 승인한다. BMC 팬 설정은 보드별 자료 파일을 읽으므로 저장소를 고쳐야 한다.
 
 | 클래스와 설정 | 고칠 내용 | 확인할 테스트 | 생긴 단계 |
 |---|---|---|---|
-| `provisioning.bios.boards[n].key`, `.registry`, `.setup-data` (`BiosResourceProperties`) | 보드 항목 추가, `provisioning.bios.resource-base` 에 SetupData XML 배치. 레지스트리 JSON 은 채집본이 없을 때만 필요 | BiosSetupLoaderTest, BiosRegistryResolverTest | 미상 |
+| 메인보드 자동 등록(`BoardAutoRegistrar`) | 코드 수정 없음. 목록에 있는 제조사의 처음 보는 모델이 부팅하면 제조사 규약으로 정규화한 이름으로 미검증 보드가 생긴다. 같은 이름이 휴지통에 있으면 자동 등록하지 않으므로 휴지통에서 복구한다. 모델명에 영문, 숫자, 점, 밑줄, 하이픈 밖의 글자가 있으면 자동 등록하지 않는다 | BoardAutoRegistrarTest, GuestServerRegistrationServiceTest | S23-2-4 |
+| 메인보드 지원 상태(`board_model.support_status`) | 코드 수정 없음. 새 보드는 미검증으로 생기고, 승인된 BIOS 펌웨어가 하나 이상 있어야 최고 관리자가 셋째 칸 '지원 상태' 행에서 승인할 수 있다. 승인해야 일반 사용자가 개시할 수 있고, 그 전에는 최고 관리자만 검증 개시할 수 있다 | BoardSupportPolicyTest, ApprovedBiosPrerequisiteTest, ProvisioningStartBlocksTest | S23-2-3, S25-1 |
+| BIOS 펌웨어의 승인과 BIOS 자료(`board_bios.approval_status`, `bios_registry_snapshot`, `bios_setup_data_snapshot`) | 코드 수정 없음. 새 BIOS 버전이 나오면 관리자가 BIOS 파일 관리 화면에서 펌웨어를 등록하고 셋째 칸의 [자료 올리기] 로 그 펌웨어의 속성 JSON 과 메뉴 XML 을 올린다. 최고 관리자가 '승인 상태' 필드에서 승인해야 굽기 목표와 정의서의 선택지가 되고 BIOS 세팅 템플릿의 기준이나 호환으로 고를 수 있다. 승인한 뒤에는 버전과 자료를 바꿀 수 없고, 바꾸려면 승인을 취소한다. 자료는 BMC 에서 저절로 저장되지 않는다 | BoardBiosCatalogTest, BiosFirmwareApprovalPolicyTest, BiosMaterialCommandServiceTest, BiosRegistryResolverTest | S23-2-1, S25-1 |
+| BIOS 세팅 템플릿의 기준과 호환 펌웨어(`bios_setting_template.base_bios_id`, `bios_setting_template_compat`) | 코드 수정 없음. 새 BIOS 버전을 승인해도 이미 있는 템플릿은 그 버전을 모른다. 사용자가 템플릿 수정 화면의 '호환 펌웨어' 표에서 그 버전을 추가한다. 값이 맞지 않아 추가할 수 없으면 그 버전을 기준으로 템플릿을 복제한다. 새 버전이 그 메인보드의 굽기 목표가 되면, 추가하기 전에는 그 템플릿을 쓰는 정의서의 할당과 아직 개시하지 않은 서버의 개시가 막힌다. 이미 개시한 서버는 펌웨어 업데이트 단계에 들어설 때 자원 대기로 멈춘다. 새 버전을 승인하기 전에 호환으로 추가해 둔다. 템플릿이 기준이나 호환으로 쓰는 펌웨어는 영구 삭제할 수 없다 | BiosTemplateFirmwarePolicyTest, BiosTemplateCompatibilityQueryServiceTest, BiosPurgeGuardTest, BiosSettingApplicabilityTest, FirmwareResolutionProviderImplTest | S25-2, S25-3, S25-4 |
 | `bmc/fanprofile/<보드 모델명>.json` (`FanProfileResources`) | 보드의 Fan Profile JSON 추가. 없으면 팬 항목을 건너뛴다 | FanProfileResourcesTest | E3-2 |
-| `BiosAttributeType` | 새 레지스트리에 처음 보는 속성 타입이 있으면 상수 추가. 없으면 로드 실패 | BiosAttributeTypeTest | 미상 |
+| `BiosConditionalInjection` 의 `KNOWN` | 새 칩셋 세대의 보드에서 Power Performance Tuning 과 ENERGY_PERF_BIAS_CFG mode 의 속성 이름이 지금 목록(`BirchStream0064_PowerPerformanceTuning`, `EagleStream0088`)과 다르면 한 쌍을 더한다. 더하지 않으면 그 설정이 조절 설정과 상관없이 늘 고를 수 있는 줄로 보인다. 켜는 값과 강제값은 실제 BIOS 화면에서 확인한다 | BiosPageResponseTest, BiosMenuAssemblerTest | S25-7 |
+| `BiosDependencyCondition` | 새 속성 JSON 의 의존 규칙에 처음 보는 조건(`MapFromCondition`)이 있으면 그 규칙은 버려지고 대상 설정이 늘 보인다. 실제 BIOS 의 동작을 확인한 조건만 상수를 더하고 평가를 켠다. `NEQ` 는 읽기만 하고 평가하지 않는다(`docs/T3-checklist.md` 의 S25-7) | BiosRegistryParserDependencyTest | S25-7 |
+| `BiosPageFlags` | 새 메뉴 XML 의 `PageFlags` 에 0x0, 0x1 이 아닌 값이 있으면 그 비트의 뜻을 BMC 화면과 견주어 확인한다. 지금은 0x1(탭 줄에서 숨김)만 본다 | BiosPageFlagsTest | S25-7 |
+| `BiosAttributeType` | 새 속성 JSON 에 처음 보는 속성 타입이 있으면 상수 추가. 없으면 로드 실패 | BiosAttributeTypeTest | 미상 |
 | `Vendor.canonicalizeReportedModel` | iPXE 보고 모델명의 접미 규칙 확인, 다르면 정규식 수정 | VendorTest | U1 |
 | `provision.bmc.standard.bond.ifc` (`BmcStandardSettings`) | 확인 필요: 새 보드 BMC 의 본딩 인터페이스가 `eth1` 인지 확인, 다르면 보드별 키로 승격 | BmcStandardSettingsTest | E3-2 |
 
@@ -65,13 +71,13 @@
 
 | 클래스와 설정 | 고칠 내용 | 확인할 테스트 | 생긴 단계 |
 |---|---|---|---|
-| `Vendor` | 상수 추가(화면 이름, iPXE 제조사 문자열 `ipxeName`) | VendorTest | A2 |
+| `Vendor` | 상수 추가(화면 이름, iPXE 제조사 문자열 `ipxeName`). 아래 실행 경로를 모두 구현한 뒤에 더한다. 목록에 있는 제조사는 자동화된 것으로 본다(ASUS, FUJITSU 는 자동화 일정이 뒤라 S23-2-3 에서 뺐다). DB `board_model.vendor` 는 문자열이라 DDL 이 없다 | VendorTest | A2, S23-2-3 |
 | `Vendor.canonicalizeReportedModel` | 제조사의 모델명 보고 규칙이 있으면 상수별 재정의 | VendorTest | U1 |
 | `BiosFirmwareFilePolicyStrategy` | 제조사용 구현 클래스 추가. 없으면 BIOS 등록에서 `FirmwareFilePolicyMissingException` | BiosFirmwareFilePolicyTest, GigabyteFirmwareFilePolicyStrategyTest | R12-1 |
 | `BmcFirmwareFilePolicyStrategy` | 제조사용 구현 클래스 추가 | 없음 | R12-2 |
 | `RedfishSimpleUpdateProvider` 의 `OEM_VENDOR_NODE`, `OEM_SERIAL_FIELD` | 보드 시리얼이 실린 벤더 확장 경로 추가. 못 읽으면 신원 확인 실패로 굽지 않는다 | RedfishSimpleUpdateProviderTest | E2-2 |
 | `PcieMountEnricher.PCI_INFO_PATH`, `PcieSlotTagger` | BMC 인벤토리 경로와 필드(`hexBusNumber`, `hexDeviceNum`) 대응 추가. 없으면 장착 구분이 비어 있다 | PcieMountEnricherTest, PcieSlotTaggerTest | HF15-6 |
-| `BiosSetupLoader` | 확인 필요: 새 제조사 BIOS 자료가 AMI SetupData XML 형식인지 확인 | BiosSetupLoaderTest | 미상 |
+| `BiosSetupDataParser` | 확인 필요: 새 제조사 BIOS 자료가 AMI SetupData XML 형식인지 확인. 다르면 업로드 형식 검사에서 거절된다 | BiosSetupLoaderTest | 미상 |
 
 ## 새 BMC 제조사(AMI MegaRAC 이 아닌 BMC)
 

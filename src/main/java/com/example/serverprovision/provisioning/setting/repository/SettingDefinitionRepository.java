@@ -1,5 +1,6 @@
 package com.example.serverprovision.provisioning.setting.repository;
 
+import java.util.Collection;
 import com.example.serverprovision.provisioning.setting.entity.SettingDefinition;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
@@ -33,4 +34,9 @@ public interface SettingDefinitionRepository extends JpaRepository<SettingDefini
     /** BIOS 세팅 템플릿 사용중 판정(U2-2-3) — @ElementCollection 은 JPQL join 으로 질의한다. */
     @Query("select count(p) from SettingProcess p join p.templateRefs ref where ref = :templateId")
     long countProcessesReferencingTemplate(@Param("templateId") Long templateId);
+
+    /** 템플릿마다 그것을 고른 세팅 정의서 수(휴지통 제외). 결과의 한 행은 [템플릿 id, 정의서 수] 다. 쓰는 정의서가 없는 템플릿은 행이 없다. */
+    @Query("select ref, count(distinct d.id) from SettingDefinition d join d.processes p join p.templateRefs ref "
+            + "where d.isDeleted = false and ref in :templateIds group by ref")
+    List<Object[]> countDefinitionsReferencingTemplates(@Param("templateIds") Collection<Long> templateIds);
 }

@@ -7,6 +7,7 @@ import com.example.serverprovision.execution.entity.ProvisioningProgress;
 import com.example.serverprovision.execution.event.GuestServerChangedEvent;
 import com.example.serverprovision.execution.repository.ProvisioningProgressRepository;
 import com.example.serverprovision.execution.service.GuestServerRegistrationService;
+import com.example.serverprovision.execution.service.GuestRegistration;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -30,7 +31,8 @@ public class BootService {
     @Transactional
     public String boot(BootIPXEInfoRequest request, String reentryUrl) {
         java.time.LocalDateTime now = java.time.LocalDateTime.now();
-        GuestServer server = registrationService.initialRegistry(request);
+        GuestRegistration registration = registrationService.initialRegistry(request);
+        GuestServer server = registration.server();
         server.touchBoot(now);   // 부팅 · 접촉 관찰 로그(E1-2 DEC-32 · HF15-1) — dispatch 판정 입력 아님, 설정 판독의 복귀 증거
         ProvisioningProgress progress = provisioningProgressRepository.findByGuestServer_Id(server.getId())
                 .orElseThrow(() -> new IllegalStateException(
@@ -43,6 +45,8 @@ public class BootService {
         BootDispatch dispatch = bootScriptDispatcher.dispatch(server, progress, readiness, reentryUrl);
         // 착수 훅(E4-1-a-3 D-1) — 위임된 실행기만 받는다. 게스트가 보고할 수 없는 phase 는 "내준 사실" 이 착수 신호다.
         dispatch.delegated().ifPresent(executor -> executor.onBootScriptServed(server, progress, now));
-        return dispatch.script();
+        return registration.autoRegistered()
+                .map(board -> IpxeScripts.withNotice(dispatch.script(), IpxeScripts.boardAutoRegisteredNotice(board.getModelName())))
+                .orElse(dispatch.script());
     }
 }

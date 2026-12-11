@@ -78,12 +78,6 @@ public class RaidCardObservationProviderImpl implements RaidCardObservationProvi
      * 등록 직후(이름 미부여)라 그 폴백이 기본 경로였다.
      */
     static String labelOf(GuestServer guest) {
-        if (guest.getName() != null && !guest.getName().isBlank()) {
-            return guest.getName();
-        }
-        if (guest.getSerialNumber() != null && !guest.getSerialNumber().isBlank()) {
-            return guest.getSerialNumber();
-        }
-        return guest.systemUUIDSuffix();
+        return guest.displayLabel();
     }
 }

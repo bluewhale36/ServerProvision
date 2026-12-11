@@ -13,16 +13,9 @@
 -->
 <body>
 <th:block th:fragment="band">
-    <div class="n-filter-search n-picker-filter-search">
-        <input class="n-input" type="text" data-picker-q autocomplete="off" th:value="${pickerQuery.q}"
-               th:placeholder="#{common.list.search-placeholder}" aria-label="세팅 정의서 이름">
-        <button type="button" class="n-btn n-btn-primary n-btn-sm n-filter-open" popovertarget="definitionPickerFilter"
-                th:text="#{common.list.search-open}">Search</button>
-    </div>
-
-    <div id="definitionPickerFilter" class="n-filter-panel" popover="auto" data-picker-filter role="dialog"
-         th:aria-label="#{common.list.panel-label}">
-        <div class="n-filter-rows">
+    <!--/* 검색칸과 조건 창의 껍데기는 조회 창 공용 조각이 그린다(S25-8). 여기에는 정의서의 조건 줄만 있다 */-->
+    <th:block th:replace="~{fragments/ui/picker-filter :: band(${pickerQuery.q}, '세팅 정의서 이름', 'definitionPickerFilter', ~{::#definitionPickerFilterRows})}">
+        <div id="definitionPickerFilterRows" class="n-filter-rows">
             <div class="n-filter-row" data-filter-row>
                 <span class="n-filter-row-label">대상 보드</span>
                 <div class="n-filter-row-field n-filter-group" role="group" aria-label="대상 보드">
@@ -59,12 +52,7 @@
             </div>
             <div th:replace="~{fragments/ui/date-range-row :: row('등록 시각', ${pickerQuery})}"></div>
         </div>
-        <div class="n-filter-panel-actions">
-            <button type="button" class="n-btn n-btn-primary n-btn-sm" data-picker-search th:text="#{action.search}">검색</button>
-            <button type="button" class="n-btn n-btn-secondary n-btn-sm" popovertarget="definitionPickerFilter"
-                    popovertargetaction="hide" th:text="#{action.close}">닫기</button>
-        </div>
-    </div>
+    </th:block>
 </th:block>
 </body>
 </html>

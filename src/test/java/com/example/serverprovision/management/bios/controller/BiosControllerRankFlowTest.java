@@ -1,5 +1,6 @@
 package com.example.serverprovision.management.bios.controller;
 
+import org.springframework.security.test.context.support.WithMockUser;
 import com.example.serverprovision.management.bios.exception.BiosNotFoundException;
 import com.example.serverprovision.management.bios.service.BiosService;
 import com.example.serverprovision.management.board.exception.InvalidVersionRankRequestException;
@@ -28,15 +29,19 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * forging 404 가 실제로 실행되는 경로를 검증한다(new-exception.md 규율: 신설 예외 = 통합 시나리오 동반).
  */
 @WebMvcTest(controllers = BiosMetadataController.class)
+@WithMockUser(roles = "ADMIN")   // BIOS 펌웨어와 메인보드의 상태 변경은 관리자 이상이다(경로 가드)
 class BiosControllerRankFlowTest {
 
     @Autowired MockMvc mvc;
 
+    @MockitoBean com.example.serverprovision.management.bios.service.approval.BiosFirmwareApprovalQueryService approvalQueryService;
+    @MockitoBean com.example.serverprovision.provisioning.biossetting.service.BiosMaterialQueryService materialQueryService;
     @MockitoBean BiosService biosService;
     // R12 가 controller 에 주입한 확장자 검사 정책 — rank 흐름은 업로드를 다루지 않으므로 mock 으로 충분(PurgeFlowTest 관용구).
     @MockitoBean com.example.serverprovision.management.bios.service.BiosFirmwareFilePolicy biosFirmwareFilePolicy;
     @MockitoBean BoardModelMetadataService boardModelService;
     @MockitoBean JpaMetamodelMappingContext jpaMetamodelMappingContext;
+    @MockitoBean com.example.serverprovision.management.bios.spi.BiosFirmwareCollectionStatusProvider collectionStatusProvider;
 
     private static final String URL = "/management/bios/10/rank";
 

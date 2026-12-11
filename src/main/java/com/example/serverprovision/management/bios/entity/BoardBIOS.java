@@ -3,6 +3,10 @@ package com.example.serverprovision.management.bios.entity;
 import com.example.serverprovision.global.entity.LifecycleEntity;
 import com.example.serverprovision.global.marker.Markable;
 import com.example.serverprovision.global.marker.ResourceType;
+import com.example.serverprovision.management.bios.enums.BiosFirmwareApprovalBlock;
+import com.example.serverprovision.management.bios.enums.BiosFirmwareApprovalStatus;
+import com.example.serverprovision.management.bios.exception.ApprovedBiosLockedException;
+import com.example.serverprovision.management.bios.vo.BiosFirmwareApproval;
 import com.example.serverprovision.management.board.entity.BoardModel;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
@@ -13,6 +17,8 @@ import lombok.experimental.SuperBuilder;
 
 import java.nio.file.Path;
 import java.time.Instant;
+import java.time.LocalDateTime;
+import java.util.Optional;
 
 /**
  * 메인보드 모델에 귀속되는 BIOS "번들". 실제 파일들은 {@code treeRootPath} 가 가리키는 서버 디렉토리 하위에 전개된다.
@@ -128,6 +134,11 @@ public class BoardBIOS extends LifecycleEntity implements Markable {
 	@Column(name = "description", length = 1024)
 	private String description;
 
+	/** 승인 상태. 새로 등록한 펌웨어는 미검증으로 생긴다. */
+	@Embedded
+	@Builder.Default
+	private BiosFirmwareApproval approval = BiosFirmwareApproval.initial();
+
 	// ---- 도메인 메서드 (lifecycle 메서드는 LifecycleEntity 가 처리) -------
 
 	@Override
@@ -155,9 +166,40 @@ public class BoardBIOS extends LifecycleEntity implements Markable {
 	}
 
 	public void update(String name, String version, String description) {
+		if (isApproved() && !this.version.equals(version)) {
+			throw new ApprovedBiosLockedException();
+		}
 		this.name = name;
 		this.version = version;
 		this.description = description;
+	}
+
+	/** 승인한다. 전제 판정은 {@code BiosFirmwareApprovalPolicy} 가 먼저 하고 여기는 전이만 기록한다. */
+	public void approve(String actor, LocalDateTime at) {
+		this.approval = BiosFirmwareApproval.changedTo(BiosFirmwareApprovalStatus.APPROVED, actor, at);
+	}
+
+	public void revokeApproval(String actor, LocalDateTime at) {
+		this.approval = BiosFirmwareApproval.changedTo(BiosFirmwareApprovalStatus.UNVERIFIED, actor, at);
+	}
+
+	public boolean isApproved() {
+		return approval != null && approval.isApproved();
+	}
+
+	/** 굽기 목표와 정의서의 선택지가 될 수 있는가. 휴지통이 아니고 활성이고 승인된 펌웨어다. */
+	public boolean isUsable() {
+		return isUsableOnceApproved() && isApproved();
+	}
+
+	/** 승인만 되면 굽기 목표가 될 수 있는가. 승인 창이 승인 뒤의 굽기 목표를 미리 볼 때 쓴다. */
+	public boolean isUsableOnceApproved() {
+		return !isDeleted() && isEnabled();
+	}
+
+	/** 승인된 펌웨어는 버전과 자료를 바꿀 수 없다. 승인의 근거가 그 버전과 그 자료이기 때문이다. */
+	public Optional<String> lockBlock() {
+		return isApproved() ? Optional.of(BiosFirmwareApprovalBlock.LOCKED.message()) : Optional.empty();
 	}
 
 	/**

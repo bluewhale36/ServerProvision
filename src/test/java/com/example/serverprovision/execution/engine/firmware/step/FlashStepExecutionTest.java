@@ -67,7 +67,6 @@ class FlashStepExecutionTest {
 
     @Mock ProvisioningHistoryRecorder recorder;
     @Mock FirmwareUpdateProvider provider;
-    @Mock com.example.serverprovision.execution.engine.setting.BiosRegistryCapturePort registryPort;
     @Mock RedfishPowerService powerService;
     @Mock BmcAddressRediscovery rediscovery;
     @Mock FirmwareImageTokenRegistry tokenRegistry;
@@ -174,6 +173,84 @@ class FlashStepExecutionTest {
         verify(events, never()).publishEvent(any(Object.class));
         verify(recorder).recordInstant(any(), eq(ProvisioningPhaseStep.BIOS_UPDATING),
                 eq(ProvisioningStatus.SKIPPED), any(), any());
+    }
+
+    @Test
+    @DisplayName("굽기 — BIOS 설정이 걸린 차단은 건너뛰지 않고 그 줄을 실패로 닫는다(문장은 원장에 그대로 남는다)")
+    void flash_biosSettingBlockFailsInsteadOfSkipping() {
+        ProvisioningProgress progress = flashing(FirmwareAxis.BIOS);
+        String sentence = "BIOS 설정에 앞서 구울 BIOS 펌웨어를 쓸 수 없습니다. 정의서가 지정한 펌웨어가 승인되지 않았습니다.";
+
+        new FlashAxisStep(guard, ledger, events).execute(context(progress, List.of(), biosSettingBlocked(sentence)));
+
+        assertThat(progress.isFailed()).isTrue();
+        // 굽지 않는다는 것은 시작 기록을 열지 않고 굽기 요청도 넘기지 않는다는 뜻이다.
+        verify(recorder, never()).openRunning(any(), any(), any(), any());
+        verify(events, never()).publishEvent(any(Object.class));
+        verify(recorder, never()).recordInstant(any(), any(), eq(ProvisioningStatus.SKIPPED), any(), any());
+        verify(recorder).recordInstant(any(), eq(ProvisioningPhaseStep.BIOS_UPDATING),
+                eq(ProvisioningStatus.FAILED), any(), any());
+        assertThat(metaOf(ProvisioningStatus.FAILED)).contains(FlashLedger.RESOLVE_BLOCKED).contains("BIOS: " + sentence);
+    }
+
+    @Test
+    @DisplayName("굽기 — 문장에 큰따옴표가 든 템플릿 이름이 있어도 실패 행의 메타는 유효한 JSON 이다")
+    void flash_biosSettingBlockMetaSurvivesQuotedTemplateName() {
+        String sentence = "BIOS 세팅 템플릿(표준 \"BIOS\")이 구울 BIOS 펌웨어(F47)를 기준이나 호환으로 두지 않습니다. 템플릿에 호환 펌웨어로 추가해야 합니다.";
+
+        new FlashAxisStep(guard, ledger, events)
+                .execute(context(flashing(FirmwareAxis.BIOS), List.of(), biosSettingBlocked(sentence)));
+
+        ProvisioningHistory row = ProvisioningHistory.instant(server(), ProvisioningPhaseStep.BIOS_UPDATING,
+                ProvisioningStatus.FAILED, metaOf(ProvisioningStatus.FAILED), T);
+        assertThat(row.displayNote()).isEqualTo("BIOS: " + sentence);
+        assertThat(row.flashFailureReason()).isEqualTo(FlashLedger.RESOLVE_BLOCKED);
+    }
+
+    @Test
+    @DisplayName("굽기 — 종전의 차단 사유(서명 불일치)는 착수한 뒤에도 그 줄만 건너뛴다")
+    void flash_legacyBlockedReasonStillSkips() {
+        ProvisioningProgress progress = flashing(FirmwareAxis.BIOS);
+        FirmwareResolution resolution = new FirmwareResolution(
+                AxisResolution.of(FirmwareAxisReason.SIGNATURE_INVALID),
+                AxisResolution.selected(2L, "13.06.27", "/opt/fw/bmc.ima_enc"));
+
+        new FlashAxisStep(guard, ledger, events).execute(context(progress, List.of(), resolution));
+
+        assertThat(progress.isFailed()).isFalse();
+        verify(recorder).recordInstant(any(), eq(ProvisioningPhaseStep.BIOS_UPDATING),
+                eq(ProvisioningStatus.SKIPPED), any(), any());
+    }
+
+    @Test
+    @DisplayName("주기 — BIOS 설정이 걸린 차단으로 실패한 뒤에는 워커가 BMC 를 굽지 않는다")
+    void cycle_afterBiosSettingBlockFailure_flashesNothing() {
+        ProvisioningProgress progress = flashing(FirmwareAxis.BIOS);
+        FlashContext ctx = context(progress, List.of(), biosSettingBlocked("BIOS 설정에 앞서 구울 BIOS 펌웨어를 쓸 수 없습니다. 펌웨어 파일을 찾을 수 없습니다."));
+
+        runCycle(ctx);   // 5 행이 실패로 닫는다
+        runCycle(ctx);   // 실패한 서버는 실행 창 밖이다
+
+        assertThat(progress.isFailed()).isTrue();
+        // 굽지 않는다는 것은 시작 기록을 열지 않고 굽기 요청도 넘기지 않는다는 뜻이다.
+        verify(recorder, never()).openRunning(any(), any(), any(), any());
+        verify(events, never()).publishEvent(any(Object.class));
+    }
+
+    @Test
+    @DisplayName("굽기 — 자원 대기 시한 만료로 실패했다가 재시도한 서버는 BIOS 부터 굽는다(시한 만료 행은 BIOS 굽기의 결과가 아니다)")
+    void flash_afterHoldTtlRetry_flashesBiosFirst() {
+        ProvisioningHistory expired = ProvisioningHistory.instant(server(), ProvisioningPhaseStep.BIOS_UPDATING,
+                ProvisioningStatus.FAILED,
+                ProvisioningHistory.holdTtlMeta("BIOS=BIOS_SETTING_BLOCKED BMC=13.06.27", java.time.Duration.ofHours(48)),
+                T.minusMinutes(5));
+        FlashContext ctx = context(flashing(FirmwareAxis.BIOS), List.of(expired), ready());
+
+        assertThat(ctx.nextUntouchedAxis()).contains(FirmwareAxis.BIOS);
+        new FlashAxisStep(guard, ledger, events).execute(ctx);
+
+        // 굽기 요청을 넘긴 것이 한 번이고 그것이 BIOS 다. BMC 는 넘기지 않았다.
+        assertThat(recordedStart().axis()).isEqualTo(FirmwareAxis.BIOS);
     }
 
     @Test
@@ -397,7 +474,7 @@ class FlashStepExecutionTest {
         given(provider.readVersion(any(), eq(FirmwareAxis.BMC))).willReturn(Optional.of("13.06.27"));
         ProvisioningProgress progress = flashing(FirmwareAxis.BMC);
 
-        new VerifyFlashStep(guard, cursorAdvancer, ledger, registryPort)
+        new VerifyFlashStep(guard, cursorAdvancer, ledger)
                 .execute(context(progress, closedWithTargets(), ready()));
 
         verify(cursorAdvancer).advanceOrComplete(eq(progress), any(), any());
@@ -409,7 +486,7 @@ class FlashStepExecutionTest {
         given(provider.readVersion(any(), eq(FirmwareAxis.BIOS))).willReturn(Optional.of("F27"));
         ProvisioningProgress progress = flashing(FirmwareAxis.BMC);
 
-        new VerifyFlashStep(guard, cursorAdvancer, ledger, registryPort)
+        new VerifyFlashStep(guard, cursorAdvancer, ledger)
                 .execute(context(progress, closedWithTargets(), ready()));
 
         verify(cursorAdvancer, never()).advanceOrComplete(any(), any(), any());
@@ -422,7 +499,7 @@ class FlashStepExecutionTest {
     void verify_identityMismatchReadsNothing() {
         given(provider.verifyIdentity(any(), any())).willReturn(BmcIdentity.MISMATCHED);
 
-        new VerifyFlashStep(guard, cursorAdvancer, ledger, registryPort)
+        new VerifyFlashStep(guard, cursorAdvancer, ledger)
                 .execute(context(flashing(FirmwareAxis.BMC), closedWithTargets(), ready()));
 
         verify(provider, never()).readVersion(any(), any());
@@ -489,7 +566,7 @@ class FlashStepExecutionTest {
                 new BeginFlashStep(guard, powerService, ledger),
                 new FlashAxisStep(guard, ledger, events),
                 new PowerOnStep(guard, powerService, timeoutPolicy, ledger),
-                new VerifyFlashStep(guard, cursorAdvancer, ledger, registryPort)))
+                new VerifyFlashStep(guard, cursorAdvancer, ledger)))
                 .firstMatching(ctx).ifPresent(step -> step.execute(ctx));
     }
 
@@ -540,6 +617,13 @@ class FlashStepExecutionTest {
                 AxisResolution.selected(2L, "13.06.27", "/opt/fw/bmc/image.ima_enc"));
     }
 
+    /** BIOS 설정이 뒤따르는 할당에서 BIOS 를 구울 수 없다. BMC 는 구울 수 있다. */
+    private static FirmwareResolution biosSettingBlocked(String sentence) {
+        return new FirmwareResolution(
+                AxisResolution.of(FirmwareAxisReason.BIOS_SETTING_BLOCKED, sentence),
+                AxisResolution.selected(2L, "13.06.27", "/opt/fw/bmc/image.ima_enc"));
+    }
+
     private static ProvisioningHistory openFlashRow(FirmwareAxis axis) {
         return ProvisioningHistory.openRunning(server(), axis.getStep(), T,
                 ProvisioningHistory.flashTargetMeta("F29", 1L, "/redfish/v1/TaskService/Tasks/2"));
@@ -557,35 +641,6 @@ class FlashStepExecutionTest {
         return ProvisioningHistory.instant(server(), axis.getStep(), ProvisioningStatus.SUCCEEDED,
                 ProvisioningHistory.flashTargetMeta(target, 1L, "/redfish/v1/TaskService/Tasks/2"),
                 T.plusMinutes(1));
-    }
-
-    // ---- E3-3 — 반영 확인 직후 레지스트리 적립 ------------------------------------
-
-    @Test
-    @DisplayName("확인 — BIOS 축을 구운 게스트는 반영 확인 뒤 그 버전의 레지스트리를 적립한다(대조 없음)")
-    void verify_capturesRegistryAfterBiosFlash() {
-        given(provider.readVersion(any(), eq(FirmwareAxis.BIOS))).willReturn(Optional.of("F29"));
-        given(provider.readVersion(any(), eq(FirmwareAxis.BMC))).willReturn(Optional.of("13.06.27"));
-
-        new VerifyFlashStep(guard, cursorAdvancer, ledger, registryPort)
-                .execute(context(flashing(FirmwareAxis.BMC), closedWithTargets(), ready()));
-
-        verify(registryPort).captureIfAbsent(any(), any());
-    }
-
-    @Test
-    @DisplayName("확인 — 신원 불일치 · 반영 불일치에서는 적립하지 않는다(남의 장비 · 미확정 버전을 정본으로 두지 않는다)")
-    void verify_noCaptureOnMismatch() {
-        given(provider.verifyIdentity(any(), any())).willReturn(BmcIdentity.MISMATCHED);
-        new VerifyFlashStep(guard, cursorAdvancer, ledger, registryPort)
-                .execute(context(flashing(FirmwareAxis.BMC), closedWithTargets(), ready()));
-
-        given(provider.verifyIdentity(any(), any())).willReturn(BmcIdentity.MATCHED);
-        given(provider.readVersion(any(), eq(FirmwareAxis.BIOS))).willReturn(Optional.of("F27"));
-        new VerifyFlashStep(guard, cursorAdvancer, ledger, registryPort)
-                .execute(context(flashing(FirmwareAxis.BMC), closedWithTargets(), ready()));
-
-        verify(registryPort, never()).captureIfAbsent(any(), any());
     }
 
     // ---- 전원 투입 · 재시도 기점 -------------------------------------------------

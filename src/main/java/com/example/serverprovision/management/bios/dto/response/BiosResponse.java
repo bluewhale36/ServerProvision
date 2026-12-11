@@ -28,7 +28,14 @@ public record BiosResponse(
 		// 서버 가드와 동일한 LifecycleEntity.blocksChildXxx() 결과를 캡처 (UI ↔ 서버 드리프트 0).
 		boolean parentBlocksEnable,
 		boolean parentBlocksRestore,
-		boolean parentBlocksUndeprecate
+		boolean parentBlocksUndeprecate,
+		// 굽기 목표가 될 수 있는가(휴지통 아님, 활성, 승인). 순위를 바꾼 화면은 이 값만 읽어 '최신' 표시를 옮긴다.
+		boolean usable,
+		// 영구 삭제를 막는 사유. 서버 가드(BiosPurgeGuard)와 같은 문장이고, 막지 않거나 휴지통에 없는 펌웨어는 null 이다.
+		String purgeBlockReason
 ) {
 
+	public boolean purgeBlocked() {
+		return purgeBlockReason != null;
+	}
 }

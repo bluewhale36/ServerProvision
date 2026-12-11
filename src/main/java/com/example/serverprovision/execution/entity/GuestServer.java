@@ -125,6 +125,17 @@ public class GuestServer extends BaseTimeEntity {
         return raw.substring(raw.lastIndexOf('-') + 1);
     }
 
+    /** 관리 화면이 이 서버를 가리킬 때 쓰는 표기. 이름, 사내 시리얼, systemUUID 의 끝 묶음 순으로 있는 것을 고른다. */
+    public String displayLabel() {
+        if (name != null && !name.isBlank()) {
+            return name;
+        }
+        if (serialNumber != null && !serialNumber.isBlank()) {
+            return serialNumber;
+        }
+        return systemUUIDSuffix();
+    }
+
     /**
      * 서버 회수 — 회수 시각 기록. 이미 회수된 경우 최초 시각을 보존한다(멱등).
      */

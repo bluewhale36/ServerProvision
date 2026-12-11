@@ -1,9 +1,10 @@
 package com.example.serverprovision.provisioning.assignment.service;
 
+import com.example.serverprovision.execution.engine.firmware.AxisResolution;
+import com.example.serverprovision.execution.engine.firmware.FirmwareAxisReason;
 import com.example.serverprovision.execution.engine.firmware.FirmwareResolution;
 import com.example.serverprovision.execution.engine.firmware.FirmwareResolutionProvider;
 import com.example.serverprovision.execution.repository.GuestServerDetailRepository;
-import com.example.serverprovision.provisioning.assignment.entity.AssignedProcessSnapshot;
 import com.example.serverprovision.provisioning.assignment.entity.SettingAssignmentSnapshot;
 import com.example.serverprovision.provisioning.assignment.repository.SettingAssignmentSnapshotRepository;
 import com.example.serverprovision.provisioning.setting.dto.request.BasicUpdateRequest;
@@ -30,28 +31,35 @@ public class FirmwareResolutionProviderImpl implements FirmwareResolutionProvide
     private final SettingAssignmentSnapshotRepository assignmentRepository;
     private final GuestServerDetailRepository guestServerDetailRepository;
     private final FirmwareResolver firmwareResolver;
+    private final BiosSettingApplicability biosSettingApplicability;
 
     @Override
     @Transactional(readOnly = true)
     public Optional<FirmwareResolution> resolveFor(UUID guestServerId) {
-        Optional<BasicUpdateRequest> firmware = assignmentRepository
-                .findByGuestServer_IdAndSupersededAtIsNull(guestServerId)
-                .flatMap(FirmwareResolutionProviderImpl::firmwareStepOf);
+        Optional<SettingAssignmentSnapshot> assignment = assignmentRepository
+                .findByGuestServer_IdAndSupersededAtIsNull(guestServerId);
+        Optional<BasicUpdateRequest> firmware = assignment
+                .flatMap(snapshot -> snapshot.processRequestOf(BasicUpdateRequest.class));
         if (firmware.isEmpty()) {
             return Optional.empty();   // 할당이 없거나 정의서에 펌웨어 갱신 단계가 없다 — 판정 대상 아님
         }
         // 보드 모델은 상세 1:1 행이 든다. 상세가 없는 것은 등록 트랜잭션의 1:1 불변 위반이라
         // 판정을 지어내지 않고 "해당 없음" 으로 물러선다(그 데이터 손상은 다른 경로가 드러낸다).
         return guestServerDetailRepository.findByServerIdWithBoardModel(guestServerId)
-                .map(detail -> firmwareResolver.resolve(firmware.get(), detail.getBoardModel().getId()));
+                .map(detail -> detail.getBoardModel().getId())
+                .map(boardModelId -> withBiosSetting(assignment.get(), boardModelId,
+                        firmwareResolver.resolve(firmware.get(), boardModelId)));
     }
 
-    private static Optional<BasicUpdateRequest> firmwareStepOf(SettingAssignmentSnapshot snapshot) {
-        return snapshot.getProcesses().stream()
-                .map(AssignedProcessSnapshot::getPayload)
-                .map(payload -> payload.request())
-                .filter(BasicUpdateRequest.class::isInstance)
-                .map(BasicUpdateRequest.class::cast)
-                .findFirst();
+    /**
+     * BIOS 설정이 뒤따르는 할당이면 BIOS 굽기를 건너뛸 수 없다. 구울 수 없거나 템플릿이 그 펌웨어와 맞지 않으면
+     * BIOS 쪽 결과를 차단으로 바꾼다. 진입 게이트, 굽기 워커, 화면의 계획이 모두 이 결과를 읽으므로 같은 답을 본다.
+     */
+    private FirmwareResolution withBiosSetting(SettingAssignmentSnapshot assignment, Long boardModelId,
+                                               FirmwareResolution resolved) {
+        return biosSettingApplicability.flashBlockReason(assignment, boardModelId, resolved.bios())
+                .map(sentence -> new FirmwareResolution(
+                        AxisResolution.of(FirmwareAxisReason.BIOS_SETTING_BLOCKED, sentence), resolved.bmc()))
+                .orElse(resolved);
     }
 }

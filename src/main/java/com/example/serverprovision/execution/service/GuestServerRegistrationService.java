@@ -19,7 +19,6 @@ import com.example.serverprovision.execution.vo.IpAddressVO;
 import com.example.serverprovision.execution.vo.MacAddressVO;
 import com.example.serverprovision.management.board.entity.BoardModel;
 import com.example.serverprovision.management.board.enums.Vendor;
-import com.example.serverprovision.management.board.exception.BoardModelNotFoundException;
 import com.example.serverprovision.management.board.repository.BoardModelRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -51,9 +50,10 @@ public class GuestServerRegistrationService {
     private final ProvisioningHistoryRecorder provisioningHistoryRecorder;
 
     private final BoardModelRepository boardModelRepository;
+    private final BoardAutoRegistrar boardAutoRegistrar;
 
     @Transactional
-    public GuestServer initialRegistry(BootIPXEInfoRequest req) {
+    public GuestRegistration initialRegistry(BootIPXEInfoRequest req) {
         // 형식 검증 — null/blank 면 UUID.fromString 이 NPE 를 내므로 사전 가드. 형식 오류는 IllegalArgumentException → 400.
         String systemUuidStr = req.systemUUID();
         if (systemUuidStr == null || systemUuidStr.isBlank()) {
@@ -70,7 +70,7 @@ public class GuestServerRegistrationService {
             existing.get().issueTokenIfAbsent();
             bindBootNic(existing.get(), req);   // HF15-3 — 다른 포트 · 재임대 IP 를 바인딩에 반영
             log.info("이미 등록된 서버 재부팅 — 등록 생략 : systemUUID={}", systemUUID);
-            return existing.get();
+            return GuestRegistration.of(existing.get());
         }
         if (guestServerRepository.existsBySystemUUID(systemUUID)) {
             log.info("회수 후 재시도 — 회수 이력이 있는 systemUUID 의 새 부팅, 신규 등록으로 진행 : systemUUID={}",
@@ -78,7 +78,8 @@ public class GuestServerRegistrationService {
         }
 
         Vendor vendor = Vendor.findByIpxeName(req.vendor());
-        BoardModel boardModel = resolveBoardModel(vendor, req.boardModel());
+        ResolvedBoard resolved = resolveBoardModel(vendor, req.boardModel());
+        BoardModel boardModel = resolved.board();
 
         GuestServer server = guestServerRepository.save(
                 GuestServer.builder()
@@ -130,7 +131,7 @@ public class GuestServerRegistrationService {
 
         log.info("신규 서버 등록 완료 : systemUUID={}, vendor={}, boardModel={}, mac={}",
                 systemUUID, vendor, boardModel.getModelName(), req.macAddress());
-        return server;
+        return new GuestRegistration(server, resolved.autoRegistered() ? boardModel : null);
     }
 
     /**
@@ -169,34 +170,30 @@ public class GuestServerRegistrationService {
                 server.getId(), mac.value(), ip == null ? null : ip.value());
     }
 
+    private record ResolvedBoard(BoardModel board, boolean autoRegistered) {
+    }
+
     /**
-     * iPXE 가 보고한 (vendor, product) 로 카탈로그 보드 모델을 결정한다 — 항상 <b>exact 매칭</b>이라 결과는 0 또는 1건
-     * (contains/fuzzy 의 다중 매칭·자동화 붕괴 회피).
-     * <ol>
-     *   <li>보고 원본 그대로 exact — 카탈로그가 보고값과 동일하게 등록돼 있으면 우선(정규화 과잉 제거 방지).</li>
-     *   <li>miss 면 제조사 규약으로 정규화({@link Vendor#canonicalizeReportedModel})한 값으로 exact 재시도
-     *       (예: Gigabyte {@code MS03-CE0-000} → {@code MS03-CE0}). 정규화값이 원본과 같으면 재시도 생략.</li>
-     *   <li>둘 다 miss → {@link BoardModelNotFoundException} (보고 원본 문자열 동봉 — 미관측 제조사 규약의 진단 단서).</li>
-     * </ol>
+     * iPXE 가 보고한 (vendor, product) 로 카탈로그 보드 모델을 결정한다. 항상 exact 매칭이라 결과는 0 또는 1 건이다.
+     * 보고 원본, 제조사 규약으로 정규화한 값({@link Vendor#canonicalizeReportedModel}) 순서로 찾고,
+     * 둘 다 없으면 {@link BoardAutoRegistrar} 가 미검증 보드로 만든다(S23-2-4).
      */
-    private BoardModel resolveBoardModel(Vendor vendor, String reportedModel) {
-        Optional<BoardModel> rawMatch =
-                boardModelRepository.findByVendorAndModelNameAndIsDeletedFalse(vendor, reportedModel);
-        if (rawMatch.isPresent()) {
-            return rawMatch.get();
-        }
-
+    private ResolvedBoard resolveBoardModel(Vendor vendor, String reportedModel) {
         String canonical = vendor.canonicalizeReportedModel(reportedModel);
-        if (canonical != null && !canonical.equals(reportedModel)) {
-            Optional<BoardModel> canonicalMatch =
-                    boardModelRepository.findByVendorAndModelNameAndIsDeletedFalse(vendor, canonical);
-            if (canonicalMatch.isPresent()) {
-                log.info("보드 모델 정규화 매칭 : reported={}, canonical={}, vendor={}", reportedModel, canonical, vendor);
-                return canonicalMatch.get();
-            }
-        }
+        return boardModelRepository.findByVendorAndModelNameAndIsDeletedFalse(vendor, reportedModel)
+                .or(() -> findCanonical(vendor, reportedModel, canonical))
+                .map(found -> new ResolvedBoard(found, false))
+                .orElseGet(() -> new ResolvedBoard(boardAutoRegistrar.register(vendor, reportedModel, canonical), true));
+    }
 
-        throw new BoardModelNotFoundException(vendor, reportedModel);
+    private Optional<BoardModel> findCanonical(Vendor vendor, String reportedModel, String canonical) {
+        if (canonical == null || canonical.equals(reportedModel)) {
+            return Optional.empty();
+        }
+        Optional<BoardModel> match = boardModelRepository.findByVendorAndModelNameAndIsDeletedFalse(vendor, canonical);
+        match.ifPresent(board -> log.info("보드 모델 정규화 매칭 : reported={}, canonical={}, vendor={}",
+                reportedModel, canonical, vendor));
+        return match;
     }
 
     // 시간 정렬 가능한 UUID v7 — PK 클러스터링 이점. generateUuid 의 session 인자는 미사용이라 null 안전.

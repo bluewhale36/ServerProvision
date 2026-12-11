@@ -1,6 +1,6 @@
 package com.example.serverprovision.provisioning.assignment.service;
 
-import com.example.serverprovision.provisioning.biossetting.service.BiosTemplateStaleInspector;
+import com.example.serverprovision.execution.collection.service.BiosCollectionGuard;
 import com.example.serverprovision.execution.dto.response.GuestServerSummaryResponse;
 import com.example.serverprovision.execution.engine.raid.RaidInventory;
 import com.example.serverprovision.execution.entity.GuestServer;
@@ -55,7 +55,8 @@ public class AssignmentQueryService {
     private final GuestServerRepository guestServerRepository;
     private final GuestServerDetailRepository guestServerDetailRepository;
     private final BoardModelRepository boardModelRepository;
-    private final BiosTemplateStaleInspector staleInspector;
+    private final BiosSettingApplicability biosSettingApplicability;
+    private final BiosCollectionGuard biosCollectionGuard;
     private final RaidCardRequirementReader raidCardReader;
 
     /**
@@ -88,7 +89,7 @@ public class AssignmentQueryService {
         }).toList();
 
         // 폼 자체를 닫을 사유는 엔티티가 답한다 — 화면과 서버 가드가 같은 문자열을 쓰게 하는 유일한 방법이다.
-        return new AssignmentFormResponse(server.assignBlockReason(), options);
+        return new AssignmentFormResponse(serverBlockReasonOf(server), options);
     }
 
     /**
@@ -226,8 +227,23 @@ public class AssignmentQueryService {
                                                 SettingSummaryResponse summary,
                                                 Map<Long, RequiredRaidCard> requiredCards, RaidInventory inventory) {
         return new AssignmentEligibility(server, detail, requiredBoardOf(summary),
-                staleInspector.reasonFor(summary.id(), detail != null ? detail.getBoardModel().getId() : null),
-                requiredCards.get(summary.id()), inventory);
+                biosSettingApplicability.assignBlockReason(summary.id(),
+                        detail != null ? detail.getBoardModel().getId() : null).orElse(null),
+                requiredCards.get(summary.id()), inventory)
+                .withBiosCollectionBlock(biosCollectionGuard.assignAndStartBlockReason(server.getId()).orElse(null));
+    }
+
+    /** 재할당을 막는 사유. 할당 자신의 사유가 먼저이고 그다음이 BIOS 자료 수집이다. */
+    private String reassignBlockReasonOf(SettingAssignmentSnapshot assignment, UUID guestServerId) {
+        String own = assignment.reassignBlockReason();
+        return own != null ? own
+                : biosCollectionGuard.assignAndStartBlockReason(guestServerId).orElse(null);
+    }
+
+    /** 서버 자신의 상태 때문에 할당 폼을 열 수 없는 사유. 회수가 먼저이고 그다음이 BIOS 자료 수집이다. */
+    private String serverBlockReasonOf(GuestServer server) {
+        String own = server.assignBlockReason();
+        return own != null ? own : biosCollectionGuard.assignAndStartBlockReason(server.getId()).orElse(null);
     }
 
     /** 요약이 싣고 온 요구 보드를 값 객체로 되돌린다 — 요구하지 않으면 null. */
@@ -248,7 +264,7 @@ public class AssignmentQueryService {
                         true,
                         assignment.getSourceDefinitionRef().getDefinitionName(),
                         assignment.state(),
-                        assignment.reassignBlockReason(),   // 뷰 disabled + tooltip 판정 SSOT(서버 가드와 동일 소스)
+                        reassignBlockReasonOf(assignment, guestId),   // 뷰 disabled + tooltip 판정 SSOT(서버 가드와 동일 소스)
                         snapshotHardwareMismatch(assignment),
                         orderedPlan(assignment.getOwnedPhases())))
                 .orElseGet(AssignmentPlanResponse::unassigned);

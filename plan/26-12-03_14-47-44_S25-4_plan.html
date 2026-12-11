@@ -1,0 +1,965 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>S25-4 : BIOS 설정의 굽기 직전 판정</title>
+<style>
+  :root {
+    --bg:#f6f8fa; --card:#fff; --text:#1f2328; --text-muted:#57606a;
+    --border:#d0d7de; --border-soft:#eaecef;
+    --blue:#0075de; --blue-bg:#e6f0ff; --orange:#dd5b00; --orange-bg:rgba(221,91,0,0.10);
+    --yellow:#C29343; --yellow-bg:#FAF3DD; --green:#1aae39; --green-bg:rgba(26,174,57,0.10);
+    --red:#bf2626; --red-bg:rgba(191,38,38,0.10); --purple:#6f4cdd; --purple-bg:rgba(111,76,221,0.10);
+    --code-kw:#cf222e; --code-str:#0a3069; --code-com:#6e7781; --code-ann:#8250df; --code-type:#953800; --code-key:#0550ae;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  }
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif;
+    margin:0; background:var(--bg); color:var(--text); line-height:1.65; font-size:14px; }
+
+  /* 헤더 (top sticky) */
+  header.page-header { background:linear-gradient(180deg,var(--card) 0%,var(--bg) 100%);
+    border-bottom:1px solid var(--border); padding:18px 24px; position:sticky; top:0; z-index:100; }
+  header h1 { margin:0 0 6px; font-size:20px; font-weight:700; letter-spacing:-0.2px; }
+  .meta { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--text-muted); }
+  .meta strong { color:var(--text); font-weight:600; }
+  .meta a { color:var(--blue); }
+
+  /* 2단 레이아웃 + ToC */
+  .layout { display:grid; grid-template-columns:220px 1fr; gap:24px; max-width:1680px; margin:0 auto; padding:24px; }
+  main { min-width:0; }
+  nav.toc { position:sticky; top:108px; align-self:start; background:var(--card); border:1px solid var(--border); border-radius:8px; padding:14px 16px; font-size:12px; max-height:calc(100vh - 130px); overflow-y:auto; }
+  nav.toc strong { display:block; margin-bottom:6px; font-size:11px; text-transform:uppercase; color:var(--text-muted); letter-spacing:0.5px; }
+  nav.toc ol { list-style:none; padding:0; margin:0 0 12px; }
+  nav.toc li { padding:3px 0; }
+  nav.toc a { color:var(--text-muted); text-decoration:none; display:block; padding:3px 6px; border-radius:4px; }
+  nav.toc a:hover { background:var(--bg); color:var(--blue); }
+  nav.toc a.preview { color:var(--orange); font-weight:600; }
+  nav.toc .toc-actions { display:flex; gap:6px; flex-wrap:wrap; }
+  nav.toc button { border:1px solid var(--border); background:var(--card); padding:4px 8px; font-size:11px; border-radius:4px; cursor:pointer; flex:1; }
+
+  /* 검색 */
+  .filter-box { width:100%; padding:9px 12px; font-size:13px; border:1px solid var(--border); border-radius:6px; margin-bottom:14px; background:var(--card); }
+  .filter-box:focus { outline:2px solid var(--blue); outline-offset:-1px; border-color:var(--blue); }
+
+  /* 접이식 섹션 */
+  details.section { background:var(--card); border:1px solid var(--border); border-radius:8px; margin-bottom:14px; overflow:hidden; }
+  details.section > summary { cursor:pointer; padding:14px 18px; font-size:15px; font-weight:600; list-style:none; user-select:none; display:flex; align-items:center; gap:10px; }
+  details.section > summary::-webkit-details-marker { display:none; }
+  details.section > summary::before { content:'›'; color:var(--text-muted); font-size:18px; transition:transform 0.15s; display:inline-block; width:14px; }
+  details.section[open] > summary::before { transform:rotate(90deg); color:var(--blue); }
+  details.section .body { padding:0 18px 18px; border-top:1px solid var(--border-soft); padding-top:14px; }
+  details.section.preview > summary { background:linear-gradient(90deg,var(--orange-bg) 0%,transparent 60%); }
+
+  /* 타이포, 표, 코드 */
+  h4 { margin:16px 0 6px; font-size:13.5px; color:var(--blue); }
+  h4:first-child { margin-top:0; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; font-size:13px; }
+  .table-scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  th,td { border-bottom:1px solid var(--border-soft); padding:7px 9px; text-align:left; vertical-align:middle; word-break:keep-all; overflow-wrap:break-word; min-width:10em; }
+  th:first-child, td:first-child { min-width:7em; }
+  th { background:var(--bg); font-weight:600; font-size:12px; color:var(--text-muted); }
+  tr:last-child td { border-bottom:none; }
+  code { background:var(--bg); padding:1px 5px; border-radius:3px; font-size:0.92em; font-family:var(--mono); }
+  pre { background:var(--bg); padding:12px 14px; border-radius:6px; overflow-x:auto; font-size:12px; font-family:var(--mono); line-height:1.5; }
+  pre code { background:none; padding:0; }
+  .tok-kw{color:var(--code-kw);font-weight:600;} .tok-str{color:var(--code-str);} .tok-com{color:var(--code-com);font-style:italic;} .tok-ann{color:var(--code-ann);} .tok-type{color:var(--code-type);} .tok-key{color:var(--code-key);}
+  ul,ol { padding-left:22px; } li { padding:2px 0; }
+  #s8 dl { margin:8px 0; }
+  #s8 dt { font-weight:600; margin-top:12px; }
+  #s8 dd { margin:2px 0 0 18px; }
+
+  /* chip */
+  .chip { display:inline-block; white-space:nowrap; padding:1px 7px; border-radius:9px; font-size:11px; font-weight:600; letter-spacing:0.3px; }
+  .chip.cp1{background:var(--blue-bg);color:var(--blue);}  .chip.cp2{background:var(--green-bg);color:var(--green);}
+  .chip.cp3{background:var(--yellow-bg);color:var(--yellow);} .chip.cp4{background:var(--orange-bg);color:var(--orange);}
+  .chip.cp5{background:var(--red-bg);color:var(--red);} .chip.cp6{background:var(--purple-bg);color:var(--purple);}
+  .chip.cp7{background:var(--bg);color:var(--text-muted);}
+  .chip.new,.chip.add{background:var(--green-bg);color:var(--green);} .chip.mod{background:var(--yellow-bg);color:var(--yellow);} .chip.fact{background:var(--green-bg);color:var(--green);} .chip.guess{background:var(--yellow-bg);color:var(--yellow);}
+  .chip.move{background:var(--blue-bg);color:var(--blue);} .chip.del{background:var(--red-bg);color:var(--red);}
+  .chip.keep{background:var(--bg);color:var(--text-muted);} .chip.force{background:var(--red-bg);color:var(--red);}
+  .chip.opt{background:var(--blue-bg);color:var(--blue);}
+
+  /* callout */
+  .callout { border-left:3px solid var(--blue); background:var(--blue-bg); padding:10px 14px; border-radius:0 6px 6px 0; margin:10px 0; font-size:13px; }
+  .callout.warn { border-color:var(--yellow); background:var(--yellow-bg); }
+  .callout.success { border-color:var(--green); background:var(--green-bg); }
+  .callout.danger { border-color:var(--red); background:var(--red-bg); }
+
+  /* 진행 체크리스트 */
+  ul.check-list { list-style:none; padding:0; }
+  ul.check-list li { padding:4px 0; }
+  ul.check-list label { cursor:pointer; display:inline-flex; align-items:flex-start; gap:8px; }
+  ul.check-list input[type="checkbox"] { margin-top:4px; cursor:pointer; }
+  ul.check-list label.done span { color:var(--text-muted); text-decoration:line-through; }
+  .hidden { display:none !important; }
+
+  /* 카드 그리드 */
+  .card-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; margin:12px 0; }
+  .card { background:var(--card); border:1px solid var(--border-soft); border-radius:6px; padding:14px; min-width:0; }
+  .card h4 { margin:0 0 8px; font-size:14px; font-family:var(--mono); }
+
+  /* 🎬 인터랙티브 미리보기 */
+  .ux-wrap { border:1px solid var(--border); border-radius:8px; background:var(--bg); padding:16px; margin:12px 0; }
+  .ux-toolbar { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px; align-items:center; }
+  .ux-toolbar .group-label { font-size:11px; color:var(--text-muted); margin-right:4px; min-width:118px; }
+  .ux-toolbar .seg { padding:5px 12px; font-size:12px; font-weight:600; border:1px solid var(--border); background:var(--card); border-radius:6px; cursor:pointer; }
+  .ux-toolbar .seg:hover { background:var(--blue-bg); }
+  .ux-toolbar .seg.active { background:var(--blue); color:var(--card); border-color:var(--blue); }
+  .ux-row { display:flex; align-items:center; flex-wrap:wrap; gap:10px; padding:9px 12px; background:var(--card); border:1px solid var(--border-soft); border-radius:6px; margin-bottom:6px; font-size:13px; }
+  .ux-row.muted { opacity:0.6; }
+  .ux-row .label { flex:1; min-width:0; }
+  .ux-row .badge { font-size:10px; padding:2px 7px; border-radius:8px; font-weight:600; white-space:nowrap; }
+  .ux-row .badge.on { background:var(--green-bg); color:var(--green); } .ux-row .badge.off { background:var(--bg); color:var(--text-muted); }
+  .ux-row .badge.dep { background:var(--yellow-bg); color:var(--yellow); } .ux-row .badge.del { background:var(--red-bg); color:var(--red); }
+  .n-demo-btn { padding:4px 11px; font-size:12px; border:1px solid var(--blue); color:var(--blue); background:var(--card); border-radius:5px; cursor:pointer; font-weight:600; }
+  .n-demo-btn:hover:not(:disabled) { background:var(--blue-bg); }
+  .n-demo-btn:disabled { opacity:1; cursor:not-allowed; background:var(--border-soft); border-color:transparent; color:var(--text-muted); }
+  .tip { position:relative; display:inline-block; }
+  .tip[data-tip]:hover::after { content:attr(data-tip); position:absolute; bottom:calc(100% + 7px); left:50%; transform:translateX(-50%);
+    background:var(--text); color:var(--card); font-size:11px; line-height:1.4; padding:7px 10px; border-radius:6px; width:240px; z-index:5; }
+  .tip[data-tip]:hover::before { content:''; position:absolute; bottom:calc(100% + 1px); left:50%; transform:translateX(-50%); border:6px solid transparent; border-top-color:var(--text); z-index:5; }
+  .ux-message { padding:10px 12px; border-radius:6px; font-size:12.5px; min-height:20px; border:1px solid var(--border-soft); background:var(--card); margin-top:10px; }
+
+  /* 데모 세 판 배치 (카탈로그 객체 .card-grid, .card, .ux-row 를 id 로 좁혀 쓴다) */
+  #demo-controls label { display:inline-flex; align-items:center; gap:4px; font-size:12px; margin-right:6px; }
+  #demo-controls select { font-size:12px; }
+  #demo-controls [data-fw] { white-space:nowrap; margin-right:8px; }
+  #demo-controls small, #demo-panels small { color:var(--text-muted); font-size:11.5px; }
+  #demo-panels { grid-template-columns:repeat(3,minmax(0,1fr)); align-items:start; word-break:keep-all; overflow-wrap:break-word; }
+  #demo-panels h4 { font-family:inherit; }
+  #demo-panels .ux-row { font-size:12.5px; }
+  #demo-panels .callout { font-size:12px; margin:6px 0; }
+  #demo-panels ul, #demo-panels ol { margin:4px 0 8px; font-size:12.5px; }
+  #demo-panels [data-role="row"] { font-size:12.5px; margin:2px 0 8px; }
+  #demo-panels [data-role="ledger"] small { display:block; color:var(--text-muted); }
+
+  /* 반응형 (명세 3장, 데스크톱 무변경) */
+  html { -webkit-text-size-adjust:100%; -moz-text-size-adjust:100%; text-size-adjust:100%; }
+  @media (max-width:1024px){
+    .layout { grid-template-columns:1fr; gap:16px; padding:16px; }
+    header.page-header { position:static; }
+    nav.toc { position:static; max-height:none; top:auto; }
+    code { overflow-wrap:break-word; }
+    #demo-panels { grid-template-columns:1fr; }
+  }
+  @media (max-width:600px){
+    body { font-size:13.5px; line-height:1.6; }
+    header.page-header { padding:14px 16px; }
+    header h1 { font-size:17px; line-height:1.35; }
+    .meta { gap:6px 12px; font-size:11px; }
+    .layout { padding:12px; gap:12px; }
+    details.section > summary { padding:12px 14px; font-size:14px; }
+    pre { font-size:11.5px; }
+    .ux-toolbar .group-label { min-width:0; width:100%; margin:0 0 2px; }
+    table { display:block; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    th, td { padding:9px 13px; }
+    th:first-child, td:first-child { white-space:nowrap; }
+    th:not(:first-child), td:not(:first-child) { min-width:15em; }
+    table code { font-size:11px; padding:1px 4px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="page-header">
+  <h1>S25-4 : BIOS 설정의 굽기 직전 판정</h1>
+  <div class="meta">
+    <span><strong>단계</strong> S25-4</span>
+    <span><strong>상위</strong> S25 BIOS FW 승인과 템플릿 호환</span>
+    <span><strong>작성</strong> 2026-12-03 14:47 KST</span>
+    <span><strong>브랜치</strong> <code>feat/S25_bios-fw-approval</code>(캠페인 브랜치를 이어 쓴다)</span>
+    <span><strong>Notion</strong> <a href="https://app.notion.com/p/42bef0e868f981a0b8b1c236cf039e5d">S25-4 단계 페이지</a></span>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc">
+    <strong>목차</strong>
+    <ol id="toc-list">
+      <li><a href="#s1">§1 현재 상태</a></li>
+      <li><a href="#s2">§2 요구사항 + 비목표</a></li>
+      <li><a href="#s2-preview" class="preview">🎬 미리보기 (라이브 데모)</a></li>
+      <li><a href="#s3">§3 URL / 데이터 흐름</a></li>
+      <li><a href="#s4">§4 도메인 모델 (SSOT)</a></li>
+      <li><a href="#s5">§5 12단계 + CP</a></li>
+      <li><a href="#s6">§6 통합 테스트</a></li>
+      <li><a href="#s7">§7 예외 계층</a></li>
+      <li><a href="#s8">§8 부산물 / 주의 / 결정</a></li>
+      <li><a href="#s9">§9 Verification</a></li>
+      <li><a href="#s10">§10 Critical Files</a></li>
+      <li><a href="#s11">§11 다음 마일스톤</a></li>
+    </ol>
+    <div class="toc-actions">
+      <button id="btn-expand">전부 펴기</button>
+      <button id="btn-collapse">전부 접기</button>
+    </div>
+  </nav>
+
+  <main>
+    <input type="text" class="filter-box" placeholder="섹션, 단어 검색" id="filter">
+
+    <!-- §1 현재 상태 -->
+    <details class="section" id="s1" open>
+      <summary>§1. 현재 상태 (진단)</summary>
+      <div class="body">
+        <div class="callout"><b>이 단계가 하는 일</b> : 개시한 서버가 '펌웨어 업데이트' 단계에 들어설 때, 그 할당의 BIOS 설정을 구울 BIOS FW 위에 적용할 수 있는지를 다시 본다. 구울 수 없거나 템플릿이 그 FW 를 기준이나 호환으로 두지 않으면 굽기를 시작하지 않고 자원 대기로 둔다. 전원을 끈 뒤에 그렇게 되면 BIOS 를 건너뛰지 않고 실패로 끝낸다.</div>
+
+        <h4>용어</h4>
+        <ul>
+          <li><b>구울 BIOS FW</b> 는 할당에 복사된 '펌웨어 업데이트' 단계가 그 서버의 메인보드에서 고르는 BIOS FW 다. '최신 버전' 이면 승인되고 활성인 FW 가운데 순위 1 위, 직접 지정이면 그 FW 다. 저장하지 않고 볼 때마다 다시 고른다.</li>
+          <li><b>착수</b>는 굽기 워커가 전원을 끄고 첫 줄(BIOS)의 굽기를 준비하는 순간이다. 그 전을 착수 전, 그 뒤를 착수 뒤라 한다.</li>
+        </ul>
+
+        <h4>결정에 쓰인 사실</h4>
+        <ol>
+          <li>굽기 해석은 한 곳(<code>FirmwareResolutionProviderImpl.resolveFor</code>)에서 나오고 읽는 자리가 넷이다(표 2). 진입 게이트, 굽기 워커, 서버 상세의 계획 줄, 게스트 콘솔의 요약이다.</li>
+          <li>해석은 BIOS 와 BMC 두 줄이다. 한 줄이라도 '차단' 이면 단계 전체가 차단이고, '건너뜀' 은 그 줄만 포기하고 진행한다. BIOS FW 를 쓸 수 없는 사유 다섯(후보 없음, 지정 FW 삭제, 비활성, 미승인, 파일 없음)은 '건너뜀' 이다.</li>
+          <li>진입 게이트(<code>PhaseEntryGate</code>)는 게스트가 30 초마다 치는 <code>/api/pxe/v1/boot</code> 에서 돈다. 차단이면 서버를 자원 대기로 넣고, 풀리면 대기를 푼다. 대기가 48 시간(<code>provision.execution.hold-ttl</code>)을 넘으면 실패로 바꾸고, 그 실패는 재시도할 수 있다.</li>
+          <li>굽기 워커는 10 초마다 행을 위에서부터 보아 처음 맞는 하나를 한다. 3 행이 착수 전의 차단과 대기 중인 서버를 받아 아무것도 하지 않고, 4 행이 전원을 끄며 착수하고, 5 행이 BIOS, BMC 순으로 하나씩 굽는다. 5 행은 선택되지 않은 줄을 '건너뜀' 으로 적고 지나간다. 차단 사유여도 같다.</li>
+          <li>3 행이 대기 중인 서버를 받게 만든 것은 HF39(PR #139)다. HF39 가 없으면 대기 중인 서버의 줄을 5 행이 건너뛰고 다음 줄을 전원을 끄지 않은 채 굽는다. 이 브랜치에는 아직 HF39 가 없다.</li>
+          <li>S25-3 의 판정(<code>BiosSettingApplicability</code>)은 할당과 개시에서만 돈다. 개시 판정은 개시하지 않은 할당에만 돈다. 개시한 뒤에는 재할당할 수 없다(<code>reassignBlockReason</code>).</li>
+          <li>펌웨어 step 에서 난 실패는 재시도가 막힌다(<code>RetryPolicy</code>). 대기 시한 만료와 복귀 시한 만료만 예외다. 실패도 대기도 아닌 채 커서가 펌웨어 step 에 있으면 전원 제어, 수동 실패 전환, 회수가 막힌다(<code>isDisruptionBlocked</code>).</li>
+          <li>원장의 <code>status_meta</code> 열은 JSON 이어야 한다(<code>json_valid</code> CHECK). 굽기 결과 행의 문장은 문자열을 이어 붙여 넣고 이스케이프하지 않는다(<code>ProvisioningHistory.flashOutcomeMeta</code>). 지금까지는 고정 문장만 들어갔다.</li>
+        </ol>
+
+        <h4>표 1. 개시한 뒤 생기는 일과 결과</h4>
+        <p>'지금' 은 S25-3 까지 들어간 상태다. 모두 'BIOS 설정' 이 있는 할당의 경우다.</p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>개시한 뒤 생긴 일</th><th>지금</th><th>이 단계 뒤</th><th>근거</th></tr></thead>
+          <tbody>
+            <tr><td>구울 FW 를 쓸 수 없게 됨(삭제, 비활성, 승인 취소, 파일 없음)</td><td>BIOS 굽기를 건너뛰고 BIOS 설정으로 감</td><td>굽기를 시작하지 않고 대기</td><td><span class="chip fact">실측</span> <code>FirmwareResolution.grade</code>, <code>FlashAxisStep</code> 의 건너뜀</td></tr>
+            <tr><td>새 FW 승인이나 순위 변경으로 구울 FW 가 바뀌고 템플릿이 그 FW 를 두지 않음</td><td>그 FW 를 굽고 BIOS 설정으로 감</td><td>대기</td><td><span class="chip fact">실측</span> <code>FirmwareResolver</code> 가 매번 순위 1 위를 고름</td></tr>
+            <tr><td>템플릿의 호환에서 구울 FW 를 뺌</td><td>굽고 감</td><td>대기</td><td><span class="chip fact">실측</span> 개시 판정은 미개시 할당에만</td></tr>
+            <tr><td>구울 FW 의 자료가 바뀌어 복사해 둔 값과 맞지 않음</td><td>굽고 감</td><td>대기</td><td><span class="chip fact">실측</span> 개시 판정은 미개시 할당에만</td></tr>
+            <tr><td>전원을 끈 뒤 BIOS 굽기 요청 전에 위 일이 생김</td><td>건너뛰거나 굽고 감</td><td>BIOS 줄을 실패로 닫음</td><td><span class="chip fact">실측</span> 5 행의 코드. 틈은 워커 주기 10 초와 신원 확인 대기</td></tr>
+            <tr><td>'BIOS 설정' 이 없는 할당에서 구울 FW 를 쓸 수 없게 됨</td><td>BIOS 굽기를 건너뜀</td><td>그대로</td><td><span class="chip fact">실측</span> <code>FlashAxisStep</code> 의 건너뜀. 이 단계가 바꾸지 않는다</td></tr>
+          </tbody>
+        </table></div>
+        <p>지금은 어느 경우든 BIOS 설정 직전의 대조(<code>BiosRegistryCheckPort</code>)가 서버에 실제로 든 BIOS 의 허용값으로 한 번 더 본다. 그 대조는 값만 보고 템플릿의 선언은 보지 않으며, BMC 에서 자료를 받지 못하면 대조 없이 값을 보낸다.</p>
+      </div>
+    </details>
+
+    <!-- §2 요구사항 + 비목표 -->
+    <details class="section" id="s2" open>
+      <summary>§2. 요구사항 (확정) + 비목표</summary>
+      <div class="body">
+        <ul>
+          <li><b>R1.</b> 굽기 해석이 BIOS 설정을 안다. 할당에 그 메인보드 몫으로 복사해 둔 BIOS 설정 값이 있으면, BIOS 줄은 ① 구울 수 있고 ② 지금의 템플릿이 그 FW 를 기준이나 호환으로 두고 ③ 복사해 둔 값이 그 FW 의 자료에 맞을 때만 통과한다. 아니면 '차단' 이고 사유 문장을 함께 든다.</li>
+          <li><b>R2.</b> 진입: 그 차단은 종전 게이트가 받아 자원 대기로 넣는다. 사유는 서버 상세의 계획 줄이 말한다. 자원을 고치면 다음 폴링에서 풀리고, 48 시간을 넘으면 실패하며 재시도할 수 있다.</li>
+          <li><b>R3.</b> 착수 전: 굽기 워커는 그 차단을 보면 전원을 끄지 않는다(종전 3 행).</li>
+          <li><b>R4.</b> 착수 뒤: BIOS 줄이 그 사유로 막히면 건너뛰지 않고 실패로 닫는다. BMC 는 굽지 않는다. 재시도는 종전 정책대로 막힌다.</li>
+          <li><b>R5.</b> 개시 전 서버의 계획 줄도 같은 판정을 보인다. 문장은 개시 버튼의 사유와 같다.</li>
+          <li><b>R6.</b> 굽기 결과 행에 적는 문장은 JSON 문자열로 안전하게 적는다. 템플릿 이름에 큰따옴표나 역슬래시가 있어도 행이 적힌다.</li>
+          <li><b>R7.</b> 판정은 예외를 내지 않는다. 구울 FW 의 자료를 읽을 수 없으면 그것이 사유다.</li>
+          <li><b>R8.</b> '펌웨어 업데이트' 단계를 마친 서버의 상세에는 계획 줄을 그리지 않는다.</li>
+        </ul>
+        <div class="callout warn"><b>비 목표</b> :
+          <ul>
+            <li>수집 프로비저닝, FW 승인 화면의 영향 표시와 일괄 추가(S25-5 안).</li>
+            <li>BIOS 설정 직전의 대조(그대로 둔다. 마지막 안전망이다).</li>
+            <li>BMC 줄의 판정과 'BIOS 설정' 이 없는 할당의 굽기.</li>
+            <li>착수 뒤 종전 차단 사유(무결성 표식 없음, 서명 불일치)의 동작. 지금처럼 그 줄만 건너뛴다.</li>
+            <li>굽기 시작 행에 펌웨어 이름을 적는 자리(<code>flashTargetMeta</code>)의 이스케이프(Q31).</li>
+          </ul>
+        </div>
+      </div>
+    </details>
+
+    <!-- 🎬 미리보기 -->
+    <details class="section preview" id="s2-preview" open>
+      <summary>🎬 미리보기 (라이브 데모)</summary>
+      <div class="body">
+        <p>서버 한 대가 개시 전부터 굽기까지 가는 길을 버튼으로 한 걸음씩 밟는다. 위쪽 조작 줄에서 자원 상태를 바꾸고, [게스트 폴링] 과 [워커 주기] 를 눌러 게이트와 워커를 한 번씩 돌린다. 판정 함수는 하나이고 순서는 서버와 같다(표 3 의 순서). 예시의 메인보드는 MS73-HB1, 템플릿 이름은 '표준 BIOS' 다. [프로비저닝 개시] 는 실제 화면처럼 판 2 에 있다.</p>
+
+        <div class="ux-wrap">
+          <div class="ux-toolbar" id="demo-scenarios">
+            <span class="group-label">원클릭 시나리오</span>
+            <button class="n-demo-btn" data-scenario="1">1 정상</button>
+            <button class="n-demo-btn" data-scenario="2">2 새 FW 가 최신이 됨</button>
+            <button class="n-demo-btn" data-scenario="3">3 호환 추가로 풀림</button>
+            <button class="n-demo-btn" data-scenario="4">4 FW 파일이 사라짐</button>
+            <button class="n-demo-btn" data-scenario="5">5 대기 시한 만료</button>
+            <button class="n-demo-btn" data-scenario="6">6 전원을 끈 뒤 승인 취소</button>
+            <button class="n-demo-btn" data-scenario="7">7 BIOS 설정 없음</button>
+          </div>
+          <div class="ux-toolbar">
+            <span class="group-label">비교</span>
+            <button class="seg" data-mode="now">지금(S25-3 까지)</button>
+            <button class="seg" data-mode="after">이 단계 뒤</button>
+          </div>
+          <div id="demo-controls">
+            <div class="ux-toolbar">
+              <span class="group-label">FW 목록(MS73-HB1, 순위 순)</span>
+              <span data-fw="F47"><b>F47</b> <label><input type="checkbox" data-key="ok:F47">승인</label><label><input type="checkbox" data-key="file:F47">파일 있음</label></span>
+              <span data-fw="F46"><b>F46</b> <label><input type="checkbox" data-key="ok:F46">승인</label><label><input type="checkbox" data-key="file:F46">파일 있음</label></span>
+              <span data-fw="F44"><b>F44</b> <label><input type="checkbox" data-key="ok:F44">승인</label><label><input type="checkbox" data-key="file:F44">파일 있음</label></span>
+            </div>
+            <div class="ux-toolbar">
+              <span class="group-label">할당</span>
+              <label>BIOS 선택 <select data-key="pick"><option value="latest">최신 버전</option><option value="F46">F46 지정</option></select></label>
+              <label><input type="checkbox" data-key="setting">BIOS 설정 있음</label>
+              <small>펌웨어 업데이트 있음</small>
+            </div>
+            <div class="ux-toolbar">
+              <span class="group-label">템플릿 '표준 BIOS'</span>
+              <small>기준 F46</small>
+              <label><input type="checkbox" data-key="compat:F47">호환 F47</label>
+              <label><input type="checkbox" data-key="compat:F44">호환 F44</label>
+              <label><input type="checkbox" data-key="mismatch:F47">복사해 둔 값이 F47 과 맞지 않음</label>
+            </div>
+            <div class="ux-toolbar">
+              <span class="group-label">걸음</span>
+              <button class="n-demo-btn" data-action="poll">게스트 폴링</button>
+              <button class="n-demo-btn" data-action="worker">워커 주기</button>
+              <span class="tip" data-role="ttl-tip"><button class="n-demo-btn" data-action="ttl">대기 48 시간 경과</button></span>
+              <button class="n-demo-btn" data-action="reset">처음으로</button>
+            </div>
+          </div>
+          <div class="ux-message" data-role="message">시나리오 버튼을 누르거나, 조작 줄을 바꾸고 걸음 버튼을 누른다.</div>
+          <div class="card-grid" id="demo-panels">
+            <div class="card" id="demo-resolve">
+              <h4>판 1 굽기 해석</h4>
+              <div class="ux-row"><strong>BIOS</strong><span class="label" data-role="bios-line"></span><span class="badge" data-role="bios-badge"></span></div>
+              <div class="ux-row"><strong>BMC</strong><span class="label">선택</span><span class="badge on">선택</span></div>
+              <div class="ux-row"><strong>단계 등급</strong><span class="label"></span><span class="badge" data-role="grade"></span></div>
+              <small data-role="rule"></small>
+            </div>
+            <div class="card" id="demo-detail">
+              <h4>판 2 서버 상세</h4>
+              <div class="ux-row"><strong>운동 양태</strong><span class="label" data-role="retry"></span><span class="badge" data-role="motion"></span></div>
+              <div class="callout warn" data-role="alert"></div>
+              <div data-role="plan-box">
+                <div><b>펌웨어 갱신 계획</b></div>
+                <ul>
+                  <li data-role="plan-bios"></li>
+                  <li data-role="plan-bmc">BMC 적용 예정</li>
+                </ul>
+              </div>
+              <div data-role="plan-none">펌웨어 업데이트를 마쳐 계획 줄을 그리지 않는다.</div>
+              <div data-role="start-box">
+                <span class="tip" data-role="start-tip"><button class="n-demo-btn" data-action="start">프로비저닝 개시</button></span>
+                <div class="callout" data-role="start-reason"></div>
+              </div>
+            </div>
+            <div class="card" id="demo-ledger">
+              <h4>판 3 원장과 워커</h4>
+              <small>방금 맞은 행</small>
+              <div data-role="row"></div>
+              <small>원장</small>
+              <ol data-role="ledger"></ol>
+              <small data-role="ledger-empty">행 없음</small>
+              <div class="callout success" data-role="result"></div>
+            </div>
+          </div>
+        </div>
+
+        <h4>걸음의 규칙(서버와 같다)</h4>
+        <ul>
+          <li><b>굽기 해석</b> : BIOS 선택으로 FW 를 고른다. '최신 버전' 은 승인된 FW 가운데 순위가 가장 높은 것이고, 그 FW 의 파일이 없어도 다음 순위로 내려가지 않는다. 고른 FW 가 없거나 파일이 없으면 '건너뜀' 과 사유. '이 단계 뒤' 이고 'BIOS 설정 있음' 이면 표 3 의 순서로 한 번 더 본다. 걸리면 '차단' 과 문장.</li>
+          <li><b>[프로비저닝 개시]</b> : 'BIOS 설정 있음' 이고 표 3 의 순서에 걸리면 눌리지 않고 사유를 보인다. 이것은 S25-3 의 개시 판정이라 두 쪽이 같다. 다른 것은 계획 줄이다. '지금' 은 그때도 계획 줄이 '적용 예정' 이나 '건너뜁니다' 로 남고, '이 단계 뒤' 는 개시 버튼과 같은 문장을 보인다.</li>
+          <li><b>[게스트 폴링]</b> : 게이트 한 번. 작업 실행 중이면 아무것도 하지 않는다. 차단이면 부팅 대기를 자원 대기로 바꾼다. 자원 대기인데 차단이 풀렸으면 부팅 대기로 되돌린다.</li>
+          <li><b>[워커 주기]</b> : 자원 대기이거나 부팅 대기에서 차단이면 3 행. 부팅 대기이고 차단이 아니면 4 행(전원 차단). 작업 실행 중이면 5 행. '이 단계 뒤' 의 그 차단이면 'BIOS 실패' 를 적고 실패로 끝낸다.</li>
+          <li><b>[대기 48 시간 경과]</b> : 자원 대기에서만. 다음 [게스트 폴링] 에서 실패가 된다(재시도 가능).</li>
+          <li><b>굽기 마침</b> : '이 단계 뒤' 는 계획 줄을 그리지 않는다(R8). '지금' 은 다 끝난 서버에도 계획 줄이 남는다.</li>
+        </ul>
+      </div>
+    </details>
+
+    <!-- §3 URL / 데이터 흐름 -->
+    <details class="section" id="s3">
+      <summary>§3. URL / 데이터 흐름</summary>
+      <div class="body">
+        <p>새 경로는 없다. 새로 보내는 BMC 요청도 없다. 게스트가 받는 것 가운데 달라지는 것은 대기 스크립트의 요약 한 줄뿐이다.</p>
+        <h4>표 2. 굽기 해석을 읽는 자리</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>자리</th><th>언제</th><th>BIOS 줄이 이 사유로 차단일 때</th></tr></thead>
+          <tbody>
+            <tr><td>진입 게이트 <code>PhaseEntryGate</code></td><td>게스트의 <code>/api/pxe/v1/boot</code> 폴링(30 초)</td><td>자원 대기로 넣는다. 대기 중이면 시한을 본다. 풀렸으면 대기를 푼다</td></tr>
+            <tr><td>굽기 워커 3 행 <code>SkipUnreadyStep</code></td><td>10 초 주기, 착수 전과 대기 중</td><td>착수하지 않는다</td></tr>
+            <tr><td>굽기 워커 5 행 <code>FlashAxisStep</code></td><td>착수 뒤, 그 줄의 차례</td><td>그 줄을 실패로 닫는다(이 단계가 고치는 곳)</td></tr>
+            <tr><td>서버 상세 <code>GET /provisioning/server/{id}</code></td><td>조회할 때</td><td>계획 줄이 <code>BIOS: </code> 뒤에 문장을 보인다</td></tr>
+            <tr><td>게스트 콘솔</td><td><code>/boot</code> 응답의 대기 스크립트</td><td>요약에 <code>BIOS=BIOS_SETTING_BLOCKED</code> 가 실린다. 문장은 실리지 않는다</td></tr>
+          </tbody>
+        </table></div>
+        <h4>흐름</h4>
+        <ol>
+          <li>공급자가 할당에 복사된 '펌웨어 업데이트' 단계와 서버의 메인보드로 해석을 돌린다(종전).</li>
+          <li>공급자가 그 BIOS 줄을 들고 <code>BiosSettingApplicability</code> 에 묻는다. 사유가 있으면 BIOS 줄을 '차단' 과 문장으로 바꾼다. BMC 줄은 그대로다.</li>
+          <li>네 자리는 바뀐 해석을 그대로 읽는다. 게이트와 3 행은 고치지 않는다.</li>
+          <li>5 행만 고친다. 선택되지 않은 줄을 닫을 때 그 사유가 건너뛸 수 없는 것이면 실패로 닫는다.</li>
+        </ol>
+      </div>
+    </details>
+
+    <!-- §4 도메인 모델 -->
+    <details class="section" id="s4">
+      <summary>§4. 도메인 모델 (SSOT)</summary>
+      <div class="body">
+        <h4>4-1. 굽기 해석에 합치기</h4>
+        <ul>
+          <li>합치는 자리는 <code>FirmwareResolutionProviderImpl</code> 이다. 이 클래스는 할당과 서버의 메인보드를 이어 해석기에 넘기는 일을 이미 한다. 해석기(<code>FirmwareResolver</code>)는 고치지 않는다. 해석기는 S25-3 의 판정과 정의서 화면도 쓰는 순수한 계산이라 할당을 몰라야 한다.</li>
+          <li><code>AxisResolution</code> 에 판정한 쪽이 지은 문장을 실을 자리 하나(<code>explanation</code>)와 팩토리 하나를 더한다. <code>message</code> 는 그 문장이 있으면 그것을 쓴다.</li>
+          <li>사유는 <code>FirmwareAxisReason</code> 에 상수 하나(<code>BIOS_SETTING_BLOCKED</code>, 등급은 차단)를 더한다.</li>
+        </ul>
+<pre data-lang="java"><span class="tok-com">// FirmwareResolutionProviderImpl</span>
+<span class="tok-kw">return</span> biosSettingApplicability.flashBlockReason(assignment, boardModelId, base.bios())
+        .map(sentence -&gt; <span class="tok-kw">new</span> <span class="tok-type">FirmwareResolution</span>(
+                <span class="tok-type">AxisResolution</span>.of(<span class="tok-type">FirmwareAxisReason</span>.BIOS_SETTING_BLOCKED, sentence), base.bmc()))
+        .orElse(base);</pre>
+
+        <h4>4-2. 판정</h4>
+        <p><code>BiosSettingApplicability</code> 의 판정 본체가 이미 해석된 BIOS 줄을 받게 고친다. 할당과 개시는 종전처럼 해석을 직접 돌려 넘기고, 공급자는 자기가 방금 돌린 것을 넘긴다. 때(<code>Moment</code>)에 '굽기 직전' 을 더한다. 개시하지 않은 할당이면 개시 판정의 문장을, 개시한 할당이면 굽기 직전의 문장을 낸다.</p>
+<pre data-lang="java"><span class="tok-com">/** 굽기 해석에 얹는 판정. 개시 전의 할당이면 개시 판정과 같은 문장을, 개시한 뒤면 굽기 직전의 문장을 낸다. */</span>
+<span class="tok-kw">public</span> <span class="tok-type">Optional</span>&lt;<span class="tok-type">String</span>&gt; flashBlockReason(<span class="tok-type">SettingAssignmentSnapshot</span> assignment, <span class="tok-type">Long</span> boardModelId, <span class="tok-type">AxisResolution</span> bios)</pre>
+
+        <h4>표 3. 판정 순서와 문장</h4>
+        <p>위에서부터 처음 걸리는 것 하나. 계획 줄은 <code>BIOS: </code> 뒤에 이 문장을 붙인다.</p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>순서</th><th>걸리는 경우</th><th>개시 전(S25-3 그대로)</th><th>개시한 뒤(이 단계)</th></tr></thead>
+          <tbody>
+            <tr><td>0</td><td>그 메인보드 몫으로 복사해 둔 값이 없음</td><td>판정 없음</td><td>판정 없음</td></tr>
+            <tr><td>1</td><td>BIOS 줄이 선택되지 않음</td><td>BIOS 설정에 앞서 구울 BIOS 펌웨어를 쓸 수 없습니다. + 원인 문장</td><td>왼쪽과 같음</td></tr>
+            <tr><td>2</td><td>템플릿이 삭제됨</td><td>할당된 BIOS 세팅 템플릿이 삭제되어 호환을 확인할 수 없습니다. 정의서를 다시 할당해야 합니다.</td><td>할당된 BIOS 세팅 템플릿이 삭제되어 호환을 확인할 수 없습니다.</td></tr>
+            <tr><td>3</td><td>템플릿이 그 FW 를 두지 않음</td><td>BIOS 세팅 템플릿(표준 BIOS)이 구울 BIOS 펌웨어(F47)를 기준이나 호환으로 두지 않습니다. 템플릿에 호환 펌웨어로 추가해야 합니다.</td><td>왼쪽과 같음</td></tr>
+            <tr><td>4</td><td>그 FW 의 자료가 없거나 읽을 수 없음</td><td>구울 BIOS 펌웨어(F47)의 BIOS 자료가 없어 값을 확인할 수 없습니다.</td><td>왼쪽과 같음</td></tr>
+            <tr><td>5</td><td>값이 그 FW 에 맞지 않음</td><td>할당된 BIOS 설정 값이 구울 BIOS 펌웨어(F47)와 맞지 않아 정의서를 다시 할당해야 합니다: 항목</td><td>할당된 BIOS 설정 값이 구울 BIOS 펌웨어(F47)와 맞지 않습니다: 항목</td></tr>
+          </tbody>
+        </table></div>
+        <ul>
+          <li>1 번은 '건너뜀' 사유와 종전 '차단' 사유를 모두 덮는다. BIOS 설정이 뒤따르면 BIOS 줄은 선택됐을 때만 통과한다. 원인 문장은 S25-3 이 <code>FirmwareAxisReason</code> 에 둔 것을 그대로 쓴다(예: "펌웨어 파일을 찾을 수 없습니다.").</li>
+          <li>2 번과 5 번은 개시한 뒤에 "다시 할당" 을 말하지 않는다. 개시한 뒤에는 재할당할 수 없기 때문이다.</li>
+          <li>4 번에서 자료를 읽을 수 없을 때의 문장은 "구울 BIOS 펌웨어(F47)의 BIOS 자료를 읽을 수 없어 값을 확인할 수 없습니다." 다. 지금은 예외(<code>BiosResourceLoadException</code>)가 그대로 나간다. 할당과 개시도 같은 자리를 지나므로 함께 사유로 바뀐다.</li>
+          <li>공급자는 '펌웨어 업데이트' 단계가 있을 때만 해석을 돌리므로 "펌웨어 업데이트 단계 없음" 은 이 길에 없다.</li>
+        </ul>
+
+        <h4>4-3. 착수 뒤</h4>
+        <p>착수 뒤 그 줄을 건너뛰어도 되는지는 사유가 스스로 답한다. 5 행은 사유의 이름으로 가르지 않는다.</p>
+<pre data-lang="java"><span class="tok-com">// FirmwareAxisReason</span>
+BIOS_SETTING_BLOCKED(<span class="tok-type">AxisOutcome</span>.BLOCKED, …) {
+    <span class="tok-ann">@Override</span> <span class="tok-kw">public</span> <span class="tok-kw">boolean</span> skippableAfterStart() { <span class="tok-kw">return</span> <span class="tok-kw">false</span>; }
+};
+
+<span class="tok-com">/** 착수한 뒤 이 사유를 만났을 때 그 줄만 건너뛰어도 되는가. 뒤 단계가 그 줄에 기대는 사유만 아니라고 답한다. */</span>
+<span class="tok-kw">public</span> <span class="tok-kw">boolean</span> skippableAfterStart() { <span class="tok-kw">return</span> <span class="tok-kw">true</span>; }</pre>
+        <ul>
+          <li>5 행(<code>FlashAxisStep</code>)은 선택되지 않은 줄을 닫을 때 건너뛸 수 없는 사유면 <code>FlashLedger.failAxis</code> 로 닫는다. 사유 코드는 새 상수 <code>RESOLVE_BLOCKED</code>("resolve-blocked")다. 문장은 <code>BIOS: </code> 뒤에 표 3 의 문장이다. 그 밖의 사유는 종전대로 <code>skipAxis</code> 다.</li>
+          <li>그 실패는 줄의 결과로 적힌다(단계 수준 사건이 아니다). 화면의 BIOS 줄이 '실패' 와 문장을 보이고, 전원이 꺼져 있다는 안내가 종전 규칙대로 뜬다.</li>
+          <li>재시도는 종전 정책대로 막힌다. 회수한 뒤 다시 투입한다.</li>
+        </ul>
+
+        <h4>4-4. 원장의 문장</h4>
+        <p><code>ProvisioningHistory.flashOutcomeMeta</code> 가 문장을 JSON 문자열로 적는다(이 클래스가 이미 쓰는 <code>ObjectMapper</code> 로). 큰따옴표, 역슬래시, 줄바꿈이 없는 종전의 고정 문장은 결과가 글자 하나 다르지 않다. 고치지 않으면, 템플릿 이름에 큰따옴표가 있는 실패 행은 CHECK 에 걸려 적히지 않고 워커 주기가 10 초마다 같은 자리에서 롤백된다.</p>
+
+        <h4>4-5. 계획 줄</h4>
+        <p>서버 상세의 '펌웨어 갱신 계획' 은 그 단계가 끝난 뒤(단계 레일의 상태가 완료)에는 그리지 않는다. 계획 줄은 조회할 때마다 다시 계산하는 값이라, 다 끝난 서버에도 나중에 승인된 FW 를 놓고 "적용 예정" 이나 차단 문장을 보인다. 끝난 단계에는 집행 줄이 실제로 구운 것을 말한다.</p>
+      </div>
+    </details>
+
+    <!-- §5 12단계 + CP -->
+    <details class="section" id="s5">
+      <summary>§5. 수직 슬라이스 12 단계 + CP 묶음</summary>
+      <div class="body">
+        <h4>표 4. Step ↔ CP</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>CP</th><th>Step</th><th>이 단계에서 하는 일</th></tr></thead>
+          <tbody>
+            <tr><td><span class="chip cp1">CP1</span></td><td>1</td><td>이 plan</td></tr>
+            <tr><td><span class="chip cp2">CP2</span></td><td>2 ~ 5</td><td>서버 상세의 계획 줄 조건, <code>AxisResolution</code> 과 <code>FirmwareAxisReason</code>, 판정의 시그니처</td></tr>
+            <tr><td><span class="chip cp3">CP3</span></td><td>6 ~ 7</td><td>해당 없음(저장소와 엔티티의 구조 변경 없음)</td></tr>
+            <tr><td><span class="chip cp4">CP4</span></td><td>8 ~ 9</td><td>판정 본체, 공급자, 5 행, 원장 문장, 단위와 통합 테스트. 스키마 확인은 해당 없음</td></tr>
+            <tr><td><span class="chip cp5">CP5</span></td><td>10</td><td>모의 게스트와 모의 BMC 로 굽기 길을 밟고, 서버 상세는 브라우저로 본다(s9)</td></tr>
+            <tr><td><span class="chip cp6">CP6</span></td><td>11</td><td>report</td></tr>
+            <tr><td><span class="chip cp7">CP7</span></td><td>12</td><td>실기 일괄(S 단계 묶음)</td></tr>
+          </tbody>
+        </table></div>
+        <div class="callout warn">구현(CP2)은 HF39 가 이 브랜치에 들어온 뒤에 시작한다(Q30).</div>
+      </div>
+    </details>
+
+    <!-- §6 통합 테스트 -->
+    <details class="section" id="s6">
+      <summary>§6. Step 8 통합 테스트 시나리오</summary>
+      <div class="body">
+        <ul>
+          <li><code>/api/pxe/v1/boot</code>: 개시한 서버의 해석이 이 사유로 차단이면 대기 스크립트를 받고 요약에 사유 코드가 실린다. 풀린 뒤의 폴링은 대기를 푼다.</li>
+          <li>서버 상세: 계획 줄에 문장이 실린다. 단계가 끝난 서버에는 계획 줄이 없다. 착수 뒤의 실패가 BIOS 줄의 실패와 문장으로 보인다.</li>
+          <li>재시도 요청: 착수 뒤의 그 실패는 409(종전 정책이 그대로 걸리는지 고정한다). 대기 시한 만료는 재시도된다.</li>
+          <li>단위: <code>BiosSettingApplicability</code> 의 표 3 개시한 뒤 열 전 행과 개시 전 할당의 문장, 공급자(할당 없음, 단계 없음, BIOS 설정 없음, 차단으로 바뀜, BMC 줄 불변), <code>AxisResolution</code> 의 문장, <code>FirmwareAxisReason</code> 의 건너뛰기 답, 5 행(이 사유는 실패, 종전 사유는 건너뜀, BMC 를 굽지 않음), 3 행과 게이트(차단이면 착수하지 않고 대기), <code>flashOutcomeMeta</code>(큰따옴표, 역슬래시, 줄바꿈이 든 문장이 유효한 JSON 이고 되읽으면 원문, 고정 문장은 종전과 같은 문자열), 자료를 읽을 수 없을 때의 사유.</li>
+        </ul>
+      </div>
+    </details>
+
+    <!-- §7 예외 계층 -->
+    <details class="section" id="s7">
+      <summary>§7. 예외 계층</summary>
+      <div class="body">
+        <p>새 예외는 없다. 자료를 읽을 수 없을 때의 예외(<code>BiosResourceLoadException</code>)는 판정 안에서 사유로 바뀐다. 다른 화면(템플릿 편집, 자료 화면)에서는 종전대로 나간다.</p>
+      </div>
+    </details>
+
+    <!-- §8 부산물 / 주의 / 결정 -->
+    <details class="section" id="s8">
+      <summary>§8. 예상 부산물 / 주의 / 결정 사항</summary>
+      <div class="body">
+        <h4>결정</h4>
+        <dl>
+          <dt>D1. 판정은 굽기 해석 결과에 합친다</dt>
+          <dd><b>채택</b> : 공급자가 BIOS 줄을 차단으로 바꾼다. 읽는 자리 넷이 같은 답을 본다.</dd>
+          <dd><b>대안</b> : 대안 1, 실행기의 준비도에 둘째 판정을 합친다. 대안 2, 워커에 새 행을 둔다. 대안 3, 해석기 안에서 판정한다.</dd>
+          <dd><b>버린 이유</b> : 대안 1 은 3 행과 계획 줄이 따로 물어야 해 세 곳이 어긋날 수 있다. 대안 2 는 워커가 서버를 대기에 넣지 못해(대기와 시한은 게이트의 일이다) 시한 없는 정지가 된다. 대안 3 은 해석기가 할당의 복사본을 알아야 하고, 판정이 해석기를 부르므로 서로 물린다.</dd>
+
+          <dt>D2. 사유는 상수 하나와 문장 하나로 나른다</dt>
+          <dd><b>채택</b> : <code>BIOS_SETTING_BLOCKED</code> 와 판정한 쪽이 지은 문장.</dd>
+          <dd><b>대안</b> : 경우마다 상수를 두고 문장을 고정한다.</dd>
+          <dd><b>버린 이유</b> : 템플릿 이름, FW 버전, 맞지 않는 항목을 잃는다. 운영자가 무엇을 고칠지 알 수 없다.</dd>
+
+          <dt>D3. 대기는 종전 사다리를 그대로 쓴다</dt>
+          <dd><b>채택</b> : 진입 게이트의 자원 대기, 48 시간, 만료는 재시도할 수 있는 실패.</dd>
+          <dd><b>대안</b> : 맞지 않으면 바로 실패시킨다.</dd>
+          <dd><b>버린 이유</b> : 굽기 전이라 서버는 그대로다. 호환 추가나 승인처럼 사람이 고치면 풀리는 일이라, 대기가 운영자의 손을 한 번 줄인다. 새 시한이나 새 상태도 필요 없다.</dd>
+
+          <dt>D4. 착수 뒤에는 실패로 닫고 재시도를 막는다</dt>
+          <dd><b>채택</b> : BIOS 줄을 실패로 닫는다. 재시도는 종전 정책대로 막힌다.</dd>
+          <dd><b>대안</b> : 대안 1, 지금처럼 건너뛴다. 대안 2, 실패로 닫되 재시도할 수 있게 한다. 대안 3, 차단 사유 전부를 착수 뒤에 실패로 닫는다.</dd>
+          <dd><b>버린 이유</b> : 대안 1 은 BIOS 를 굽지 않고 BIOS 설정으로 가는 길이 남는다(S25-0 Q9 의 답과 어긋난다). 대안 2 는 재시도하면 서버가 꺼져 있어 게이트가 돌지 않고, 아직 막혀 있으면 3 행이 조용히 건너뛴다. 그 상태는 수동 실패와 회수까지 막혀 빠져나갈 길이 없다. 대안 3 은 BIOS 를 다 구운 뒤 BMC 줄에서 실패해 재시도가 막히는 경우를 새로 만든다.</dd>
+
+          <dt>D5. 개시한 뒤의 문장은 사실만 말한다(Q32)</dt>
+          <dd><b>채택</b> : 2 번과 5 번에서 "다시 할당" 을 뺀다. 할 일을 따로 적지 않는다.</dd>
+          <dd><b>대안</b> : 회수한 뒤 다시 등록하라고 적는다.</dd>
+          <dd><b>버린 이유</b> : 풀 길이 하나가 아니다(순위를 바꿔 구울 FW 를 되돌리는 길도 있다). 화면에는 그 자리에서 알아야 할 사실만 둔다.</dd>
+
+          <dt>D6. 자료를 읽을 수 없으면 사유로 답한다</dt>
+          <dd><b>채택</b> : 판정이 예외를 내지 않는다. 할당, 개시, 굽기 직전이 같은 자리를 지난다.</dd>
+          <dd><b>대안</b> : 굽기 해석 쪽에서만 예외를 잡는다.</dd>
+          <dd><b>버린 이유</b> : 같은 판정이 때에 따라 예외와 사유로 갈린다. 워커 안의 예외는 10 초마다 되풀이되고 시한도 돌지 않는다.</dd>
+
+          <dt>D7. 끝난 단계에는 계획 줄을 그리지 않는다(Q33)</dt>
+          <dd><b>채택</b> : 단계 레일의 상태가 완료면 그리지 않는다.</dd>
+          <dd><b>대안</b> : 그대로 둔다.</dd>
+          <dd><b>버린 이유</b> : 이 단계가 계획 줄에 차단 문장을 싣게 되므로, 다 끝난 서버에 "추가해야 합니다" 가 보이면 할 일이 있는 것으로 읽힌다.</dd>
+
+          <dt>D8. 원장 문장은 이 단계가 쓰는 자리만 고친다(Q31)</dt>
+          <dd><b>채택</b> : <code>flashOutcomeMeta</code> 만 고친다.</dd>
+          <dd><b>대안</b> : <code>flashTargetMeta</code> 와 <code>closeFlash</code> 의 이름 자리도 함께 고친다.</dd>
+          <dd><b>버린 이유</b> : 그 자리는 이 단계의 기능과 무관한 종전 코드다. 따로 여쭌다.</dd>
+        </dl>
+
+        <h4>주의</h4>
+        <ul>
+          <li>구현 전에 HF39 가 이 브랜치에 들어와야 한다. 이 단계는 대기에 들어가는 경우를 늘리므로, HF39 가 없으면 대기 중인 서버를 워커가 깨우는 결함이 그대로 드러난다.</li>
+          <li>배포하면, 이미 개시해 '펌웨어 업데이트' 앞에 있는 서버가 자원 대기로 들어갈 수 있다. 배포 대기 문서(<code>docs/deploy/pending/S25.md</code>)에 그런 서버를 고르는 점검 SQL 을 둔다.</li>
+          <li>판정은 워커 주기마다 돈다. FW 자료는 해석한 결과를 캐시하므로(<code>BiosSetupLoader</code>) 주기마다 하는 일은 행 조회 몇 번이다.</li>
+          <li>'펌웨어 업데이트' 없이 'BIOS 설정' 만 있는 할당을 이미 개시한 서버에는 이 판정이 닿지 않는다(굽기 단계가 없다). 2026-11-30 운영 점검에서 그런 정의서는 0 개였다.</li>
+          <li>착수 뒤 종전 차단 사유(무결성 표식 없음, 서명 불일치)는 지금처럼 그 줄만 건너뛴다.</li>
+          <li>굽기를 다 마친 뒤 복귀 시한 만료로 실패해 재시도한 서버도 진입 판정을 다시 받는다(종전 구조). 그 사이 구울 FW 가 바뀌어 이 판정에 걸리면 전원 투입과 반영 확인이 대기한다. 템플릿에 호환으로 추가하거나 순위를 되돌리면 풀린다.</li>
+        </ul>
+        <div class="callout warn"><b>추정 하나</b> : <code>flashTargetMeta</code> 는 굽기 시작 행에 펌웨어 이름을 이스케이프 없이 넣는다(<span class="chip fact">실측</span>, 코드). 이름에 큰따옴표가 있으면 굽기 요청을 보낸 뒤 그 행을 적지 못하고, 다음 주기에 요청을 다시 보낼 것으로 본다(<span class="chip guess">추정</span>, 재현하지 않았다). 확인은 별도 핫픽스에서 한다(Q31).</div>
+
+        <h4>여쭐 것</h4>
+        <p>Q30 은 지시가 있어야 진행한다. 나머지는 무중단 지시(2026-12-03)에 따라 권장안으로 진행하고, 다르면 고친다.</p>
+        <ul>
+          <li><b>Q30.</b> HF39 를 이 브랜치에 어떻게 들일지. 두 길이 있다. ① PR #139 를 <code>dev</code> 에 병합하고 <code>dev</code> 를 이 브랜치에 병합한다. ② HF39 브랜치를 이 브랜치에 바로 병합한다. 어느 쪽이든 먼저 S25-2 와 S25-3 을 커밋해야 한다(HF39 가 고친 <code>docs/T3-checklist.md</code> 에 커밋하지 않은 변경이 있다). 병합 충돌은 한 곳이다(<code>docs/deploy/README.md</code> 의 표에 양쪽이 행을 하나씩 더했다). 권장: ①.</li>
+          <li><b>Q31.</b> <code>flashTargetMeta</code> 와 <code>closeFlash</code> 의 이름 자리를 핫픽스로 고칠지. 권장: 고친다(새 HF 단계).</li>
+          <li><b>Q32.</b> 개시한 뒤의 문장에 할 일(회수한 뒤 다시 등록)을 적을지. 권장: 적지 않는다(D5).</li>
+          <li><b>Q33.</b> 끝난 단계의 계획 줄을 감춰도 되는지. 권장: 감춘다(D7).</li>
+        </ul>
+      </div>
+    </details>
+
+    <!-- §9 Verification -->
+    <details class="section" id="s9">
+      <summary>§9. Verification</summary>
+      <div class="body">
+        <ul>
+          <li>전체 테스트(코딩 규약 검사, 디자인 규약 검사 포함) green.</li>
+          <li>CP5 는 샌드박스 <code>sbx-s23-2-1</code> 을 다시 쓴다(새로 만들지 않는다). 스키마 변경이 없어 DDL 적용이 없다. 굽기 길은 HF39 검증 때 쓴 모의 게스트와 모의 BMC 로 밟고, 서버 상세는 브라우저로 본다.</li>
+        </ul>
+        <h4>CP5 항목(안. 식별자는 수행 때 확정한다)</h4>
+        <ul>
+          <li><b>A1</b> 정상: 템플릿이 구울 FW 를 두는 할당을 개시하면 대기 없이 착수한다</li>
+          <li><b>A2</b> 개시한 뒤 새 FW 를 승인해 최신으로 만들면 진입에서 대기한다. 경보 띠, 계획 줄, 게스트 콘솔 요약, 전원이 꺼지지 않음</li>
+          <li><b>A3</b> 템플릿에 호환으로 추가하면 다음 폴링에서 풀리고 착수한다</li>
+          <li><b>A4</b> 개시한 뒤 지정한 FW 를 비활성으로 바꾸면 대기하고, 되돌리면 풀린다</li>
+          <li><b>A5</b> 개시한 뒤 FW 파일을 치우면 대기한다(종전에는 건너뛰고 진행)</li>
+          <li><b>A6</b> 'BIOS 설정' 이 없는 할당은 FW 파일이 없어도 종전대로 BIOS 를 건너뛰고 진행한다</li>
+          <li><b>A7</b> 개시 전 서버의 계획 줄이 개시 버튼의 사유와 같은 문장이다</li>
+          <li><b>A8</b> '펌웨어 업데이트' 를 마친 서버의 상세에 계획 줄이 없고 집행 줄이 있다</li>
+          <li><b>B1</b> 대기 시한을 넘기면 실패하고 재시도할 수 있다. 재시도하면 다시 대기한다</li>
+          <li><b>B2</b> 전원을 끈 뒤 승인을 취소하면 BIOS 줄이 실패로 닫히고 BMC 를 굽지 않는다. 재시도가 막힌다</li>
+          <li><b>B3</b> 템플릿 이름에 큰따옴표와 역슬래시가 있어도 B2 의 실패 행이 적히고 화면에 문장이 그대로 보인다</li>
+          <li><b>B4</b> 대기 중인 서버에 step 시작 보고를 직접 보내면 409 다(HF39 의 동작이 그대로인지)</li>
+          <li><b>B5</b> 복사해 둔 값이 구울 FW 와 맞지 않으면 대기하고, 문장에 "다시 할당" 이 없다</li>
+          <li><b>B6</b> 구울 FW 의 자료를 읽을 수 없게 만들면 대기하고 서버 상세가 열린다</li>
+          <li><b>B7</b> 템플릿을 영구 삭제하면 대기한다</li>
+          <li><b>C1</b> 문장을 표 3 과 대조</li>
+          <li><b>C2</b> 경보 띠의 링크가 대기 중인 단계로 간다</li>
+          <li><b>C3</b> design-audit 세 폭(1440, 1024, 360). 긴 계획 줄이 넘치지 않는지</li>
+          <li><b>C4</b> 터치 폭 360 에서 계획 줄이 줄바꿈된다</li>
+        </ul>
+        <div class="callout warn"><b>못 하는 것</b> : 실기(BMC 실물), 48 시간의 실제 경과(대기 진입 시각을 뒤로 돌려 대신한다).</div>
+      </div>
+    </details>
+
+    <!-- §10 Critical Files -->
+    <details class="section" id="s10">
+      <summary>§10. Critical Files</summary>
+      <div class="body">
+        <p>경로는 <code>src/main/java/com/example/serverprovision/</code> 아래, 화면은 <code>src/main/resources/</code> 아래다.</p>
+        <ul>
+          <li><span class="chip mod">고침</span> 엔진: <code>execution/engine/firmware/AxisResolution</code>, <code>FirmwareAxisReason</code>, <code>FlashLedger</code>, <code>execution/engine/firmware/step/FlashAxisStep</code>, <code>execution/entity/ProvisioningHistory</code></li>
+          <li><span class="chip mod">고침</span> 판정: <code>provisioning/assignment/service/FirmwareResolutionProviderImpl</code>, <code>BiosSettingApplicability</code>, <code>provisioning/biossetting/service/BiosTemplateFirmwarePolicy</code>, <code>provisioning/biossetting/vo/BiosTemplateFitness</code></li>
+          <li><span class="chip mod">고침</span> 화면: <code>templates/provisioning/server-detail.html</code></li>
+          <li><span class="chip mod">고침</span> 문서: <code>docs/deploy/pending/S25.md</code>(점검 SQL), <code>docs/T3-checklist.md</code></li>
+          <li><span class="chip new">신규</span> 새 main 파일은 없다. 새 테스트는 <code>FirmwareResolutionProviderImplTest</code> 다.</li>
+          <li><span class="chip keep">유지</span> 고치지 않는 것: <code>FirmwareResolver</code>, <code>PhaseEntryGate</code>, <code>SkipUnreadyStep</code>, <code>FirmwareUpdatingExecutor</code>, <code>RetryPolicy</code>.</li>
+        </ul>
+      </div>
+    </details>
+
+    <!-- §11 다음 마일스톤 -->
+    <details class="section" id="s11">
+      <summary>§11. 다음 마일스톤</summary>
+      <div class="body">
+        <ul class="check-list" data-storage="S25-4-next">
+          <li><label><input type="checkbox" data-key="q30"> <span>이 plan 을 낸 뒤 HF39 를 들이는 방법(Q30)의 지시를 기다린다. 지시를 받으면 구현을 시작해 CP6 까지 이어 간다(무중단 지시).</span></label></li>
+          <li><label><input type="checkbox" data-key="s25-5"> <span>S25-5(안): 수집 프로비저닝과 FW 승인 화면의 영향 표시, 일괄 추가. S25-0 의 Q14 답이 필요하다.</span></label></li>
+          <li><label><input type="checkbox" data-key="cp7"> <span>CP7 은 S 단계 실기에서 함께 본다.</span></label></li>
+        </ul>
+      </div>
+    </details>
+
+  </main>
+</div>
+
+<script>
+  // 4 불가침 동작: ToC 클릭, 전부 펴기와 접기, filter, check-list localStorage
+  document.querySelectorAll('nav.toc a').forEach(a => {
+    a.addEventListener('click', e => {
+      const href = a.getAttribute('href');
+      if (!href || !href.startsWith('#')) return;
+      e.preventDefault();
+      const target = document.querySelector(href);
+      if (!target) return;
+      target.open = true;
+      window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - 108, behavior: 'smooth' });
+    });
+  });
+  document.getElementById('btn-expand').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = true));
+  document.getElementById('btn-collapse').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = false));
+  document.getElementById('filter').addEventListener('input', e => {
+    const q = e.target.value.trim().toLowerCase();
+    document.querySelectorAll('details.section').forEach(d => {
+      if (!q) { d.classList.remove('hidden'); return; }
+      if (d.textContent.toLowerCase().includes(q)) { d.classList.remove('hidden'); d.open = true; }
+      else d.classList.add('hidden');
+    });
+  });
+  document.querySelectorAll('ul.check-list').forEach(ul => {
+    const key = ul.dataset.storage;
+    let stored = {};
+    try { stored = JSON.parse(localStorage.getItem(key) || '{}'); } catch (e) { stored = {}; }
+    ul.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      cb.checked = !!stored[cb.dataset.key];
+      cb.closest('label').classList.toggle('done', cb.checked);
+      cb.addEventListener('change', () => {
+        stored[cb.dataset.key] = cb.checked;
+        try { localStorage.setItem(key, JSON.stringify(stored)); } catch (e) { /* 저장소가 막힌 환경 */ }
+        cb.closest('label').classList.toggle('done', cb.checked);
+      });
+    });
+  });
+
+  // 🎬 데모: 굽기 해석, 표 3 판정, 진입 게이트, 굽기 워커 3 ~ 5 행을 서버와 같은 순서로 재현한다.
+  const FW_ORDER = ['F47', 'F46', 'F44'];
+  const TEMPLATE_NAME = '표준 BIOS';
+  // FirmwareAxisReason 의 문장(userMessage = 계획 줄, cause = 표 3 의 1 번 원인 문장)
+  const AXIS_REASON = {
+    NO_CANDIDATE: { skip: '이 보드에 쓸 수 있는 펌웨어가 없어 건너뜁니다', cause: '이 메인보드에 승인되고 활성인 펌웨어가 없습니다.' },
+    NOT_APPROVED: { skip: '정의서가 지정한 펌웨어가 승인되지 않아 건너뜁니다', cause: '정의서가 지정한 펌웨어가 승인되지 않았습니다.' },
+    FILE_MISSING: { skip: '펌웨어 파일을 찾을 수 없어 건너뜁니다', cause: '펌웨어 파일을 찾을 수 없습니다.' }
+  };
+  const MOTION = {
+    pre: ['개시 전', 'off'], boot: ['부팅 대기', 'on'], hold: ['자원 대기', 'dep'],
+    run: ['작업 실행 중', 'on'], fail: ['실패', 'del'], done: ['굽기 마침', 'on']
+  };
+  const SCENARIO_TEXT = {
+    1: '1. 정상: 처음 값에서 개시, 폴링, 워커 세 번. F46 을 굽는다.',
+    2: '2. 개시한 뒤 새 FW 가 최신이 됨: 개시한 뒤 F47 을 승인하고 폴링. 템플릿이 F47 을 두지 않아 대기한다.',
+    3: '3. 호환으로 추가하면 풀림: 2 번에 이어 템플릿의 호환 F47 을 켜고 폴링, 워커 세 번. 대기가 풀리고 F47 을 굽는다.',
+    4: "4. 개시한 뒤 FW 파일이 사라짐: 개시한 뒤 F46 의 파일을 끄고 폴링, 워커. 대기한다. 스위치를 '지금' 으로 바꾸면 BIOS 를 건너뛰고 끝까지 간다.",
+    5: '5. 대기 시한 만료: 4 번에 이어 [대기 48 시간 경과] 와 폴링. 실패가 되고 재시도할 수 있다.',
+    6: '6. 전원을 끈 뒤 승인 취소: F44 의 승인을 끈 채로 개시, 폴링, 워커 한 번(전원 차단). 그 뒤 F46 의 승인을 끄고 워커. 승인된 FW 가 남지 않아 BIOS 줄이 실패로 닫히고 BMC 는 굽지 않는다. (F44 를 승인된 채로 두면 구울 FW 가 F44 로 바뀌고, 템플릿이 F44 를 호환으로 두므로 그대로 굽는다.)',
+    7: "7. 'BIOS 설정' 이 없는 할당: 'BIOS 설정 있음' 을 끄고 F46 의 파일을 끈 채 개시, 폴링, 워커 세 번. 종전대로 BIOS 를 건너뛰고 BMC 를 굽는다."
+  };
+
+  function initialResources() {
+    return {
+      fw: { F47: { ok: false, file: true }, F46: { ok: true, file: true }, F44: { ok: true, file: true } },
+      pick: 'latest', setting: true, compat: { F47: false, F44: true }, mismatchF47: false
+    };
+  }
+  function initialServer() {
+    return { motion: 'pre', expired: false, retryable: null, ledger: [], row: '', result: '', axis: null, biosFlashed: null };
+  }
+  const demo = { mode: 'after', res: initialResources(), srv: initialServer(), scenario: null, message: '' };
+
+  // 숫자로 끝나는 버전 뒤 목적격 조사(2, 4, 5, 9 는 받침이 없다)
+  function objParticle(v) { return '2459'.includes(v.slice(-1)) ? '를' : '을'; }
+
+  // FirmwareResolver: BIOS 선택으로 FW 를 고른다. 최신 버전은 승인된 것 가운데 순위 1 위, 파일이 없어도 내려가지 않는다.
+  function pickFirmware(res) {
+    if (res.pick === 'latest') {
+      const top = FW_ORDER.find(v => res.fw[v].ok);
+      if (!top) return { reason: 'NO_CANDIDATE' };
+      return res.fw[top].file ? { fw: top } : { reason: 'FILE_MISSING' };
+    }
+    if (!res.fw.F46.ok) return { reason: 'NOT_APPROVED' };
+    return res.fw.F46.file ? { fw: 'F46' } : { reason: 'FILE_MISSING' };
+  }
+  function templateDeclares(res, fw) { return fw === 'F46' || res.compat[fw] === true; }
+
+  // BiosSettingApplicability 의 판정 하나(표 3 의 순서). moment: 'start' 는 개시 전, 'flash' 는 개시한 뒤.
+  // 2 번(템플릿 삭제)과 4 번(자료 없음)은 데모에 조작이 없어 걸리지 않는다.
+  function biosSettingReason(res, bios, moment) {
+    if (!res.setting) return null;
+    if (!bios.fw) return 'BIOS 설정에 앞서 구울 BIOS 펌웨어를 쓸 수 없습니다. ' + AXIS_REASON[bios.reason].cause;
+    if (!templateDeclares(res, bios.fw)) {
+      return 'BIOS 세팅 템플릿(' + TEMPLATE_NAME + ')이 구울 BIOS 펌웨어(' + bios.fw + ')를 기준이나 호환으로 두지 않습니다. 템플릿에 호환 펌웨어로 추가해야 합니다.';
+    }
+    if (bios.fw === 'F47' && res.mismatchF47) {
+      return moment === 'start'
+        ? '할당된 BIOS 설정 값이 구울 BIOS 펌웨어(' + bios.fw + ')와 맞지 않아 정의서를 다시 할당해야 합니다: 항목'
+        : '할당된 BIOS 설정 값이 구울 BIOS 펌웨어(' + bios.fw + ')와 맞지 않습니다: 항목';
+    }
+    return null;
+  }
+
+  // FirmwareResolutionProviderImpl: '이 단계 뒤' 이면 BIOS 줄에 판정을 얹는다. BMC 줄은 그대로다.
+  function resolve() {
+    const picked = pickFirmware(demo.res);
+    const moment = demo.srv.motion === 'pre' ? 'start' : 'flash';
+    const sentence = biosSettingReason(demo.res, picked, moment);
+    let bios;
+    if (demo.mode === 'after' && sentence) bios = { grade: 'blocked', fw: picked.fw || null, sentence: sentence };
+    else if (picked.fw) bios = { grade: 'selected', fw: picked.fw };
+    else bios = { grade: 'skipped', reason: picked.reason };
+    const grade = bios.grade === 'blocked' ? '차단' : bios.grade === 'skipped' ? '일부 건너뜀' : '준비됨';
+    return { bios: bios, grade: grade, blocked: bios.grade === 'blocked', startSentence: biosSettingReason(demo.res, picked, 'start') };
+  }
+  function planBiosLine(bios) {
+    if (bios.grade === 'blocked') return 'BIOS: ' + bios.sentence;
+    if (bios.grade === 'selected') return 'BIOS ' + bios.fw + ' 적용 예정';
+    return 'BIOS: ' + AXIS_REASON[bios.reason].skip;
+  }
+  function resultLine() {
+    const fw = demo.srv.biosFlashed;
+    if (!demo.res.setting) return fw ? fw + ' ' + objParticle(fw) + ' 굽고 굽기를 마친다' : 'BIOS 를 굽지 않은 채 굽기를 마친다';
+    if (!fw) return 'BIOS 를 굽지 않은 채 BIOS 설정으로 넘어간다';
+    if (!templateDeclares(demo.res, fw)) return '템플릿이 두지 않는 ' + fw + ' ' + objParticle(fw) + ' 구운 채 BIOS 설정으로 넘어간다';
+    return fw + ' ' + objParticle(fw) + ' 굽고 BIOS 설정으로 넘어간다';
+  }
+
+  // 걸음
+  function stepStart() {
+    const s = demo.srv;
+    if (s.motion !== 'pre') return '개시 전에만 누를 수 있다.';
+    const r = resolve();
+    if (r.startSentence) return '개시가 막혔다. 사유는 판 2 에 있다.';
+    s.motion = 'boot';
+    return '개시했다. 부팅 대기다.';
+  }
+  // PhaseEntryGate: 차단이면 대기로 넣고, 대기 중이면 시한을 본다. 풀렸으면 대기를 푼다.
+  function stepPoll() {
+    const s = demo.srv, r = resolve();
+    if (s.motion === 'boot') {
+      if (!r.blocked) return '게이트: 차단이 아니라 그대로 부팅 대기다.';
+      s.motion = 'hold';
+      return '게이트: 차단이라 자원 대기로 넣었다.';
+    }
+    if (s.motion === 'hold') {
+      if (r.blocked) {
+        if (!s.expired) return '게이트: 아직 차단이라 자원 대기를 이어 간다.';
+        s.motion = 'fail'; s.retryable = true; s.ledger.push({ name: '대기 시한 만료' });
+        return '게이트: 대기 시한이 지나 실패로 바꿨다. 재시도할 수 있다.';
+      }
+      s.motion = 'boot'; s.expired = false;
+      return '게이트: 차단이 풀려 대기를 풀었다. 부팅 대기다.';
+    }
+    if (s.motion === 'run') return '게이트: 작업 실행 중이라 아무것도 하지 않는다.';
+    return '게이트: 할 일이 없다.';
+  }
+  // 굽기 워커: 3 행, 4 행, 5 행 가운데 처음 맞는 하나
+  function stepWorker() {
+    const s = demo.srv, r = resolve();
+    if (s.motion === 'hold' || (s.motion === 'boot' && r.blocked)) {
+      s.row = '3 행 SkipUnreadyStep: 착수 전의 차단이나 대기라 아무것도 하지 않는다';
+    } else if (s.motion === 'boot') {
+      s.ledger.push({ name: '전원 차단' }); s.motion = 'run'; s.axis = 'bios';
+      s.row = '4 행: 전원을 끄고 착수한다';
+    } else if (s.motion === 'run' && s.axis === 'bios') {
+      if (r.bios.grade === 'selected') {
+        s.ledger.push({ name: 'BIOS ' + r.bios.fw + ' 굽기 시작' }); s.biosFlashed = r.bios.fw; s.axis = 'bmc';
+        s.row = '5 행 FlashAxisStep: BIOS ' + r.bios.fw + ' 굽기를 시작한다';
+      } else if (r.bios.grade === 'skipped') {
+        s.ledger.push({ name: 'BIOS 건너뜀' }); s.biosFlashed = null; s.axis = 'bmc';
+        s.row = '5 행 FlashAxisStep: BIOS 를 건너뜀으로 적는다';
+      } else {
+        s.ledger.push({ name: 'BIOS 실패', meta: 'BIOS: ' + r.bios.sentence }); s.motion = 'fail'; s.retryable = false;
+        s.row = '5 행 FlashAxisStep: 건너뛸 수 없는 사유라 BIOS 줄을 실패로 닫는다. BMC 는 굽지 않는다';
+      }
+    } else if (s.motion === 'run' && s.axis === 'bmc') {
+      s.ledger.push({ name: 'BMC 굽기 시작' }); s.motion = 'done'; s.axis = null; s.result = resultLine();
+      s.row = '5 행 FlashAxisStep: BMC 굽기를 시작한다. 굽기를 마친다';
+    } else {
+      s.row = '맞는 행 없음';
+    }
+    return '워커 주기: ' + s.row + '.';
+  }
+  function stepTtl() {
+    if (demo.srv.motion !== 'hold') return '자원 대기에서만 누를 수 있다.';
+    demo.srv.expired = true;
+    return '대기 진입 시각을 48 시간 앞으로 돌렸다. 다음 폴링에서 시한을 본다.';
+  }
+  function stepReset() {
+    demo.res = initialResources(); demo.srv = initialServer(); demo.scenario = null;
+    return '처음 값으로 되돌렸다.';
+  }
+  const STEPS = { start: stepStart, poll: stepPoll, worker: stepWorker, ttl: stepTtl, reset: stepReset };
+
+  // 원클릭 시나리오: 처음 값에서 상태를 놓고 걸음을 차례로 밟는다.
+  const SCENARIOS = {
+    1: [s => s.start(), s => s.poll(), s => s.worker(3)],
+    2: [s => s.start(), s => { demo.res.fw.F47.ok = true; }, s => s.poll(), s => s.worker(3)],
+    3: [s => s.run(2), s => { demo.res.compat.F47 = true; }, s => s.poll(), s => s.worker(3)],
+    4: [s => s.start(), s => { demo.res.fw.F46.file = false; }, s => s.poll(), s => s.worker(3)],
+    5: [s => s.run(4), s => s.ttl(), s => s.poll()],
+    6: [s => { demo.res.fw.F44.ok = false; }, s => s.start(), s => s.poll(), s => s.worker(1),
+        s => { demo.res.fw.F46.ok = false; }, s => s.worker(2)],
+    7: [s => { demo.res.setting = false; demo.res.fw.F46.file = false; }, s => s.start(), s => s.poll(), s => s.worker(3)]
+  };
+  const scenarioRunner = {
+    start: () => stepStart(), poll: () => stepPoll(), ttl: () => stepTtl(),
+    // 실패나 굽기 마침에 닿으면 더 돌리지 않는다(방금 맞은 행을 남긴다).
+    worker: n => { for (let i = 0; i < n && !['fail', 'done'].includes(demo.srv.motion); i++) stepWorker(); },
+    run: n => SCENARIOS[n].forEach(f => f(scenarioRunner))
+  };
+  function runScenario(n) {
+    demo.res = initialResources(); demo.srv = initialServer(); demo.scenario = n;
+    SCENARIOS[n].forEach(f => f(scenarioRunner));
+    demo.message = SCENARIO_TEXT[n];
+  }
+
+  function q(sel) { return document.querySelector(sel); }
+  function setText(role, text) {
+    const el = q('[data-role="' + role + '"]');
+    el.textContent = text || '';
+    el.hidden = !text;
+  }
+  function demoRender() {
+    const r = resolve(), s = demo.srv, res = demo.res;
+    document.querySelectorAll('.seg[data-mode]').forEach(b => b.classList.toggle('active', b.dataset.mode === demo.mode));
+    FW_ORDER.forEach(v => {
+      q('[data-key="ok:' + v + '"]').checked = res.fw[v].ok;
+      q('[data-key="file:' + v + '"]').checked = res.fw[v].file;
+    });
+    q('[data-key="pick"]').value = res.pick;
+    q('[data-key="setting"]').checked = res.setting;
+    q('[data-key="compat:F47"]').checked = res.compat.F47;
+    q('[data-key="compat:F44"]').checked = res.compat.F44;
+    q('[data-key="mismatch:F47"]').checked = res.mismatchF47;
+    const ttlBtn = q('[data-action="ttl"]'), ttlTip = q('[data-role="ttl-tip"]');
+    ttlBtn.disabled = s.motion !== 'hold';
+    if (ttlBtn.disabled) ttlTip.setAttribute('data-tip', '자원 대기에서만 누를 수 있다.'); else ttlTip.removeAttribute('data-tip');
+
+    // 판 1
+    const b = r.bios;
+    q('[data-role="bios-line"]').textContent = b.grade === 'selected' ? b.fw : b.grade === 'skipped' ? AXIS_REASON[b.reason].skip : b.sentence;
+    const bb = q('[data-role="bios-badge"]');
+    bb.textContent = b.grade === 'selected' ? '선택' : b.grade === 'skipped' ? '건너뜀' : '차단';
+    bb.className = 'badge ' + (b.grade === 'selected' ? 'on' : b.grade === 'skipped' ? 'off' : 'del');
+    const g = q('[data-role="grade"]');
+    g.textContent = r.grade;
+    g.className = 'badge ' + (r.grade === '준비됨' ? 'on' : r.grade === '차단' ? 'del' : 'dep');
+    q('[data-role="rule"]').textContent = demo.mode === 'now'
+      ? '지금(S25-3 까지): 굽기 해석은 BIOS 설정을 보지 않는다.'
+      : (res.setting ? '이 단계 뒤: 표 3 의 ' + (s.motion === 'pre' ? '개시 전' : '개시한 뒤') + ' 열로 한 번 더 본다.' : '이 단계 뒤: BIOS 설정이 없어 판정하지 않는다.');
+
+    // 판 2
+    const m = q('[data-role="motion"]');
+    m.textContent = MOTION[s.motion][0];
+    m.className = 'badge ' + MOTION[s.motion][1];
+    q('[data-role="retry"]').textContent = s.motion === 'fail' ? (s.retryable ? '재시도 가능' : '재시도 불가') : '';
+    const alert = q('[data-role="alert"]');
+    if (s.motion === 'hold') {
+      // 실제 화면의 경보 띠와 같은 글자다(messages.properties 의 provisioning.firmware.plan.*).
+      alert.innerHTML = s.expired
+        ? '<b>펌웨어 자원 대기</b> 대기 시한이 지나 다음 부팅에서 실패로 처리됩니다.'
+        : '<b>펌웨어 자원 대기</b> 자원이 갖춰지기를 기다리는 중입니다. 남은 시간 안에 자원을 되살리면 자동으로 다시 진행합니다. 대기 잔여 2880분';
+      alert.hidden = false;
+    }
+    else { alert.textContent = ''; alert.hidden = true; }
+    // R8: '이 단계 뒤' 는 펌웨어 업데이트를 마친 서버에 계획 줄을 그리지 않는다.
+    const planHidden = demo.mode === 'after' && s.motion === 'done';
+    q('[data-role="plan-box"]').hidden = planHidden;
+    q('[data-role="plan-none"]').hidden = !planHidden;
+    q('[data-role="plan-bios"]').textContent = planHidden ? '' : planBiosLine(b);
+    const startBox = q('[data-role="start-box"]');
+    startBox.hidden = s.motion !== 'pre';
+    const startBtn = q('[data-action="start"]'), startTip = q('[data-role="start-tip"]');
+    const blockedStart = s.motion === 'pre' && !!r.startSentence;
+    startBtn.disabled = blockedStart;
+    if (blockedStart) startTip.setAttribute('data-tip', r.startSentence); else startTip.removeAttribute('data-tip');
+    setText('start-reason', blockedStart ? r.startSentence : '');
+
+    // 판 3
+    q('[data-role="row"]').textContent = s.row || '아직 돌지 않았다';
+    const ol = q('[data-role="ledger"]');
+    ol.innerHTML = '';
+    s.ledger.forEach(e => {
+      const li = document.createElement('li');
+      li.dataset.name = e.name;
+      const nm = document.createElement('b'); nm.textContent = e.name; li.appendChild(nm);
+      if (e.meta) { const sm = document.createElement('small'); sm.textContent = e.meta; li.appendChild(sm); }
+      ol.appendChild(li);
+    });
+    ol.hidden = !s.ledger.length;
+    q('[data-role="ledger-empty"]').hidden = !!s.ledger.length;
+    setText('result', s.motion === 'done' ? s.result : '');
+    q('[data-role="message"]').textContent = demo.message || '시나리오 버튼을 누르거나, 조작 줄을 바꾸고 걸음 버튼을 누른다.';
+  }
+
+  document.querySelectorAll('[data-scenario]').forEach(btn => btn.addEventListener('click', () => {
+    runScenario(Number(btn.dataset.scenario)); demoRender();
+  }));
+  document.querySelectorAll('.seg[data-mode]').forEach(btn => btn.addEventListener('click', () => {
+    demo.mode = btn.dataset.mode;
+    if (demo.scenario) runScenario(demo.scenario);
+    else { demo.srv = initialServer(); demo.message = '서버를 개시 전으로 되돌렸다.'; }
+    demoRender();
+  }));
+  document.querySelectorAll('[data-action]').forEach(btn => btn.addEventListener('click', () => {
+    demo.message = STEPS[btn.dataset.action]();
+    demoRender();
+  }));
+  q('#demo-controls').addEventListener('change', e => {
+    const key = e.target.dataset.key;
+    if (!key) return;
+    const [kind, v] = key.split(':');
+    if (kind === 'ok') demo.res.fw[v].ok = e.target.checked;
+    else if (kind === 'file') demo.res.fw[v].file = e.target.checked;
+    else if (kind === 'compat') demo.res.compat[v] = e.target.checked;
+    else if (kind === 'mismatch') demo.res.mismatchF47 = e.target.checked;
+    else if (kind === 'setting') demo.res.setting = e.target.checked;
+    else if (kind === 'pick') demo.res.pick = e.target.value;
+    demo.message = '자원 상태를 바꿨다. 판 1 의 해석은 바로 바뀌고, 운동 양태는 걸음 버튼을 눌러야 바뀐다.';
+    demoRender();
+  });
+
+  demoRender();   // 파일 끝에서 1회 호출
+</script>
+</body>
+</html>

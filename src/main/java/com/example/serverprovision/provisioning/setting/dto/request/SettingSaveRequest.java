@@ -32,6 +32,9 @@ public record SettingSaveRequest(
         List<AbstractProcessRequest> processList
 ) {
 
+    /** 저장 거절, 정의서 폼의 안내, 그런 옛 정의서의 할당 거절과 상세의 경고가 함께 쓰는 문장. */
+    public static final String BIOS_SETTING_NEEDS_FIRMWARE_UPDATE = "BIOS 설정 단계는 펌웨어 업데이트 단계와 함께 있어야 합니다.";
+
     /**
      * OS 설치와 OS 후처리가 함께 있으면 같은 OS 를 대상으로 해야 한다(사용자 확정 2026-07-05).
      * UI 는 한쪽 선택 시 다른 쪽 select 를 같은 값으로 고정(1차 차단) — 여기는 direct POST 안전망.
@@ -118,6 +121,20 @@ public record SettingSaveRequest(
         return firmwareBoard.isAuto() == settingBoard.isAuto()
                 && (firmwareBoard.isAuto()
                     || java.util.Objects.equals(firmwareBoard.boardModelId(), settingBoard.boardModelId()));
+    }
+
+    /**
+     * BIOS 설정은 펌웨어 업데이트와 함께만 넣는다. 템플릿의 값을 대 볼 펌웨어가 굽기 목표 하나로 정해져야 하기 때문이다.
+     * 폼은 BIOS 설정을 넣을 때 펌웨어 업데이트를 함께 넣고 제거를 잠근다({@code SettingProcessType.requiredStep}).
+     * 여기는 화면을 거치지 않은 요청의 안전망이다.
+     */
+    @AssertTrue(message = BIOS_SETTING_NEEDS_FIRMWARE_UPDATE)
+    public boolean isBiosSettingWithFirmwareUpdate() {
+        if (processList == null) {
+            return true;
+        }
+        boolean hasBiosSetting = processList.stream().anyMatch(BasicSettingRequest.class::isInstance);
+        return !hasBiosSetting || processList.stream().anyMatch(BasicUpdateRequest.class::isInstance);
     }
 
     /**
