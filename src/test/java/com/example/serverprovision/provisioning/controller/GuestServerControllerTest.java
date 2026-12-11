@@ -670,6 +670,67 @@ class GuestServerControllerTest {
      * 잠긴 사유는 정의서마다 다르고(보드 불일치 · 레지스트리 드리프트) picker 의 잠김 행이 정확한 문장을
      * 들고 있으므로, 상세가 "모두 다른 메인보드를 요구" 라고 단정하면 거짓이 된다.
      */
+    // ==== HF44 — 펌웨어 단계 실패의 재시도 표시 ==================================
+
+    /** 펌웨어 업데이트 단계에서 실패한 서버. 막는 사유가 없으면 재시도할 수 있다. */
+    private GuestServerDetailResponse detailFailedInFirmware(UUID id, com.example.serverprovision.execution.enums.RetryBlock block) {
+        LocalDateTime at = LocalDateTime.now();
+        return new GuestServerDetailResponse(
+                id, "web-01", "RE2108", "RE2108X", UUID.randomUUID(), "464331aabbcc", null, "memo",
+                GuestServerStatus.REGISTERED, null, at, at,
+                null,
+                new GuestServerDetailResponse.Inventory(Vendor.GIGABYTE, 3L, "MS73-HB1-000", "GB-001",
+                        DiscoveryStage.DIAGNOSTIC_ENRICHED, null, null, null, null, null, List.of()),
+                List.of(),
+                new GuestServerDetailResponse.Progress(
+                        ProvisioningPhase.FIRMWARE_UPDATING, at, at, at,
+                        com.example.serverprovision.execution.enums.ProvisioningPhaseStep.BIOS_UPDATING, null,
+                        false, false, block == null, block, false, List.of()),
+                null, null, null, null, null, List.of(), List.of());
+    }
+
+    @Test
+    @DisplayName("HF44 상세 렌더: 굽지 못한 실패는 경보 띠와 안내 줄이 굽지 못했다고 말하고 재시도 버튼이 막혀 있다")
+    void detail_firmwareNotFlashed_showsItsOwnSentences() throws Exception {
+        UUID id = UUID.randomUUID();
+        given(queryService.findDetail(id)).willReturn(
+                detailFailedInFirmware(id, com.example.serverprovision.execution.enums.RetryBlock.FIRMWARE_NOT_FLASHED));
+
+        mvc.perform(get("/provisioning/server/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString(
+                        "펌웨어를 굽지 못한 채 실패한 서버는 다시 시도해도 그 펌웨어를 굽지 않습니다. 서버를 회수한 뒤 다시 투입해야 합니다.")))
+                .andExpect(content().string(containsString("펌웨어를 굽지 못한 실패는 재시도할 수 없습니다.")))
+                .andExpect(content().string(not(containsString("펌웨어를 쓰는 도중 실패한 서버는"))))
+                .andExpect(content().string(not(containsString("/retry\""))));
+    }
+
+    @Test
+    @DisplayName("HF44 상세 렌더: 굽다가 난 실패의 문장은 종전 그대로다")
+    void detail_firmwareFlashUncertain_keepsItsSentence() throws Exception {
+        UUID id = UUID.randomUUID();
+        given(queryService.findDetail(id)).willReturn(
+                detailFailedInFirmware(id, com.example.serverprovision.execution.enums.RetryBlock.FIRMWARE_FLASH));
+
+        mvc.perform(get("/provisioning/server/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("펌웨어를 쓰는 도중 실패한 서버는 원인을 확인하기 전에 다시 시도할 수 없습니다.")))
+                .andExpect(content().string(not(containsString("펌웨어를 굽지 못한"))));
+    }
+
+    @Test
+    @DisplayName("HF44 상세 렌더: 이어 갈 수 있는 펌웨어 실패에는 재시도 폼이 열리고 차단 문장이 없다")
+    void detail_firmwareResumable_offersRetry() throws Exception {
+        UUID id = UUID.randomUUID();
+        given(queryService.findDetail(id)).willReturn(detailFailedInFirmware(id, null));
+
+        mvc.perform(get("/provisioning/server/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("/provisioning/server/" + id + "/retry\"")))
+                .andExpect(content().string(not(containsString("다시 시도할 수 없습니다"))))
+                .andExpect(content().string(not(containsString("재시도할 수 없습니다."))));
+    }
+
     @Test
     @DisplayName("GET /provisioning/server/{id} — 선택 가능 정의서 0 이어도 중립 문구 + 여는 버튼 (E3-3 F-2)")
     void detail_noSelectable_stillOpensPickerWithNeutralCopy() throws Exception {

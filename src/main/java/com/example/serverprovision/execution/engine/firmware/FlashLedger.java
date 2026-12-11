@@ -116,4 +116,22 @@ public class FlashLedger {
                 ProvisioningHistory.flashOutcomeMeta(reason, detail), now);
         progress.markFailed(now);
     }
+
+    /** 굽기 기록이 아닌 행에 적혔을 때 이어 갈 수 있는 사유. 굽기 전이나 다 구운 뒤에 그 자리에서 적는 행의 것이다. */
+    private static final java.util.Set<String> RESUMABLE_REASONS =
+            java.util.Set.of(RETURN_TIMEOUT, IDENTITY_MISMATCH, BMC_UNREACHABLE);
+
+    /**
+     * 실패 행이 재시도에 대해 어떤 종류인가. 같은 사유 코드가 굽기 전과 굽는 중에 함께 쓰이므로 행이 굽기 기록인지를 먼저 본다.
+     * 굽기 기록의 실패는 요청이 거절되어 작업 경로가 없는 것만 굽지 못한 실패이고, 나머지는 굽는 중의 실패다.
+     */
+    public static FirmwareFailureKind failureKindOf(ProvisioningHistory row) {
+        String reason = row.flashFailureReason();
+        if (row.isFlashRecord()) {
+            return FLASH_EXCEPTION.equals(reason) && !row.hasFlashTask()
+                    ? FirmwareFailureKind.NOT_FLASHED : FirmwareFailureKind.FLASH_UNCERTAIN;
+        }
+        boolean resumable = row.isHoldTtlOrigin() || (reason != null && RESUMABLE_REASONS.contains(reason));
+        return resumable ? FirmwareFailureKind.RESUMABLE : FirmwareFailureKind.FLASH_UNCERTAIN;
+    }
 }

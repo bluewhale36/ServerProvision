@@ -155,4 +155,14 @@ class GuestServerControllerActionTest {
         mvc.perform(post("/provisioning/server/{id}/mark-failed", id)).andExpect(status().isNotFound());
         mvc.perform(post("/provisioning/server/{id}/retry", id)).andExpect(status().isNotFound());
     }
+
+    @Test
+    @DisplayName("HF44 retry — 굽지 못한 펌웨어 실패 차단 → 409")
+    void retry_firmwareNotFlashedBlocked_conflict() throws Exception {
+        UUID id = UUID.randomUUID();
+        willThrow(ProvisioningRetryRejectedException.blocked(id, com.example.serverprovision.execution.enums.RetryBlock.FIRMWARE_NOT_FLASHED))
+                .given(commandService).retry(id);
+        mvc.perform(post("/provisioning/server/{id}/retry", id))
+                .andExpect(status().isConflict());
+    }
 }
