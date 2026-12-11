@@ -780,7 +780,11 @@ public class GuestServerQueryService {
                 .reduce((a, b) -> b);
         if (openRow.isPresent()) {                 // 1행 — 기점은 엔진(PollFlashTaskStep)과 같은 행 startedAt
             FirmwareAxis axis = FirmwareAxis.of(openRow.get().getStepCode());
-            return new StageView(axis.label() + " 굽는 중", flashTimeoutPolicy.remainingMinutes(
+            // 작업 경로가 없으면 굽기 요청의 결과를 아직 모른다. BMC 가 굽는지 확인되기 전에는 굽는 중이라고 말하지 않는다.
+            String taskPath = openRow.get().flashTaskPath();
+            // 문구는 펌웨어 이름으로 시작한다. 개요의 국면 한 줄이 그렇지 않은 문구 앞에 '굽는 중' 을 붙이기 때문이다.
+            String text = axis.label() + (taskPath == null || taskPath.isBlank() ? " 굽기 시작을 확인하는 중" : " 굽는 중");
+            return new StageView(text, flashTimeoutPolicy.remainingMinutes(
                     openRow.get().getStartedAt(), flashTimeoutPolicy.limitFor(axis), now));
         }
         if (context.nextUntouchedAxis().isPresent()) {

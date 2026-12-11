@@ -32,8 +32,10 @@ public class BmcCredentialsFallback {
         List<BmcCredentials> candidates = credentialsMemory.preferredOrder(
                 target.boardSerial(), credentialsResolver.candidates(target.boardSerial()));
         if (candidates.isEmpty()) {
+            // 아무것도 보내지 않았다. 다시 보내면 안 되는 요청을 보낸 쪽이 이것을 거절로 닫을 수 있게 알린다.
             throw new RedfishRequestException(RedfishError.AUTH_FAILED,
-                    "BMC 자격증명이 없습니다 — 표준 비밀번호가 비어 있고 보드 시리얼도 수집되지 않았습니다.", null);
+                    "BMC 자격증명이 없습니다 — 표준 비밀번호가 비어 있고 보드 시리얼도 수집되지 않았습니다.", null,
+                    RedfishRequestFate.NOT_APPLIED);
         }
         BmcRequestException last = null;
         for (BmcCredentials credentials : candidates) {

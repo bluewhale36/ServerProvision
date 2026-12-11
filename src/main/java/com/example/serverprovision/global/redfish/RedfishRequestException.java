@@ -10,14 +10,26 @@ import lombok.Getter;
 public class RedfishRequestException extends BmcRequestException {
 
     private final RedfishError error;
+    private final RedfishRequestFate fate;
 
+    /** 요청이 적용됐는지 알 수 없는 실패로 만든다. 적용되지 않은 것이 확실할 때만 {@link RedfishRequestFate} 를 받는 쪽을 쓴다. */
     public RedfishRequestException(RedfishError error, String message, Throwable cause) {
+        this(error, message, cause, RedfishRequestFate.UNKNOWN);
+    }
+
+    public RedfishRequestException(RedfishError error, String message, Throwable cause, RedfishRequestFate fate) {
         super(message, cause);
         this.error = error;
+        this.fate = fate;
     }
 
     @Override
     public boolean authFailure() {
         return error == RedfishError.AUTH_FAILED;
+    }
+
+    /** 요청이 BMC 에 적용되지 않은 것이 확실한가. 거짓이면 BMC 가 요청을 받아 처리했을 수 있다. */
+    public boolean notApplied() {
+        return fate == RedfishRequestFate.NOT_APPLIED;
     }
 }

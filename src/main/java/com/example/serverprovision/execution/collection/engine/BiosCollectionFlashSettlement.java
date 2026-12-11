@@ -4,6 +4,7 @@ import com.example.serverprovision.execution.collection.entity.BiosCollection;
 import com.example.serverprovision.execution.collection.enums.BiosCollectionFailure;
 import com.example.serverprovision.execution.collection.repository.BiosCollectionRepository;
 import com.example.serverprovision.execution.engine.firmware.FirmwareAxis;
+import com.example.serverprovision.execution.engine.firmware.FlashRequestSettler;
 import com.example.serverprovision.execution.event.GuestServerChangedEvent;
 import com.example.serverprovision.execution.service.FirmwareImageTokenRegistry;
 import lombok.RequiredArgsConstructor;
@@ -19,12 +20,13 @@ import java.time.LocalDateTime;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class BiosCollectionFlashSettlement {
+public class BiosCollectionFlashSettlement implements FlashRequestSettler<CollectionFlashStartRecordedEvent> {
 
     private final BiosCollectionRepository collectionRepository;
     private final FirmwareImageTokenRegistry tokenRegistry;
     private final ApplicationEventPublisher eventPublisher;
 
+    @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void accepted(CollectionFlashStartRecordedEvent recorded, String taskPath) {
         if (!collectionOf(recorded).assignFlashTask(taskPath)) {
@@ -35,6 +37,7 @@ public class BiosCollectionFlashSettlement {
     }
 
     /** BMC 가 요청을 받아들이지 않았다. BIOS 는 그대로이므로 전원을 되돌린 뒤 닫게 한다. */
+    @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void rejected(CollectionFlashStartRecordedEvent recorded, LocalDateTime now) {
         tokenRegistry.revoke(recorded.guestServerId(), FirmwareAxis.BIOS);

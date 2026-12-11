@@ -91,6 +91,7 @@
 | `FirmwareAxis` 의 UpdateComponent 값 | SimpleUpdate 의 AMI 전용 인자(`BIOS`, `BMC`) 대체 | FirmwareAxisTest | E2-2 |
 | `RedfishSimpleUpdateProvider` 의 `TASK_MONITOR_SEGMENT`, `TASK_SEGMENT` | 작업 추적 경로 형태와 소멸(404) 처리 확인 | RedfishSimpleUpdateProviderTest | E2-2 |
 | `FlashProgress` | 굽기 진행률 판독 경로 추가. 없으면 진행률 표시만 빠진다 | FlashProgressTest | 미상 |
+| `RedfishSimpleUpdateProvider` 의 `TASK_COLLECTION_PATH`, `isUpdateTask`, `TaskActivity`, `LOOKUP_MEMBER_LIMIT` | 응답을 받지 못한 굽기 요청을 확인할 때 읽는 Task 목록의 경로, 펌웨어 갱신 Task 를 알아보는 이름(`Update`), 진행 중과 끝남으로 읽는 상태 값, 한 번에 읽는 Task 수의 상한. 그 BMC 의 값과 다르면 굽는 중인 Task 를 찾지 못해 굽기 시한까지 기다린 뒤 결과 불명으로 닫힌다 | RedfishSimpleUpdateProviderTest | HF45 |
 | `BmcSettingItem`, `AmiWebClient` | 시간대, Cold Redundant, Fan Profile, Network Bond 4 항목을 그 BMC 의 API 로 | BmcSettingItemTest, AmiWebClientTest | E3-2 |
 | `BiosRedfishPayloadAssembler` 의 `BIOS_SETTINGS_TARGET`, `CHANGE_PASSWORD_TARGET`, `RESET_TARGET` | BIOS 세팅 미리보기의 대상 경로 | BiosSettingTemplateQueryServiceTest | 미상 |
 

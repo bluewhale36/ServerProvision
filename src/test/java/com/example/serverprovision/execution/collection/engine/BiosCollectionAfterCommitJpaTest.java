@@ -5,6 +5,7 @@ import com.example.serverprovision.execution.collection.enums.BiosCollectionFail
 import com.example.serverprovision.execution.collection.enums.BiosCollectionStage;
 import com.example.serverprovision.execution.collection.repository.BiosCollectionRepository;
 import com.example.serverprovision.execution.engine.firmware.FirmwareUpdateProvider;
+import com.example.serverprovision.execution.engine.firmware.FlashRequestOutcome;
 import com.example.serverprovision.execution.entity.GuestServer;
 import com.example.serverprovision.execution.service.FirmwareImageTokenRegistry;
 import com.example.serverprovision.global.redfish.RedfishTarget;
@@ -34,7 +35,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.LocalDateTime;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -117,7 +117,7 @@ class BiosCollectionAfterCommitJpaTest {
     @Test
     @DisplayName("요청은 굽기 시작이 커밋된 뒤에 나간다. 받아들여지면 작업 경로가 그 기록에 남는다")
     void requestLeavesAfterTheStartIsCommitted() {
-        answerRequestWith(Optional.of(TASK));
+        answerRequestWith(new FlashRequestOutcome.Accepted(TASK));
 
         tx.executeWithoutResult(status -> {
             recordFlashStart();
@@ -134,7 +134,7 @@ class BiosCollectionAfterCommitJpaTest {
     @Test
     @DisplayName("굽기 시작이 커밋되지 못하면 요청이 나가지 않는다")
     void noRequestWhenTheStartIsRolledBack() {
-        answerRequestWith(Optional.of(TASK));
+        answerRequestWith(new FlashRequestOutcome.Accepted(TASK));
 
         tx.executeWithoutResult(status -> {
             recordFlashStart();
@@ -148,7 +148,7 @@ class BiosCollectionAfterCommitJpaTest {
     @Test
     @DisplayName("요청이 거절되면 전원을 되돌리는 단계가 커밋돼 남는다. 아직 닫히지 않아 서버의 잠금이 유지된다")
     void rejectedRequestIsCommittedAsAborting() {
-        answerRequestWith(Optional.empty());
+        answerRequestWith(new FlashRequestOutcome.Refused());
 
         tx.executeWithoutResult(status -> recordFlashStart());
 
@@ -157,6 +157,21 @@ class BiosCollectionAfterCommitJpaTest {
         assertThat(saved.getFailure()).isEqualTo(BiosCollectionFailure.FLASH_REJECTED);
         assertThat(saved.isRunning()).isTrue();
         assertThat(saved.getActiveServerId()).isEqualTo(serverId);
+    }
+
+    @Test
+    @DisplayName("응답을 받지 못한 요청은 커밋된 굽는 중 그대로 남는다. 전원을 되돌리는 단계로 가지 않는다")
+    void unansweredRequestStaysFlashing() {
+        answerRequestWith(new FlashRequestOutcome.Unanswered());
+
+        tx.executeWithoutResult(status -> recordFlashStart());
+
+        BiosCollection saved = collectionRepository.findById(collectionId).orElseThrow();
+        assertThat(saved.getStage()).isEqualTo(BiosCollectionStage.FLASHING);
+        assertThat(saved.getFlashTaskPath()).isNull();
+        assertThat(saved.getFailure()).isNull();
+        assertThat(saved.getActiveServerId()).isEqualTo(serverId);
+        assertThat(requests).hasValue(1);
     }
 
     @Test
@@ -225,7 +240,7 @@ class BiosCollectionAfterCommitJpaTest {
     }
 
     /** 모의 BMC. 요청을 받는 그때 굽기 시작이 다른 트랜잭션에서 보이는지, 곧 커밋됐는지를 함께 적는다. */
-    private void answerRequestWith(Optional<String> taskPath) {
+    private void answerRequestWith(FlashRequestOutcome outcome) {
         TransactionTemplate separate = new TransactionTemplate(transactionManager);
         separate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         given(provider.startFlash(any(), any(), any())).willAnswer(call -> {
@@ -233,7 +248,7 @@ class BiosCollectionAfterCommitJpaTest {
             startCommittedAtRequest.set(Boolean.TRUE.equals(separate.execute(status ->
                     collectionRepository.findById(collectionId)
                             .map(found -> found.getStage() == BiosCollectionStage.FLASHING).orElse(false))));
-            return taskPath;
+            return outcome;
         });
     }
 }

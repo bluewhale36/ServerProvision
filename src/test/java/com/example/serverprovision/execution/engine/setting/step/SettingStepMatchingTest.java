@@ -224,7 +224,10 @@ class SettingStepMatchingTest {
         return new FirmwareUpdateProvider() {
             @Override public boolean supports(GuestServer s, GuestServerDetail d) { return true; }
             @Override public BmcIdentity verifyIdentity(RedfishTarget t, String serial) { return BmcIdentity.MATCHED; }
-            @Override public Optional<String> startFlash(RedfishTarget t, FirmwareAxis a, String uri) { return Optional.empty(); }
+            @Override public com.example.serverprovision.execution.engine.firmware.FlashRequestOutcome startFlash(
+                    RedfishTarget t, FirmwareAxis a, String uri) {
+                return new com.example.serverprovision.execution.engine.firmware.FlashRequestOutcome.Refused();
+            }
             @Override public FlashTaskState pollTask(RedfishTarget t, String path) { return FlashTaskState.RUNNING; }
             @Override public Optional<String> readVersion(RedfishTarget t, FirmwareAxis a) { return Optional.empty(); }
         };

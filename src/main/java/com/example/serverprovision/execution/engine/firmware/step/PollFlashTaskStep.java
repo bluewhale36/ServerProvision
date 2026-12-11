@@ -2,6 +2,9 @@ package com.example.serverprovision.execution.engine.firmware.step;
 
 import com.example.serverprovision.execution.engine.firmware.FirmwareAxis;
 import com.example.serverprovision.execution.engine.firmware.FlashLedger;
+import com.example.serverprovision.execution.engine.firmware.FlashRequestConfirmation;
+import com.example.serverprovision.execution.engine.firmware.FlashRequestInDoubt;
+import com.example.serverprovision.execution.engine.firmware.FlashRequestVerdict;
 import com.example.serverprovision.execution.engine.firmware.FlashTaskState;
 import com.example.serverprovision.execution.engine.firmware.FlashTimeoutPolicy;
 import com.example.serverprovision.execution.entity.ProvisioningHistory;
@@ -22,7 +25,8 @@ import java.util.Optional;
  * <p>이것은 진행 관측이라 신원 확인을 앞세우지 않는다 — 잘못된 대상이면 그 Task 가 없거나 다른 것이
  * 나오고, 어느 쪽이든 다음 확인 지점이 잡는다.</p>
  *
- * <p>열린 굽기 기록에 작업 경로가 없으면 요청의 결과를 모르는 기록이다. 다시 보내지 않고, 굽기 시한이 지나면 실패로 닫는다.</p>
+ * <p>열린 굽기 기록에 작업 경로가 없으면 요청의 결과를 모르는 기록이다. 다시 보내지 않고 {@link FlashRequestConfirmation} 의
+ * 판정을 주기마다 받는다. BMC 가 굽는 중이면 그 작업 경로를 적어 이어 읽는다.</p>
  */
 @Slf4j
 @Component
@@ -34,6 +38,7 @@ public class PollFlashTaskStep implements FlashStep {
     private final com.example.serverprovision.execution.service.FirmwareImageTokenRegistry tokenRegistry;
     private final com.example.serverprovision.execution.engine.WorkerObservations observations;
     private final com.example.serverprovision.execution.engine.firmware.FlashProgressBoard progressBoard;
+    private final FlashRequestConfirmation confirmation;
 
     @Override
     public int order() {
@@ -51,19 +56,21 @@ public class PollFlashTaskStep implements FlashStep {
         ProvisioningHistory row = context.openRowOf(axis).orElseThrow();
         String taskPath = row.flashTaskPath();
         if (taskPath == null || taskPath.isBlank()) {
-            awaitOrCloseUnsettled(context, axis, row);
+            confirmation.judge(new FlashRequestInDoubt(context.provider(), context.target(), context.server().getId(),
+                    axis, row.getStartedAt(), timeoutPolicy.limitFor(axis), context.now()),
+                    new UnsettledRowVerdict(context, axis, row));
             return;
         }
 
         FlashTaskState state = context.provider().pollTask(context.target(), taskPath);
         // 관측값은 저장하지 않는다(E2-4 Q2) — 마지막 관측만 인메모리에 남겨 화면이 "돌고 있음" 을 안다.
         // 굽는 중이면 AMI 확장의 진행률(FlashPercentage)을 같은 줄에 붙인다(2026-09-17) — 화면의 하트비트가 "BIOS 37%" 를 보인다.
-        String note = "BMC Task 확인 — " + state.getUserDetail();
+        String note = "BMC Task 확인: " + state.getUserDetail();
         if (!state.isTerminal()) {
             java.util.Optional<com.example.serverprovision.execution.engine.firmware.FlashProgress> progress =
                     context.provider().pollProgress(context.target());
             progress.ifPresent(p -> progressBoard.note(context.server().getId(), p));   // 축 줄의 막대 · 퍼센트 재료
-            note += progress.map(p -> " · " + p.summary(axis.label())).orElse("");
+            note += progress.map(p -> ", " + p.summary(axis.label())).orElse("");
         } else {
             progressBoard.clear(context.server().getId());
         }
@@ -91,23 +98,48 @@ public class PollFlashTaskStep implements FlashStep {
     }
 
     /**
-     * 시작 기록은 남았는데 요청의 결과가 적히지 않았다. 요청을 보내다 앱이 멈췄거나 결과를 적는 저장이 실패한 것이다.
-     * 요청이 BMC 에 닿았는지 알 수 없고, 닿았다면 BMC 는 굽는 중이다. 그래서 다시 보내지 않는다.
-     * 굽기 시한까지는 기록을 열어 둔다. 곧바로 실패로 닫으면 굽는 창의 잠금이 풀려 굽는 중일 수 있는 서버의 전원을
-     * 운영자가 켤 수 있다. 응답 없는 BMC 를 시한까지 기다리는 것과 같은 규칙이다.
+     * 작업 경로 없이 열린 굽기 기록에 판정을 적는다. 요청의 응답을 받지 못했거나, 보내다 앱이 멈췄거나, 결과를 적는 저장이 실패한 기록이다.
+     * 닫지 않는 판정은 기록을 열어 둔다. 곧바로 실패로 닫으면 굽는 창의 잠금이 풀려 굽는 중일 수 있는 서버의 전원을
+     * 운영자가 켤 수 있다.
      */
-    private void awaitOrCloseUnsettled(FlashContext context, FirmwareAxis axis, ProvisioningHistory row) {
-        java.time.Duration limit = timeoutPolicy.limitFor(axis);
-        if (!timeoutPolicy.isExpired(row.getStartedAt(), limit, context.now())) {
-            log.debug("[flash] {} — {} 굽기 요청의 결과 없음, 굽기 시한까지 다시 보내지 않고 기다린다", context.server().getId(),
-                    axis.label());
-            return;
+    @RequiredArgsConstructor
+    private final class UnsettledRowVerdict implements FlashRequestVerdict {
+
+        private final FlashContext context;
+        private final FirmwareAxis axis;
+        private final ProvisioningHistory row;
+
+        @Override
+        public void resumeWith(String taskPath) {
+            if (!row.assignFlashTask(taskPath)) {
+                throw new IllegalStateException("열린 굽기 시작 기록이 아니라 찾은 작업 경로를 적지 못했다: " + row.getId());
+            }
+            log.info("[flash] {} — {} 굽기 요청의 응답은 없었지만 BMC 가 굽는 중이다. 이어 읽는다 : {}",
+                    context.server().getId(), axis.label(), taskPath);
         }
-        tokenRegistry.revoke(context.server().getId(), axis);
-        log.warn("[flash] {} — {} 굽기 요청의 결과 없음, 실패 전환 : 시한 {}분, 기록 시작 {}", context.server().getId(),
-                axis.label(), limit.toMinutes(), row.getStartedAt());
-        ledger.failFlash(row, context.progress(), FlashLedger.FLASH_UNSETTLED,
-                "굽기 요청이 BMC 에 전달됐는지 확인하지 못했습니다. BMC 가 아직 굽는 중일 수 있으므로 BMC 에서 굽기가 끝났는지 먼저 확인해야 합니다.", context.now());
+
+        @Override
+        public void notStarted() {
+            log.warn("[flash] {} — {} 굽기 요청의 응답 없음, BMC 에 진행 중인 Task 가 없고 이미지를 당겨 가지 않았다. 실패 전환",
+                    context.server().getId(), axis.label());
+            ledger.failFlash(row, context.progress(), FlashLedger.FLASH_EXCEPTION,
+                    "굽기 요청의 응답을 받지 못했고 BMC 가 굽기를 시작하지 않았습니다.", context.now());
+        }
+
+        @Override
+        public void unsettled() {
+            tokenRegistry.revoke(context.server().getId(), axis);
+            log.warn("[flash] {} — {} 굽기 요청의 결과 없음, 실패 전환 : 시한 {}분, 기록 시작 {}", context.server().getId(),
+                    axis.label(), timeoutPolicy.limitFor(axis).toMinutes(), row.getStartedAt());
+            ledger.failFlash(row, context.progress(), FlashLedger.FLASH_UNSETTLED,
+                    "굽기 요청이 BMC 에 전달됐는지 확인하지 못했습니다. BMC 가 아직 굽는 중일 수 있으므로 BMC 에서 굽기가 끝났는지 먼저 확인해야 합니다.", context.now());
+        }
+
+        @Override
+        public void keepWaiting() {
+            observations.note(context.server().getId(), "BMC 가 굽기를 시작했는지 확인하고 있습니다.", context.now());
+            log.debug("[flash] {} — {} 굽기 요청의 결과 없음, 다시 보내지 않고 기다린다", context.server().getId(), axis.label());
+        }
     }
 
     /** 굽기 기록이 열려 있는 펌웨어. 한 번에 하나만 굽는다. */

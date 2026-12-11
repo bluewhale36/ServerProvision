@@ -92,7 +92,7 @@ class FlashRequestSettlementTest {
         verify(tokenRegistry).revoke(server.getId(), FirmwareAxis.BIOS);
         assertThat(startRow.getStatus()).isEqualTo(ProvisioningStatus.FAILED);
         assertThat(startRow.flashFailureReason()).isEqualTo(FlashLedger.FLASH_EXCEPTION);
-        assertThat(startRow.flashDetail()).isEqualTo("굽기 요청이 받아들여지지 않았습니다");
+        assertThat(startRow.flashDetail()).isEqualTo("굽기 요청이 받아들여지지 않았습니다.");
         assertThat(startRow.flashResourceName()).isEqualTo("MS73-HB1 BIOS");
         assertThat(startRow.flashTargetVersion()).isEqualTo("F46");
         assertThat(progress.isFailed()).isTrue();

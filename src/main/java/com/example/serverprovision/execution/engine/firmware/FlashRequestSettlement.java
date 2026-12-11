@@ -22,7 +22,7 @@ import java.time.LocalDateTime;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class FlashRequestSettlement {
+public class FlashRequestSettlement implements FlashRequestSettler<FlashStartRecordedEvent> {
 
     private final ProvisioningHistoryRepository historyRepository;
     private final ProvisioningProgressRepository progressRepository;
@@ -31,6 +31,7 @@ public class FlashRequestSettlement {
     private final ApplicationEventPublisher eventPublisher;
 
     /** 요청이 받아들여졌다. 받은 작업 경로를 적는다. 다음 주기가 그 경로로 진행을 읽는다. */
+    @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void accepted(FlashStartRecordedEvent recorded, String taskPath) {
         if (!startRowOf(recorded).assignFlashTask(taskPath)) {
@@ -43,12 +44,13 @@ public class FlashRequestSettlement {
     }
 
     /** 요청이 받아들여지지 않았다. 내준 토큰을 거두고 시작 기록을 실패로 닫는다. 무엇을 구우려 했는지는 기록에 남는다. */
+    @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void rejected(FlashStartRecordedEvent recorded, LocalDateTime now) {
         tokenRegistry.revoke(recorded.guestServerId(), recorded.axis());
         ProvisioningProgress progress = progressRepository.findByGuestServer_Id(recorded.guestServerId()).orElseThrow();
         ledger.failFlash(startRowOf(recorded), progress, FlashLedger.FLASH_EXCEPTION,
-                "굽기 요청이 받아들여지지 않았습니다", now);
+                "굽기 요청이 받아들여지지 않았습니다.", now);
         eventPublisher.publishEvent(new GuestServerChangedEvent(recorded.guestServerId()));
     }
 

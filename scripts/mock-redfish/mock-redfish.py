@@ -17,6 +17,15 @@ E2-2 가 더한 모드 — 집행 경로의 실측 시나리오:
   setupdata-encoded : 메뉴 XML 응답에 Content-Encoding: gzip 머리를 단다. 기본은 머리 없이 눌린 바이트다 (S25-5-2)
   flash-reject   : SimpleUpdate 를 400 으로 거절한다 (BMC 가 굽기 요청을 받아들이지 않음. S25-5-1 BIOS 자료 수집 검증)
   bmc-rebooting  : 모든 조회가 연결 거부처럼 실패 (BMC 자기 재기동 5~10분 구간)
+HF45 가 더한 것. 굽기 요청의 응답을 앱이 받지 못하는 경우의 재현:
+  TaskService/Tasks 컬렉션(Members)과 Task 마다의 이름, 상태. 아래 모드로 만든 Task 는 taskRunSeconds 동안 Running 이고 그 뒤 Completed 다.
+  flash-response-lost   : 굽기 요청을 받아 Task 를 만들고 이미지를 당겨 간 뒤 응답 없이 연결을 끊는다
+  flash-no-task-path    : 202 를 주되 Location 과 작업 경로가 없다. Task 는 만들고 이미지도 당겨 간다
+  flash-request-dropped : 굽기 요청만 끊는다. Task 를 만들지 않고 이미지도 당겨 가지 않는다. 조회는 정상으로 답한다
+  flash-foreign-task    : 굽기 요청은 끊고, 이름이 갱신이 아닌 진행 중 Task 하나를 목록에 둔다
+  flash-then-silent     : 굽기 요청을 끊고, 그 뒤의 모든 요청에도 답하지 않는다 (요청 직후 BMC 가 응답 없음)
+  /__mode 바디의 taskRunSeconds 로 Task 가 Running 으로 머무는 시간을 바꾼다(기본 30).
+  /__mode 바디의 taskDelaySeconds 로 Task 가 목록에 나타나기까지의 시간을 준다(기본 0). 그동안 목록에 없고 이미지도 당겨 가지 않는다.
   wrong-device   : Chassis 가 다른 보드 시리얼을 답한다 (주소가 남의 장비로 바뀐 경우)
 
 E1.6 이 더한 것 — 계정 표준화 경로의 실측 재현:
@@ -113,6 +122,11 @@ STATE = {
     'pulled': [],                                      # 실제로 당겨 간 ImageURI (토큰 URL 동작 확인용)
     'pullErrors': [],
     'taskSeq': 1,
+    'tasks': {},                                       # HF45: 번호 -> {Name, runUntil}. runUntil 이 없으면 상태를 모드로 정한다
+    'taskRunSeconds': 30,
+    'taskDelaySeconds': 0,                             # HF45: 굽기 요청 뒤 Task 가 나타나기까지의 시간
+    'pendingPulls': [],                                # 늦게 시작하는 굽기가 Task 와 함께 당겨 갈 이미지
+    'silentAfterFlash': False,                         # flash-then-silent: 굽기 요청을 받은 뒤 침묵
     'passwords': ['standard-pw', 'QG260700082'],   # 지금 유효한 admin 비밀번호 — PATCH 가 갈아끼운다
     'accountEtag': 1000,                           # fresh ETag 강제(E0-4-1) — PATCH 마다 증가
     'accountPatches': [],                          # If-Match · Password 요청 원문 (검증용)
@@ -129,6 +143,13 @@ STATE = {
 }
 
 BOND_DROP_SECONDS = 20
+TASK_RUN_SECONDS = 30
+TASK_COLLECTION = '/redfish/v1/TaskService/Tasks'
+UPDATE_TASK_NAME = 'Update Service Task'
+FOREIGN_TASK_NUMBER = '9000'   # flash-foreign-task 모드가 목록에 두는, 갱신이 아닌 진행 중 Task
+# 굽기 요청에 답하지 않는 모드와, 그때 Task 를 만들고 이미지를 당겨 가는지
+FLASH_UNANSWERED_MODES = {'flash-response-lost': True, 'flash-request-dropped': False,
+                          'flash-foreign-task': False, 'flash-then-silent': False}
 
 def web_initial():
     return {
@@ -233,6 +254,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def _dropped(self):
         """단절 구간 판정 — bmc-rebooting 모드이거나 Bond 재구성(bond-drop) 창 안이면 어느 경로든 연결을 주지 않는다."""
+        if STATE['mode'] == 'flash-then-silent' and STATE['silentAfterFlash']:
+            return True
         return STATE['mode'] == 'bmc-rebooting' or time.time() < STATE['web']['bondDropUntil']
 
     def _consume_boot_override(self, record=True):
@@ -278,8 +301,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
             # 2026-09-17 — AMI 확장 진행률(GCT 안내 문서). flash-slow 모드에서 조회마다 20% 씩 오르고, 그 외는 Completed.
             STATE['updatePolls'] = STATE.get('updatePolls', 0) + 1
             target = (STATE['flash'][-1].get('UpdateComponent') if STATE.get('flash') else None) or 'BIOS'
+            running = self._running_timed_task()
             if STATE['mode'] == 'flash-slow':
                 pct = min(100, 20 * STATE['updatePolls'])
+                info = {'FlashPercentage': '%d%% done.' % pct, 'UpdateStatus': 'Flashing', 'UpdateTarget': target}
+            elif running:
+                left = max(0.0, running['runUntil'] - time.time())
+                pct = int(100 * (1 - left / max(1, running['runSeconds'])))
                 info = {'FlashPercentage': '%d%% done.' % pct, 'UpdateStatus': 'Flashing', 'UpdateTarget': target}
             else:
                 info = {'FlashPercentage': '100% done.', 'UpdateStatus': 'Completed', 'UpdateTarget': target}
@@ -330,6 +358,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
         elif self.path == '/redfish/v1/AccountService/Accounts/2':
             self._json(200, {'Id': '2', 'UserName': 'admin', 'Enabled': True},
                        headers={'ETag': 'W/"%d"' % STATE['accountEtag']})
+        elif self.path.rstrip('/') == TASK_COLLECTION:
+            # HF45: 앱이 응답을 받지 못한 굽기 요청을 확인할 때 이 목록에서 진행 중인 갱신 Task 를 찾는다.
+            self._start_due_tasks()
+            numbers = sorted((n for n, t in STATE['tasks'].items() if self._visible(t)), key=int)
+            if STATE['mode'] == 'flash-foreign-task':
+                numbers.append(FOREIGN_TASK_NUMBER)
+            self._json(200, {'Name': 'Task Collection', 'Members@odata.count': len(numbers),
+                             'Members': [{'@odata.id': '%s/%s' % (TASK_COLLECTION, n)} for n in numbers]})
         elif self.path.startswith('/redfish/v1/TaskService/Tasks/'):
             self._json(200, self._task_body())
         elif self.path == '/redfish/v1/Chassis/Self':
@@ -402,11 +438,70 @@ class Handler(http.server.BaseHTTPRequestHandler):
         STATE['biosEtag'] += 1
 
     def _task_body(self):
-        body = {'TaskState': self._task_state(), '@odata.id': self.path}
+        number = self.path.rstrip('/').rsplit('/', 1)[-1]
+        if number == FOREIGN_TASK_NUMBER and STATE['mode'] == 'flash-foreign-task':
+            return {'Id': number, 'Name': 'Diagnostic Job', 'TaskState': 'Running', 'TaskStatus': 'OK',
+                    '@odata.id': self.path}
+        self._start_due_tasks()
+        task = STATE['tasks'].get(number)
+        if task and not self._visible(task):
+            task = None
+        body = {'Id': number, 'Name': task['Name'] if task else 'Task',
+                'TaskState': self._timed_state(task) or self._task_state(), '@odata.id': self.path}
         if STATE['mode'] == 'flash-failed':
             body['TaskStatus'] = 'Critical'
             body['Messages'] = [{'MessageId': 'Update.1.0.FirmwareUpdateFailed'}]
         return body
+
+    @staticmethod
+    def _timed_state(task):
+        """HF45 모드가 만든 Task 는 시간으로 상태가 정해진다. 그 밖의 Task 는 None 을 주어 모드가 정하게 한다."""
+        if not task or task.get('runUntil') is None:
+            return None
+        return 'Running' if time.time() < task['runUntil'] else 'Completed'
+
+    @staticmethod
+    def _visible(task):
+        return task.get('visibleAt') is None or time.time() >= task['visibleAt']
+
+    def _running_timed_task(self):
+        for task in STATE['tasks'].values():
+            if self._visible(task) and self._timed_state(task) == 'Running':
+                return task
+        return None
+
+    def _register_update_task(self, timed):
+        """굽기 요청 하나의 Task 를 목록에 올린다. timed 면 taskRunSeconds 동안 Running 이다.
+        taskDelaySeconds 가 있으면 그 시간이 지난 뒤부터 목록에 보이고 그때부터 Running 을 잰다."""
+        STATE['taskSeq'] += 1
+        run = STATE['taskRunSeconds']
+        delay = STATE['taskDelaySeconds'] if timed else 0
+        STATE['tasks'][str(STATE['taskSeq'])] = {
+            'Name': UPDATE_TASK_NAME, 'runSeconds': run,
+            'visibleAt': time.time() + delay if delay else None,
+            'runUntil': time.time() + delay + run if timed else None}
+        return '%s/%d' % (TASK_COLLECTION, STATE['taskSeq'])
+
+    def _start_flash_work(self, body):
+        """굽기를 시작한다. Task 를 만들고 이미지를 당겨 간다. 늦게 시작하는 굽기는 이미지도 그때 당겨 간다."""
+        self._register_update_task(timed=True)
+        if STATE['taskDelaySeconds']:
+            STATE['pendingPulls'].append({'at': time.time() + STATE['taskDelaySeconds'], 'body': body})
+        else:
+            self._pull_into_inventory(body)
+
+    def _start_due_tasks(self):
+        """늦게 시작하는 굽기 가운데 때가 된 것의 이미지를 당겨 간다. 조회가 올 때마다 본다."""
+        due = [p for p in STATE['pendingPulls'] if time.time() >= p['at']]
+        STATE['pendingPulls'] = [p for p in STATE['pendingPulls'] if time.time() < p['at']]
+        for pending in due:
+            self._pull_into_inventory(pending['body'])
+
+    def _pull_into_inventory(self, body):
+        component = body.get('UpdateComponent')
+        pulled = self._pull(body.get('ImageURI'))
+        if component and pulled:
+            STATE['inventory'][component] = pulled
 
     def _task_state(self):
         if STATE['mode'] == 'flash-slow':
@@ -632,6 +727,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             body = {'__raw': raw.decode('utf-8', 'ignore')}   # form(로그인)은 _web 이 해석한다
         if self.path == '/__mode':
             STATE['mode'] = body.get('mode', 'normal')
+            STATE['taskRunSeconds'] = int(body.get('taskRunSeconds', TASK_RUN_SECONDS))
+            STATE['taskDelaySeconds'] = int(body.get('taskDelaySeconds', 0))
+            STATE['silentAfterFlash'] = False
             STATE['web']['dropSeconds'] = int(body.get('dropSeconds', BOND_DROP_SECONDS))
             STATE['web']['pciNotReadyLeft'] = int(body.get('pciNotReadyLeft', 0))
             STATE['web']['coldGetFailLeft'] = int(body.get('coldGetFailLeft', 0))
@@ -641,6 +739,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             STATE.update({'power': 'Off', 'mode': 'normal', 'requests': [],
                           'inventory': {'BIOS': 'F27', 'BMC': '13.06.26'}, 'flash': [],
                           'pulled': [], 'pullErrors': [], 'taskSeq': 1,
+                          'tasks': {}, 'taskRunSeconds': TASK_RUN_SECONDS, 'silentAfterFlash': False,
+                          'taskDelaySeconds': 0, 'pendingPulls': [],
                           'passwords': ['standard-pw', 'QG260700082'], 'accountEtag': 1000,
                           'accountPatches': [],
                           'bios': {'SETUP004_BootupNumLockState': 'On', 'BirchStream0058_SpeedStepPstates': 'Enable',
@@ -679,17 +779,27 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 STATE.setdefault('flashRejected', []).append(body.get('UpdateComponent'))
                 self._json(400, {'error': 'update rejected (mock mode flash-reject)'})
                 return
+            if STATE['mode'] in FLASH_UNANSWERED_MODES:
+                # HF45: 요청은 받았지만 앱에 답하지 않는다. 모드에 따라 굽기를 시작했거나(Task, 이미지) 시작하지 않았다.
+                STATE['flash'].append(body)
+                if FLASH_UNANSWERED_MODES[STATE['mode']]:
+                    self._start_flash_work(body)
+                STATE['silentAfterFlash'] = True
+                self.close_connection = True
+                return
+            if STATE['mode'] == 'flash-no-task-path':
+                # HF45: 굽기는 시작했는데 응답에 작업 경로가 없다.
+                STATE['flash'].append(body)
+                self._start_flash_work(body)
+                self._json(202, {})
+                return
             # 실측 계약: UpdateComponent · TransferProtocol · ImageURI → 202 + Task 경로
             STATE['flash'].append(body)
-            STATE['taskSeq'] += 1
-            task = '/redfish/v1/TaskService/Tasks/%d' % STATE['taskSeq']
+            task = self._register_update_task(timed=False)
             # 실제 BMC 처럼 ImageURI 를 직접 당겨 온다 — 일회용 토큰 URL(E2-2 D-5)이 실제로
             # 동작하는지가 이 한 번의 GET 으로 확인된다. 파일 첫 줄을 새 버전으로 읽는다.
             if STATE['mode'] not in ('flash-exception', 'flash-failed', 'flash-slow'):
-                component = body.get('UpdateComponent')
-                pulled = self._pull(body.get('ImageURI'))
-                if component and pulled:
-                    STATE['inventory'][component] = pulled
+                self._pull_into_inventory(body)
             self._json(202, {}, headers={'Location': 'https://mock' + task})
             return
         if self.path == '/redfish/v1/Systems/Self/Actions/ComputerSystem.Reset':

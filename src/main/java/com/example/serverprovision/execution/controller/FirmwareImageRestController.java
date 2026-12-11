@@ -34,11 +34,12 @@ public class FirmwareImageRestController {
     /**
      * 토큰이 가리키는 펌웨어 파일. fileName 세그먼트는 BMC 의 형식 판별용일 뿐 읽지 않는다 — 인증은
      * 토큰이 전부다. 64 MB 급이라 전송이 끊기면 BMC 가 다시 당긴다.
+     * 살아 있는 토큰으로 요청이 오면 발급소가 그 사실을 기억한다. BMC 가 굽기 요청을 받았다는 증거다.
      */
     @GetMapping("/{token}/{fileName}")
     public ResponseEntity<Resource> download(@PathVariable("token") UUID token,
                                              @PathVariable("fileName") String fileName) {
-        return tokenRegistry.resolve(token)
+        return tokenRegistry.pull(token)
                 .filter(java.nio.file.Files::isRegularFile)
                 .<ResponseEntity<Resource>>map(path -> ResponseEntity.ok()
                         .contentType(MediaType.APPLICATION_OCTET_STREAM)
