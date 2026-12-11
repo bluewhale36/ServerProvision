@@ -7,6 +7,7 @@ import com.example.serverprovision.management.os.repository.ISORepository;
 import com.example.serverprovision.provisioning.setting.dto.request.PartitionRequest;
 import com.example.serverprovision.provisioning.setting.dto.request.RHELInstallationRequest;
 import com.example.serverprovision.provisioning.setting.dto.request.RootPasswordRequest;
+import com.example.serverprovision.provisioning.setting.dto.request.UserRequest;
 import com.example.serverprovision.provisioning.setting.dto.request.TimezoneRequest;
 import com.example.serverprovision.provisioning.setting.enums.FileSystem;
 import com.example.serverprovision.provisioning.setting.enums.SizeUnit;
@@ -126,6 +127,17 @@ class RHELInstallationFamilyInspectorTest {
                 1L, 100L, new TimezoneRequest("Asia/Seoul", true), standardPartitions(),
                 null, List.of(), 6L, List.of(), true, null);
         assertThatThrownBy(() -> inspector.validateReferences(noAccess))
+                .isInstanceOf(com.example.serverprovision.provisioning.setting.exception.InvalidUserAccessException.class)
+                .hasFieldOrPropertyWithValue("fieldName", "rootPassword");
+    }
+
+    @Test
+    @DisplayName("교차 검증 CV-6 — root 비밀번호가 없고 사용자도 모두 비밀번호가 없으면(전부 잠김) 400 field=rootPassword")
+    void passwordlessUsersOnly_rejected() {
+        RHELInstallationRequest locked = new RHELInstallationRequest(
+                1L, 100L, new TimezoneRequest("Asia/Seoul", true), standardPartitions(),
+                null, List.of(new UserRequest("ops", null, null, true, null, false)), 6L, List.of(), true, null);
+        assertThatThrownBy(() -> inspector.validateReferences(locked))
                 .isInstanceOf(com.example.serverprovision.provisioning.setting.exception.InvalidUserAccessException.class)
                 .hasFieldOrPropertyWithValue("fieldName", "rootPassword");
     }

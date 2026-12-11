@@ -23,6 +23,9 @@ import java.util.UUID;
  */
 public abstract class OsInstallLedger {
 
+    /** 설치 프로그램 오류 보고의 단계 이름과 로그 끝을 담는 meta 키(E4-1-c-5). */
+    static final String INSTALLER_LOG = "installerLog";
+
     /** 완료 보고가 서빙 행을 SUCCEEDED 로 닫았다. */
     public static final String COMPLETED = "COMPLETED";
 
@@ -83,6 +86,24 @@ public abstract class OsInstallLedger {
     public void failRunning(GuestServer server, ProvisioningProgress progress, ProvisioningHistory row,
                             OsInstallFailureReason reason, String detail, LocalDateTime now) {
         if (!abortRunning(row, reason, detail, now)) {
+            recordFailure(server, reason, detail, now);
+        }
+        progress.markFailed(now);
+    }
+
+    /**
+     * 설치 프로그램의 오류 보고로 닫는다(E4-1-c-5). 화면이 읽는 detail 은 다른 실패처럼 사유 문장이고, 보고에 실린 단계 이름과
+     * 로그 끝은 운영자가 원장에서 찾아볼 수 있게 meta {@code installerLog} 에 따로 남긴다(plan D6, CP5 O-1).
+     */
+    public void failByInstaller(GuestServer server, ProvisioningProgress progress, ProvisioningHistory row, String installerLog,
+                                LocalDateTime now) {
+        OsInstallFailure reason = OsInstallFailure.INSTALLER_ERROR;
+        String detail = reason.screenMessage().orElse("");
+        Map<String, Object> meta = read(row);
+        meta.putIfAbsent("origin", origin().wire());
+        putFailure(meta, reason, detail);
+        meta.put(INSTALLER_LOG, installerLog);
+        if (!row.close(ProvisioningStatus.FAILED, write(meta), now)) {
             recordFailure(server, reason, detail, now);
         }
         progress.markFailed(now);
@@ -176,7 +197,7 @@ public abstract class OsInstallLedger {
         return v == null ? null : v.toString();
     }
 
-    /** 실패 행에 적힌 화면 문구 — 사유가 문구를 주지 않았으면 empty(화면은 사유 코드로 문구를 고른다). */
+    /** 실패 행에 적힌 화면 문구 — 사유가 문구를 주지 않았으면 empty(화면은 {@link OsInstallFailure#messageKeyOf} 의 문구를 낸다). */
     public Optional<String> failureMessageOf(ProvisioningHistory row) {
         Object v = read(row).get("message");
         return v == null ? Optional.empty() : Optional.of(v.toString());

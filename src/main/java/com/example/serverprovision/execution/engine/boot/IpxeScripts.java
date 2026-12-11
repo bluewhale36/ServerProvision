@@ -111,9 +111,9 @@ public final class IpxeScripts {
         return waitAndChain(installLabel + " FAILED (" + reason + "). waiting for operator...", reentryUrl);
     }
 
-    /** RHEL 설치 원본(작업 트리)을 푸는 중(E4-1-b-4-2) — 다 풀리면 다음 폴링이 설치 체인을 받는다. */
-    public static String installTreePreparing(String reentryUrl) {
-        return waitAndChain("rhel install tree preparing. waiting...", reentryUrl);
+    /** 리눅스 설치 원본(작업 트리)을 푸는 중(RHEL · Ubuntu) — 다 풀리면 다음 폴링이 설치 체인을 받는다. */
+    public static String installTreePreparing(String consoleLabel, String reentryUrl) {
+        return waitAndChain(consoleLabel + " tree preparing. waiting...", reentryUrl);   // "rhel install tree preparing" 등(E4-1-c-4 에서 계열 이름을 받음)
     }
 
     /** 종단 — iPXE 종료 → 부트 순서 폴스루(로컬 디스크). 실효성은 T2 검증 유보 — dispatch 4행. */

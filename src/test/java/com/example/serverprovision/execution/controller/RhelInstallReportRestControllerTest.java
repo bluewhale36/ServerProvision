@@ -91,7 +91,7 @@ class RhelInstallReportRestControllerTest {
         verify(completionService).complete(eq(GUEST), argThat(r -> {
             var seen = r.osSetting().toObservation();
             return seen.selinux().equals("enforcing")
-                    && seen.serviceState("chronyd") == com.example.serverprovision.execution.engine.rhel.ossetting.ServiceEnablement.NOT_FOUND
+                    && seen.serviceState("chronyd") == com.example.serverprovision.execution.engine.osinstall.ossetting.ServiceEnablement.NOT_FOUND
                     && seen.isInstalled("vim") && seen.exitCodeOf(1).orElseThrow() == 0 && seen.exitCodeOf(2).isEmpty();
         }));
     }

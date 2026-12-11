@@ -22,8 +22,8 @@ import java.util.stream.Collectors;
 
 /**
  * RHEL 계열 설치 참조 검사 — 설치 환경/패키지 그룹 정합(comps.xml 관계 SSOT =
- * {@code OSEnvironment @ManyToMany groups}). 파티션·계정·문자셋 규칙은 LinuxPartitionRules 와
- * Layer A(@Pattern)가 이미 담당한다 — 이후 kickstart 고유 규칙이 생기면 이 빈에서 자란다.
+ * {@code OSEnvironment @ManyToMany groups}). 파티션 · 계정 규칙은 LinuxPartitionRules · LinuxAccountRules 를 부르고,
+ * 문자셋은 Layer A(@Pattern)가 담당한다 — 이후 kickstart 고유 규칙이 생기면 이 빈에서 자란다.
  */
 @Component
 @RequiredArgsConstructor
@@ -64,8 +64,10 @@ public class RHELInstallationFamilyInspector implements OSInstallationFamilyInsp
     public void validateReferences(OSInstallationRequest request) {
         RHELInstallationRequest rhel = (RHELInstallationRequest) request;
         LinuxPartitionRules.validate(rhel.getPartitions()); // 리눅스 공통 파티션 규칙 (UI 1차 차단의 안전망)
-        // 접근성 규칙(legacy NO_ACCESSIBLE_USER) — root 비밀번호도 사용자도 없으면 설치 후 접근 불가.
-        if (rhel.getRootPassword() == null && (rhel.getUsers() == null || rhel.getUsers().isEmpty())) {
+        LinuxAccountRules.validateUsers(rhel.getUsers());
+        // 접근성 규칙(legacy NO_ACCESSIBLE_USER) — 로그인할 수 있는 root 도 사용자도 없으면 설치 후 접근 불가.
+        boolean rootLogin = rhel.getRootPassword() != null && rhel.getRootPassword().providesPassword();
+        if (!rootLogin && !LinuxAccountRules.anyLoginUser(rhel.getUsers())) {
             throw InvalidUserAccessException.rhelNoAccessibleUser();
         }
         // 환경/그룹의 가용 스코프는 ISO(사용자 확정 2026-07-11 — comps.xml 은 ISO 마다 다르다).

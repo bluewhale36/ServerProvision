@@ -7,7 +7,7 @@ import java.util.Objects;
 
 /**
  * 설치 트리의 {@code .treeinfo} 가 밝히는 배포판 이름과 버전(예: Rocky Linux · 9.5).
- * 주 버전은 kickstart 생성(b-3)이 버전별 구현을 고르는 키다.
+ * 배포판과 주 버전을 정의서의 OS 와 대조해 다르면 설치를 막는다({@code TreeInstallFailure.ReleaseMismatch}).
  */
 public record TreeRelease(String name, String version) {
 

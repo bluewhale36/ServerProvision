@@ -6,7 +6,7 @@ import com.example.serverprovision.provisioning.setting.enums.OSFamily;
 import java.util.List;
 
 /**
- * OS 설치/후처리 단계 폼의 OS 선택지. ({@code GET /provisioning/setting/new} Model)
+ * OS 설치/OS 설정 단계 폼의 OS 선택지. ({@code GET /provisioning/setting/new} Model)
  *
  * <p>{@code osFamily} 는 2단 판별자 문자열(RHEL_BASED/DEBIAN_BASED/WINDOWS) — 폼 JS 가 계열별 블록 전환과
  * 전송 JSON 의 판별자 구성에 사용한다. Windows 는 E4-1-a-2 에서 실체화됐다.</p>

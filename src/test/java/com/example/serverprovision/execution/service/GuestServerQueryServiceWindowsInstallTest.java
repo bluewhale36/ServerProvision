@@ -91,7 +91,7 @@ class GuestServerQueryServiceWindowsInstallTest {
                 new SettingLedger(recorder, new ObjectMapper()), new WorkerObservations(), new ObjectMapper(),
                 executor, familyNames,
                 new OsInstallCardAssemblers(List.of(new WindowsInstallCardAssembler(resolver, ledger))),
-                org.mockito.Mockito.mock(com.example.serverprovision.execution.engine.rhel.ossetting.OsSettingLedger.class),
+                org.mockito.Mockito.mock(com.example.serverprovision.execution.engine.osinstall.ossetting.OsSettingLedger.class),
                 java.time.Clock.systemDefaultZone(),
                 new com.example.serverprovision.execution.engine.firmware.FlashProgressBoard(),
                 new com.example.serverprovision.execution.engine.WorkerStallBoard(event -> { }),
@@ -262,6 +262,26 @@ class GuestServerQueryServiceWindowsInstallTest {
     }
 
     @Test
+    @DisplayName("CV-11 — 회수가 닫은 행은 진행 신호가 그대로여도 DECOMMISSIONED 사유로 보이고, 설치 중 · 준비도로 보이지 않는다")
+    void decommissioned_showsReason_notRunningNorReadiness() {
+        given(resolver.resolve(server.getId())).willReturn(Optional.of(resolved(PhaseReadiness.ready())));
+        ProvisioningHistory row = ledger.openServed(server, STANDARD, com.example.serverprovision.execution.engine.windows.WindowsDiskSelection.DiskSelection.confident(0, "wwn-os", 480103981056L, com.example.serverprovision.execution.engine.windows.WindowsDiskSelection.Basis.INVENTORY_ORDER), now.minusMinutes(10));
+        ProvisioningProgress progress = progressAt(ProvisioningPhaseStep.OS_INSTALLING);
+        progress.positionAt(ProvisioningPhaseStep.OS_INSTALLING, now.minusMinutes(10));
+        server.decommission(now);
+        ledger.abortRunning(row, com.example.serverprovision.execution.engine.osinstall.OsInstallFailure.DECOMMISSIONED, "서버 회수", now);
+
+        var card = cardWith(progress, List.of(row));
+
+        assertThat(progress.isFailed()).isFalse();
+        assertThat(card.failedReason()).isEqualTo("DECOMMISSIONED");
+        assertThat(card.failedMessageKey()).isEqualTo("provisioning.os.install.progress.failed.decommissioned");
+        assertThat(card.served()).isFalse();
+        assertThat(card.remainingMinutes()).isNull();
+        assertThat(card.readinessGrade()).isNull();
+    }
+
+    @Test
     @DisplayName("완료 행(E4-1-a-4) — served false · completed true · 완료 시각 · ComputerName · OS · 드라이버 · 문제 장치 목록 · 종단이면 provisioningCompleted · 잔여 null")
     void completedRow_cardShowsCompletion() {
         given(resolver.resolve(server.getId())).willReturn(Optional.of(resolved(PhaseReadiness.ready())));
@@ -304,5 +324,70 @@ class GuestServerQueryServiceWindowsInstallTest {
         assertThat(card.completed()).isTrue();
         assertThat(card.provisioningCompleted()).isFalse();
         assertThat(card.nextPhase()).isEqualTo(ProvisioningPhase.TESTING);
+    }
+
+    private ProvisioningHistory completedRow(ProvisioningProgress progress, LocalDateTime completedAt) {
+        progress.positionAt(ProvisioningPhaseStep.OS_INSTALLING, now.minusMinutes(30));
+        ProvisioningHistory row = ledger.openServed(server, STANDARD, com.example.serverprovision.execution.engine.windows.WindowsDiskSelection.DiskSelection.confident(0, "wwn-os", 480103981056L, com.example.serverprovision.execution.engine.windows.WindowsDiskSelection.Basis.INVENTORY_ORDER), now.minusMinutes(30));
+        ledger.closeSucceeded(row, new WindowsInstallLedger.Completion("SPV-1", null, 0, 0, List.of(), null, null, null), completedAt);
+        progress.advanceToEntry(ProvisioningPhaseStep.OS_SETTING, completedAt);
+        return row;
+    }
+
+    @Test
+    @DisplayName("교차 검증 CV-2 (가) — 완료 뒤 같은 보고의 OS 설정이 실패해도 설치 카드는 완료와 결과를 유지하고, 다음 = OS 설정, 준비도는 계산하지 않는다")
+    void completedThenOsSettingFailed_staysCompleted() {
+        given(resolver.resolve(server.getId())).willReturn(Optional.of(resolved(PhaseReadiness.ready())));
+        ProvisioningProgress progress = progressAt(ProvisioningPhaseStep.OS_INSTALLING);
+        LocalDateTime reportedAt = now.minusMinutes(2);
+        ProvisioningHistory row = completedRow(progress, reportedAt);
+        ProvisioningHistory setting = ProvisioningHistory.instant(server, ProvisioningPhaseStep.OS_SETTING,
+                com.example.serverprovision.execution.enums.ProvisioningStatus.FAILED, "{}", reportedAt);
+        progress.markFailed(reportedAt);
+
+        var card = cardWith(progress, List.of(row, setting));
+
+        assertThat(card.completed()).isTrue();
+        assertThat(card.completedAt()).isEqualTo(reportedAt);
+        assertThat(card.failedReason()).isNull();
+        assertThat(card.readinessGrade()).isNull();
+        assertThat(card.provisioningCompleted()).isFalse();
+        assertThat(card.nextPhase()).isEqualTo(ProvisioningPhase.OS_SETTING);
+        assertThat(((GuestServerDetailResponse.WindowsInstall) card.detail()).computerName()).isEqualTo("SPV-1");
+        org.mockito.Mockito.verify(executor, org.mockito.Mockito.never()).readiness(any(), any());
+    }
+
+    @Test
+    @DisplayName("교차 검증 CV-2 (나) — 같은 보고로 OS 설정까지 성공해 종단해도 '다음' 은 OS 설정이고 '마지막 단계였습니다' 가 아니다")
+    void completedThenOsSettingSucceeded_nextIsOsSetting() {
+        given(resolver.resolve(server.getId())).willReturn(Optional.of(resolved(PhaseReadiness.ready())));
+        ProvisioningProgress progress = progressAt(ProvisioningPhaseStep.OS_INSTALLING);
+        LocalDateTime reportedAt = now.minusMinutes(2);
+        ProvisioningHistory row = completedRow(progress, reportedAt);
+        ProvisioningHistory setting = ProvisioningHistory.instant(server, ProvisioningPhaseStep.OS_SETTING,
+                com.example.serverprovision.execution.enums.ProvisioningStatus.SUCCEEDED, "{}", reportedAt);
+        progress.markCompleted(reportedAt);
+
+        var card = cardWith(progress, List.of(row, setting));
+
+        assertThat(card.provisioningCompleted()).isFalse();
+        assertThat(card.nextPhase()).isEqualTo(ProvisioningPhase.OS_SETTING);
+    }
+
+    @Test
+    @DisplayName("교차 검증 CV-2 (다) — 재시도 뒤 새 설치 행이 열리기 전에 실패하면 지난 시도의 실패 사유를 보이지 않는다")
+    void retriedThenFailedBeforeNewRow_hidesPreviousReason() {
+        given(resolver.resolve(server.getId())).willReturn(Optional.of(resolved(PhaseReadiness.ready())));
+        ProvisioningHistory row = ledger.openServed(server, STANDARD, com.example.serverprovision.execution.engine.windows.WindowsDiskSelection.DiskSelection.confident(0, "wwn-os", 480103981056L, com.example.serverprovision.execution.engine.windows.WindowsDiskSelection.Basis.INVENTORY_ORDER), now.minusMinutes(40));
+        ProvisioningProgress progress = progressAt(ProvisioningPhaseStep.OS_INSTALLING);
+        progress.positionAt(ProvisioningPhaseStep.OS_INSTALLING, now.minusMinutes(40));
+        ledger.failRunning(server, progress, row, com.example.serverprovision.execution.engine.osinstall.OsInstallFailure.REPXE_LOOP, "재진입 6회", now.minusMinutes(20));
+        progress.clearFailed(now.minusMinutes(10));
+        progress.markFailedManually(now);
+
+        var card = cardWith(progress, List.of(row));
+
+        assertThat(card.failedReason()).isNull();
+        assertThat(card.failedMessage()).isNull();
     }
 }

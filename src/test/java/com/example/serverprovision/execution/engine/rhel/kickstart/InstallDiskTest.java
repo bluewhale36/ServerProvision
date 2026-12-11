@@ -1,4 +1,5 @@
 package com.example.serverprovision.execution.engine.rhel.kickstart;
+import com.example.serverprovision.execution.engine.osinstall.InstallDisk;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.params.ParameterizedTest;

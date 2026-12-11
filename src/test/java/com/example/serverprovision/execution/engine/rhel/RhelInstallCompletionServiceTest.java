@@ -1,11 +1,12 @@
 package com.example.serverprovision.execution.engine.rhel;
+import com.example.serverprovision.execution.engine.osinstall.LinuxInstallLedger;
 
-import com.example.serverprovision.execution.dto.request.RhelInstallCompletionRequest;
+import com.example.serverprovision.execution.dto.request.LinuxInstallCompletionRequest;
 import com.example.serverprovision.execution.dto.response.OsInstallCompletionResponse;
 import com.example.serverprovision.execution.engine.ProvisioningHistoryRecorder;
 import com.example.serverprovision.execution.engine.osinstall.InstallConfirmation;
 import com.example.serverprovision.execution.engine.phase.PhaseCursorAdvancer;
-import com.example.serverprovision.execution.engine.rhel.ossetting.RhelOsSettingCloser;
+import com.example.serverprovision.execution.engine.osinstall.ossetting.OsSettingCloser;
 import com.example.serverprovision.execution.entity.GuestServer;
 import com.example.serverprovision.execution.entity.ProvisioningHistory;
 import com.example.serverprovision.execution.entity.ProvisioningProgress;
@@ -62,7 +63,8 @@ class RhelInstallCompletionServiceTest {
     @Mock PhaseCursorAdvancer cursorAdvancer;
     @Mock ApplicationEventPublisher eventPublisher;
     @Mock RhelInstaller installer;
-    @Mock RhelOsSettingCloser osSettingCloser;
+    @Mock OsSettingCloser osSettingCloser;
+    @Mock RhelInstallationResolutionProvider provider;
 
     private final GuestServer guest = GuestServer.builder().id(UUID.randomUUID()).systemUUID(SYSTEM_UUID).build();
     private RhelInstallLedger ledger;
@@ -72,16 +74,16 @@ class RhelInstallCompletionServiceTest {
     void setUp() {
         ledger = new RhelInstallLedger(recorder, historyRepository, new ObjectMapper());
         service = new RhelInstallCompletionService(guestPrincipalLoader, progressRepository, cursorAdvancer, eventPublisher,
-                ledger, installer, osSettingCloser);
+                ledger, installer, osSettingCloser, provider);
         lenient().when(guestPrincipalLoader.require(GUEST)).thenReturn(guest);
     }
 
-    private static RhelInstallCompletionRequest report(String rootDisk, String systemUuid) {
-        return new RhelInstallCompletionRequest("rocky", "9.5", "Rocky Linux 9.5 (Blue Onyx)",
+    private static LinuxInstallCompletionRequest report(String rootDisk, String systemUuid) {
+        return new LinuxInstallCompletionRequest("rocky", "9.5", "Rocky Linux 9.5 (Blue Onyx)",
                 "5.14.0-503.14.1.el9_5.x86_64", "localhost", rootDisk, systemUuid, null);
     }
 
-    private static RhelInstallCompletionRequest matching() {
+    private static LinuxInstallCompletionRequest matching() {
         return report("WWN-0x600508E000000000", SYSTEM_UUID.toString().toUpperCase());
     }
 
@@ -126,27 +128,27 @@ class RhelInstallCompletionServiceTest {
         assertThat(ledger.isoOf(row)).contains(7L);                       // 서빙 meta 보존(트리 반납이 읽는다)
         assertThat(ledger.targetDiskOf(row)).isEqualTo(TARGET_DISK);
         assertThat(ledger.reentriesOf(row)).isEqualTo(1);
-        RhelInstallLedger.RhelCompletion c = ledger.completionOf(row).orElseThrow();
+        LinuxInstallLedger.LinuxCompletion c = ledger.completionOf(row).orElseThrow();
         assertThat(c.osPrettyName()).isEqualTo("Rocky Linux 9.5 (Blue Onyx)");
         assertThat(c.kernel()).isEqualTo("5.14.0-503.14.1.el9_5.x86_64");
         assertThat(c.hostname()).isEqualTo("localhost");
         assertThat(c.diskConfirmation()).isEqualTo(InstallConfirmation.CONFIRMED);
         assertThat(c.identityConfirmation()).isEqualTo(InstallConfirmation.CONFIRMED);
         assertThat(row.displayNote()).isEqualTo("설치 완료 · 디스크 일치 · 대상 서버 일치");
-        verify(installer).releaseAfterCompletion(guest, row);
+        verify(installer).releaseAfterCompletion(guest);
         verify(eventPublisher).publishEvent(new GuestServerChangedEvent(guest.getId()));
-        verify(osSettingCloser).closeIfReached(eq(guest), eq(p), eq(Optional.empty()), any());   // 관측 묶음 없음
+        verify(osSettingCloser).closeIfReached(eq(guest), eq(p), any(), eq(Optional.empty()), any());   // 관측 묶음 없음
     }
 
     @Test
-    @DisplayName("E4-1-b-7 CP5 O-2 — 같은 보고로 OS 후처리가 실패하면 응답의 nextPhase 는 null(실패 지점을 다음 단계로 싣지 않음)")
+    @DisplayName("E4-1-b-7 CP5 O-2 — 같은 보고로 OS 설정이 실패하면 응답의 nextPhase 는 null(실패 지점을 다음 단계로 싣지 않음)")
     void complete_osSettingFailed_noNextPhase() {
         ProvisioningProgress p = installing();
         openRow();
         willAnswer(inv -> { p.advanceToEntry(ProvisioningPhaseStep.OS_SETTING, inv.getArgument(2)); return null; })
                 .given(cursorAdvancer).advanceOrComplete(eq(p), eq(guest.getId()), any());
-        willAnswer(inv -> { p.markFailed(inv.getArgument(3)); return null; })
-                .given(osSettingCloser).closeIfReached(eq(guest), eq(p), any(), any());
+        willAnswer(inv -> { p.markFailed(inv.getArgument(4)); return null; })
+                .given(osSettingCloser).closeIfReached(eq(guest), eq(p), any(), any(), any());
 
         OsInstallCompletionResponse res = service.complete(GUEST, matching());
 
@@ -154,11 +156,11 @@ class RhelInstallCompletionServiceTest {
     }
 
     @Test
-    @DisplayName("E4-1-b-7 커서를 옮긴 뒤 같은 보고의 OS 후처리 관측을 닫기 협력자에 넘긴다")
+    @DisplayName("E4-1-b-7 커서를 옮긴 뒤 같은 보고의 OS 설정 관측을 닫기 협력자에 넘긴다")
     void complete_handsOsSettingObservation() {
         ProvisioningProgress p = installing();
         openRow();
-        RhelInstallCompletionRequest report = new RhelInstallCompletionRequest("rocky", "9.5", "Rocky Linux 9.5 (Blue Onyx)",
+        LinuxInstallCompletionRequest report = new LinuxInstallCompletionRequest("rocky", "9.5", "Rocky Linux 9.5 (Blue Onyx)",
                 "5.14.0-503.14.1.el9_5.x86_64", "localhost", "WWN-0x600508E000000000", SYSTEM_UUID.toString(),
                 new com.example.serverprovision.execution.dto.request.OsSettingObservationRequest("enforcing", List.of(), List.of(), List.of(0)));
 
@@ -166,7 +168,7 @@ class RhelInstallCompletionServiceTest {
 
         org.mockito.InOrder order = org.mockito.Mockito.inOrder(cursorAdvancer, osSettingCloser);
         order.verify(cursorAdvancer).advanceOrComplete(eq(p), eq(guest.getId()), any());
-        order.verify(osSettingCloser).closeIfReached(eq(guest), eq(p),
+        order.verify(osSettingCloser).closeIfReached(eq(guest), eq(p), any(),
                 argThat(seen -> seen.orElseThrow().exitCodeOf(1).orElseThrow() == 0), any());
     }
 
@@ -193,7 +195,7 @@ class RhelInstallCompletionServiceTest {
 
         assertThat(res.closed()).isTrue();
         assertThat(row.getStatus()).isEqualTo(ProvisioningStatus.SUCCEEDED);
-        RhelInstallLedger.RhelCompletion c = ledger.completionOf(row).orElseThrow();
+        LinuxInstallLedger.LinuxCompletion c = ledger.completionOf(row).orElseThrow();
         assertThat(c.diskConfirmation()).isEqualTo(InstallConfirmation.MISMATCH);
         assertThat(c.identityConfirmation()).isEqualTo(InstallConfirmation.MISMATCH);
         assertThat(ledger.diskConfirmationOf(row)).isEqualTo(InstallConfirmation.MISMATCH);
@@ -207,7 +209,7 @@ class RhelInstallCompletionServiceTest {
 
         service.complete(GUEST, report("", null));
 
-        RhelInstallLedger.RhelCompletion c = ledger.completionOf(row).orElseThrow();
+        LinuxInstallLedger.LinuxCompletion c = ledger.completionOf(row).orElseThrow();
         assertThat(c.diskConfirmation()).isEqualTo(InstallConfirmation.UNREPORTED);
         assertThat(c.identityConfirmation()).isEqualTo(InstallConfirmation.UNREPORTED);
         assertThat(row.displayNote()).isEqualTo("설치 완료 · 디스크 미보고 · 대상 서버 미보고");
@@ -228,7 +230,7 @@ class RhelInstallCompletionServiceTest {
         OsInstallCompletionResponse res = service.complete(GUEST, matching());
 
         assertThat(res).isEqualTo(new OsInstallCompletionResponse(false, true, null));
-        verify(installer).releaseAfterCompletion(any(), any());            // 첫 보고 한 번뿐
+        verify(installer).releaseAfterCompletion(any());            // 첫 보고 한 번뿐
         verify(cursorAdvancer).advanceOrComplete(any(), any(), any());
     }
 
@@ -241,7 +243,7 @@ class RhelInstallCompletionServiceTest {
 
         assertThatThrownBy(() -> service.complete(GUEST, matching()))
                 .isInstanceOf(AgentReportRejectedException.class).hasMessageContaining("프로비저닝 중이 아닌");
-        verify(installer, never()).releaseAfterCompletion(any(), any());
+        verify(installer, never()).releaseAfterCompletion(any());
     }
 
     @Test

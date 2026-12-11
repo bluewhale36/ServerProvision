@@ -6,6 +6,7 @@ import lombok.RequiredArgsConstructor;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.Predicate;
 
 /**
  * OS 계열 — 상수명 = 요청 JSON 의 2단 판별자({@code "osFamily"}) 문자열.
@@ -18,17 +19,27 @@ import java.util.List;
 @Getter
 public enum OSFamily {
 
-    RHEL_BASED("RHEL 계열", com.example.serverprovision.management.os.enums.OSFamily.RHEL_BASED, true),
-    DEBIAN_BASED("Debian 계열", com.example.serverprovision.management.os.enums.OSFamily.DEBIAN_BASED, false),
+    RHEL_BASED("RHEL 계열", com.example.serverprovision.management.os.enums.OSFamily.RHEL_BASED, true) {
+        @Override
+        public boolean isSelinuxManaged() {
+            return true;
+        }
+
+        @Override
+        public boolean isCompsSelectable() {
+            return true;
+        }
+    },
+    DEBIAN_BASED("Debian 계열", com.example.serverprovision.management.os.enums.OSFamily.DEBIAN_BASED, true),
     WINDOWS("Windows 계열", com.example.serverprovision.management.os.enums.OSFamily.WINDOWS_BASED, false);
 
-    /** OS 후처리를 쓸 수 없는 계열을 고른 정의서의 저장 거절 문구. 폼의 잠금 안내도 같은 문장을 쓴다(E4-1-b-7). */
-    public static final String OS_SETTING_UNSUPPORTED = "OS 후처리는 RHEL 계열 OS 를 설치할 때만 쓸 수 있습니다.";
+    /** OS 설정을 쓸 수 없는 계열을 고른 정의서의 저장 거절 문구. 폼의 잠금 안내도 같은 문장을 쓴다(E4-1-b-7). */
+    public static final String OS_SETTING_UNSUPPORTED = "OS 설정은 RHEL 계열과 Ubuntu 를 설치할 때만 쓸 수 있습니다.";
 
     private final String displayName;
     private final com.example.serverprovision.management.os.enums.OSFamily source;
 
-    /** OS 후처리 단계를 실행할 수 있는 계열인가. 저장 가드와 폼 잠금이 함께 읽는다(E4-1-b-7, Ubuntu 는 설치 실행이 생길 때 연다). */
+    /** OS 설정 단계를 실행할 수 있는 계열인가. 저장 가드와 폼 잠금이 함께 읽는다(E4-1-b-7, Ubuntu 는 E4-1-c-6 에서 연다). */
     private final boolean osSettingSupported;
 
     /** 등록된 OS 이름이 속한 정의서 계열(요청 판별자와 같은 축). */
@@ -39,8 +50,27 @@ public enum OSFamily {
                 .orElseThrow(() -> new IllegalStateException("정의서 계열 사상이 없는 OS 계열: " + osName.getFamily()));
     }
 
-    /** OS 후처리를 쓸 수 있는 계열 이름들. 폼이 OS 설치 선택의 계열과 비교한다. */
+    /** 정의서가 SELinux 모드를 정하는 계열인가. 상세 카드와 폼의 SELinux 칸이 함께 읽는다(Ubuntu 는 AppArmor 라 항목이 없다). */
+    public boolean isSelinuxManaged() {
+        return false;
+    }
+
+    /** ISO 의 comps.xml 에서 설치 환경과 패키지 그룹을 고르는 계열인가. ISO 고르기 창의 두 행이 읽는다. */
+    public boolean isCompsSelectable() {
+        return false;
+    }
+
+    /** OS 설정을 쓸 수 있는 계열 이름들. 폼이 OS 설치 선택의 계열과 비교한다. */
     public static List<String> osSettingSupportedNames() {
-        return Arrays.stream(values()).filter(OSFamily::isOsSettingSupported).map(Enum::name).toList();
+        return namesMatching(OSFamily::isOsSettingSupported);
+    }
+
+    /** SELinux 모드를 정하는 계열 이름들. 폼이 OS 설치 선택의 계열과 비교해 SELinux 칸을 보인다. */
+    public static List<String> selinuxManagedNames() {
+        return namesMatching(OSFamily::isSelinuxManaged);
+    }
+
+    private static List<String> namesMatching(Predicate<OSFamily> condition) {
+        return Arrays.stream(values()).filter(condition).map(Enum::name).toList();
     }
 }

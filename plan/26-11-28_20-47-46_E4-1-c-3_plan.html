@@ -1,0 +1,790 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>E4-1-c-3 Plan : Ubuntu autoinstall 생성기</title>
+<style>
+  :root {
+    --bg:#f6f8fa; --card:#fff; --text:#1f2328; --text-muted:#57606a;
+    --border:#d0d7de; --border-soft:#eaecef;
+    --blue:#0075de; --blue-bg:#e6f0ff; --orange:#dd5b00; --orange-bg:rgba(221,91,0,0.10);
+    --yellow:#C29343; --yellow-bg:#FAF3DD; --green:#1aae39; --green-bg:rgba(26,174,57,0.10);
+    --red:#bf2626; --red-bg:rgba(191,38,38,0.10); --purple:#6f4cdd; --purple-bg:rgba(111,76,221,0.10);
+    --code-kw:#cf222e; --code-str:#0a3069; --code-com:#6e7781; --code-ann:#8250df; --code-type:#953800; --code-key:#0550ae;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  }
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif;
+    margin:0; background:var(--bg); color:var(--text); line-height:1.65; font-size:14px; }
+
+  header.page-header { background:var(--card);
+    border-bottom:1px solid var(--border); padding:18px 24px; position:sticky; top:0; z-index:100; }
+  header h1 { margin:0 0 6px; font-size:20px; font-weight:700; letter-spacing:-0.2px; }
+  .meta { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--text-muted); }
+  .meta strong { color:var(--text); font-weight:600; }
+  .meta a { color:var(--blue); }
+  .v2-badge { background:var(--blue-bg); color:var(--blue); font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; }
+
+  .layout { display:grid; grid-template-columns:220px 1fr; gap:24px; max-width:1680px; margin:0 auto; padding:24px; }
+  main { min-width:0; }
+  nav.toc { position:sticky; top:108px; align-self:start; background:var(--card); border:1px solid var(--border); border-radius:8px; padding:14px 16px; font-size:12px; max-height:calc(100vh - 130px); overflow-y:auto; }
+  nav.toc strong { display:block; margin-bottom:6px; font-size:11px; text-transform:uppercase; color:var(--text-muted); letter-spacing:0.5px; }
+  nav.toc ol { list-style:none; padding:0; margin:0 0 12px; }
+  nav.toc li { padding:3px 0; }
+  nav.toc a { color:var(--text-muted); text-decoration:none; display:block; padding:3px 6px; border-radius:4px; }
+  nav.toc a:hover { background:var(--bg); color:var(--blue); }
+  nav.toc a.preview { color:var(--orange); font-weight:600; }
+  nav.toc .toc-actions { display:flex; gap:6px; flex-wrap:wrap; }
+  nav.toc button { border:1px solid var(--border); background:var(--card); padding:4px 8px; font-size:11px; border-radius:4px; cursor:pointer; flex:1; }
+
+  .filter-box { width:100%; padding:9px 12px; font-size:13px; border:1px solid var(--border); border-radius:6px; margin-bottom:14px; background:var(--card); }
+  .filter-box:focus { outline:2px solid var(--blue); outline-offset:-1px; border-color:var(--blue); }
+
+  details.section { background:var(--card); border:1px solid var(--border); border-radius:8px; margin-bottom:14px; overflow:hidden; }
+  details.section > summary { cursor:pointer; padding:14px 18px; font-size:15px; font-weight:600; list-style:none; user-select:none; display:flex; align-items:center; gap:10px; }
+  details.section > summary::-webkit-details-marker { display:none; }
+  details.section > summary::before { content:'›'; color:var(--text-muted); font-size:18px; transition:transform 0.15s; display:inline-block; width:14px; }
+  details.section[open] > summary::before { transform:rotate(90deg); color:var(--blue); }
+  details.section .body { padding:0 18px 18px; border-top:1px solid var(--border-soft); padding-top:14px; }
+  details.section.preview > summary { background:linear-gradient(90deg,var(--orange-bg) 0%,transparent 60%); }
+
+  h4 { margin:16px 0 6px; font-size:13.5px; color:var(--blue); }
+  h4:first-child { margin-top:0; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; font-size:13px; }
+  .table-scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  th,td { border-bottom:1px solid var(--border-soft); padding:7px 9px; text-align:left; vertical-align:middle; word-break:keep-all; overflow-wrap:break-word; min-width:10em; }
+  th:first-child, td:first-child { min-width:7em; }
+  th { background:var(--bg); font-weight:600; font-size:12px; color:var(--text-muted); }
+  tr:last-child td { border-bottom:none; }
+  code { background:var(--bg); padding:1px 5px; border-radius:3px; font-size:0.92em; font-family:var(--mono); }
+  pre { background:var(--bg); padding:12px 14px; border-radius:6px; overflow-x:auto; font-size:12px; font-family:var(--mono); line-height:1.5; }
+  pre code { background:none; padding:0; }
+  .tok-kw{color:var(--code-kw);font-weight:600;} .tok-str{color:var(--code-str);} .tok-com{color:var(--code-com);font-style:italic;} .tok-ann{color:var(--code-ann);} .tok-type{color:var(--code-type);} .tok-key{color:var(--code-key);}
+  ul,ol { padding-left:22px; } li { padding:2px 0; }
+
+  .chip { display:inline-block; white-space:nowrap; padding:1px 7px; border-radius:9px; font-size:11px; font-weight:600; letter-spacing:0.3px; }
+  .chip.cp1{background:var(--blue-bg);color:var(--blue);}  .chip.cp2{background:var(--green-bg);color:var(--green);}
+  .chip.cp3{background:var(--yellow-bg);color:var(--yellow);} .chip.cp4{background:var(--orange-bg);color:var(--orange);}
+  .chip.cp5{background:var(--red-bg);color:var(--red);} .chip.cp6{background:var(--purple-bg);color:var(--purple);}
+  .chip.cp7{background:var(--bg);color:var(--text-muted);}
+  .chip.new,.chip.add{background:var(--green-bg);color:var(--green);} .chip.mod{background:var(--yellow-bg);color:var(--yellow);} .chip.fact{background:var(--green-bg);color:var(--green);} .chip.guess{background:var(--yellow-bg);color:var(--yellow);}
+  .chip.move{background:var(--blue-bg);color:var(--blue);} .chip.del{background:var(--red-bg);color:var(--red);}
+  .chip.keep{background:var(--bg);color:var(--text-muted);} .chip.force{background:var(--red-bg);color:var(--red);}
+  .chip.opt{background:var(--blue-bg);color:var(--blue);}
+
+  .callout { border-left:3px solid var(--blue); background:var(--blue-bg); padding:10px 14px; border-radius:0 6px 6px 0; margin:10px 0; font-size:13px; }
+  .callout.warn { border-color:var(--yellow); background:var(--yellow-bg); }
+  .callout.success { border-color:var(--green); background:var(--green-bg); }
+  .callout.danger { border-color:var(--red); background:var(--red-bg); }
+
+  ul.check-list { list-style:none; padding:0; }
+  ul.check-list li { padding:4px 0; }
+  ul.check-list label { cursor:pointer; display:inline-flex; align-items:flex-start; gap:8px; }
+  ul.check-list input[type="checkbox"] { margin-top:4px; cursor:pointer; }
+  ul.check-list label.done span { color:var(--text-muted); text-decoration:line-through; }
+  .hidden { display:none !important; }
+
+  .split-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:12px; margin:12px 0; }
+  .split-card { background:var(--card); border:1px solid var(--border-soft); border-radius:6px; padding:14px; min-width:0; overflow:hidden; }
+  .split-card h4 { margin:0 0 8px; font-size:13px; font-family:var(--mono); }
+  .diff-add { background:var(--green-bg); color:var(--green); padding:0 3px; border-radius:3px; }
+  .diff-del { background:var(--red-bg); color:var(--red); padding:0 3px; border-radius:3px; text-decoration:line-through; }
+
+  /* 🎬 미리보기 */
+  .ux-wrap { border:1px solid var(--border); border-radius:8px; background:var(--bg); padding:16px; margin:12px 0; }
+  .ux-toolbar { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px; align-items:center; }
+  .ux-toolbar .group-label { font-size:11px; color:var(--text-muted); margin-right:4px; min-width:118px; }
+  .ux-toolbar .seg { padding:5px 12px; font-size:12px; font-weight:600; border:1px solid var(--border); background:var(--card); border-radius:6px; cursor:pointer; font-family:var(--mono); }
+  .ux-toolbar .seg:hover { background:var(--blue-bg); }
+  .ux-toolbar .seg.active { background:var(--blue); color:var(--card); border-color:var(--blue); }
+  .ux-row { display:flex; flex-wrap:wrap; align-items:center; gap:10px; padding:9px 12px; background:var(--card); border:1px solid var(--border-soft); border-radius:6px; margin-bottom:6px; font-size:13px; }
+  .ux-row.muted { opacity:0.6; } .ux-row.child { margin-left:26px; }
+  .ux-row .label { flex:1 1 7em; }
+  .ux-row .badge { font-size:10px; padding:2px 7px; border-radius:8px; font-weight:600; }
+  .ux-row .badge.on { background:var(--green-bg); color:var(--green); } .ux-row .badge.off { background:var(--bg); color:var(--text-muted); }
+  .ux-row .badge.dep { background:var(--yellow-bg); color:var(--yellow); } .ux-row .badge.del { background:var(--red-bg); color:var(--red); }
+  .ux-row label { display:inline-flex; align-items:center; gap:4px; font-size:12px; white-space:nowrap; }
+  .ux-wrap input[type="text"], .ux-wrap input[type="number"], .ux-wrap select { font-family:var(--mono); font-size:12px; padding:4px 6px; border:1px solid var(--border); border-radius:4px; background:var(--card); color:var(--text); min-width:0; }
+  .ux-wrap input[type="text"] { flex:2 1 9em; }
+  .ux-wrap input[type="number"] { width:6.5em; }
+  .n-demo-btn { padding:4px 11px; font-size:12px; border:1px solid var(--blue); color:var(--blue); background:var(--card); border-radius:5px; cursor:pointer; font-weight:600; }
+  .n-demo-btn:hover:not(:disabled) { background:var(--blue-bg); }
+  .n-demo-btn:disabled { opacity:1; cursor:not-allowed; background:var(--border-soft); border-color:transparent; color:var(--text-muted); }
+  .tip { position:relative; display:inline-block; }
+  .tip[data-tip]:hover::after { content:attr(data-tip); position:absolute; bottom:calc(100% + 7px); left:50%; transform:translateX(-50%);
+    background:var(--text); color:var(--card); font-size:11px; line-height:1.4; padding:7px 10px; border-radius:6px; width:220px; z-index:5; }
+  .tip[data-tip]:hover::before { content:''; position:absolute; bottom:calc(100% + 1px); left:50%; transform:translateX(-50%); border:6px solid transparent; border-top-color:var(--text); z-index:5; }
+  .ux-caps { font-family:var(--mono); font-size:11.5px; background:var(--card); border:1px solid var(--border-soft); border-radius:6px; padding:10px 12px; margin-top:10px; white-space:pre; overflow-x:auto; }
+  .ux-caps .t { color:var(--red); font-weight:700; } .ux-caps .f { color:var(--green); font-weight:700; }
+  .split-card .ux-caps:first-of-type { margin-top:0; }
+  .ux-message { padding:10px 12px; border-radius:6px; font-size:12.5px; min-height:20px; border:1px solid var(--border-soft); background:var(--card); margin-top:10px; }
+  .ux-message.error { background:var(--red-bg); border-color:var(--red); color:var(--red); }
+  .ux-message.success { background:var(--green-bg); border-color:var(--green); color:var(--green); }
+
+  /* .seq : 4 주체 흐름 (§3) */
+  .seq { display:grid; grid-template-columns:repeat(4,1fr); gap:0; background:var(--bg); border:1px solid var(--border-soft); border-radius:6px; margin:10px 0; overflow:hidden; }
+  .seq .actor { padding:8px 10px; font-family:var(--mono); font-size:11px; font-weight:700; text-align:center; color:var(--text-muted); background:var(--card); border-bottom:1px solid var(--border-soft); }
+  .seq .actor.a1 { color:var(--blue); } .seq .actor.a2 { color:var(--green); } .seq .actor.a3 { color:var(--orange); } .seq .actor.a4 { color:var(--purple); }
+  .seq .step { padding:6px 12px; font-size:12px; line-height:1.55; border-bottom:1px solid var(--border-soft); }
+  .seq .step:nth-last-child(-n+4) { border-bottom:none; }
+  .seq .step.a1 { background:var(--blue-bg); } .seq .step.a2 { background:var(--green-bg); } .seq .step.a3 { background:var(--orange-bg); } .seq .step.a4 { background:var(--purple-bg); }
+
+  html { -webkit-text-size-adjust:100%; -moz-text-size-adjust:100%; text-size-adjust:100%; }
+  @media (max-width:1024px){
+    .layout { grid-template-columns:1fr; gap:16px; padding:16px; }
+    header.page-header { position:static; }
+    nav.toc { position:static; max-height:none; top:auto; }
+    .split-grid { grid-template-columns:1fr; }
+    code { overflow-wrap:break-word; }
+    .seq { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  }
+  @media (max-width:600px){
+    body { font-size:13.5px; line-height:1.6; }
+    header.page-header { padding:14px 16px; }
+    header h1 { font-size:17px; line-height:1.35; }
+    .meta { gap:6px 12px; font-size:11px; }
+    .layout { padding:12px; gap:12px; }
+    details.section > summary { padding:12px 14px; font-size:14px; }
+    pre { font-size:11.5px; }
+    .ux-toolbar .group-label { min-width:0; width:100%; margin:0 0 2px; }
+    table { display:block; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    th, td { padding:9px 13px; }
+    th:first-child, td:first-child { white-space:nowrap; }
+    th:not(:first-child), td:not(:first-child) { min-width:15em; }
+    table code { font-size:11px; padding:1px 4px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="page-header">
+  <h1>E4-1-c-3 Ubuntu autoinstall 생성기 <span class="v2-badge">E4-1-c-3</span></h1>
+  <div class="meta">
+    <span><strong>슬라이스</strong> E4-1-c-3 (feature)</span>
+    <span><strong>상위</strong> <a href="https://app.notion.com/p/420ef0e868f981478340ed7315583851" target="_blank" rel="noopener">E4-1-c Ubuntu 자동 설치</a></span>
+    <span><strong>scope</strong> 활성 할당의 Ubuntu 설치 단계로 NoCloud user-data · meta-data 를 렌더한다</span>
+    <span><strong>생성</strong> 2026-11-28 20:47 KST</span>
+    <span><strong>CP1</strong> 사용자 승인 대기</span>
+    <span><strong>Notion</strong> <a href="https://app.notion.com/p/420ef0e868f981fda080f461a69fa371" target="_blank" rel="noopener">E4-1-c-3 단계 페이지</a></span>
+    <span><strong>토론</strong> <code>discussion/26-11-22_13-58-20_E4-1-c-ubuntu-install_discussion.md</code></span>
+    <span><strong>앞 단계 plan</strong> <code>plan/26-11-28_20-00-29_E4-1-c-2_plan.html</code></span>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc">
+    <strong>목차</strong>
+    <ol id="toc-list">
+      <li><a href="#s1">§1 현재 상태</a></li>
+      <li><a href="#s2">§2 요구사항 + 비목표</a></li>
+      <li><a href="#s2-preview" class="preview">🎬 미리보기 (user-data)</a></li>
+      <li><a href="#s3">§3 데이터 흐름</a></li>
+      <li><a href="#s4">§4 도메인 모델</a></li>
+      <li><a href="#s5">§5 12단계 + CP</a></li>
+      <li><a href="#s6">§6 테스트</a></li>
+      <li><a href="#s7">§7 예외</a></li>
+      <li><a href="#s8">§8 결정 · 주의 · 질문</a></li>
+      <li><a href="#s9">§9 Verification</a></li>
+      <li><a href="#s10">§10 Critical Files</a></li>
+      <li><a href="#s11">§11 다음 마일스톤</a></li>
+    </ol>
+    <div class="toc-actions">
+      <button id="btn-expand">전부 펴기</button>
+      <button id="btn-collapse">전부 접기</button>
+    </div>
+  </nav>
+
+  <main>
+    <input type="text" class="filter-box" placeholder="섹션 / 단어 검색 …" id="filter">
+
+    <!-- §1 -->
+    <details class="section" id="s1" open>
+      <summary>§1. 현재 상태 (2026-11-28 코드 실측)</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>자리</th><th>지금</th><th>이 단계</th></tr></thead>
+          <tbody>
+            <tr><td>RHEL 생성기</td><td>해석(provisioning <code>RhelInstallationResolutionProviderImpl</code>) → 재료(<code>RhelInstallTarget</code>, <code>KickstartRuntime</code>) → 순수 렌더러(<code>KickstartRenderer</code>) 세 겹. 골든 파일 <code>src/test/resources/kickstart/rocky8 · 9 · 10.ks</code></td><td>Ubuntu 도 같은 세 겹</td></tr>
+            <tr><td>공용 재료</td><td>사용자(<code>KickstartUser</code>) · 파티션(<code>KickstartPartition</code>) · 디스크(<code>InstallDisk</code>) · 값 검사(<code>KickstartToken</code>) · 해석 결과(<code>RhelResolution</code>) · 막힘 사유(<code>RhelBlockReason</code>) · 매체(<code>RhelInstallMedia</code>)가 RHEL 패키지에 RHEL 이름으로 있다</td><td><code>execution.engine.osinstall</code> 로 옮겨 두 계열이 함께 쓴다</td></tr>
+            <tr><td>Ubuntu 계약</td><td>c-2 로 호스트명 · OpenSSH 두 항목 · 리눅스 공통(시간대 · 파티션 · 사용자)</td><td>렌더 재료로 해석</td></tr>
+            <tr><td>YAML</td><td>Spring Boot 가 SnakeYAML 2.5 를 끌어온다(직접 선언 없음)</td><td><code>build.gradle</code> 에 직접 선언하고 쓴다</td></tr>
+            <tr><td>파티션 규칙</td><td><code>LinuxPartitionRules</code>: <code>/</code> · <code>/boot</code> · <code>/boot/efi</code> · <code>swap</code> 필수, grow 는 하나</td><td>ESP 가 늘 있어 UEFI 부트로더 자리가 정해진다</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- §2 -->
+    <details class="section" id="s2" open>
+      <summary>§2. 요구사항 + 비목표</summary>
+      <div class="body">
+        <ol>
+          <li><b>R1</b> 활성 할당의 Ubuntu 설치 단계로 cloud-init NoCloud 의 <code>user-data</code> · <code>meta-data</code> 를 만든다(토론 Q2).</li>
+          <li><b>R2</b> 설치 프로그램 자체 갱신을 항상 끈다(<code>refresh-installer.update: false</code>, Q2). geoip 를 끄고 미러를 환경 변수로(Q14), 설치 중 갱신은 <code>updates: security</code>(Q16).</li>
+          <li><b>R3</b> 디스크는 RAID 계획의 OS 영역 볼륨 WWN(E4-1-a · b 로직). by-id 매칭 버그를 피하려 early-commands 가 실제 장치로 풀어 storage 설정에 쓴다(Q4).</li>
+          <li><b>R4</b> 첫 사용자 = identity, 나머지 사용자 = late-commands 의 <code>curtin in-target</code>(Q9).</li>
+          <li><b>R5</b> OpenSSH 두 항목 = <code>ssh.install-server</code> · <code>ssh.allow-pw</code>(Q11, c-2 의 <code>sshPasswordLoginOpen()</code>).</li>
+          <li><b>R6</b> 같은 입력이면 같은 출력(골든 파일로 고정).</li>
+        </ol>
+        <div class="callout warn"><b>비 목표</b> :
+          <ul>
+            <li>서빙 · 토큰 · iPXE 커널 인자 · 디스크 결정 호출 · 준비도는 c-4.</li>
+            <li>첫 부팅 보고 유닛 · error-commands 는 c-5.</li>
+            <li>OS 설정(추가 패키지 · 서비스 · 스크립트)은 c-6.</li>
+            <li>26.04 는 실기 뒤.</li>
+          </ul>
+        </div>
+      </div>
+    </details>
+
+    <!-- 🎬 -->
+    <details class="section preview" id="s2-preview" open>
+      <summary>🎬 미리보기 : 입력 → user-data</summary>
+      <div class="body">
+        <p>왼쪽 입력을 바꾸면 오른쪽 user-data 가 렌더러(J4)와 같은 규칙(D4 ~ D7)으로 다시 그려진다. 초록 강조는 '기본' 프리셋 대비 바뀐 줄이다. crypt 는 <code>$6$…</code> 로 자리만 표시한다.</p>
+        <div class="ux-wrap" id="demo">
+          <div class="ux-toolbar" id="demo-presets">
+            <span class="group-label">프리셋 :</span>
+            <button class="seg" data-preset="basic">기본</button>
+            <button class="seg" data-preset="users3">사용자 셋</button>
+            <button class="seg" data-preset="nosudo">첫 사용자 sudo 아님</button>
+            <button class="seg" data-preset="nopw">비밀번호 없는 사용자</button>
+            <button class="seg" data-preset="local">UTC 아님 + OpenSSH 끔</button>
+          </div>
+          <div class="split-grid">
+            <div class="split-card" id="demo-inputs"></div>
+            <div class="split-card">
+              <h4>user-data</h4>
+              <div class="ux-caps" id="demo-userdata"></div>
+              <h4>meta-data</h4>
+              <div class="ux-caps" id="demo-metadata"></div>
+            </div>
+          </div>
+          <div class="ux-message" id="demo-message"></div>
+        </div>
+      </div>
+    </details>
+
+    <!-- §3 -->
+    <details class="section" id="s3">
+      <summary>§3. 데이터 흐름 (세 겹)</summary>
+      <div class="body">
+        <p>URL 변화는 없다. 렌더 결과를 서빙하는 경로는 c-4 가 만든다.</p>
+        <div class="seq">
+          <div class="actor a1">정의서 해석(provisioning)</div><div class="actor a2">렌더 재료</div><div class="actor a3">렌더러</div><div class="actor a4">소비자(c-4)</div>
+          <div class="step a1"></div><div class="step a2"></div><div class="step a3"></div><div class="step a4">① 설치기가 <code>UbuntuInstallationResolutionProvider.resolveFor(guestServerId)</code> 호출</div>
+          <div class="step a1">② 활성 스냅숏의 <code>UbuntuInstallationRequest</code> 를 읽는다. 비밀번호 SHA-512 crypt(<code>LinuxPasswordHasher</code>), 파티션은 curtin 형식 이름과 MiB</div><div class="step a2"><code>InstallResolution.Ready(UbuntuInstallTarget, InstallMedia)</code> 또는 <code>Blocked(InstallBlockReason, detail)</code></div><div class="step a3"></div><div class="step a4"></div>
+          <div class="step a1"></div><div class="step a2"><code>AutoinstallRuntime(InstallDisk, mirrorUrl, instanceId)</code></div><div class="step a3"></div><div class="step a4">③ 실행 재료를 만든다</div>
+          <div class="step a1"></div><div class="step a2"><code>AutoinstallDocument(userData, metaData)</code></div><div class="step a3">④ <code>UbuntuAutoinstallRenderer.render(target, runtime)</code></div><div class="step a4">결과를 받는다(서빙은 c-4)</div>
+        </div>
+      </div>
+    </details>
+
+    <!-- §4 -->
+    <details class="section" id="s4">
+      <summary>§4. 도메인 모델</summary>
+      <div class="body">
+        <h4>J1 재료와 결과</h4>
+<pre data-lang="java"><span class="tok-com">// execution.engine.ubuntu</span>
+<span class="tok-kw">public</span> <span class="tok-kw">record</span> <span class="tok-type">UbuntuInstallTarget</span>(
+        <span class="tok-type">String</span> hostname,
+        <span class="tok-type">String</span> timezone,
+        <span class="tok-kw">boolean</span> utc,
+        <span class="tok-type">List</span>&lt;<span class="tok-type">InstallPartition</span>&gt; partitions,   <span class="tok-com">// fsType = curtin 형식 이름(fat32 · ext4 · xfs · swap)</span>
+        <span class="tok-type">List</span>&lt;<span class="tok-type">InstallUser</span>&gt; users,             <span class="tok-com">// 첫 사용자가 identity</span>
+        <span class="tok-kw">boolean</span> installSshServer,
+        <span class="tok-kw">boolean</span> sshPasswordLogin) {
+}
+
+<span class="tok-kw">public</span> <span class="tok-kw">record</span> <span class="tok-type">AutoinstallRuntime</span>(<span class="tok-type">InstallDisk</span> disk, <span class="tok-type">String</span> mirrorUrl, <span class="tok-type">String</span> instanceId) {
+}
+
+<span class="tok-kw">public</span> <span class="tok-kw">record</span> <span class="tok-type">AutoinstallDocument</span>(<span class="tok-type">String</span> userData, <span class="tok-type">String</span> metaData) {
+}</pre>
+
+        <h4>J2 공용 재료 옮기기</h4>
+<pre data-lang="java"><span class="tok-com">// execution.engine.osinstall  (RhelResolution 을 일반화)</span>
+<span class="tok-kw">public</span> <span class="tok-kw">sealed</span> <span class="tok-kw">interface</span> <span class="tok-type">InstallResolution</span>&lt;T&gt; {
+    <span class="tok-type">Optional</span>&lt;<span class="tok-type">Ready</span>&lt;T&gt;&gt; ready();
+
+    <span class="tok-kw">record</span> <span class="tok-type">Ready</span>&lt;T&gt;(T target, <span class="tok-type">InstallMedia</span> media) <span class="tok-kw">implements</span> <span class="tok-type">InstallResolution</span>&lt;T&gt; { <span class="tok-com">/* … */</span> }
+
+    <span class="tok-kw">record</span> <span class="tok-type">Blocked</span>&lt;T&gt;(<span class="tok-type">InstallBlockReason</span> reason, <span class="tok-type">String</span> detail) <span class="tok-kw">implements</span> <span class="tok-type">InstallResolution</span>&lt;T&gt; { <span class="tok-com">/* message() */</span> }
+}</pre>
+        <div class="table-scroll"><table>
+          <thead><tr><th>지금</th><th>옮긴 뒤</th><th>이유</th></tr></thead>
+          <tbody>
+            <tr><td><code>rhel.KickstartUser</code></td><td><code>osinstall.InstallUser</code></td><td>SHA-512 crypt 는 두 계열이 같은 형식</td></tr>
+            <tr><td><code>rhel.KickstartPartition</code></td><td><code>osinstall.InstallPartition</code></td><td>fsType 은 계열 설치 프로그램의 형식 이름을 공급자가 채운다</td></tr>
+            <tr><td><code>rhel.kickstart.InstallDisk</code></td><td><code>osinstall.InstallDisk</code></td><td>같은 OS 영역 볼륨 by-id</td></tr>
+            <tr><td><code>rhel.kickstart.KickstartToken</code></td><td><code>osinstall.InstallToken</code></td><td>셸 · 설정에 실을 값의 검사(공백 · 따옴표 금지)</td></tr>
+            <tr><td><code>rhel.RhelResolution</code></td><td><code>osinstall.InstallResolution&lt;T&gt;</code></td><td>위 코드</td></tr>
+            <tr><td><code>rhel.RhelBlockReason</code></td><td><code>osinstall.InstallBlockReason</code></td><td>문장은 그대로, RHEL 전용 둘(환경 · 패키지 그룹)도 같은 enum 에</td></tr>
+            <tr><td><code>rhel.RhelInstallMedia</code></td><td><code>osinstall.InstallMedia</code></td><td>c-1 plan 이 c-4 로 둔 일을 당긴다. 해석 결과 Ready 가 매체를 함께 나르기 때문</td></tr>
+          </tbody>
+        </table></div>
+
+        <h4>J3 해석 (provisioning, RHEL 구현과 나눠 쓰는 도우미)</h4>
+<pre data-lang="java"><span class="tok-com">// provisioning.assignment.service</span>
+<span class="tok-kw">final</span> <span class="tok-kw">class</span> <span class="tok-type">LinuxInstallMaterials</span> {
+    <span class="tok-kw">static</span> <span class="tok-type">List</span>&lt;<span class="tok-type">InstallUser</span>&gt; users(<span class="tok-type">List</span>&lt;<span class="tok-type">UserRequest</span>&gt; users, <span class="tok-type">LinuxPasswordHasher</span> hasher) { <span class="tok-com">/* RHEL 구현에서 옮김 */</span> }
+    <span class="tok-kw">static</span> <span class="tok-type">InstallPartition</span> partition(<span class="tok-type">PartitionRequest</span> partition, <span class="tok-type">Function</span>&lt;<span class="tok-type">FileSystem</span>, <span class="tok-type">String</span>&gt; fsType) { <span class="tok-com">/* MiB 환산, grow 이고 0 이면 1 */</span> }
+}
+
+<span class="tok-ann">@Component</span>
+<span class="tok-kw">public</span> <span class="tok-kw">class</span> <span class="tok-type">UbuntuInstallationResolutionProviderImpl</span> <span class="tok-kw">implements</span> <span class="tok-type">UbuntuInstallationResolutionProvider</span> {
+    <span class="tok-com">// OS 메타데이터 없음 → OS_METADATA_MISSING, 판 상수가 아님(옛 UBUNTU) → UNSUPPORTED_RELEASE, ISO 없음 → ISO_NOT_SELECTED</span>
+    <span class="tok-com">// 성공 → Ready(new UbuntuInstallTarget(...), new InstallMedia(isoId, osName, osVersion, displayName))</span>
+}</pre>
+        <p><code>FileSystem</code> 에 <code>curtinFsType()</code> 을 더한다. EXT3 ext3 · EXT4 ext4 · XFS xfs · EFI fat32 · FAT32 fat32 · SWAP swap · NTFS 없음.</p>
+
+        <h4>J4 렌더러 뼈대</h4>
+<pre data-lang="java"><span class="tok-kw">public</span> <span class="tok-kw">final</span> <span class="tok-kw">class</span> <span class="tok-type">UbuntuAutoinstallRenderer</span> {
+    <span class="tok-kw">static</span> <span class="tok-kw">final</span> <span class="tok-type">String</span> DISK_PLACEHOLDER = <span class="tok-str">"__SPV_OS_DISK__"</span>;
+
+    <span class="tok-kw">public</span> <span class="tok-kw">static</span> <span class="tok-type">AutoinstallDocument</span> render(<span class="tok-type">UbuntuInstallTarget</span> target, <span class="tok-type">AutoinstallRuntime</span> runtime) {
+        <span class="tok-type">Map</span>&lt;<span class="tok-type">String</span>, <span class="tok-type">Object</span>&gt; autoinstall = <span class="tok-kw">new</span> <span class="tok-type">LinkedHashMap</span>&lt;&gt;();
+        autoinstall.put(<span class="tok-str">"version"</span>, 1);
+        autoinstall.put(<span class="tok-str">"refresh-installer"</span>, <span class="tok-type">Map</span>.of(<span class="tok-str">"update"</span>, <span class="tok-kw">false</span>));
+        autoinstall.put(<span class="tok-str">"interactive-sections"</span>, <span class="tok-type">List</span>.of());
+        autoinstall.put(<span class="tok-str">"locale"</span>, <span class="tok-str">"en_US.UTF-8"</span>);
+        autoinstall.put(<span class="tok-str">"keyboard"</span>, <span class="tok-type">Map</span>.of(<span class="tok-str">"layout"</span>, <span class="tok-str">"us"</span>));
+        autoinstall.put(<span class="tok-str">"timezone"</span>, target.timezone());
+        autoinstall.put(<span class="tok-str">"apt"</span>, apt(runtime.mirrorUrl()));
+        autoinstall.put(<span class="tok-str">"updates"</span>, <span class="tok-str">"security"</span>);
+        autoinstall.put(<span class="tok-str">"identity"</span>, identity(target));
+        autoinstall.put(<span class="tok-str">"ssh"</span>, ssh(target));
+        autoinstall.put(<span class="tok-str">"storage"</span>, storage(target.partitions()));
+        autoinstall.put(<span class="tok-str">"early-commands"</span>, <span class="tok-type">List</span>.of(resolveDisk(runtime.disk())));
+        autoinstall.put(<span class="tok-str">"late-commands"</span>, lateCommands(target));
+        autoinstall.put(<span class="tok-str">"shutdown"</span>, <span class="tok-str">"reboot"</span>);
+        <span class="tok-kw">return</span> <span class="tok-kw">new</span> <span class="tok-type">AutoinstallDocument</span>(<span class="tok-str">"#cloud-config\n"</span> + yaml(<span class="tok-type">Map</span>.of(<span class="tok-str">"autoinstall"</span>, autoinstall)),
+                yaml(<span class="tok-type">Map</span>.of(<span class="tok-str">"instance-id"</span>, runtime.instanceId())));
+    }
+}</pre>
+
+        <h4>Y1 출력 예 (24.04, 사용자 둘, 두 번째는 sudo 아님, UTC 아님)</h4>
+        <p>골든 파일 <code>src/test/resources/autoinstall/ubuntu-basic.yaml</code> 의 모양이다.</p>
+<pre data-lang="yaml">#cloud-config
+autoinstall:
+  version: 1
+  refresh-installer:
+    update: false
+  interactive-sections: []
+  locale: en_US.UTF-8
+  keyboard:
+    layout: us
+  timezone: Asia/Seoul
+  apt:
+    geoip: false
+    primary:
+    - arches: [amd64]
+      uri: http://archive.ubuntu.com/ubuntu
+  updates: security
+  identity:
+    hostname: ubuntu-node-01
+    username: ops
+    password: $6$&lt;crypt&gt;
+  ssh:
+    install-server: true
+    allow-pw: false
+  storage:
+    swap:
+      size: 0
+    config:
+    - {type: disk, id: disk-os, path: __SPV_OS_DISK__, ptable: gpt, wipe: superblock-recursive, preserve: false}
+    - {type: partition, id: part-1, device: disk-os, number: 1, size: 1073741824, flag: boot, grub_device: true, preserve: false}
+    - {type: format, id: format-1, volume: part-1, fstype: fat32, preserve: false}
+    - {type: mount, id: mount-1, device: format-1, path: /boot/efi}
+    # /boot(ext4) · swap(path '') · /(ext4, grow → size -1, 맨 뒤)
+  early-commands:
+  - sh -c 'd=$(readlink -f /dev/disk/by-id/wwn-0x5000c500a1b2c3d4) &amp;&amp; [ -b "$d" ] &amp;&amp; sed -i "s#__SPV_OS_DISK__#$d#" /autoinstall.yaml'
+  late-commands:
+  - curtin in-target -- useradd -m -s /bin/bash dev
+  - curtin in-target -- usermod -p '$6$&lt;crypt&gt;' dev
+  - sh -c 'printf "0.0 0 0.0\n0\nLOCAL\n" &gt; /target/etc/adjtime'
+  shutdown: reboot</pre>
+        <p>실제 SnakeYAML 출력의 흐름 스타일 · 따옴표는 구현 때 골든 파일이 정본이다. 바뀌는 파일은 §10 표에 모았다.</p>
+      </div>
+    </details>
+
+    <!-- §5 -->
+    <details class="section" id="s5">
+      <summary>§5. 수직 슬라이스 12 단계 + CP 묶음</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>Step</th><th>산출물</th><th>CP</th><th>경계</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td>plan html (본 문서)</td><td><span class="chip cp1">CP1</span></td><td>승인</td></tr>
+            <tr><td>2~5</td><td>2 뷰 없음 · 3 컨트롤러 없음 · 4 DTO 없음 · 5 SPI(J3)</td><td><span class="chip cp2">CP2</span></td><td>보고</td></tr>
+            <tr><td>6~7</td><td>6 저장소 없음 · 7 엔티티 없음</td><td><span class="chip cp3">CP3</span></td><td>보고</td></tr>
+            <tr><td>8~9</td><td>8 렌더러 · 해석 · 테스트 · 9 DDL 없음, 전체 테스트 green(규약 검사 포함)</td><td><span class="chip cp4">CP4</span></td><td>승인(main + 테스트 코드)</td></tr>
+            <tr><td>10</td><td>CP5 하네스(E 단계 예외, 화면 없음)</td><td><span class="chip cp5">CP5</span></td><td>보고(검수는 CP6)</td></tr>
+            <tr><td>11</td><td>report html</td><td><span class="chip cp6">CP6</span></td><td>승인</td></tr>
+            <tr><td>12</td><td>CP7 실기 일괄</td><td><span class="chip cp7">CP7</span></td><td>승인</td></tr>
+          </tbody>
+        </table></div>
+        <div class="callout">승인 게이트는 CP1 · CP4 · CP6 · CP7 넷이다. 무중단 구간은 CP1 승인에서 CP4 게이트까지, CP4 승인에서 CP6 제출까지 둘이다.</div>
+      </div>
+    </details>
+
+    <!-- §6 -->
+    <details class="section" id="s6">
+      <summary>§6. 테스트</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>#</th><th>대상</th><th>확인</th></tr></thead>
+          <tbody>
+            <tr><td>T1</td><td><code>UbuntuAutoinstallRendererTest</code></td><td>골든 파일 <code>ubuntu-basic.yaml</code> 과 바이트 일치, 같은 입력 두 번 같은 출력</td></tr>
+            <tr><td>T2</td><td>사용자 · 시간 · OpenSSH</td><td>사용자 셋 · sudo 아님 · 비밀번호 없음 · UTC 아님 · OpenSSH 끔 각각의 줄</td></tr>
+            <tr><td>T3</td><td>파티션</td><td>ESP 플래그, grow 맨 뒤 <code>size: -1</code>, swap <code>path: ''</code>, 크기 바이트</td></tr>
+            <tr><td>T4</td><td>다시 읽기 · 값 검사</td><td>SnakeYAML 로 읽어 <code>autoinstall</code> 키 집합 · <code>early-commands</code> 자리표시자. <code>InstallToken</code> 을 통과 못 하는 값(공백 든 호스트명 등)은 예외</td></tr>
+            <tr><td>T5</td><td><code>UbuntuInstallationResolutionProviderImplTest</code></td><td>Ready · OS 없음 · 옛 UBUNTU · ISO 없음 · 비밀번호 crypt</td></tr>
+            <tr><td>T6</td><td>공용화 회귀</td><td>kickstart 골든 3 개 바이트 동일, RHEL 테스트 전부 통과</td></tr>
+            <tr><td>T7</td><td>CH11</td><td>green</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- §7 -->
+    <details class="section" id="s7">
+      <summary>§7. 예외</summary>
+      <div class="body">
+        <p>새 예외는 없다. 값 검사 실패는 기존 <code>IllegalStateException</code>(<code>InstallToken.check</code>)이고, 해석 막힘은 예외가 아니라 값(<code>Blocked</code>)이다.</p>
+      </div>
+    </details>
+
+    <!-- §8 -->
+    <details class="section" id="s8">
+      <summary>§8. 결정 · 주의 · 질문</summary>
+      <div class="body">
+        <h4>설계 결정</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>#</th><th>채택</th><th>비채택</th><th>탈락 사유</th></tr></thead>
+          <tbody>
+            <tr><td>D1</td><td>세 겹 구조를 RHEL 과 같게(해석 · 재료 · 순수 렌더러)</td><td>렌더러가 스냅숏을 직접 읽음</td><td>테스트가 DB 를 타고, RHEL 과 모양이 달라진다</td></tr>
+            <tr><td>D2</td><td>공용 재료 7 개를 <code>osinstall</code> 로 옮겨 두 계열이 쓴다(J2 표)</td><td>① Ubuntu 쪽에 같은 모양 record 를 새로 만듦<br>② RHEL 이름을 그대로 두고 Ubuntu 가 import</td><td>① CLAUDE.md 중복 금지, 사용자 지시 "Rocky · Windows 로직 재활용"<br>② 이름이 거짓말이 된다</td></tr>
+            <tr><td>D3</td><td>YAML = SnakeYAML 로 <code>LinkedHashMap</code> 을 덤프. 따옴표 · 이스케이프를 라이브러리가 맡아 crypt 의 <code>$</code> · 경로의 <code>:</code> 가 설정을 깨지 않는다</td><td>① kickstart 처럼 줄을 직접 이어 붙임<br>② Jackson YAML 모듈</td><td>① YAML 은 들여쓰기와 따옴표 규칙이 kickstart 보다 까다롭다<br>② 새 의존성</td></tr>
+            <tr><td>D4</td><td>storage 에 자리표시자 <code>__SPV_OS_DISK__</code>, early-commands 가 <code>/dev/disk/by-id/&lt;WWN 이름&gt;</code> 을 <code>readlink -f</code> 로 풀어 <code>/autoinstall.yaml</code> 을 고친다. 장치가 없으면 명령이 실패해 디스크를 건드리기 전에 멈춘다</td><td>① storage <code>match: {path: /dev/disk/by-id/…}</code><br>② 설치 프로그램 자동 배치</td><td>① 22.04.3 by-id 매칭 실패 보고(Launchpad 2052846)<br>② 데이터 디스크를 지울 수 있다</td></tr>
+            <tr><td>D5</td><td>파티션 = curtin 동작 목록(disk · partition · format · mount). <code>/boot/efi</code> 는 <code>flag: boot</code> · <code>grub_device: true</code>, grow 파티션은 맨 뒤 <code>size: -1</code>, swap 파티션이 있으므로 <code>swap.size: 0</code>. 크기는 바이트(MiB × 1,048,576)</td><td>-</td><td>-</td></tr>
+            <tr><td>D6</td><td>첫 사용자가 identity(설치 프로그램이 sudo 그룹에 넣는다. 정의서에서 sudo 가 아니면 <code>deluser &lt;이름&gt; sudo</code>). 나머지는 <code>useradd -m -s /bin/bash [-G sudo]</code> + <code>usermod -p '&lt;crypt&gt;'</code>. 비밀번호 없는 identity 는 crypt 자리에 <code>!</code>, 비밀번호 없는 추가 사용자는 <code>usermod</code> 없이 useradd 의 잠금 그대로(둘 다 RHEL 의 <code>--lock</code> 과 같은 뜻)</td><td>전부 user-data 의 cloud-init users</td><td>첫 부팅 때 만들어져 c-5 첫 부팅 보고와 순서가 엇갈린다(토론 Q9)</td></tr>
+            <tr><td>D7</td><td>시간대 = autoinstall <code>timezone</code>. UTC 가 아니면 late-commands 로 <code>/target/etc/adjtime</code> 을 LOCAL 로</td><td>-</td><td>-</td></tr>
+            <tr><td>D8</td><td>미러 = 환경 변수 <code>UBUNTU_INSTALL_MIRROR_URL</code>(<code>provision.ubuntu-install.mirror-url</code>), 기본값 <code>http://archive.ubuntu.com/ubuntu</code>, <code>apt.geoip: false</code></td><td>정의서 항목</td><td>토론 Q14 가 전역 설정으로 정했다</td></tr>
+            <tr><td>D9</td><td>판(22.04 · 24.04)별 차이 없음. 두 판 모두 NoCloud user-data 는 <code>#cloud-config</code> + <code>autoinstall:</code> 키</td><td><code>UbuntuRelease</code> enum</td><td>차이가 없다. 차이가 생기면 그때 만든다</td></tr>
+            <tr><td>D10</td><td>해석 막힘 = <code>InstallBlockReason</code> 의 셋(OS 메타데이터 없음 · 지원 판 아님 · ISO 없음). 지원 판 = OS 상수가 <code>registrable()</code> 이고 계열이 <code>DEBIAN_BASED</code>(옛 <code>UBUNTU</code> 는 막힘)</td><td>-</td><td>-</td></tr>
+          </tbody>
+        </table></div>
+        <div class="callout"><b>root 비밀번호</b> : 토론 Q9 는 "나머지 사용자 · root 비밀번호" 를 late-commands 로 정했지만, Ubuntu 계약(<code>UbuntuInstallationRequest</code>)에는 root 비밀번호 필드가 없다(2026-07-05 사용자 확정, autoinstall 은 root 잠금이 기본). 그래서 root 는 잠긴 채 두고 이 단계에서 root 항목을 만들지 않는다.</div>
+        <div class="callout warn"><b>잔존 · 주의</b> :
+          <ul>
+            <li><span class="chip guess">추정</span> 실기 확인(T3, <code>docs/T3-checklist.md</code> 에 적립): early-commands 가 고친 <code>/autoinstall.yaml</code> 을 설치 프로그램이 다시 읽는가, identity 비밀번호 <code>!</code> 가 잠금으로 받아들여지는가, swap mount <code>path: ''</code> 와 <code>size: -1</code> 이 22.04 · 24.04 에서 통하는가. 근거는 subiquity autoinstall 레퍼런스(웹 조사).</li>
+            <li>공용화로 RHEL kickstart 골든 파일 3 개는 바이트 그대로여야 한다(회귀 기준).</li>
+            <li>렌더 결과는 아직 아무도 서빙하지 않는다(c-4).</li>
+          </ul>
+        </div>
+        <h4>열린 질문</h4>
+        <p>무중단 지시(2026-11-28)로 질문은 권장안 채택으로 진행한다.</p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>#</th><th>질문</th><th>권장</th><th>대안</th><th>처리</th></tr></thead>
+          <tbody>
+            <tr><td>Q23</td><td>비밀번호 없는 첫 사용자(identity 는 비밀번호 필수)</td><td><code>!</code> 로 잠근 계정으로 만든다(RHEL 의 잠금과 같은 결과, 정의서 저장은 막지 않는다)</td><td>해석 막힘으로 설치를 세운다</td><td><span class="chip opt">권장안 채택(무중단 지시)</span></td></tr>
+            <tr><td>Q24</td><td>미러 기본값</td><td><code>http://archive.ubuntu.com/ubuntu</code>(환경 변수가 없을 때도 설치가 된다)</td><td>기본값 없이 비면 준비도에서 막음</td><td><span class="chip opt">권장안 채택(무중단 지시)</span></td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- §9 -->
+    <details class="section" id="s9">
+      <summary>§9. Verification = CP5 계획 (E 단계 예외: 하네스)</summary>
+      <div class="body">
+        <p>새 하네스 <code>scripts/autoinstall-fixture/render-samples.sh &lt;증거 디렉터리&gt;</code> 가 테스트 훅으로 프리셋 다섯 입력을 렌더해 파일로 떨군다.</p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>#</th><th>조작</th><th>기대</th></tr></thead>
+          <tbody>
+            <tr><td>A1</td><td>기본 렌더</td><td>user-data · meta-data 파일, 골든과 같음</td></tr>
+            <tr><td>A2</td><td>python3 <code>yaml.safe_load</code></td><td><code>autoinstall.version == 1</code>, <code>refresh-installer.update == false</code>, <code>apt.geoip == false</code>, <code>updates == security</code></td></tr>
+            <tr><td>A3</td><td>사용자 셋 · sudo 아님 · 비밀번호 없음</td><td>출력 대조</td></tr>
+            <tr><td>A4</td><td>파티션 동작 목록 python 검사</td><td>disk → partition → format → mount 순서, id 가 서로 이어짐(참조 끊김 0)</td></tr>
+            <tr><td>A5</td><td>early-commands 를 가짜 by-id 디렉터리(임시 디렉터리에 심볼릭 링크)와 가짜 <code>/autoinstall.yaml</code> 사본으로 실행(경로만 바꿈)</td><td>자리표시자가 실제 경로로 바뀜</td></tr>
+            <tr><td>B1</td><td>없는 by-id</td><td>0 이 아닌 코드로 끝나고 파일이 바뀌지 않음</td></tr>
+            <tr><td>B2</td><td>공백 든 호스트명 · 따옴표 든 사용자 이름</td><td>렌더 거절(값 검사)</td></tr>
+            <tr><td>B3</td><td>RHEL kickstart 골든 3 개</td><td>바이트 동일(공용화 회귀)</td></tr>
+            <tr><td>C1</td><td>평문 표본 문자열 grep</td><td>출력에 비밀번호 평문 0</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- §10 -->
+    <details class="section" id="s10">
+      <summary>§10. Critical Files</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>분류</th><th>파일</th><th>변경</th></tr></thead>
+          <tbody>
+            <tr><td><span class="chip new">신규</span></td><td><code>execution.engine.ubuntu</code> 의 <code>UbuntuInstallTarget</code> · <code>AutoinstallRuntime</code> · <code>AutoinstallDocument</code> · <code>UbuntuAutoinstallRenderer</code> · <code>UbuntuInstallationResolutionProvider</code></td><td>재료 · 결과 · 렌더러 · SPI</td></tr>
+            <tr><td><span class="chip new">신규</span></td><td><code>provisioning.assignment.service.UbuntuInstallationResolutionProviderImpl</code> · <code>LinuxInstallMaterials</code></td><td>해석 구현 · RHEL 과 나눠 쓰는 도우미</td></tr>
+            <tr><td><span class="chip new">신규</span></td><td><code>UbuntuInstallProperties</code></td><td><code>provision.ubuntu-install.mirror-url</code></td></tr>
+            <tr><td><span class="chip move">이동</span></td><td>J2 표의 7 개</td><td><code>execution.engine.osinstall</code> 로</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td>RHEL 사용처(<code>KickstartRenderer</code> · <code>RhelInstaller</code> · <code>RhelInstallReadinessResolver</code> · <code>RhelInstallationResolutionProviderImpl</code> · <code>RhelDiskSelection</code> 등)</td><td>import · 이름</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>FileSystem</code></td><td><code>curtinFsType()</code></td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>build.gradle</code> · <code>application.properties</code></td><td>snakeyaml 직접 선언 · <code>UBUNTU_INSTALL_MIRROR_URL</code></td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>docs/deploy/pending/E4-1-c.md</code> · <code>docs/dev/maintenance-points.md</code></td><td>env 행 · '새 Ubuntu LTS 출시' 에 렌더러 행</td></tr>
+            <tr><td><span class="chip new">신규</span></td><td><code>src/test/resources/autoinstall/ubuntu-basic.yaml</code></td><td>골든 파일</td></tr>
+            <tr><td><span class="chip new">신규</span></td><td><code>scripts/autoinstall-fixture/</code></td><td>CP5 하네스</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- §11 -->
+    <details class="section" id="s11">
+      <summary>§11. 다음 마일스톤</summary>
+      <div class="body">
+        <ul class="check-list" data-storage="E4-1-c-3-milestones">
+          <li><label><input type="checkbox" data-key="cp4"> <span>CP4 : 전체 테스트 + CH11 green</span></label></li>
+          <li><label><input type="checkbox" data-key="cp5"> <span>CP5 : A1 ~ A5 · B1 ~ B3 · C1</span></label></li>
+          <li><label><input type="checkbox" data-key="cp6"> <span>CP6 : report</span></label></li>
+          <li><label><input type="checkbox" data-key="c4"> <span>c-4 : 서빙 · iPXE · 준비도 · 차단 해제</span></label></li>
+          <li><label><input type="checkbox" data-key="c5"> <span>c-5</span></label></li>
+          <li><label><input type="checkbox" data-key="c6"> <span>c-6</span></label></li>
+        </ul>
+      </div>
+    </details>
+
+  </main>
+</div>
+
+<script>
+  // ① ToC 클릭 → 해당 섹션 펼치고 부드럽게 스크롤
+  document.querySelectorAll('nav.toc a').forEach(a => {
+    a.addEventListener('click', e => {
+      const href = a.getAttribute('href');
+      if (!href || !href.startsWith('#')) return;
+      e.preventDefault();
+      const target = document.querySelector(href);
+      if (!target) return;
+      target.open = true;
+      window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - 108, behavior: 'smooth' });
+    });
+  });
+  // ② 전부 펴기 / 접기
+  document.getElementById('btn-expand').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = true));
+  document.getElementById('btn-collapse').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = false));
+  // ③ filter
+  document.getElementById('filter').addEventListener('input', e => {
+    const q = e.target.value.trim().toLowerCase();
+    document.querySelectorAll('details.section').forEach(d => {
+      if (!q) { d.classList.remove('hidden'); return; }
+      if (d.textContent.toLowerCase().includes(q)) { d.classList.remove('hidden'); d.open = true; }
+      else d.classList.add('hidden');
+    });
+  });
+  // ④ check-list localStorage
+  document.querySelectorAll('ul.check-list').forEach(ul => {
+    const key = ul.dataset.storage;
+    let stored = {};
+    try { stored = JSON.parse(localStorage.getItem(key) || '{}'); } catch (err) { stored = {}; }
+    ul.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      cb.checked = !!stored[cb.dataset.key];
+      cb.closest('label').classList.toggle('done', cb.checked);
+      cb.addEventListener('change', () => {
+        stored[cb.dataset.key] = cb.checked;
+        try { localStorage.setItem(key, JSON.stringify(stored)); } catch (err) { /* 저장 불가 환경 */ }
+        cb.closest('label').classList.toggle('done', cb.checked);
+      });
+    });
+  });
+
+  // 🎬 데모: UbuntuAutoinstallRenderer(J4) 와 D4 ~ D7 규칙의 사본
+  const DEMO_CRYPT = '$6$…';
+  const DEMO_UNSAFE = /[\s'"#\\]/;               // InstallToken.check 와 같은 금지 문자
+  const DEMO_FS = ['fat32', 'ext4', 'xfs', 'ext3', 'swap'];
+  function demoBase() {
+    return {
+      hostname: 'ubuntu-node-01', timezone: 'Asia/Seoul', utc: true,
+      users: [{ name: 'ops', pw: true, sudo: true }],
+      parts: [
+        { mount: '/boot/efi', fs: 'fat32', mib: 1024, grow: false },
+        { mount: '/boot', fs: 'ext4', mib: 1024, grow: false },
+        { mount: 'swap', fs: 'swap', mib: 4096, grow: false },
+        { mount: '/', fs: 'ext4', mib: 0, grow: true }
+      ],
+      installSsh: true, allowPw: false,
+      wwn: 'wwn-0x5000c500a1b2c3d4', mirror: 'http://archive.ubuntu.com/ubuntu'
+    };
+  }
+  const DEMO_PRESETS = {
+    basic: () => demoBase(),
+    users3: () => Object.assign(demoBase(), { users: [
+      { name: 'ops', pw: true, sudo: true }, { name: 'dev', pw: true, sudo: false }, { name: 'infra', pw: true, sudo: true }] }),
+    nosudo: () => Object.assign(demoBase(), { users: [{ name: 'ops', pw: true, sudo: false }] }),
+    nopw: () => Object.assign(demoBase(), { users: [
+      { name: 'ops', pw: false, sudo: true }, { name: 'dev', pw: false, sudo: false }] }),
+    local: () => Object.assign(demoBase(), { utc: false, installSsh: false, allowPw: false })
+  };
+  let demoState = demoBase();
+  let demoPreset = 'basic';
+
+  // 값 검사(InstallToken): 걸린 칸 이름 목록. 비어 있으면 렌더한다.
+  function demoBlocks(s) {
+    const bad = v => !v || DEMO_UNSAFE.test(v);
+    const out = [];
+    if (bad(s.hostname)) out.push('호스트명');
+    s.users.forEach((u, i) => { if (bad(u.name)) out.push('사용자 ' + (i + 1) + ' 이름'); });
+    if (bad(s.wwn)) out.push('WWN 이름');
+    return out;
+  }
+  function demoCrypt(u) { return u.pw ? DEMO_CRYPT : '!'; }
+  function demoStorage(parts) {
+    const ordered = parts.filter(p => !p.grow).concat(parts.filter(p => p.grow));   // grow 는 맨 뒤
+    const L = ['  storage:', '    swap:', '      size: 0', '    config:',
+      '    - {type: disk, id: disk-os, path: __SPV_OS_DISK__, ptable: gpt, wipe: superblock-recursive, preserve: false}'];
+    ordered.forEach((p, i) => {
+      const n = i + 1;
+      const size = p.grow ? -1 : Number(p.mib) * 1048576;
+      const flag = p.mount === '/boot/efi' ? ', flag: boot, grub_device: true' : '';
+      L.push('    - {type: partition, id: part-' + n + ', device: disk-os, number: ' + n + ', size: ' + size + flag + ', preserve: false}');
+      L.push('    - {type: format, id: format-' + n + ', volume: part-' + n + ', fstype: ' + p.fs + ', preserve: false}');
+      L.push('    - {type: mount, id: mount-' + n + ', device: format-' + n + ', path: ' + (p.mount === 'swap' ? "''" : p.mount) + '}');
+    });
+    return L;
+  }
+  function demoLateCommands(s) {
+    const L = [];
+    const first = s.users[0];
+    if (!first.sudo) L.push("curtin in-target -- sh -c 'deluser " + first.name + " sudo || true'");
+    s.users.slice(1).forEach(u => {
+      L.push('curtin in-target -- useradd -m -s /bin/bash ' + (u.sudo ? '-G sudo ' : '') + u.name);
+      if (u.pw) L.push("curtin in-target -- usermod -p '" + DEMO_CRYPT + "' " + u.name);   // 비밀번호 없으면 useradd 의 잠금 그대로
+    });
+    if (!s.utc) L.push("sh -c 'printf \"0.0 0 0.0\\n0\\nLOCAL\\n\" > /target/etc/adjtime'");
+    return L;
+  }
+  function demoAutoinstall(s) {
+    const first = s.users[0];
+    const pwLine = first.pw ? DEMO_CRYPT : "'!'";
+    const late = demoLateCommands(s);
+    const L = ['#cloud-config', 'autoinstall:', '  version: 1', '  refresh-installer:', '    update: false',
+      '  interactive-sections: []', '  locale: en_US.UTF-8', '  keyboard:', '    layout: us',
+      '  timezone: ' + s.timezone, '  apt:', '    geoip: false', '    primary:', '    - arches: [amd64]',
+      '      uri: ' + s.mirror, '  updates: security', '  identity:', '    hostname: ' + s.hostname,
+      '    username: ' + first.name, '    password: ' + pwLine, '  ssh:',
+      '    install-server: ' + s.installSsh, '    allow-pw: ' + (s.installSsh && s.allowPw)]
+      .concat(demoStorage(s.parts))
+      .concat(['  early-commands:',
+        "  - sh -c 'd=$(readlink -f /dev/disk/by-id/" + s.wwn + ") && [ -b \"$d\" ] && sed -i \"s#__SPV_OS_DISK__#$d#\" /autoinstall.yaml'"])
+      .concat(late.length ? ['  late-commands:'].concat(late.map(c => '  - ' + c)) : ['  late-commands: []'])
+      .concat(['  shutdown: reboot']);
+    return { userData: L, metaData: 'instance-id: <instanceId>' };
+  }
+  const DEMO_BASELINE = demoAutoinstall(demoBase()).userData;
+
+  const esc = v => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  function demoBtn(action, label, blocked, tip, idx) {
+    const t = blocked ? ' data-tip="' + esc(tip) + '"' : '';
+    return '<span class="tip"' + t + '><button class="n-demo-btn" data-act="' + action + '"' +
+      (idx === undefined ? '' : ' data-i="' + idx + '"') + (blocked ? ' disabled' : '') + '>' + label + '</button></span>';
+  }
+  function demoRenderInputs() {
+    const s = demoState;
+    const row = inner => '<div class="ux-row">' + inner + '</div>';
+    let h = '<h4>정의서 입력</h4>';
+    h += row('<span class="label">호스트명</span><input type="text" data-f="hostname" value="' + esc(s.hostname) + '">');
+    h += row('<span class="label">시간대</span><input type="text" data-f="timezone" value="' + esc(s.timezone) + '">' +
+      '<label><input type="checkbox" data-f="utc"' + (s.utc ? ' checked' : '') + '> UTC</label>');
+    h += '<h4>사용자</h4>';
+    s.users.forEach((u, i) => {
+      h += row((i === 0 ? '<span class="badge on">identity</span>' : '<span class="badge off">late-commands</span>') +
+        '<input type="text" data-u="' + i + '" data-k="name" value="' + esc(u.name) + '">' +
+        '<label><input type="checkbox" data-u="' + i + '" data-k="pw"' + (u.pw ? ' checked' : '') + '> 비밀번호</label>' +
+        '<label><input type="checkbox" data-u="' + i + '" data-k="sudo"' + (u.sudo ? ' checked' : '') + '> sudo</label>' +
+        demoBtn('del', '삭제', s.users.length === 1, 'identity 사용자는 1 명 이상이어야 한다', i));
+    });
+    h += demoBtn('add', '사용자 추가', false, '');
+    h += '<h4>파티션 (MiB)</h4>';
+    s.parts.forEach((p, i) => {
+      const opts = DEMO_FS.map(f => '<option' + (f === p.fs ? ' selected' : '') + '>' + f + '</option>').join('');
+      h += row('<span class="label"><code>' + esc(p.mount) + '</code></span>' +
+        '<select data-p="' + i + '" data-k="fs">' + opts + '</select>' +
+        '<input type="number" min="0" data-p="' + i + '" data-k="mib" value="' + esc(p.mib) + '">' +
+        '<label><input type="radio" name="demo-grow" data-p="' + i + '" data-k="grow"' + (p.grow ? ' checked' : '') + '> grow</label>');
+    });
+    h += '<h4>OpenSSH</h4>';
+    h += row('<label><input type="checkbox" data-f="installSsh"' + (s.installSsh ? ' checked' : '') + '> OpenSSH 서버 설치</label>' +
+      '<span class="tip"' + (s.installSsh ? '' : ' data-tip="OpenSSH 서버를 설치할 때만 정할 수 있다"') + '><label>' +
+      '<input type="checkbox" data-f="allowPw"' + (s.allowPw ? ' checked' : '') + (s.installSsh ? '' : ' disabled') + '> 비밀번호 로그인</label></span>');
+    h += '<h4>실행 재료</h4>';
+    h += row('<span class="label">WWN 이름</span><input type="text" data-f="wwn" value="' + esc(s.wwn) + '">');
+    h += row('<span class="label">미러</span><input type="text" data-f="mirror" value="' + esc(s.mirror) + '">');
+    document.getElementById('demo-inputs').innerHTML = h;
+  }
+  function demoRenderOutput() {
+    const s = demoState;
+    const blocks = demoBlocks(s);
+    const msg = document.getElementById('demo-message');
+    const ud = document.getElementById('demo-userdata');
+    const md = document.getElementById('demo-metadata');
+    document.querySelectorAll('#demo-presets .seg').forEach(b => b.classList.toggle('active', b.dataset.preset === demoPreset));
+    if (blocks.length) {
+      ud.textContent = '(렌더 거절)';
+      md.textContent = '';
+      msg.className = 'ux-message error';
+      msg.textContent = '렌더 거절. 값 검사(InstallToken)를 통과하지 못한 칸: ' + blocks.join(', ');
+      return;
+    }
+    const doc = demoAutoinstall(s);
+    const left = {};
+    DEMO_BASELINE.forEach(l => { left[l] = (left[l] || 0) + 1; });
+    let changed = 0;
+    ud.innerHTML = doc.userData.map(l => {
+      if (left[l] > 0) { left[l]--; return esc(l); }
+      changed++;
+      return '<span class="diff-add">' + esc(l) + '</span>';
+    }).join('\n');
+    md.textContent = doc.metaData;
+    msg.className = 'ux-message success';
+    msg.textContent = changed ? ("'기본' 대비 바뀐 줄 " + changed + ' 개') : "'기본' 과 같은 출력";
+  }
+  function demoRender() { demoRenderInputs(); demoRenderOutput(); }
+
+  document.getElementById('demo-presets').addEventListener('click', e => {
+    const b = e.target.closest('.seg');
+    if (!b) return;
+    demoPreset = b.dataset.preset;
+    demoState = DEMO_PRESETS[demoPreset]();
+    demoRender();
+  });
+  const demoInputs = document.getElementById('demo-inputs');
+  function demoOnEdit(e) {
+    const el = e.target, s = demoState, k = el.dataset.k;
+    const val = el.type === 'checkbox' || el.type === 'radio' ? el.checked : el.value;
+    if (el.dataset.f) s[el.dataset.f] = val;
+    else if (el.dataset.u !== undefined) s.users[+el.dataset.u][k] = val;
+    else if (el.dataset.p !== undefined) {
+      if (k === 'grow') s.parts.forEach((p, i) => { p.grow = i === +el.dataset.p; });
+      else s.parts[+el.dataset.p][k] = val;
+    } else return;
+    demoPreset = null;
+    if (el.dataset.f === 'installSsh') { demoRender(); return; }
+    demoRenderOutput();
+  }
+  demoInputs.addEventListener('input', e => { if (e.target.type !== 'checkbox' && e.target.type !== 'radio') demoOnEdit(e); });
+  demoInputs.addEventListener('change', e => { if (e.target.type === 'checkbox' || e.target.type === 'radio') demoOnEdit(e); });
+  demoInputs.addEventListener('click', e => {
+    const b = e.target.closest('button[data-act]');
+    if (!b || b.disabled) return;
+    if (b.dataset.act === 'add') demoState.users.push({ name: 'user' + (demoState.users.length + 1), pw: true, sudo: false });
+    else demoState.users.splice(+b.dataset.i, 1);
+    demoPreset = null;
+    demoRender();
+  });
+  demoRender();
+</script>
+</body>
+</html>

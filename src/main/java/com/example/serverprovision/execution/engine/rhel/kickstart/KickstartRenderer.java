@@ -1,12 +1,18 @@
 package com.example.serverprovision.execution.engine.rhel.kickstart;
+import com.example.serverprovision.execution.engine.osinstall.firstboot.FirstBootReport;
+import com.example.serverprovision.execution.engine.osinstall.firstboot.FirstBootReportAssets;
+import com.example.serverprovision.execution.engine.osinstall.firstboot.FirstBootReportLayout;
+import com.example.serverprovision.execution.engine.osinstall.InstallDisk;
+import com.example.serverprovision.execution.engine.osinstall.InstallToken;
 
-import com.example.serverprovision.execution.engine.rhel.KickstartPartition;
-import com.example.serverprovision.execution.engine.rhel.KickstartUser;
+import com.example.serverprovision.execution.engine.osinstall.InstallPartition;
+import com.example.serverprovision.execution.engine.osinstall.InstallUser;
 import com.example.serverprovision.execution.engine.rhel.RhelInstallTarget;
 
-import com.example.serverprovision.execution.engine.rhel.ossetting.RhelOsSettingPlan;
-import com.example.serverprovision.execution.engine.rhel.ossetting.ServiceDirective;
-import com.example.serverprovision.execution.engine.rhel.ossetting.ServiceIntent;
+import com.example.serverprovision.execution.engine.osinstall.ossetting.OsSettingPlan;
+import com.example.serverprovision.execution.engine.osinstall.ossetting.UserScript;
+import com.example.serverprovision.execution.engine.osinstall.ossetting.ServiceDirective;
+import com.example.serverprovision.execution.engine.osinstall.ossetting.ServiceIntent;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -22,11 +28,6 @@ import java.util.stream.Collectors;
  */
 public final class KickstartRenderer {
 
-    /** 사용자 스크립트 실행 기록. 첫 부팅 보고 뒤에도 남겨 운영자가 서버에서 확인한다. */
-    public static final String USER_SCRIPT_LOG_PREFIX = "/root/spv-script-";
-    /** 스크립트 원문과 종료 코드. {@code /etc/spv} 아래라 첫 부팅 보고가 끝나면 함께 지워진다. */
-    private static final String SPV_DIR = "/etc/spv";
-    private static final String SCRIPT_DIR = SPV_DIR + "/scripts";
     private static final Base64.Encoder BASE64 = Base64.getMimeEncoder(76, "\n".getBytes(StandardCharsets.US_ASCII));
 
     private KickstartRenderer() {
@@ -56,7 +57,7 @@ public final class KickstartRenderer {
     }
 
     private static void source(List<String> lines, KickstartRuntime runtime) {
-        lines.add("url --url=" + KickstartToken.check(runtime.installSourceUrl()));
+        lines.add("url --url=" + InstallToken.check(runtime.installSourceUrl()));
         lines.add("text");
     }
 
@@ -66,7 +67,7 @@ public final class KickstartRenderer {
         lines.add("keyboard --xlayouts='us'");
         lines.add("network --bootproto=dhcp --activate");
         lines.add("firstboot --disable");
-        lines.add("timezone " + KickstartToken.check(target.timezone()) + (target.utc() ? " --utc" : ""));
+        lines.add("timezone " + InstallToken.check(target.timezone()) + (target.utc() ? " --utc" : ""));
     }
 
     private static void storage(List<String> lines, RhelInstallTarget target, InstallDisk disk) {
@@ -74,9 +75,9 @@ public final class KickstartRenderer {
         lines.add("ignoredisk --only-use=" + drive);
         lines.add("zerombr");
         lines.add("clearpart --all --initlabel --drives=" + drive);
-        for (KickstartPartition partition : target.partitions()) {
-            lines.add("part " + KickstartToken.check(partition.mountPoint())
-                    + " --fstype=" + KickstartToken.check(partition.fsType())
+        for (InstallPartition partition : target.partitions()) {
+            lines.add("part " + InstallToken.check(partition.mountPoint())
+                    + " --fstype=" + InstallToken.check(partition.fsType())
                     + " --size=" + partition.sizeMiB()
                     + (partition.grow() ? " --grow" : "")
                     + " --ondisk=" + drive);
@@ -89,18 +90,18 @@ public final class KickstartRenderer {
         lines.add(target.rootCrypt()
                 .map(crypt -> "rootpw --iscrypted"
                         + (target.allowSshRoot() && target.release().supportsRootSshFlag() ? " --allow-ssh" : "")
-                        + " " + KickstartToken.check(crypt))
+                        + " " + InstallToken.check(crypt))
                 .orElse("rootpw --lock"));
-        for (KickstartUser user : target.users()) {
-            lines.add("user --name=" + KickstartToken.check(user.name())
+        for (InstallUser user : target.users()) {
+            lines.add("user --name=" + InstallToken.check(user.name())
                     + (user.sudoer() ? " --groups=wheel" : "")
-                    + user.crypt().map(crypt -> " --iscrypted --password=" + KickstartToken.check(crypt)).orElse(" --lock"));
+                    + user.crypt().map(crypt -> " --iscrypted --password=" + InstallToken.check(crypt)).orElse(" --lock"));
         }
     }
 
-    /** OS 후처리의 기본 설정(E4-1-b-7). 서비스는 지시가 있는 쪽 옵션만 싣는다. */
-    private static void osSettingCommands(List<String> lines, RhelOsSettingPlan plan) {
-        lines.add(plan.selinux().kickstartCommand());
+    /** OS 설정의 기본 설정(E4-1-b-7). 서비스는 지시가 있는 쪽 옵션만 싣는다. */
+    private static void osSettingCommands(List<String> lines, OsSettingPlan plan) {
+        plan.selinux().ifPresent(mode -> lines.add(mode.kickstartCommand()));
         List<String> enabled = plan.serviceNames(ServiceIntent.ENABLE);
         List<String> disabled = plan.serviceNames(ServiceIntent.DISABLE);
         if (enabled.isEmpty() && disabled.isEmpty()) {
@@ -116,11 +117,11 @@ public final class KickstartRenderer {
      * {@code --ignoremissing} 을 붙인다. 없는 패키지는 설치를 멈추지 않고 첫 부팅 관측에서 실패로 잡는다(E4-1-b-7).
      */
     private static void packages(List<String> lines, RhelInstallTarget target) {
-        List<String> extra = target.osSetting().map(RhelOsSettingPlan::packages).orElse(List.of());
+        List<String> extra = target.osSetting().map(OsSettingPlan::packages).orElse(List.of());
         lines.add(extra.isEmpty() ? "%packages" : "%packages --ignoremissing");
-        lines.add("@" + KickstartToken.check(target.environmentCode()));
-        target.groupCodes().forEach(code -> lines.add("@" + KickstartToken.check(code)));
-        extra.forEach(name -> lines.add(KickstartToken.check(name)));
+        lines.add("@" + InstallToken.check(target.environmentCode()));
+        target.groupCodes().forEach(code -> lines.add("@" + InstallToken.check(code)));
+        extra.forEach(name -> lines.add(InstallToken.check(name)));
         lines.add("%end");
     }
 
@@ -128,19 +129,20 @@ public final class KickstartRenderer {
      * 사용자 스크립트를 순서대로 하나씩 {@code %post} 로 싣는다(E4-1-b-7). 내용은 base64 로 실어 어떤 줄이 있어도 kickstart 가
      * 깨지지 않게 하고, 종료 코드를 파일로 남겨 첫 부팅 보고가 읽는다. 실패해도 설치를 멈추지 않도록 {@code --erroronfail} 을 붙이지 않는다.
      */
-    private static void userScripts(List<String> lines, RhelOsSettingPlan plan) {
+    private static void userScripts(List<String> lines, OsSettingPlan plan) {
         for (int i = 0; i < plan.scripts().size(); i++) {
             int no = i + 1;
-            String script = SCRIPT_DIR + "/" + no + ".sh";
-            lines.add("%post --log=" + USER_SCRIPT_LOG_PREFIX + no + ".log");
+            String script = FirstBootReportLayout.scriptPathOf(no);
+            lines.add("%post --log=" + UserScript.logPathOf(no));
             // 폴더마다 모드를 준다(mkdir -p -m 은 마지막 폴더만 0700). umask 는 사용자 스크립트로 물려지므로 바꾸지 않는다(CP5 F-4).
-            lines.add("install -d -m 0700 " + SPV_DIR + " " + SCRIPT_DIR);
+            lines.add("install -d -m " + FirstBootReportLayout.SPV_DIR_MODE + " " + FirstBootReportLayout.SPV_DIR + " "
+                    + FirstBootReportLayout.SCRIPT_DIR);
             lines.add("base64 -d > " + script + " <<'" + FirstBootReportAssets.HEREDOC_END + "'");
             lines.add(BASE64.encodeToString(plan.scripts().get(i).content().getBytes(StandardCharsets.UTF_8)));
             lines.add(FirstBootReportAssets.HEREDOC_END);
             lines.add("cd /root");
             lines.add("/bin/bash " + script);
-            lines.add("echo $? > " + SCRIPT_DIR + "/" + no + ".rc");
+            lines.add("echo $? > " + FirstBootReportLayout.exitCodePathOf(no));
             lines.add("%end");
             lines.add("");
         }
@@ -158,43 +160,25 @@ public final class KickstartRenderer {
      * 첫 부팅 완료 보고 유닛을 심는다(E4-1-b-5). 앞 절이 끝난 뒤라 맨 끝에 둔다. 유닛을 못 심으면 보고 없이 재부팅하므로
      * {@code --erroronfail} 로 설치를 세운다. heredoc 구분자를 따옴표로 감싸 셸이 원문을 펼치지 않는다.
      */
-    private static void firstBootReport(List<String> lines, FirstBootReport report, Optional<RhelOsSettingPlan> osSetting) {
+    private static void firstBootReport(List<String> lines, FirstBootReport report, Optional<OsSettingPlan> osSetting) {
         lines.add("%post --log=/root/spv-post.log --erroronfail");
-        lines.add("mkdir -p /usr/local/sbin /etc/systemd/system");
+        lines.add("mkdir -p " + String.join(" ", FirstBootReportLayout.parentDirectories()));
         // 앞의 사용자 스크립트 블록이나 스크립트가 /etc/spv 를 먼저 만들었어도 토큰을 쓰기 전에 0700 으로 맞춘다(CP5 F-4).
-        lines.add("mkdir -p " + SPV_DIR);
-        lines.add("chmod 0700 " + SPV_DIR);
+        lines.add("mkdir -p " + FirstBootReportLayout.SPV_DIR);
+        lines.add("chmod " + FirstBootReportLayout.SPV_DIR_MODE + " " + FirstBootReportLayout.SPV_DIR);
         lines.add("umask 077");
-        heredoc(lines, "/etc/spv/report.env", String.join("\n",
-                "SPV_REPORT_URL='" + report.reportUrl() + "'",
-                "SPV_GUEST_TOKEN='" + report.guestToken().value() + "'",
-                "SPV_EXPECTED_UUID='" + report.expectedSystemUuid() + "'",
-                "SPV_SERIAL='" + report.consoleSerial() + "'",
-                "SPV_DETAIL_URL='" + report.detailUrl() + "'")
-                + osSetting.map(KickstartRenderer::osSettingChecks).orElse(""));
-        heredoc(lines, "/usr/local/sbin/spv-report", FirstBootReportAssets.script());
-        heredoc(lines, "/etc/systemd/system/spv-report.service", FirstBootReportAssets.unit());
-        lines.add("chmod 0600 /etc/spv/report.env");
-        lines.add("chmod 0700 /usr/local/sbin/spv-report");
-        lines.add("chmod 0644 /etc/systemd/system/spv-report.service");
-        lines.add("/usr/local/sbin/spv-report banner");
-        lines.add("if command -v restorecon > /dev/null 2>&1; then restorecon -F -R /etc/spv /usr/local/sbin/spv-report"
-                + " /etc/systemd/system/spv-report.service /etc/issue.d; fi");
-        lines.add("systemctl enable spv-report.service");
+        List<FirstBootReportLayout.PlacedFile> files = FirstBootReportLayout.files(report, osSetting);
+        files.forEach(file -> heredoc(lines, file.path(), file.content()));
+        files.forEach(file -> lines.add("chmod " + file.mode() + " " + file.path()));
+        lines.add(FirstBootReportLayout.BANNER_COMMAND);
+        lines.add("if command -v restorecon > /dev/null 2>&1; then restorecon -F -R "
+                + String.join(" ", FirstBootReportLayout.labeledPaths()) + "; fi");
+        lines.add(FirstBootReportLayout.ENABLE_COMMAND);
         lines.add("%end");
     }
 
-    /** 첫 부팅 보고가 관측할 목록(E4-1-b-7). 판정은 서버가 하므로 셸은 이 목록의 상태만 읽어 보낸다. */
-    private static String osSettingChecks(RhelOsSettingPlan plan) {
-        return "\n" + String.join("\n",
-                "SPV_CHECK_SELINUX='1'",
-                "SPV_CHECK_SERVICES='" + joinTokens(plan.services().stream().map(ServiceDirective::name).toList(), " ") + "'",
-                "SPV_CHECK_PACKAGES='" + joinTokens(plan.packages(), " ") + "'",
-                "SPV_SCRIPT_COUNT='" + plan.scripts().size() + "'");
-    }
-
     private static String joinTokens(List<String> values, String separator) {
-        return values.stream().map(KickstartToken::check).collect(Collectors.joining(separator));
+        return values.stream().map(InstallToken::check).collect(Collectors.joining(separator));
     }
 
     private static void heredoc(List<String> lines, String path, String body) {

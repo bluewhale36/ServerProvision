@@ -189,7 +189,7 @@ class OSMetadataControllerUpdateFlowTest {
 						.param("osName", "ROCKY_LINUX_9")
 						.param("osVersion", "10.0"))
 				.andExpect(status().isBadRequest())
-				.andExpect(jsonPath("$.fieldErrors[?(@.field == 'osVersionAccepted')].message").value("OS 버전은 고른 OS 의 메이저 버전과 맞아야 합니다."));
+				.andExpect(jsonPath("$.fieldErrors[?(@.field == 'osVersionAccepted')].message").value("OS 버전은 버전 칸에 미리 채운 값으로 시작해야 합니다."));
 		verify(osMetadataService, never()).create(any());
 	}
 

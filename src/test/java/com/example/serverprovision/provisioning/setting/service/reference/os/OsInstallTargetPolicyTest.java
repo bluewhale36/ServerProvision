@@ -32,7 +32,7 @@ class OsInstallTargetPolicyTest {
     }
 
     @Test
-    @DisplayName("S23-1 — 지원 RHEL 계열 상수는 허용, 미지원 상수는 계열 검사기보다 먼저 '지원하지 않는 OS', 메이저와 버전이 어긋난 행은 지원 문장, Ubuntu 는 아직 불가")
+    @DisplayName("S23-1 — 지원 RHEL 계열 상수는 허용, 미지원 상수는 계열 검사기보다 먼저 '지원하지 않는 OS', 메이저와 버전이 어긋난 행은 지원 문장, Ubuntu 는 LTS 판 상수만 허용")
     void linuxTruthTable() {
         String rhelReason = "Rocky Linux 8, 9, 10, Red Hat Enterprise Linux 8, 9, 10 만 설치할 수 있습니다.";
         assertThat(policy.blockReason(os(OSName.ROCKY_LINUX_8, "8.10"))).isNull();
@@ -43,7 +43,9 @@ class OsInstallTargetPolicyTest {
         assertThat(policy.blockReason(os(OSName.ROCKY_LINUX, "7.9"))).isEqualTo(OsInstallTargetPolicy.UNSUPPORTED_OS_REASON);
         assertThat(policy.blockReason(os(OSName.CENTOS, "7.9"))).isEqualTo(OsInstallTargetPolicy.UNSUPPORTED_OS_REASON);
         assertThat(policy.blockReason(os(OSName.WINDOWS_SERVER, "2022"))).isEqualTo(OsInstallTargetPolicy.UNSUPPORTED_OS_REASON);
-        assertThat(policy.blockReason(os(OSName.UBUNTU, "24.04"))).isEqualTo("Ubuntu 는 아직 설치할 수 없습니다.");
+        assertThat(policy.blockReason(os(OSName.UBUNTU_24_04, "24.04.1"))).isNull();   // E4-1-c-4 차단 해제
+        assertThat(policy.blockReason(os(OSName.UBUNTU_22_04, "22.04.5"))).isNull();
+        assertThat(policy.blockReason(os(OSName.UBUNTU, "24.04"))).isEqualTo(OsInstallTargetPolicy.UNSUPPORTED_OS_REASON);
     }
 
     @Test

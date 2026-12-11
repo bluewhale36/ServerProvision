@@ -129,7 +129,7 @@ class SettingDefinitionTest {
     }
 
     @Test
-    @DisplayName("E4-1-b-7 copyOf — OS 후처리의 사용자 스크립트도 payload 째 따라온다(재사용 = 복제)")
+    @DisplayName("E4-1-b-7 copyOf — OS 설정의 사용자 스크립트도 payload 째 따라온다(재사용 = 복제)")
     void copyOf_carriesOsSettingScripts() {
         var scripts = java.util.List.of(new com.example.serverprovision.provisioning.setting.dto.request.OsSettingScriptRequest("init.sh", "echo a\n"));
         SettingDefinition source = SettingDefinition.builder().name("RHEL 표준")

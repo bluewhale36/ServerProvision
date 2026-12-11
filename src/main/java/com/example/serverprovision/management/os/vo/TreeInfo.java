@@ -58,16 +58,18 @@ public record TreeInfo(String name, String version, String stage2) {
     }
 
     /**
-     * 트리가 등록한 OS 와 같은 배포판, 같은 메이저인가. 배포판은 OS 상수의 배포판 이름과, 메이저는 OS 상수의 메이저와
-     * 비교한다(S23-1). 메이저 없는 상수나 읽을 수 없는 버전 형식은 다르다고 본다. {@code osVersion} 은 상수에 메이저가 없을 때만 쓴다.
+     * 트리가 등록한 OS 와 같은 배포판, 같은 판인가. 배포판은 OS 상수의 배포판 이름과 비교하고, 판은 OS 상수의 버전 규칙으로 본다
+     * (RHEL 은 메이저, Ubuntu 는 YY.MM 까지, E4-1-c-2). 메이저 없는 미지원 상수는 {@code osVersion} 의 메이저와 비교한다.
      */
     public boolean matches(OSName osName, String osVersion) {
         if (!name.equalsIgnoreCase(osName.getDisplayName())) {
             return false;
         }
+        if (osName.getMajor() != null) {
+            return osName.acceptsVersion(version);
+        }
         Optional<OsMajorVersion> treeMajor = OsMajorVersion.parse(version);
-        Optional<OsMajorVersion> expected = osName.getMajor() != null ? Optional.of(osName.getMajor()) : OsMajorVersion.parse(osVersion);
-        return treeMajor.isPresent() && treeMajor.equals(expected);
+        return treeMajor.isPresent() && treeMajor.equals(OsMajorVersion.parse(osVersion));
     }
 
     private static String firstNonBlank(String a, String b) {

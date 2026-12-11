@@ -129,7 +129,7 @@ class RetryPolicyTest {
     }
 
     @Test
-    @DisplayName("E4-1-b-7 OS 후처리 실패 → 언제나 차단(설치 중 적용이라 다시 해도 결과가 같다), 원장을 읽지 않는다")
+    @DisplayName("E4-1-b-7 OS 설정 실패 → 언제나 차단(설치 중 적용이라 다시 해도 결과가 같다), 원장을 읽지 않는다")
     void osSettingFailure_isBlocked() {
         ProvisioningProgress progress = failedAt(ProvisioningPhaseStep.OS_SETTING);
 

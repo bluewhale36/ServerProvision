@@ -2,6 +2,7 @@ package com.example.serverprovision.execution.engine.osinstall;
 
 import com.example.serverprovision.execution.dto.response.OsInstallCompletionResponse;
 import com.example.serverprovision.execution.engine.phase.PhaseCursorAdvancer;
+import com.example.serverprovision.execution.dto.request.OsInstallErrorReportRequest;
 import com.example.serverprovision.execution.entity.GuestServer;
 import com.example.serverprovision.execution.entity.ProvisioningHistory;
 import com.example.serverprovision.execution.entity.ProvisioningProgress;
@@ -53,7 +54,7 @@ public abstract class OsInstallCompletionService<Q> {
     /** 닫은 뒤의 뒷정리(서빙 토큰 회수 등). */
     protected abstract void afterClosed(GuestServer server, ProvisioningHistory row);
 
-    /** 커서를 옮긴 뒤 같은 보고로 끝낼 수 있는 다음 phase 를 닫는다. 기본은 없다(RHEL 의 OS 후처리, E4-1-b-7). */
+    /** 커서를 옮긴 뒤 같은 보고로 끝낼 수 있는 다음 phase 를 닫는다. 기본은 없다(RHEL · Ubuntu 는 OS 설정을 닫는다). */
     protected void afterAdvanced(GuestServer server, ProvisioningProgress progress, Q report, LocalDateTime now) {
     }
 
@@ -84,6 +85,35 @@ public abstract class OsInstallCompletionService<Q> {
                 progress.isCompleted() ? "종단" : progress.isFailed() ? "실패 " + progress.currentPhase()
                         : "다음 phase " + progress.currentPhase());
         return responseOf(true, progress);
+    }
+
+    /**
+     * 설치 프로그램의 오류 보고(E4-1-c-5). 완료 보고와 같은 확인을 거쳐 열린 서빙 행을 INSTALLER_ERROR 로 닫고 설치 단계를 실패로
+     * 바꾼 뒤 같은 뒷정리를 한다. 시한을 기다리지 않고 운영자가 바로 재시도를 고를 수 있게 하는 것이 목적이다. 같은 보고가 다시
+     * 오면(이미 이 사유로 닫힘) no-op 이다.
+     */
+    @Transactional
+    public OsInstallCompletionResponse reportInstallerError(GuestPrincipal guest, OsInstallErrorReportRequest report) {
+        GuestServer server = guestPrincipalLoader.require(guest);
+        ProvisioningProgress progress = requireProgress(server);
+        UUID id = server.getId();
+        Optional<ProvisioningHistory> running = ledger().latestRunning(id);
+        if (running.isEmpty() && alreadyFailedByInstaller(id)) {
+            log.info("[{}] {} — 설치 오류 보고 중복(no-op)", ledger().origin().logTag(), id);
+            return responseOf(false, progress);
+        }
+        ProvisioningHistory row = admit(id, progress, server, running);
+        LocalDateTime now = LocalDateTime.now();
+        ledger().failByInstaller(server, progress, row, report.installerLog(), now);
+        afterClosed(server, row);
+        publishChanged(id);
+        log.warn("[{}] {} — 설치 프로그램 오류 보고로 실패 전환 : stage={}", ledger().origin().logTag(), id, report.stage());
+        return responseOf(true, progress);
+    }
+
+    private boolean alreadyFailedByInstaller(UUID guestServerId) {
+        return ledger().latestOf(guestServerId).map(ledger()::reasonOf)
+                .filter(OsInstallFailure.INSTALLER_ERROR.code()::equals).isPresent();
     }
 
     private boolean alreadyCompleted(UUID guestServerId) {

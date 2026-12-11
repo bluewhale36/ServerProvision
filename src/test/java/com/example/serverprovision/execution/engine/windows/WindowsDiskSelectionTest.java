@@ -170,6 +170,17 @@ class WindowsDiskSelectionTest {
     }
 
     @Test
+    @DisplayName("교차 검증 CV-1 — OS 영역이 직결이면 공통 판정이 막는다(os volume passthrough). Windows 는 데이터 직결도 여전히 막는다")
+    void osPassthrough_blocked() {
+        RaidVolume osPassthrough = volume("252:4", null, PlannedVolumeRole.OS, null);
+        DiskSelection sel = WindowsDiskSelection.judge(List.of(osPassthrough),
+                inventory(observed("VD0", "spvR1V1", "600605b0aa11")));
+
+        assertThat(sel.blocked()).isTrue();
+        assertThat(sel.wire()).isEqualTo("os volume passthrough");
+    }
+
+    @Test
     @DisplayName("WWN 대조는 대소문자 · 0x 접두를 무시한다")
     void wwnNormalized() {
         RaidVolume os = volume("spvR1V1", RaidLevel.RAID1, PlannedVolumeRole.OS, "600605b0aa11");

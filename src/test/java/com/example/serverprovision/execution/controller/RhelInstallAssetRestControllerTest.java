@@ -1,10 +1,10 @@
 package com.example.serverprovision.execution.controller;
 
-import com.example.serverprovision.execution.engine.rhel.RhelInstallMedia;
+import com.example.serverprovision.execution.engine.osinstall.InstallMedia;
 import com.example.serverprovision.execution.engine.rhel.RhelInstallTokenRegistry;
 import com.example.serverprovision.execution.engine.rhel.RhelInstaller;
 import com.example.serverprovision.execution.engine.rhel.RhelServing;
-import com.example.serverprovision.execution.engine.rhel.kickstart.InstallDisk;
+import com.example.serverprovision.execution.engine.osinstall.InstallDisk;
 import com.example.serverprovision.execution.engine.rhel.kickstart.KickstartDocument;
 import com.example.serverprovision.execution.installtree.FakeRockyTree;
 import com.example.serverprovision.execution.installtree.vo.InstallTree;
@@ -26,6 +26,7 @@ import java.nio.file.Path;
 import java.util.Optional;
 import java.util.UUID;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -55,9 +56,11 @@ class RhelInstallAssetRestControllerTest {
         Path root = FakeRockyTree.writeTree(tempDir.resolve("iso-12"), "Rocky Linux", "9.5");
         Files.writeString(tempDir.resolve("outside.txt"), "secret");
         Files.writeString(root.resolve(".provision.json"), "{}");
-        InstallTree tree = new InstallTree(root, new TreeRelease("Rocky Linux", "9.5"));
+        InstallTree tree = new InstallTree(root, new TreeRelease("Rocky Linux", "9.5"), root);
+        // 트리 경로 대응은 발급소 공통부(TreeServingTokenRegistry)의 실제 코드를 타고, 토큰 조회만 mock 이 답한다.
+        given(tokenRegistry.treeFileOf(any(), any())).willCallRealMethod();
         given(tokenRegistry.resolve(token)).willReturn(Optional.of(new RhelServing(new KickstartDocument(KICKSTART), tree,
-                new RhelInstallMedia(12L, OSName.ROCKY_LINUX_9, "9.5", "Rocky Linux 9.5"), new InstallDisk("wwn-0x600508e000000000"))));
+                new InstallMedia(12L, OSName.ROCKY_LINUX_9, "9.5", "Rocky Linux 9.5"), new InstallDisk("wwn-0x600508e000000000"))));
     }
 
     @Test

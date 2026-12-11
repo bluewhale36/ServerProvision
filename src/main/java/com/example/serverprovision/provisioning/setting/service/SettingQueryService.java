@@ -78,7 +78,7 @@ public interface SettingQueryService {
     /** BASIC_SETTING 단계 폼의 BIOS 세팅 템플릿 선택지. */
     List<BiosTemplateOptionResponse> findBiosTemplateOptions();
 
-    /** OS 설치/후처리 단계 폼의 OS·환경·패키지그룹 선택지 — OS 유형(OSName) 그룹. */
+    /** OS 설치/OS 설정 단계 폼의 OS·환경·패키지그룹 선택지 — OS 유형(OSName) 그룹. */
     List<SettingOSOptionGroupResponse> findOSOptions();
 
     /** 타임존 선택지 — IANA 대륙별 도시 목록(JVM tzdb, 계열 무관 공통). */

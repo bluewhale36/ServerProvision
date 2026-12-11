@@ -3,6 +3,7 @@ package com.example.serverprovision.execution.engine;
 import com.example.serverprovision.execution.engine.phase.HoldTtlPolicy;
 import com.example.serverprovision.execution.engine.boot.PhaseEntryGate;
 import com.example.serverprovision.execution.engine.phase.PhaseExecutorRegistry;
+import com.example.serverprovision.execution.engine.phase.PhaseHaltCause;
 import com.example.serverprovision.execution.engine.phase.PhaseReadiness;
 import com.example.serverprovision.execution.engine.phase.ProvisioningPhaseExecutor;
 import com.example.serverprovision.execution.engine.phase.ReadinessGrade;
@@ -104,6 +105,7 @@ class PhaseEntryGateTest {
         assertThat(progress.isHolding()).isTrue();
         assertThat(progress.isFailed()).isFalse();
         assertThat(progress.getLastTransitionAt()).isEqualTo(T);   // 기점 불변 — 시한이 뒤로 밀리지 않는다
+        verify(executor, never()).onHalted(any(), any(), any(), any());   // 시한 전에는 뒷정리하지 않는다
     }
 
     @Test
@@ -121,6 +123,8 @@ class PhaseEntryGateTest {
                 eq(ProvisioningStatus.FAILED),
                 eq(ProvisioningHistory.holdTtlMeta("BIOS=MARKER_MISSING", Duration.ofHours(48))),
                 eq(T.plusHours(49)));
+        // 대기 전에 확보한 자원(설치 트리 등)은 게스트가 보고하지 않으므로 실행기에 뒷정리를 맡긴다(CV-11).
+        verify(executor).onHalted(server, progress, PhaseHaltCause.HOLD_EXPIRED, T.plusHours(49));
     }
 
     @Test

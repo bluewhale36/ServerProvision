@@ -9,7 +9,7 @@ import java.util.stream.Stream;
 
 /**
  * 자동화를 지원하는 OS 를 배포판과 메이저 단위로 고정한 카탈로그(S23-1). 등록 화면은 지원 상수만 보이고,
- * 메이저마다 다른 설치 능력은 {@link RhelRelease} 와 {@link WindowsServerRelease} 가 맡는다.
+ * 메이저마다 다른 설치 능력은 {@link RhelRelease} 와 {@link WindowsServerRelease} 가 맡는다. Ubuntu 는 LTS 판마다 상수를 둔다(E4-1-c-2).
  *
  * <p>{@code displayName} 은 배포판 이름이다. ISO 의 .treeinfo 배포판 이름과 대조하고, OS 버전과 이어
  * "Rocky Linux 9.6" 같은 자원 이름이 된다. 선택지 라벨은 {@link #label()} 이다. 선언 순서가 목록과 선택지의 순서다
@@ -25,8 +25,10 @@ public enum OSName {
 	RHEL_9("Red Hat Enterprise Linux", 9, OSFamily.RHEL_BASED, OSVersionRule.MAJOR_PREFIX, OSCatalogStatus.SUPPORTED),
 	RHEL_10("Red Hat Enterprise Linux", 10, OSFamily.RHEL_BASED, OSVersionRule.MAJOR_PREFIX, OSCatalogStatus.SUPPORTED),
 	WINDOWS_SERVER_2025("Windows Server", 2025, OSFamily.WINDOWS_BASED, OSVersionRule.EXACT_MAJOR, OSCatalogStatus.SUPPORTED),
-	UBUNTU("Ubuntu", null, OSFamily.DEBIAN_BASED, OSVersionRule.FREE, OSCatalogStatus.SUPPORTED),
+	UBUNTU_22_04("Ubuntu", 22, OSFamily.DEBIAN_BASED, OSVersionRule.UBUNTU_LTS, OSCatalogStatus.SUPPORTED),
+	UBUNTU_24_04("Ubuntu", 24, OSFamily.DEBIAN_BASED, OSVersionRule.UBUNTU_LTS, OSCatalogStatus.SUPPORTED),
 
+	UBUNTU("Ubuntu", null, OSFamily.DEBIAN_BASED, OSVersionRule.FREE, OSCatalogStatus.LEGACY),
 	ROCKY_LINUX("Rocky Linux", null, OSFamily.RHEL_BASED, OSVersionRule.FREE, OSCatalogStatus.LEGACY),
 	CENTOS("CentOS", null, OSFamily.RHEL_BASED, OSVersionRule.FREE, OSCatalogStatus.LEGACY),
 	WINDOWS("Windows", null, OSFamily.WINDOWS_BASED, OSVersionRule.FREE, OSCatalogStatus.LEGACY),
@@ -59,9 +61,17 @@ public enum OSName {
 		return status == OSCatalogStatus.SUPPORTED;
 	}
 
-	/** 선택지 라벨. 메이저가 있으면 "Rocky Linux 9" 처럼 붙인다. */
+	/**
+	 * Ubuntu 자동 설치를 지원하는 판인가 — 등록할 수 있는 Debian 계열 상수(E4-1-c-2 의 22.04 · 24.04). 정의서 저장 검사와 실행 해석이
+	 * 함께 읽는다(RHEL 은 {@code OSMetadata.rhelRelease()}).
+	 */
+	public boolean ubuntuInstallable() {
+		return registrable() && family == OSFamily.DEBIAN_BASED;
+	}
+
+	/** 선택지 라벨. 메이저가 있으면 버전 규칙의 판 이름을 붙인다("Rocky Linux 9", "Ubuntu 24.04"). */
 	public String label() {
-		return major == null ? displayName : displayName + " " + major;
+		return major == null ? displayName : displayName + " " + versionRule.releaseLine(major);
 	}
 
 	/** ISO 에서 설치 환경과 패키지 그룹을 추출할 수 있는가. 지원하는 RHEL 계열만 해당한다. */

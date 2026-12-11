@@ -8,7 +8,8 @@ package com.example.serverprovision.execution.engine.osinstall;
 public enum OsInstallOrigin {
 
     WINDOWS_INSTALL("windows-install", "windows install", "wininstall"),
-    RHEL_INSTALL("rhel-install", "rhel install", "rhelinstall");
+    RHEL_INSTALL("rhel-install", "rhel install", "rhelinstall"),
+    UBUNTU_INSTALL("ubuntu-install", "ubuntu install", "ubuntuinstall");
 
     private final String wire;
     private final String consoleLabel;

@@ -104,7 +104,7 @@
             return btn ? btn.dataset.stepName : type;
         }
 
-        /** 사용자가 고른 단계를 연다. 선행 단계의 선행까지 끝까지 따라가 앞 단계부터 연다(E4-1-b-7 D-12: OS 후처리 → OS 설치 → RAID 구성).
+        /** 사용자가 고른 단계를 연다. 선행 단계의 선행까지 끝까지 따라가 앞 단계부터 연다(E4-1-b-7 D-12: OS 설정 → OS 설치 → RAID 구성).
             저장본 pre-fill 은 addStep 을 직접 불러 저장본을 바꾸지 않는다. */
         function addStepWithRequired(type) {
             const required = requiredStepOf(type);
@@ -324,6 +324,16 @@
         const oiEnvPlaceholder = document.getElementById('oiEnvPlaceholder');
         const oiPkgPlaceholder = document.getElementById('oiPkgPlaceholder');
         const oiAllowSshBox = document.getElementById('oiAllowSshBox');
+        // E4-1-c-2 — Ubuntu OpenSSH: 서버를 설치하지 않으면 비밀번호 로그인 상자를 막고 곁 글자로 사유를 보인다(값은 그대로 둔다).
+        const oiInstallSsh = document.getElementById('oiInstallSshServer');
+        const oiAllowSshPassword = document.getElementById('oiAllowSshPassword');
+        const oiSshPasswordReason = document.getElementById('oiSshPasswordReason');
+        function syncSshPasswordLock() {
+            if (!oiInstallSsh || !oiAllowSshPassword) return;
+            oiAllowSshPassword.disabled = !oiInstallSsh.checked;
+            if (oiSshPasswordReason) oiSshPasswordReason.hidden = oiInstallSsh.checked;
+        }
+        if (oiInstallSsh) oiInstallSsh.addEventListener('change', syncSshPasswordLock);
         const oiRootKeepWrap = document.getElementById('oiRootKeepWrap');
         const oiRootKeep = document.getElementById('oiRootKeep');
         const oiRootPassword = document.getElementById('oiRootPassword');
@@ -1609,15 +1619,33 @@
                 pwInput.placeholder = keeping ? '기존 비밀번호 유지 중' : '비밀번호';
             }
 
-            if (hasExistingPassword) keepWrap.hidden = false;
+            if (hasExistingPassword) {
+                // 저장본의 값은 같은 이름의 사용자에게만 이어진다(서버 retainFrom). 이름을 바꾸면 유지 칸을 거두고 비밀번호 칸을 연다.
+                const usernameInput = row.querySelector('.uUsername');
+                const savedName = usernameInput.value.trim();
+                keepWrap.hidden = false;
+                usernameInput.addEventListener('input', () => {
+                    keepWrap.hidden = usernameInput.value.trim() !== savedName;
+                    syncKeep();
+                });
+            }
             keepChk.addEventListener('change', syncKeep);
             syncKeep();
             bindRowRemove(row);
             oiUserTbody.appendChild(row);
         }
 
+        /**
+         * [+ 사용자] 로 새로 넣는 줄의 기본값. Debian 계열은 첫 사용자가 설치 identity 가 되어 sudo 그룹에 들므로(렌더러는 칸을 끄면
+         * 그 권한을 뺀다) 표가 비어 있을 때의 첫 줄만 sudo 를 켠다. 저장본으로 채우는 줄(수정 · 복제)은 이 값을 쓰지 않는다.
+         */
+        function newUserDefaults() {
+            const firstDebianUser = installOsFamily() === 'DEBIAN_BASED' && oiUserTbody.children.length === 0;
+            return { isSudoer: firstDebianUser };
+        }
+
         const oiAddUser = document.getElementById('oiAddUser');
-        if (oiAddUser) oiAddUser.addEventListener('click', () => addUserRow());
+        if (oiAddUser && oiUserTbody) oiAddUser.addEventListener('click', () => addUserRow(newUserDefaults()));
 
         /* ─────────────────────────── OS_SETTING (E4-1-b-7) ─────────────────────────── */
 
@@ -1639,14 +1667,28 @@
             return osCard ? (osCard.dataset[key] || '') : '';
         }
 
-        /** OS 설치에서 고른 OS 의 계열이 OS 후처리를 쓸 수 있는가. 고르지 않았으면 null. */
-        function osSettingSupported() {
-            const opt = oiOsSelect && oiOsSelect.value ? selectedOption(oiOsSelect) : null;
-            if (!opt) return null;
-            return osCardData('osSettingFamilies').split(',').includes(opt.dataset.osFamily || '');
+        /** OS 설치에서 고른 OS 의 계열이 카드 data-* 의 계열 목록(서버 OSFamily 판정)에 드는가. 고르지 않았으면 null. */
+        function installOsFamilyIn(key) {
+            const family = installOsFamily();
+            return family === '' ? null : osCardData(key).split(',').includes(family);
         }
 
-        /** 카드 안내 · 입력 영역 · [+ OS 후처리 설정] 버튼을 OS 설치 선택에 맞춘다. 사유 문구는 서버 문장이다. */
+        /** SELinux 칸은 그 모드를 정하는 계열만 보인다(E4-1-c-6, 서버 OSFamily.isSelinuxManaged). */
+        function selinuxManaged() {
+            return installOsFamilyIn('selinuxFamilies') === true;
+        }
+
+        function syncSelinuxField() {
+            const select = document.getElementById('osSelinuxMode');
+            if (select) select.closest('.n-form-group').hidden = !selinuxManaged();
+        }
+
+        /** OS 설치에서 고른 OS 의 계열이 OS 설정을 쓸 수 있는가. 고르지 않았으면 null. */
+        function osSettingSupported() {
+            return installOsFamilyIn('osSettingFamilies');
+        }
+
+        /** 카드 안내 · 입력 영역 · [+ OS 설정] 버튼을 OS 설치 선택에 맞춘다. 사유 문구는 서버 문장이다. */
         function syncOsSelectionLock() {
             if (!osCard) return;
             const supported = osSettingSupported();
@@ -1657,6 +1699,7 @@
                 osGuide.hidden = !guide;
             }
             if (osDetailFields) osDetailFields.hidden = supported !== true;
+            syncSelinuxField();
             const addBtn = addButtonOf('OS_SETTING');
             const blocked = supported === false && osCard.hidden;
             if (addBtn) addBtn.disabled = blocked || !osCard.hidden;
@@ -1895,7 +1938,7 @@
         });
         watchDeprecatedSelect(buBios, 'BIOS 펌웨어', null);
         watchDeprecatedSelect(buBmc, 'BMC 펌웨어', null);
-        // 사용 중단 OS 선택을 되돌리면 change 없이 값이 바뀌므로 OS 후처리 잠금도 함께 다시 본다(E4-1-b-7).
+        // 사용 중단 OS 선택을 되돌리면 change 없이 값이 바뀌므로 OS 설정 잠금도 함께 다시 본다(E4-1-b-7).
         watchDeprecatedSelect(oiOsSelect, 'OS', () => {
             onInstallOsChange();
             syncOsSelectionLock();
@@ -1936,7 +1979,7 @@
 
         /**
          * 보드 selector 동기화(사용자 확정) — 펌웨어 업데이트 단계가 함께 있으면 BASIC_SETTING 의
-         * 보드 select 를 그 값으로 미러링해 고정한다(OS 설치↔후처리 syncOsSelectionLock 과 동일 패턴,
+         * 보드 select 를 그 값으로 미러링해 고정한다(OS 설치↔OS 설정 syncOsSelectionLock 과 동일 패턴,
          * 서버 @AssertTrue(boardSelectionConsistent) 가 direct POST 안전망).
          */
         function syncBsBoardLock() {
@@ -2189,7 +2232,8 @@
                 if (family === 'DEBIAN_BASED') {
                     // HF33 — Ubuntu 고유값(호스트명은 필수 · 형식 검증은 서버 @Valid)
                     payload.hostname = document.getElementById('oiHostname').value.trim();
-                    payload.packages = splitCsv(document.getElementById('oiPackages').value);
+                    payload.installSshServer = oiInstallSsh.checked;
+                    payload.allowSshPassword = oiAllowSshPassword.checked;
                 }
                 return payload;
             },
@@ -2200,7 +2244,7 @@
                     type: 'OS_SETTING',
                     osFamily: opt ? (opt.dataset.osFamily || null) : null,
                     osMetadataId: intOrNull(oiOsSelect ? oiOsSelect.value : ''),
-                    selinuxMode: document.getElementById('osSelinuxMode').value,
+                    selinuxMode: selinuxManaged() ? document.getElementById('osSelinuxMode').value : undefined,
                     services: Array.from(osServicesTbody.querySelectorAll('tr')).map(row => ({
                         name: row.querySelector('.svcName').value.trim(),
                         action: row.querySelector('.svcAction').value
@@ -2327,7 +2371,7 @@
                     if (select) paintFieldError(select, 'OS 를 선택해야 합니다.');
                     ok = false;
                 }
-                // E4-1-b-7 — OS 후처리를 쓸 수 없는 계열이면 막는다. 같은 문장이 회색 안내와 오류로 두 번 서지 않도록 안내를 숨기고
+                // E4-1-b-7 — OS 설정을 쓸 수 없는 계열이면 막는다. 같은 문장이 회색 안내와 오류로 두 번 서지 않도록 안내를 숨기고
                 // 오류 한 줄로 보인다(CP5 F-1). OS 설치 선택을 바꾸면 syncOsSelectionLock 이 안내를 다시 맞춘다.
                 if (proc.type === 'OS_SETTING' && proc.osMetadataId != null && osSettingSupported() === false) {
                     if (osGuide) {
@@ -2720,7 +2764,9 @@
                 }
                 if (proc.osFamily === 'DEBIAN_BASED') {
                     document.getElementById('oiHostname').value = proc.hostname || '';
-                    document.getElementById('oiPackages').value = (proc.packages || []).join(', ');
+                    oiInstallSsh.checked = proc.installSshServer !== false;
+                    oiAllowSshPassword.checked = proc.allowSshPassword !== false;
+                    syncSshPasswordLock();
                 }
             },
             OS_SETTING: function (proc) {
