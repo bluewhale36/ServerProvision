@@ -22,6 +22,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.data.jpa.mapping.JpaMetamodelMappingContext;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.core.session.SessionRegistry;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.test.context.support.WithMockUser;
@@ -64,6 +65,7 @@ class LoginPageSecurityTest {
 
 	@Autowired WebApplicationContext context;
 	@Autowired PasswordEncoder passwordEncoder;
+	@Autowired SessionRegistry sessionRegistry;
 	@MockitoBean UsersService usersService;
 	@MockitoBean UserDetailsService userDetailsService;
 	@MockitoBean JpaMetamodelMappingContext jpaMetamodelMappingContext;
@@ -166,6 +168,45 @@ class LoginPageSecurityTest {
 				.andExpect(redirectedUrl("/login"));
 		mvc.perform(get("/provisioning/server").accept(MediaType.TEXT_HTML).header("Sec-Fetch-Dest", "iframe"))
 				.andExpect(status().isUnauthorized());
+	}
+
+	@Test
+	@DisplayName("만료 표시된 세션의 스크립트 요청은 401 이고 세션을 지우지 않는다. 다음 화면 이동이 세션 종료 안내를 받는다")
+	void expiredSession_scriptRequestLeavesNoticeForNavigation() throws Exception {
+		MockHttpSession session = loggedInThenExpired();
+
+		mvc.perform(get("/jobs").session(session).accept(MediaType.APPLICATION_JSON))   // 화면의 주기 요청
+				.andExpect(status().isUnauthorized())
+				.andExpect(header().doesNotExist("Location"));
+		mvc.perform(get("/provisioning/server/lookup/boards").session(session)   // HTML 조각을 받는 요청
+						.accept(MediaType.TEXT_HTML).header("Sec-Fetch-Dest", "empty"))
+				.andExpect(status().isUnauthorized())
+				.andExpect(header().doesNotExist("Location"));
+		assertThat(session.isInvalid()).isFalse();
+
+		mvc.perform(get("/management/os").session(session).accept(MediaType.TEXT_HTML).header("Sec-Fetch-Dest", "document"))
+				.andExpect(redirectedUrl("/login?expired"));
+		assertThat(session.isInvalid()).isTrue();
+	}
+
+	@Test
+	@DisplayName("만료 표시된 세션의 XHR 폼 제출은 /login?expired 로 간다. XhrRedirectFilter 가 브라우저 이동으로 바꾼다")
+	void expiredSession_xhrFormSubmit_redirectsToExpiredLogin() throws Exception {
+		MockHttpSession session = loggedInThenExpired();
+
+		mvc.perform(post("/system/windows-install/oem-sync").session(session)
+						.header("X-Requested-With", "XMLHttpRequest")
+						.accept("application/json,text/html;q=0.9,*/*;q=0.5"))
+				.andExpect(redirectedUrl("/login?expired"));
+	}
+
+	private MockHttpSession loggedInThenExpired() throws Exception {
+		given(userDetailsService.loadUserByUsername("hong.gildong")).willReturn(user("NewPass99!", false, Role.USER));
+		MockHttpSession session = new MockHttpSession();
+		mvc.perform(post("/login").session(session).param("username", "hong.gildong").param("password", "NewPass99!"))
+				.andExpect(redirectedUrl("/"));
+		sessionRegistry.getSessionInformation(session.getId()).expireNow();
+		return session;
 	}
 
 	@Test

@@ -6,6 +6,7 @@ import com.example.serverprovision.global.security.springsecurity.authorization.
 import com.example.serverprovision.global.security.springsecurity.authorization.ReasonedAccessDeniedHandler;
 import com.example.serverprovision.global.security.springsecurity.authorization.SuperAdminOnlyPolicy;
 import com.example.serverprovision.global.security.springsecurity.authorization.SignupAccessPolicy;
+import com.example.serverprovision.global.security.springsecurity.session.ExpiredSessionScriptRequestFilter;
 import jakarta.servlet.DispatcherType;
 import org.springframework.security.core.session.SessionRegistry;
 import org.springframework.context.annotation.Import;
@@ -26,10 +27,12 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
 import org.springframework.security.web.savedrequest.HttpSessionRequestCache;
+import org.springframework.security.web.session.ConcurrentSessionFilter;
 import org.springframework.security.web.util.matcher.AndRequestMatcher;
 import org.springframework.security.web.util.matcher.AnyRequestMatcher;
 import org.springframework.security.web.util.matcher.MediaTypeRequestMatcher;
 import org.springframework.security.web.util.matcher.NegatedRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestHeaderRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 
@@ -77,9 +80,7 @@ public class SecurityConfig {
 				// HTML 조각을 받는 fetch 에도 로그인 화면을 주지 않는다. 주면 스크립트가 그것을 화면 안에 끼워 넣고,
 				// 거기서 누른 로그인이 바깥 폼을 제출해 비밀번호가 주소에 실린다.
 				.exceptionHandling(ex -> ex
-						.defaultAuthenticationEntryPointFor(toLogin(), xhr())
-						.defaultAuthenticationEntryPointFor(toLogin(), DocumentNavigationAcceptFilter::isDocumentNavigation)
-						.defaultAuthenticationEntryPointFor(toLogin(), htmlWithoutFetchMetadata())
+						.defaultAuthenticationEntryPointFor(toLogin(), answeredWithLoginScreen())
 						.defaultAuthenticationEntryPointFor(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED),
 								AnyRequestMatcher.INSTANCE)
 						.accessDeniedHandler(reasonedAccessDeniedHandler))
@@ -101,6 +102,12 @@ public class SecurityConfig {
 						.sessionRegistry(sessionRegistry)
 						.expiredUrl("/login?expired"))
 
+				// 만료 표시된 세션의 스크립트 요청은 ConcurrentSessionFilter 앞에서 401 로 끊고 세션을 남긴다. 그 필터가 받으면
+				// 세션을 지우며 /login?expired 로 보내는데, 화면의 주기 요청이 그 응답을 받으면 안내가 보이지 않고 사라진다.
+				// 조각을 받는 요청이 로그인 화면을 받아 화면 안에 끼워 넣는 일도 함께 막는다(HF43 과 같은 이유).
+				.addFilterBefore(new ExpiredSessionScriptRequestFilter(sessionRegistry, answeredWithLoginScreen()),
+						ConcurrentSessionFilter.class)
+
 				.logout( logout -> logout
 						.logoutUrl("/logout")
 						.invalidateHttpSession(true)
@@ -112,6 +119,15 @@ public class SecurityConfig {
 
 	private static LoginUrlAuthenticationEntryPoint toLogin() {
 		return new LoginUrlAuthenticationEntryPoint("/login");
+	}
+
+	/**
+	 * 로그인 화면으로 답할 요청. XHR 폼 제출, 브라우저의 문서 이동, 문서 이동 표시가 없는 클라이언트의 HTML 요청이다.
+	 * 세션 없는 요청과 만료된 세션의 요청이 같은 기준을 쓴다. 여기에 들지 않는 스크립트 요청은 401 로 답한다.
+	 */
+	private static RequestMatcher answeredWithLoginScreen() {
+		return new OrRequestMatcher(
+				xhr(), DocumentNavigationAcceptFilter::isDocumentNavigation, htmlWithoutFetchMetadata());
 	}
 
 	private static RequestMatcher xhr() {
