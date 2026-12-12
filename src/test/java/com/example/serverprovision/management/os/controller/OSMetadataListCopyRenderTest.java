@@ -113,6 +113,9 @@ class OSMetadataListCopyRenderTest {
                 .andExpect(content().string(containsString("data-tooltip=\"지원하지 않는 OS 입니다.\"")))
                 // R21-1 — 사유는 감싸개가 버튼 아래 글자로 보인다. 같은 문장의 곁 안내 줄은 두지 않는다(7절 표기 3)
                 .andExpect(content().string(not(containsString("<span class=\"n-hint\">지원하지 않는 OS 입니다.</span>"))))
+                // R21-2 CP5 D5 — 판 오른쪽 끝의 [ISO 추가] 만 말풍선을 오른쪽에 맞춘다. 칸 아래 꽉 찬 [+ OS 버전 등록] 은 가운데 그대로
+                .andExpect(content().string(containsString("data-tooltip=\"지원하지 않는 OS 입니다.\" data-tooltip-align=\"right\"")))
+                .andExpect(content().string(containsString("data-tooltip=\"지원하지 않는 OS 입니다.\">")))
                 .andExpect(content().string(not(containsString("n-btn n-btn-sm n-btn-extract"))))   // 유일한 ISO(Windows)에 [추출] 버튼이 없다
                 // C2 [+ OS 버전 등록]: 지원 그룹은 그 OS 를 넘기고, 미지원 그룹은 막는다(링크가 없다)
                 .andExpect(content().string(containsString("href=\"/management/os/new?osName=WINDOWS_SERVER_2025\"")))

@@ -19,6 +19,17 @@
     padding: 24px;
 }
 
+/* R21-2 — 창이 떠 있는 동안 뒤 화면은 스크롤되지 않는다. 창 안의 목록이 끝에 닿은 뒤에도 계속 굴리면 스크롤이 페이지로
+   넘어가 뒤의 상세 화면이 내려갔다(사용자 지적). 오버레이는 hidden 속성으로 숨기거나 열 때만 문서에 넣으므로 둘 다 이 조건으로 잡힌다.
+   카드의 contain 은 휴대폰에서 카드 스크롤 끝의 당김이 페이지로 이어지지 않게 한다. */
+html:has(.cm-overlay:not([hidden])) {
+    overflow: hidden;
+}
+
+.cm-card {
+    overscroll-behavior: contain;
+}
+
 .cm-backdrop {
     position: absolute;
     top: 0;

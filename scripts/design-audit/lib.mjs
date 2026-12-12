@@ -124,5 +124,21 @@ export function overflowInPage() {
     const others = [...el.children].filter(k => k.tagName !== 'TABLE' && vis(k));
     if (others.length) items.push(`${sel(el)}: 표 곁의 ${others.length} 블록까지 함께 가로로 밀린다(${others.slice(0, 2).map(sel).join(', ')})`);
   }
+  // 휴대폰 카드의 값 칸이 몇 글자 폭으로 눌렸다(R21-2). 넘침이 아니라 칸 안에서 접힌 것이라 위 검사가 못 잡는다(R21-1 CP6,
+  // 화면 CSS 의 nth-child 열 폭이 카드 규칙을 이겨 서버 그룹 목록 값이 좁아진 일). 값 글자 상자가 카드 폭의 40% 미만이면서
+  // 세 줄 이상으로 접혔을 때만 센다. 짧은 값('SSD')은 좁아도 한 줄이라 걸리지 않는다.
+  for (const td of document.querySelectorAll('table.n-table > tbody > tr > td[data-label]')) {
+    const tr = td.parentElement;
+    if (!td.dataset.label || !vis(td) || getComputedStyle(tr).display === 'table-row') continue;
+    const range = document.createRange();
+    range.selectNodeContents(td);
+    const box = range.getBoundingClientRect();
+    const lineHeight = parseFloat(getComputedStyle(td).lineHeight) || 20;
+    const lines = Math.round(box.height / lineHeight);
+    const cardWidth = tr.getBoundingClientRect().width;
+    if (box.width > 0 && box.width < cardWidth * 0.4 && lines >= 3) {
+      items.push(`${sel(td)}: 카드 값 칸이 좁다 '${td.dataset.label}' ${Math.round(box.width)}px / 카드 ${Math.round(cardWidth)}px, ${lines} 줄`);
+    }
+  }
   return { pageOverflow, items: items.slice(0, 15) };
 }

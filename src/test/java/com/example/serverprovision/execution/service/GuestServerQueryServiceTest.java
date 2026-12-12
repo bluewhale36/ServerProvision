@@ -327,12 +327,12 @@ class GuestServerQueryServiceTest {
                 java.util.List.of("252:0", "252:1", "252:2", "252:3", "252:4", "252:5"), 1L,
                 com.example.serverprovision.execution.engine.raid.PlannedVolumeRole.DATA, 1,
                 "wb pdperarray=2", java.util.List.of(), "none",
-                com.example.serverprovision.management.raidcard.vo.DrivesPerSpan.DEFAULT);
+                com.example.serverprovision.management.raidcard.vo.DrivesPerSpan.DEFAULT, null);
         var plain = new com.example.serverprovision.execution.engine.raid.PlannedVolume("spvR2V1",
                 com.example.serverprovision.management.raidcard.enums.RaidLevel.RAID1,
                 java.util.List.of("252:6", "252:7"), 1L,
                 com.example.serverprovision.execution.engine.raid.PlannedVolumeRole.OS, 2,
-                null, java.util.List.of(), null, null);
+                null, java.util.List.of(), null, null, null);
         given(raidConfigurationResolutionProvider.planFor(eq(id), any(), any()))
                 .willReturn(Optional.of(new com.example.serverprovision.execution.engine.raid.RaidPlan(
                         false, java.util.List.of(span, plain), java.util.List.of(), java.util.List.of(), java.util.List.of(), null)));

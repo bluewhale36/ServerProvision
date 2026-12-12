@@ -92,7 +92,7 @@
                 <!-- S5-5 — C2 내부 + 등록 버튼 (C1 선택 시에만 active 패널에서 가시).
                      S23-1 — C1 그룹의 OS 를 등록 화면에 넘겨 미리 고르게 한다. 미지원 그룹은 등록할 수 없으므로 막는다. -->
                 <div class="n-miller-col-foot">
-                    <th:block th:if="${group.unsupported}"><th:block th:replace="~{fragments/management/os/unsupported-os :: blockedButton('+ OS 버전 등록', 'n-btn n-btn-sm n-btn-secondary n-btn-block')}"></th:block></th:block>
+                    <th:block th:if="${group.unsupported}"><th:block th:replace="~{fragments/management/os/unsupported-os :: blockedButton('+ OS 버전 등록', 'n-btn n-btn-sm n-btn-secondary n-btn-block', null)}"></th:block></th:block>
                     <a th:unless="${group.unsupported}"
                        th:href="@{/management/os/new(osName=${group.osName.name()})}"
                        class="n-btn n-btn-sm n-btn-secondary n-btn-block">+ OS 버전 등록</a>
@@ -381,7 +381,7 @@
                         <!-- ISO 추가 : 별도 페이지(파일 업로드 지원)로 이동. 삭제된 OS 에는 노출 안 함.
                              S23-1 — 미지원 OS 는 비활성 + 사유를 버튼 곁 글자와 tooltip 둘 다로(DESIGN.md 7절 차단 사유, 서버 가드와 같은 registrable 판정). -->
                         <div class="n-form-actions n-block-gap" th:unless="${os.isDeleted}">
-                            <th:block th:if="${group.unsupported}"><th:block th:replace="~{fragments/management/os/unsupported-os :: blockedButton('ISO 추가', 'n-btn n-btn-sm n-btn-secondary')}"></th:block></th:block>
+                            <th:block th:if="${group.unsupported}"><th:block th:replace="~{fragments/management/os/unsupported-os :: blockedButton('ISO 추가', 'n-btn n-btn-sm n-btn-secondary', 'right')}"></th:block></th:block>
                             <a th:unless="${group.unsupported}" th:href="@{/management/os/{osId}/iso/new(osId=${os.id})}"
                                class="n-btn n-btn-sm n-btn-secondary">ISO 추가</a>
                         </div>

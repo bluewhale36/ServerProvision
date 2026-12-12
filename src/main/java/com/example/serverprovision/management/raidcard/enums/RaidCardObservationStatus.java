@@ -11,37 +11,11 @@ import java.util.Set;
  */
 public enum RaidCardObservationStatus {
 
-	NONE(false, null, "이 카드를 지정한 서버의 관측이 없습니다.") {
-		@Override
-		public boolean showsButton(boolean confirmed) {
-			return false;
-		}
-	},
-	AGREED_UNCONFIRMED(true, "n-badge-blue", null) {
-		@Override
-		public boolean showsButton(boolean confirmed) {
-			return true;
-		}
-	},
-	MATCHES_CONFIRMED(false, "n-badge-green", "이미 확정된 카드입니다. 정정은 수정에서 해야 합니다.") {
-		@Override
-		public boolean showsButton(boolean confirmed) {
-			return false;
-		}
-	},
-	DIFFERS_FROM_CONFIRMED(false, "n-badge-red", "이미 확정된 카드입니다. 정정은 수정에서 해야 합니다.") {
-		@Override
-		public boolean showsButton(boolean confirmed) {
-			return false;
-		}
-	},
-	/** 잠긴 버튼 + tooltip 은 미확인 카드에서만 — 확정된 카드에 "확인한 뒤 확정하십시오" 는 성립하지 않는다(CP5 F-2). */
-	CONFLICTING(false, "n-badge-red", "관측이 서로 다릅니다. 정의서의 카드 지정을 확인한 뒤 확정해야 합니다.") {
-		@Override
-		public boolean showsButton(boolean confirmed) {
-			return !confirmed;
-		}
-	};
+	NONE(false, null, "이 카드를 지정한 서버의 관측이 없습니다."),
+	AGREED_UNCONFIRMED(true, "n-badge-blue", null),
+	MATCHES_CONFIRMED(false, "n-badge-green", "이미 확정된 카드입니다. 정정은 수정에서 해야 합니다."),
+	DIFFERS_FROM_CONFIRMED(false, "n-badge-red", "이미 확정된 카드입니다. 정정은 수정에서 해야 합니다."),
+	CONFLICTING(false, "n-badge-red", "관측이 서로 다릅니다. 정의서의 카드 지정을 확인한 뒤 확정해야 합니다.");
 
 	private final boolean confirmable;
 	private final String badgeClass;
@@ -70,18 +44,13 @@ public enum RaidCardObservationStatus {
 		return distinctObserved.iterator().next().equalsIgnoreCase(confirmedDisplay) ? MATCHES_CONFIRMED : DIFFERS_FROM_CONFIRMED;
 	}
 
-	/** [관측값으로 확정] 이 허용되는가 — 서비스 가드와 버튼 활성이 함께 본다. */
+	/**
+	 * [관측값으로 확정] 이 허용되는가 — 서비스 가드와 버튼 표시가 함께 본다. 불허 상태에서는 버튼을 그리지 않는다.
+	 * 상충(CONFLICTING)은 관측 블록의 경고 띠가 사유를 말하므로 잠긴 버튼을 따로 두지 않는다(R21-2, 사용자 결정 2026-11-21).
+	 */
 	public boolean confirmable() {
 		return confirmable;
 	}
-
-	/**
-	 * 버튼을 그리는가 — AGREED 는 활성, CONFLICTING 은 미확인 카드에서만 잠긴 채(UI 1차 차단 · tooltip 사유),
-	 * 나머지 불허 상태는 숨긴다.
-	 *
-	 * @param confirmed 카드에 확정값이 있는가
-	 */
-	public abstract boolean showsButton(boolean confirmed);
 
 	public String badgeClass() {
 		return badgeClass;

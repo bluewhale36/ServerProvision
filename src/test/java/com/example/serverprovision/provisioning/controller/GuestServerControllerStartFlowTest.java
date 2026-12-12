@@ -5,6 +5,7 @@ import org.springframework.context.annotation.Import;
 import com.example.serverprovision.execution.dto.response.GuestServerDetailResponse;
 import com.example.serverprovision.execution.enums.GuestServerStatus;
 import com.example.serverprovision.execution.enums.ProvisioningPhase;
+import com.example.serverprovision.execution.enums.ProvisioningPhaseStep;
 import com.example.serverprovision.execution.exception.GuestServerNotFoundException;
 import com.example.serverprovision.execution.exception.ProvisioningStartRejectedException;
 import com.example.serverprovision.execution.service.GuestServerCommandService;
@@ -298,5 +299,29 @@ class GuestServerControllerStartFlowTest {
                 .andExpect(status().isOk())
                 .andExpect(content().string(matchesPattern("(?s).*>세팅 정의서가 할당되지 않았습니다\\. 정의서를 할당한 뒤 개시할 수 있습니다\\.</p>.*>"
                         + java.util.regex.Pattern.quote(BMC_OUTSIDE) + "</p>.*")));
+    }
+
+    // ==== 재시도 막힘 렌더 (R21-2 OQ1) ====
+
+    @Test
+    @DisplayName("상세 렌더 — 펌웨어 실패로 재시도가 막히면 경보 띠만 사유를 말하고, 막힌 [재시도] 버튼과 곁 글자는 없다")
+    void detail_retryBlocked_onlyAlertBandSaysWhy() throws Exception {
+        UUID id = UUID.randomUUID();
+        GuestServerDetailResponse.Progress failed = new GuestServerDetailResponse.Progress(
+                ProvisioningPhase.FIRMWARE_UPDATING, T, T, T, ProvisioningPhaseStep.BIOS_UPDATING, null,
+                false, false, false, true, false, List.of());
+        given(queryService.findDetail(id)).willReturn(new GuestServerDetailResponse(
+                id, "web-01", null, null, UUID.randomUUID(), "464331aabbcc", null, null,
+                GuestServerStatus.FAILED, null, T, T, null, null, List.of(), failed,
+                null, null, null, null, null, List.of(), List.of()));
+
+        String html = mvc.perform(get("/provisioning/server/{id}", id))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        String reason = "펌웨어를 쓰는 도중 실패한 서버는 원인을 확인하기 전에 다시 시도할 수 없습니다.";
+        org.assertj.core.api.Assertions.assertThat(html.split(java.util.regex.Pattern.quote(reason), -1)).hasSize(2);
+        org.assertj.core.api.Assertions.assertThat(html).doesNotContain("재시도(차단)").doesNotContain("원인 확인 전 재시도할 수 없습니다");
+        org.assertj.core.api.Assertions.assertThat(html).doesNotContain("/provisioning/server/" + id + "/retry\"");
     }
 }

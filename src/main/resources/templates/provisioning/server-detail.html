@@ -256,8 +256,7 @@
                                     <button type="submit" class="n-btn n-btn-secondary"
                                             title="재시도를 접수한 뒤 BMC 로 전원을 켭니다. 꺼져 있으면 켜고, 켜져 있으면 재시작합니다.">재시도 후 전원 켜기</button>
                                 </form>
-                                <!--/* 막힌 사유는 아래 안내 줄(n-next-hint)과 경보 띠가 이미 말한다(R21-1, 7절 표기 3). */-->
-                                <button th:if="${server.progress.retryBlocked}" type="button" class="n-btn n-btn-secondary" disabled>재시도(차단)</button>
+                                <!--/* 재시도가 막히면 버튼을 내지 않는다. 경보 띠가 막힌 사실과 이유를 모든 탭 위에서 말한다(R21-2 OQ1, 7절 같은 사실은 한 번). */-->
                                 <a class="n-btn n-btn-outline" href="#provisioning">실패한 단계 보기</a>
                             </th:block>
 
@@ -279,8 +278,6 @@
                            th:each="reason : ${startBlockReasons}" th:text="${reason}">막는 이유</p>
                         <!-- E2-4 Q3 — 펌웨어 단계 재시도의 전원 사이클은 의도다. 미리 알린다. -->
                         <!-- S22-3 — 막힘과, 재시도가 전원을 움직인다는 사실만 남긴다(동작 설명은 문서 몫). -->
-                        <p class="n-next-hint" th:if="${server.progress != null and server.progress.failedAt != null and server.progress.retryBlocked}">
-                            펌웨어 실패는 원인 확인 전 재시도할 수 없습니다.</p>
                         <p class="n-next-hint" th:if="${server.progress != null and server.progress.failedAt != null and !server.progress.retryBlocked
                                                       and server.progress.failedStepCode != null and server.progress.failedStepCode.phaseType.name() == 'FIRMWARE_UPDATING'}">
                             재시도하면 서버 전원을 껐다 켭니다.</p>
@@ -958,12 +955,13 @@
                                         <p th:if="${b.osAbsenceReason != null}" class="n-hint n-hint-warn" th:text="${b.osAbsenceReason}">OS 영역 미지정 사유</p>
                                         <div class="n-table-scroll" th:if="${not #lists.isEmpty(b.volumes)}">
                                             <table class="n-table">
+                                                <caption>계획 볼륨</caption>
                                                 <thead>
-                                                <tr><th colspan="5">계획 볼륨</th></tr>
                                                 <tr><th>이름</th><th>레벨</th><th>멤버 슬롯</th><th>유효 용량</th><th>역할</th></tr>
                                                 </thead>
                                                 <tbody>
-                                                <tr th:each="v : ${b.volumes}">
+                                                <th:block th:each="v : ${b.volumes}">
+                                                <tr>
                                                     <td><code class="n-mono" th:text="${v.name}">spvR1V1</code></td>
                                                     <td th:text="${v.level}">RAID1</td>
                                                     <td><code class="n-mono" th:text="${v.members}">252:0, 252:1</code></td>
@@ -974,13 +972,19 @@
                                                         <span th:unless="${v.role.name() == 'OS'}" th:text="${v.role.displayName}">Data 영역</span>
                                                     </td>
                                                 </tr>
+                                                <!--/* R21-2 — 이 볼륨에 실리는 VD 파라미터. 정의서 상세의 디스크 구성 표와 같은 조각이다. 축이 없는 계열(IR)은 행을 내지 않는다 */-->
+                                                <tr th:if="${v.vdParameters != null}" class="n-tr-sub">
+                                                    <td></td>
+                                                    <td colspan="4"><details th:replace="~{fragments/provisioning/vd-parameters :: disclosure(${v.vdParameters})}"></details></td>
+                                                </tr>
+                                                </th:block>
                                                 </tbody>
                                             </table>
                                         </div>
                                         <div class="n-table-scroll n-block-gap" th:if="${not #lists.isEmpty(b.passthroughs)}">
                                             <table class="n-table">
+                                                <caption>단독 디스크 보장(RAID 미구성)</caption>
                                                 <thead>
-                                                <tr><th colspan="3">단독 디스크 보장(RAID 미구성)</th></tr>
                                                 <tr><th>슬롯</th><th>용량</th><th>역할</th></tr>
                                                 </thead>
                                                 <tbody>
@@ -1000,8 +1004,8 @@
                                             만들 볼륨이 없습니다. 디스크 묶음 규칙이 없거나 어느 규칙에도 맞는 디스크가 없습니다.</p>
                                         <div class="n-table-scroll n-block-gap" th:if="${not #lists.isEmpty(b.ruleOutcomes)}">
                                             <table class="n-table">
+                                                <caption>규칙 소비</caption>
                                                 <thead>
-                                                <tr><th colspan="5">규칙 소비</th></tr>
                                                 <tr><th>#</th><th>규칙</th><th>매칭</th><th>소비</th><th>볼륨</th></tr>
                                                 </thead>
                                                 <tbody>
@@ -1020,8 +1024,8 @@
                                         </div>
                                         <div class="n-table-scroll n-block-gap" th:if="${not #lists.isEmpty(b.unassigned)}">
                                             <table class="n-table">
+                                                <caption>미배정 디스크 (그대로 둠)</caption>
                                                 <thead>
-                                                <tr><th colspan="3">미배정 디스크 (그대로 둠)</th></tr>
                                                 <tr><th>슬롯</th><th>용량</th><th>사유</th></tr>
                                                 </thead>
                                                 <tbody>

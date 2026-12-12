@@ -108,23 +108,31 @@
     .n-table-servers th:nth-child(4), .n-table-servers td:nth-child(4),
     .n-table-servers th:nth-child(5), .n-table-servers td:nth-child(5),
     .n-table-servers th:nth-child(8), .n-table-servers td:nth-child(8) { display: none; }
-    /* 머리글은 접는다 — 'SMBIOS UUID' 가 한 줄에 안 들어가면 말줄임 대신 두 줄 */
+    /* R21-2 CP5 뒤 사용자 지적 — SMBIOS UUID 도 숨긴다. 묶음 보기의 표는 스크롤 상자 없이 접는 칸(overflow hidden) 안에
+       있어, 종전의 최소 폭 880px 이 768 에서 오른쪽 204px 을 스크롤도 없이 잘랐고, 이름 · UUID 가 네다섯 줄로 꺾였다.
+       표를 칸 폭에 맞추고(최소 폭 0) 상세에서 다시 볼 수 있는 UUID 를 빼 이름에 폭을 준다. 휴대폰 카드에는 UUID 가 남는다. */
+    .n-table-servers th:nth-child(3), .n-table-servers td:nth-child(3) { display: none; }
+    /* 머리글은 접는다 — 좁은 칸에서 말줄임 대신 두 줄 */
     /* 전역 .n-table thead th { white-space: nowrap } 이 (0,1,2) 라, (0,1,1) 이던 종전 규칙은 한 번도 이기지 못했다(S22-4) */
     .n-table-servers thead th { white-space: normal; }
-    .n-table-servers th:nth-child(1),  .n-table-servers td:nth-child(1)  { width: 11%; }   /* 이름 */
-    .n-table-servers th:nth-child(2),  .n-table-servers td:nth-child(2)  { width: 11%; }   /* 그룹 */
-    .n-table-servers th:nth-child(3),  .n-table-servers td:nth-child(3)  { width: 14%; }   /* SMBIOS UUID — anywhere 로 접힌다 */
-    .n-table-servers th:nth-child(6),  .n-table-servers td:nth-child(6)  { width: 17%; }   /* 현재 단계 — 가장 긴 '펌웨어 업데이트' 배지가 드는 폭(15% 에서 15px 넘침, S22-4 overflow-scan) */
-    .n-table-servers th:nth-child(7),  .n-table-servers td:nth-child(7)  { width: 16%; }   /* 운영 상태 — '프로비저닝 중' 배지(15% 에서 5px 넘침) */
-    .n-table-servers th:nth-child(9),  .n-table-servers td:nth-child(9)  { width: 14%; }   /* 호스트 IP */
-    .n-table-servers th:nth-child(10), .n-table-servers td:nth-child(10) { width: 17%; }   /* 등록 시각 — 날짜 '2026-09-05' 가 한 줄에 들어가는 최소 폭 */
+    /* 배분 근거(768 묶음 보기 표 폭 640px 실측): '펌웨어 업데이트' 배지 87px, '프로비저닝 중' 배지, IP 13 자 102px,
+       날짜 10 자에 셀 여백 20px 을 더한 폭을 먼저 주고 남는 폭을 이름과 그룹에 나눈다. 768 ~ 1024 에서 배지 넘침 0, IP 한 줄. */
+    .n-table-servers th:nth-child(1),  .n-table-servers td:nth-child(1)  { width: 20%; }   /* 이름 */
+    .n-table-servers th:nth-child(2),  .n-table-servers td:nth-child(2)  { width: 11%; }   /* 그룹 — 배지는 말줄임 · 전체 이름은 tooltip */
+    .n-table-servers th:nth-child(6),  .n-table-servers td:nth-child(6)  { width: 17%; }   /* 현재 단계 */
+    .n-table-servers th:nth-child(7),  .n-table-servers td:nth-child(7)  { width: 16%; }   /* 운영 상태 */
+    .n-table-servers th:nth-child(9),  .n-table-servers td:nth-child(9)  { width: 20%; }   /* 호스트 IP */
+    .n-table-servers th:nth-child(10), .n-table-servers td:nth-child(10) { width: 16%; }   /* 등록 시각 — 날짜 한 줄 + 시각 한 줄 */
+    /* 전역 1024 절의 표 최소 폭(796px)을 이 표에서는 푼다. 전역 규칙과 같은 선택자 꼴(명시도)로 써서 뒤에 실린 이쪽이 이긴다. */
+    .n-table-servers:has(> thead > tr > th:nth-child(5)) { min-width: 0; }
 }
 
 /* 640 이하 — 표가 카드가 되므로(style.css 휴대폰 절) 위의 열 폭 배분과 1024 의 열 숨김을 푼다.
-   카드에는 열 폭이 없고, 1024 에서 숨긴 제조사 · 보드 모델 · 연결도 휴대폰에서는 카드 줄로 보인다(숨긴 정보가 사라지지 않게).
+   카드에는 열 폭이 없고, 1024 에서 숨긴 SMBIOS UUID · 제조사 · 보드 모델 · 연결도 휴대폰에서는 카드 줄로 보인다(숨긴 정보가 사라지지 않게).
    폭과 숨김 규칙이 (0,2,1) 이라 같은 깊이로 뒤에 쓴다. */
 @media (max-width: 640px) {
     .n-table-servers th:nth-child(n), .n-table-servers td:nth-child(n) { width: auto; }
+    .n-table-servers td:nth-child(3),
     .n-table-servers td:nth-child(4),
     .n-table-servers td:nth-child(5),
     .n-table-servers td:nth-child(8) { display: flow-root; }
@@ -383,9 +391,41 @@
     font-weight: 500;
 }
 
+/* 휴대폰(640 이하) — 정의서 고르기 창은 화면을 다 쓰는 판이 되고, 목록 칸이 남는 높이를 더 받는다(R21-2).
+   목록이 화면의 36% 에 묶여 정의서가 두 개 반만 보였다. */
 @media (max-width: 640px) {
-    .n-picker-body.n-picker-body-search { max-height: 74vh; }
-    .n-lookup-results.n-picker-table-wrap { max-height: 36vh; }
+    .cm-overlay:has(.n-picker-body-search) {
+        padding: 0;
+        align-items: stretch;
+    }
+
+    .cm-card.cm-card-wide:has(.n-picker-body-search) {
+        max-height: 100dvh;
+        height: 100dvh;
+        border-radius: 0;
+    }
+
+    .n-picker-body.n-picker-body-search {
+        max-height: calc(100dvh - 150px);
+        min-height: 0;
+    }
+
+    .n-lookup-results.n-picker-table-wrap {
+        max-height: 52vh;
+    }
+
+    /* 고른 행 — 카드에서는 칸마다 칠하면 조각나 보이고 파란 단계 배지가 같은 바탕에 묻힌다(CP5 O1).
+       카드 전체에 옅은 바탕과 왼쪽 파란 막대를 준다(세로 탭 목록 n-tabs-stack 의 고른 항목과 같은 표지). */
+    .n-picker-table tbody tr.n-lookup-row-selected,
+    .n-picker-table tbody tr.n-lookup-row-disabled.n-lookup-row-selected {
+        background: var(--n-row-hover);
+        box-shadow: inset 3px 0 0 var(--n-blue);
+    }
+
+    .n-picker-table tbody tr.n-lookup-row-selected td,
+    .n-picker-table tbody tr.n-lookup-row-disabled.n-lookup-row-selected td {
+        background: none;
+    }
 }
 
 /* ---- 구성 혼재 표식 (U3-4 개정) ----

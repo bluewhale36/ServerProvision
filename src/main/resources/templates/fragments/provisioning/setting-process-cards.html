@@ -202,11 +202,15 @@
                                         <span th:if="${rule.role != null and rule.role.name() != 'OS'}" th:text="${rule.role.displayName}">우선순위에 따름</span>
                                     </td>
                                 </tr>
-                                <!--/* E3.5-6 — VD 파라미터 부기(8축 전부 — 기본값 포함해 집행에 실리는 값 그대로). 축이 없는 규칙(IR 카드 · 구 저장본)은 행을 내지 않는다 — 파서 주석이라 렌더에 남지 않는다 */-->
-                                <tr th:if="${rule.vdParameters != null}">
+                                <!--/* VD 파라미터(E3.5-6 · R21-2) — 위 규칙 행에 딸린 보조 행(n-tr-sub)의 접는 목록. 값은 집행에 실리는 것과 같다
+                                     (effectiveVdParameters: MegaRAID 카드의 RAID 묶음은 축이 없는 구 저장본도 기본값). 축이 없는 계열 · RAID 미구성 묶음은 행을 내지 않는다. */-->
+                                <!--/* th:with 를 감싸개에 두는 이유: 한 요소 안에서는 th:if 가 th:with 보다 먼저 평가되어 vd 가 아직 없다 */-->
+                                <th:block th:with="vd=${rule.effectiveVdParameters(setting.references.raidCardFamilyOf(process.raidCardId))}">
+                                <tr th:if="${vd != null}" class="n-tr-sub">
                                     <td></td>
-                                    <td colspan="6" class="n-muted" th:text="'VD 파라미터: ' + ${rule.vdParameters.toDisplay()}">VD 파라미터</td>
+                                    <td colspan="6"><details th:replace="~{fragments/provisioning/vd-parameters :: disclosure(${vd})}"></details></td>
                                 </tr>
+                                </th:block>
                                 </th:block>
                                 </tbody>
                             </table>

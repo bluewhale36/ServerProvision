@@ -75,11 +75,13 @@
    사이드바와 본문이 flex 형제가 되어 모달 오버레이(position: fixed)가 뷰포트 전체를 덮고, 보정 규칙이
    필요 없다. align-items 를 flex-start 로 두는 이유는 사이드바(height: 100vh)가 본문 높이로 늘어나
    sticky 가 죽는 것을 막기 위해서다. */
-/* 탄성 스크롤(mac 트랙패드의 위아래 튕김)을 끈다 — 튕기는 동안 문서 전체가 밀려 100vh 사이드바의 위나 아래가
-   잘려 보였다(S21-1 검수). 사이드바를 fixed 로 바꾸는 대신 튕김 자체를 막는다. */
+/* 탄성 스크롤(mac 트랙패드와 마우스의 튕김)을 위아래와 좌우 모두 끈다. 튕기는 동안 문서 전체가 밀려 100vh 사이드바의 위나
+   아래가 잘려 보였다(S21-1 검수). 사이드바를 fixed 로 바꾸는 대신 튕김 자체를 막는다. 처음에는 위아래만 껐는데, 문서가
+   가로로 넘치지 않아도 좌우 스크롤(shift + 휠, 가로 쓸기)에 화면 전체가 옆으로 밀렸다(R21-2 사용자 검토). 표처럼 안에서
+   가로로 미는 상자는 자기 스크롤을 그대로 한다. Chrome 의 두 손가락 쓸기 뒤로 가기도 함께 꺼진다. */
 html {
     background: var(--n-bg);
-    overscroll-behavior-y: none;
+    overscroll-behavior: none;
 }
 
 body {
@@ -93,7 +95,7 @@ body {
     align-items: flex-start;
     min-height: 100vh;
     font-variant-numeric: tabular-nums;
-    overscroll-behavior-y: none;
+    overscroll-behavior: none;
     /* 한국어는 어절 단위로만 줄을 바꾼다. 기본값(normal)은 음절 사이에서 끊어 '있 / 습니다' 처럼 갈랐다(S22-4 실측).
        끊을 자리가 없는 긴 낱말(경로, 해시)은 넘칠 때만 아무 곳에서나 끊는다. */
     word-break: keep-all;
@@ -499,9 +501,10 @@ kbd {
 }
 
 /* ============================================================
-   막힌 조작의 사유(S5-3-2, R21-1 개정). 브라우저는 disabled 버튼의 title 을 띄우지 않으므로 감싸개 span 의
-   ::after 가 사유를 그린다. R21-1 부터는 마우스 올림 말풍선이 아니라 버튼 아래 글자로 늘 보인다 — 누르기 전에
-   이유가 보여야 하고(UX 모순은 UI 1차 차단), 터치에는 마우스 올림이 없다(DESIGN.md 7절 위계 표의 차단 사유 행).
+   막힌 조작의 사유(S5-3-2, R21-1 · HF38 개정). 브라우저는 disabled 버튼의 title 을 띄우지 않으므로 감싸개 span 의
+   ::after 가 사유를 그린다. 입력 장치에 따라 보이는 방식이 다르다(2026-11-22 사용자 결정, DESIGN.md 4절 버튼과 7절 위계 표).
+   마우스가 있는 기기는 올렸을 때 말풍선, 마우스 올림이 없는 터치 기기는 버튼 아래 글자로 늘 보인다. 폭이 아니라 입력 장치로
+   가르는 이유는 같은 폭의 노트북 창과 태블릿이 다른 사정이기 때문이다.
    사용법 :
      <span class="n-btn-tooltip-wrap" data-tooltip="안내 메시지">
          <button class="n-btn ..." disabled>...</button>
@@ -517,6 +520,9 @@ kbd {
     display: inline-block;
 }
 
+/* 감싸개의 말풍선 선택자는 상태를 :where() 로 감싸 명시도를 (0,3,1) 로 둔다. 아래 터치 절의 '아래 글자' 규칙과 같은 명시도라
+   뒤에 실린 터치 절이 이긴다(터치 기기에서 눌러 생긴 :hover 가 말풍선으로 되살아나지 않게). */
+.n-btn-tooltip-wrap[data-tooltip]:not([data-tooltip-active="false"]):where(:hover, :focus-within)::after,
 .n-tooltip[data-tooltip]:hover::after,
 .n-tooltip[data-tooltip]:focus-within::after {
     content: attr(data-tooltip);
@@ -544,7 +550,10 @@ kbd {
 /*
   S5-3-2 — viewport 우측 끝에 대상이 있어 말풍선이 화면 밖으로 잘리는 경우 대비.
   data-tooltip-align="right" 면 말풍선의 오른쪽 끝을 대상의 오른쪽 끝에 맞춘다.
+  오른쪽으로 모인 줄이라도 버튼 뒤에 다른 요소가 있으면 버튼이 줄 끝에 있지 않아, 줄 단위로 일괄 적용하면 말풍선이 왼쪽 밖으로
+  나간다(R21-2 CP5 D6). 그래서 판 오른쪽 끝에 붙는 자리에만 표지로 단다.
 */
+.n-btn-tooltip-wrap[data-tooltip-align="right"][data-tooltip]:not([data-tooltip-active="false"]):where(:hover, :focus-within)::after,
 .n-tooltip[data-tooltip-align="right"][data-tooltip]:hover::after,
 .n-tooltip[data-tooltip-align="right"][data-tooltip]:focus-within::after {
     left: auto;
@@ -552,33 +561,37 @@ kbd {
     transform: none;
 }
 
-/* 막힌 사유 — 버튼 아래 글자. 사유가 길어도 감싸개가 옆 버튼을 멀리 밀지 않도록 글자 폭에 상한을 둔다.
-   표의 오른쪽 끝 동작 칸처럼 오른쪽에 붙는 자리(data-tooltip-align="right")는 글자도 오른쪽에 붙인다. */
-.n-btn-tooltip-wrap[data-tooltip]:not([data-tooltip-active="false"]) {
-    display: inline-flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 4px;
-    vertical-align: top;
-}
+/* 터치 기기 — 막힌 사유를 버튼 아래 글자로 늘 보인다. 사유가 길어도 감싸개가 옆 버튼을 멀리 밀지 않도록 글자 폭에 상한을 둔다.
+   all: unset 은 위 말풍선 규칙이 준 위치 · 배경 · 그림자를 지운다(눌러서 생긴 :hover 에서도 같은 명시도라 이 절이 이긴다).
+   표의 오른쪽 끝 동작 칸처럼 오른쪽에 붙는 자리(data-tooltip-align="right")와 오른쪽으로 모인 동작 줄(n-form-actions,
+   n-header-actions)에서는 글자도 오른쪽 끝에 맞춘다. 왼쪽 맞춤이면 사유가 버튼보다 길 때 버튼이 줄 끝에서 왼쪽으로 밀려
+   다른 버튼과 끝이 어긋난다(R21-1 CP6 사용자 검토, OS 목록의 [ISO 추가]). */
+@media (hover: none), (pointer: coarse) {
+    .n-btn-tooltip-wrap[data-tooltip]:not([data-tooltip-active="false"]) {
+        display: inline-flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 4px;
+        vertical-align: top;
+    }
 
-.n-btn-tooltip-wrap[data-tooltip]:not([data-tooltip-active="false"])::after {
-    content: attr(data-tooltip);
-    max-width: 260px;
-    color: var(--n-text-muted);
-    font-size: 13px;
-    line-height: 1.4;
-    white-space: normal;
-}
+    .n-btn-tooltip-wrap[data-tooltip]:not([data-tooltip-active="false"])::after {
+        all: unset;
+        content: attr(data-tooltip);
+        max-width: 260px;
+        color: var(--n-text-muted);
+        font-size: 13px;
+        line-height: 1.4;
+        white-space: normal;
+    }
 
-.n-btn-tooltip-wrap[data-tooltip-align="right"][data-tooltip]:not([data-tooltip-active="false"]),
-.n-form-actions .n-btn-tooltip-wrap[data-tooltip]:not([data-tooltip-active="false"]),
-.n-header-actions .n-btn-tooltip-wrap[data-tooltip]:not([data-tooltip-active="false"]) {
-    align-items: flex-end;
-    text-align: right;
+    .n-btn-tooltip-wrap[data-tooltip-align="right"][data-tooltip]:not([data-tooltip-active="false"]),
+    .n-form-actions .n-btn-tooltip-wrap[data-tooltip]:not([data-tooltip-active="false"]),
+    .n-header-actions .n-btn-tooltip-wrap[data-tooltip]:not([data-tooltip-active="false"]) {
+        align-items: flex-end;
+        text-align: right;
+    }
 }
-/* 오른쪽으로 모인 동작 줄(n-form-actions, n-header-actions)에서는 사유 글자도 오른쪽 끝에 맞춘다. 왼쪽 맞춤이면 사유가 버튼보다 길 때
-   버튼이 줄 끝에서 왼쪽으로 밀려 다른 버튼과 끝이 어긋난다(R21-1 CP6 사용자 검토, OS 목록의 [ISO 추가]) */
 
 /*
   S8-3 — 잘라내는 조상 안의 툴팁(.n-tooltip-float). Miller 항목 · 버전 라벨은 말줄임 때문에 overflow: hidden 이라
@@ -851,6 +864,41 @@ kbd {
     text-align: center;
 }
 
+/* 표 위 제목(R21-2) — 제목은 caption 에 둔다. thead 는 열 이름 한 줄이라 휴대폰 카드의 이름표가 어긋나지 않고,
+   카드에서 thead 가 숨어도 제목은 남는다. */
+.n-table > caption {
+    caption-side: top;
+    text-align: left;
+    background: var(--n-thead);
+    color: var(--n-text);
+    font-size: 13px;
+    font-weight: 600;
+    padding: 8px 14px;
+    border-bottom: 1px solid var(--n-border);
+}
+
+/* 보조 행(R21-2) — 바로 위 행에 딸린 줄. 두 행 사이 선을 지워 한 덩어리로 읽힌다. */
+.n-table > tbody > tr:has(+ tr.n-tr-sub) > td {
+    border-bottom: none;
+}
+
+.n-table > tbody > tr.n-tr-sub > td {
+    padding-top: 0;
+}
+
+.n-tr-sub .n-disclosure-body > .n-detail-table {
+    width: auto;
+    min-width: 280px;
+}
+
+/* 배지 줄 — 값 하나에 배지가 여럿일 때(정의서의 단계 구성). 정의서 목록과 정의서 고르기 창이 함께 쓴다(R21-2 에 setting.css 에서 옮김). */
+.n-badge-list {
+    display: inline-flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    align-items: center;
+}
+
 .n-table tbody td {
     padding: 8px 14px;
     border-bottom: 1px solid var(--n-border-row);
@@ -970,6 +1018,25 @@ kbd {
     -webkit-appearance: auto;
 }
 
+/* 셀렉트 화살표(R21-2) — 브라우저 기본 화살표는 오른쪽 테두리에서 약 8px 자리에 붙어 왼쪽 글자 여백(10px)과 짝이 맞지 않는다.
+   기본 모양을 끄고 토큰 색 선 두 줄(V)로 그린다. 색 값을 규칙에 적지 않으려고 SVG 대신 linear-gradient 를 쓴다(8절).
+   화살표 자리는 --n-select-chevron-gap(오른쪽 테두리에서 화살표 끝까지)이고, 좁은 셀렉트는 이 값과 오른쪽 여백만 바꾼다.
+   여러 줄(size, multiple) 셀렉트는 화살표가 없으므로 기본 모양을 둔다. */
+.n-select:not([multiple], [size]) {
+    --n-select-chevron-gap: 12px;
+    appearance: none;
+    -webkit-appearance: none;
+    padding-right: calc(var(--n-select-chevron-gap) + 24px);
+    background-image:
+        linear-gradient(45deg, transparent calc(50% - 0.75px), var(--n-text-sec) calc(50% - 0.75px), var(--n-text-sec) calc(50% + 0.75px), transparent calc(50% + 0.75px)),
+        linear-gradient(135deg, transparent calc(50% - 0.75px), var(--n-text-sec) calc(50% - 0.75px), var(--n-text-sec) calc(50% + 0.75px), transparent calc(50% + 0.75px));
+    background-size: 6px 6px;
+    background-position:
+        right calc(var(--n-select-chevron-gap) + 6px) center,
+        right var(--n-select-chevron-gap) center;
+    background-repeat: no-repeat;
+}
+
 .n-input:focus, .n-select:focus {
     outline: none;
     border-color: var(--n-blue);
@@ -991,7 +1058,8 @@ kbd {
 .n-input:disabled,
 .n-textarea:disabled,
 .n-select:disabled {
-    background: var(--n-bg);
+    /* 단축 속성(background)은 셀렉트 화살표(background-image)까지 지운다. 색만 바꾼다(R21-2 CP5 D2) */
+    background-color: var(--n-bg);
     color: var(--n-text-muted);
     border-color: var(--n-border);
     cursor: not-allowed;
@@ -1281,7 +1349,7 @@ kbd {
 }
 
 /* 주의 — 막혔거나 되돌릴 수 없는 상태를 알리되 오류는 아닌 것(회수된 서버의 할당 차단 안내 등).
-   danger 가 주황이므로 한 단계 낮은 경고는 yellow 토큰을 쓴다. 템플릿 5 곳이 이 클래스를 쓰는데
+   danger 는 오류 빨강(--n-error)이므로 한 단계 낮은 경고는 yellow 토큰을 쓴다. 템플릿 5 곳이 이 클래스를 쓰는데
    규칙이 없어 padding 만 먹고 배경 · 테두리가 붙지 않았다(U3-5-a CP5 발견). */
 .n-alert-warning {
     background: var(--n-yellow-bg);
@@ -1442,9 +1510,10 @@ kbd {
 }
 
 .n-filter-sort .n-select {
+    --n-select-chevron-gap: 8px;
     width: auto;
     font-size: 14px;
-    padding: 4px 8px;
+    padding: 4px calc(var(--n-select-chevron-gap) + 20px) 4px 8px;
 }
 
 .n-chip {
@@ -1497,6 +1566,11 @@ kbd {
     width: auto;
     font-size: 14px;
     padding: 4px 8px;
+}
+
+.n-filter-group .n-select {
+    --n-select-chevron-gap: 8px;
+    padding-right: calc(var(--n-select-chevron-gap) + 20px);
 }
 
 /* 조회 조건 창(S8-4) — Search 버튼이 여는 popover. 최상위 레이어에 그려져 Miller 의 overflow 에 잘리지 않는다.
@@ -1968,9 +2042,10 @@ a.n-page-arrow:hover {
 }
 
 .n-pagination-size .n-select {
+    --n-select-chevron-gap: 8px;
     width: auto;
     font-size: 13px;
-    padding: 2px 6px;
+    padding: 2px calc(var(--n-select-chevron-gap) + 20px) 2px 6px;
 }
 
 /* 표만 스크롤하는 목록(S8-4 · ecount 방식) — .n-page-fill 화면은 높이가 화면 하나로 고정되고, 제목 · 조회 띠 ·
@@ -2356,12 +2431,14 @@ html.n-nav-open {
         text-align: left;
     }
 
+    /* 이름표는 칸의 글꼴을 물려받지 않는다. 값 칸이 고정폭(n-mono)이면 이름표까지 고정폭이 되었다(S25-8 CP5 O-13) */
     .n-table > tbody > tr > td::before {
         content: attr(data-label);
         float: left;
         width: calc(var(--n-label-w) - 12px);
         margin-left: calc(-1 * var(--n-label-w));
         color: var(--n-text-sec);
+        font-family: var(--n-font-sans);
         font-size: 13px;
         font-weight: 500;
         line-height: 1.6;
@@ -2401,6 +2478,83 @@ html.n-nav-open {
 
     .n-table tbody tr:hover td {
         background: none;
+    }
+
+    .n-table > caption {
+        display: block;
+    }
+
+    /* 카드 압축(R21-2, 고르기 창 전용) — 조회 화면의 표는 이름표를 지우지 않는다(2026-11-21 사용자 검수).
+       머리 칸에 data-card(badge, meta, hide)를 단 고르기 창 목록만 제목 / 배지 줄 / 보조 줄로 접는다.
+       tr::after 는 flex 항목이 되어 배지 줄과 보조 줄 사이에서 줄을 바꾼다. 역할이 없는 칸은 이름표를 단 줄로 아래에 남는다.
+       규칙마다 같은 접두(tr:has(> td[data-card]))를 붙인다. 접두가 빠진 규칙은 명시도가 한 단계 낮아 '한 줄을 다 쓴다' 규칙에 진다. */
+    .n-table > tbody > tr:has(> td[data-card]) {
+        flex-direction: row;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px 10px;
+    }
+
+    .n-table > tbody > tr:has(> td[data-card])::after {
+        content: '';
+        order: 1;
+        flex-basis: 100%;
+        height: 0;
+    }
+
+    .n-table > tbody > tr:has(> td[data-card]) > td {
+        flex-basis: 100%;
+        order: 3;
+    }
+
+    .n-table > tbody > tr:has(> td[data-card]) > td:is(:has(> .n-row-link), :first-child) {
+        order: -1;
+    }
+
+    .n-table > tbody > tr:has(> td[data-card]) > td:is([data-card="badge"], [data-card="meta"]) {
+        flex-basis: auto;
+        padding: 0;
+    }
+
+    .n-table > tbody > tr:has(> td[data-card]) > td[data-card="badge"] {
+        order: 0;
+    }
+
+    .n-table > tbody > tr:has(> td[data-card]) > td[data-card="meta"] {
+        order: 2;
+        color: var(--n-text-sec);
+        font-size: 13px;
+    }
+
+    .n-table > tbody > tr:has(> td[data-card]) > td[data-card]::before {
+        content: none;
+    }
+
+    .n-table > tbody > tr:has(> td[data-card]) > td:is([data-card="hide"], [data-card="meta"][data-empty], [data-card="badge"][data-empty]) {
+        display: none;
+    }
+
+    /* 보조 행은 위 카드에 붙는다 — 카드 사이 선과 위 여백을 지우고, 빈 첫 칸은 숨긴다 */
+    .n-table > tbody > tr:has(+ tr.n-tr-sub) {
+        border-bottom: none;
+        padding-bottom: 4px;
+    }
+
+    .n-table > tbody > tr.n-tr-sub {
+        padding-top: 0;
+    }
+
+    .n-table > tbody > tr.n-tr-sub > td {
+        padding-left: 0;
+    }
+
+    .n-table > tbody > tr.n-tr-sub > td:empty {
+        display: none;
+    }
+
+    .n-tr-sub .n-disclosure-body > .n-detail-table {
+        min-width: 0;
+        width: 100%;
     }
 
     /* 상세 표(라벨과 값) — 라벨 열을 카드 이름표와 같은 폭으로 좁혀 값 칸이 줄을 덜 바꾼다 */

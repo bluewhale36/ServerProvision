@@ -116,6 +116,38 @@ class DesignConventionTest {
     }
 
     @Test
+    @DisplayName("thead 는 열 이름 한 줄이다. 표 위 제목은 caption 에 둔다 (5절 고르기, R21-2)")
+    void tableHeadHasSingleRow() {
+        Pattern thead = Pattern.compile("<thead\\b[^>]*>(.*?)</thead>", Pattern.DOTALL);
+        List<String> violations = new ArrayList<>();
+        forEachTable((file, classes, body) -> {
+            Matcher m = thead.matcher(body);
+            if (m.find() && Pattern.compile("<tr\\b").matcher(m.group(1)).results().count() > 1) {
+                violations.add(file + " : thead 에 줄이 둘 이상이다");
+            }
+        });
+        assertThat(violations)
+                .as("휴대폰 카드의 이름표는 thead 의 열 이름에서 온다. 제목 줄을 thead 에 두면 이름표가 어긋나고 카드에서 제목이 사라진다")
+                .isEmpty();
+    }
+
+    @Test
+    @DisplayName("카드 압축 역할 data-card 는 머리 칸에만, badge · meta · hide 셋만 쓴다 (4절 표, R21-2)")
+    void cardRoleValuesAreKnown() {
+        Pattern role = Pattern.compile("<(\\w+)\\b[^>]*\\sdata-card=\"([^\"]*)\"");
+        Set<String> known = Set.of("badge", "meta", "hide");
+        List<String> violations = new ArrayList<>();
+        templates.forEach((file, html) -> role.matcher(html).results().forEach(r -> {
+            if (!r.group(1).equals("th") || !known.contains(r.group(2))) {
+                violations.add(file + " : <" + r.group(1) + " data-card=\"" + r.group(2) + "\">");
+            }
+        }));
+        assertThat(violations)
+                .as("역할은 머리 칸에 달고 global/table-cards.js 가 같은 열의 칸으로 옮긴다. 조회 화면의 표에는 달지 않는다")
+                .isEmpty();
+    }
+
+    @Test
     @DisplayName("템플릿에 인라인 스타일과 <style> 블록이 없다 (8절)")
     void noInlineStyle() {
         List<String> violations = templates.entrySet().stream()

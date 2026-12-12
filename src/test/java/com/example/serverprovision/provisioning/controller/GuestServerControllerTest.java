@@ -143,6 +143,11 @@ class GuestServerControllerTest {
     private GuestServerDetailResponse detailWithCardCheck(UUID id, GuestServerDetailResponse.RaidCardCheck cardCheck) {
         var branch = new GuestServerDetailResponse.RaidPlanBranch("정책 무관", null, null, false,
                 List.of(), List.of(), List.of(), List.of(), null);
+        return detailWithPlan(id, branch, cardCheck);
+    }
+
+    private GuestServerDetailResponse detailWithPlan(UUID id, GuestServerDetailResponse.RaidPlanBranch branch,
+                                                     GuestServerDetailResponse.RaidCardCheck cardCheck) {
         return new GuestServerDetailResponse(
                 id, "web-01", "RE2108", "RE2108X", UUID.randomUUID(), "464331aabbcc", null, "memo",
                 GuestServerStatus.REGISTERED, null, LocalDateTime.now(), LocalDateTime.now(),
@@ -162,6 +167,31 @@ class GuestServerControllerTest {
     private static GuestServerDetailResponse.RaidCardCheck check(
             com.example.serverprovision.execution.engine.raid.RaidCardMatchVerdict verdict, String specified, String observed) {
         return new GuestServerDetailResponse.RaidCardCheck(verdict, 7L, "MegaRAID SAS 9361-8i", specified, observed);
+    }
+
+    @Test
+    @DisplayName("R21-2 — 계획 볼륨 표는 볼륨마다 실리는 VD 파라미터를 보조 행의 접는 목록으로 보이고, 축이 없는 볼륨에는 행을 내지 않는다")
+    void detail_planVolumeShowsVdParameters() throws Exception {
+        UUID id = UUID.randomUUID();
+        var vd = new com.example.serverprovision.provisioning.setting.dto.request.VdParameters(
+                com.example.serverprovision.provisioning.setting.enums.VdWritePolicy.WRITE_THROUGH,
+                null, null, null, null, null, null, null);
+        var withVd = new GuestServerDetailResponse.PlannedVolumeView("spvR1V1", "RAID1", "252:0, 252:1", "479.56 GB",
+                com.example.serverprovision.execution.engine.raid.PlannedVolumeRole.OS, vd);
+        var noAxis = new GuestServerDetailResponse.PlannedVolumeView("spvR2V1", "RAID5", "252:2, 252:3, 252:4", "1.2 TB",
+                com.example.serverprovision.execution.engine.raid.PlannedVolumeRole.DATA, null);
+        var branch = new GuestServerDetailResponse.RaidPlanBranch("정책 무관", null, null, false,
+                List.of(withVd, noAxis), List.of(), List.of(), List.of(), null);
+        given(queryService.findDetail(id)).willReturn(detailWithPlan(id, branch, check(
+                com.example.serverprovision.execution.engine.raid.RaidCardMatchVerdict.MATCH, "1000:9361", "1000:9361")));
+
+        String html = mvc.perform(get("/provisioning/server/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString(">기본값과 다른 값 1개<")))
+                .andExpect(content().string(containsString(">Write Through<")))
+                .andExpect(content().string(containsString(">256 KB (기본값)<")))
+                .andReturn().getResponse().getContentAsString();
+        org.assertj.core.api.Assertions.assertThat(html.split("class=\"n-tr-sub\"", -1)).hasSize(2);   // 축이 있는 볼륨 하나만
     }
 
     // ==== E3.5-5-a — 카드 대조 예고 렌더(문구 키 execution.raid-card-check.*) ====

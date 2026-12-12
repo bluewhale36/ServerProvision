@@ -271,6 +271,7 @@ class RaidPlannerTest {
                 assertThat(v.createOpts()).isEqualTo("wb ra direct strip=256 pdcache=off");
                 assertThat(v.setOps()).containsExactly("autobgi=off", "accesspolicy=rw");
                 assertThat(v.init()).isEqualTo("full");
+                assertThat(v.vdParameters()).isEqualTo(vd);   // R21-2 — 서버 상세 계획 표의 표시 재료
             });
         }
 
@@ -285,6 +286,7 @@ class RaidPlannerTest {
                 assertThat(v.createOpts()).isEqualTo("wb ra direct strip=256 pdcache=default");
                 assertThat(v.setOps()).containsExactly("autobgi=on", "accesspolicy=rw");
                 assertThat(v.init()).isEqualTo("none");
+                assertThat(v.vdParameters()).isEqualTo(VdParameters.DEFAULTS);
             });
         }
 
@@ -300,6 +302,7 @@ class RaidPlannerTest {
                 assertThat(v.createOpts()).isNull();
                 assertThat(v.setOps()).isEmpty();
                 assertThat(v.init()).isNull();
+                assertThat(v.vdParameters()).isNull();
             });
         }
 

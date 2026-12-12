@@ -8,13 +8,7 @@
 /* .n-row-link · .n-muted 는 style.css 로(S17-2), .n-row-clickable 은 table-list.css 로 올렸다(S17-3 —
    diagnostic-asset.css 와 중복 정의). */
 
-/* 배지를 여러 개 나열하는 셀/필드 공통 래퍼 */
-.n-badge-list {
-    display: inline-flex;
-    gap: 6px;
-    flex-wrap: wrap;
-    align-items: center;
-}
+/* 배지를 여러 개 나열하는 래퍼 .n-badge-list 는 정의서 고르기 창도 쓰므로 style.css 로 옮겼다(R21-2). */
 
 /* 패키지명 등 코드성 배지 */
 .n-badge-mono {
@@ -186,8 +180,9 @@
 /* n-tbl-list(고정 레이아웃) 셀 안에서는 축소된 입력 크기를 쓴다 */
 .n-tbl-list .n-input,
 .n-tbl-list .n-select {
+    --n-select-chevron-gap: 8px;
     font-size: 14px;
-    padding: 4px 8px;
+    padding: 4px calc(var(--n-select-chevron-gap) + 20px) 4px 8px;
 }
 
 /* colgroup 폭 지정 (인라인 스타일 금지 — 클래스로 표현) */
@@ -212,11 +207,13 @@
     display: block;
 }
 
-/* R21-1 — 사유가 select 아래 글자로 설 때(style.css 의 막힌 사유 규칙)도 select 가 폭을 다 쓰게 한다.
-   그 규칙이 (0,3,0) 이라 같은 깊이로 쓴다(이 시트가 뒤에 실려 이긴다). */
-.n-btn-tooltip-wrap.n-tooltip-block[data-tooltip] {
-    display: flex;
-    align-items: stretch;
+/* R21-1 — 터치 기기에서 사유가 select 아래 글자로 설 때(style.css 의 막힌 사유 터치 절)도 select 가 폭을 다 쓰게 한다.
+   그 규칙이 (0,3,0) 이라 같은 깊이로 쓴다(이 시트가 뒤에 실려 이긴다). 마우스 기기는 말풍선이라 위 block 그대로다. */
+@media (hover: none), (pointer: coarse) {
+    .n-btn-tooltip-wrap.n-tooltip-block[data-tooltip] {
+        display: flex;
+        align-items: stretch;
+    }
 }
 
 /* deprecated 자원 뱃지(U2-3 lifecycle) — 라벨 아래 줄에 렌더되므로 select 와의 상하 간격 확보 */

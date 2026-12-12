@@ -92,7 +92,7 @@ class GuestServerControllerPickerTest {
                         new FirmwareSelectionRequest(FirmwareSelectionMode.LATEST, null))),
                 List.of(), List.of(),
                 new ReferenceNamesResponse(Map.of(7L, "MS03-CE0"),
-                        Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of()),
+                        Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of()),
                 LocalDateTime.now(), LocalDateTime.now());
     }
 
@@ -123,6 +123,21 @@ class GuestServerControllerPickerTest {
                 .andExpect(content().string(containsString(">bios-ms03<")))
                 .andExpect(content().string(containsString("n-lookup-row-disabled")))
                 .andExpect(content().string(containsString("data-definition-id=\"2\"")));
+    }
+
+    @Test
+    @DisplayName("GET /{id}/assignment/picker — 단계 구성은 단계마다 배지, 머리 칸에 휴대폰 카드 압축 역할(data-card)이 붙는다(R21-2)")
+    void picker_rendersStepBadgesAndCardRoles() throws Exception {
+        UUID id = UUID.randomUUID();
+        stubTwoDefinitions(id);
+
+        mvc.perform(get("/provisioning/server/{id}/assignment/picker", id))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("<span class=\"n-badge-list\">")))
+                .andExpect(content().string(containsString("<span class=\"n-badge n-badge-blue\">" + SettingProcessType.BASIC_UPDATE.getDisplayName() + "</span>")))
+                .andExpect(content().string(containsString("<th data-card=\"meta\">대상 보드</th>")))
+                .andExpect(content().string(containsString("<th data-card=\"meta\">단계 구성</th>")))
+                .andExpect(content().string(containsString("data-card=\"badge\">상태</th>")));
     }
 
     @Test

@@ -6,7 +6,7 @@
 |---|---|---|
 | `copy-scan.mjs` | 화면 글자와 title, placeholder, aria-label 의 대시, 가운뎃점, '~음/~함/~됨' 꼴, 해요체, '축' | DESIGN.md 7절 표기 |
 | `line-scan.mjs` | 폭마다(기본 1440, 1024, 360) 2.5px 안에 포갠 선, 사이에 글자 없이 나란한 두 선 | DESIGN.md 5절 구분선 |
-| `overflow-scan.mjs` | 폭마다(기본 1440, 1024, 360) 페이지 가로 넘침, 칸 밖으로 나간 표 칸과 배지와 버튼, 표 곁의 블록까지 함께 가로로 미는 스크롤 상자 | DESIGN.md 3절, 4절 |
+| `overflow-scan.mjs` | 폭마다(기본 1440, 1024, 360) 페이지 가로 넘침, 칸 밖으로 나간 표 칸과 배지와 버튼, 표 곁의 블록까지 함께 가로로 미는 스크롤 상자, 휴대폰 카드에서 몇 글자 폭으로 눌린 값 칸(값 글자가 카드 폭의 40% 미만이면서 세 줄 이상) | DESIGN.md 3절, 4절 |
 | `snippet-check.mjs` | 앱 없이 마크업 조각과 제안 CSS 를 앱 시트 위에 렌더해 폭마다 스크린샷과 위 세 검사를 한 번에 | 위와 같음 |
 
 세 화면 점검 도구와 `snippet-check` 는 검사 함수(`lib.mjs` 의 `copyLinesInPage`, `lineHitsInPage`, `overflowInPage`, `BAD`)를 함께 쓴다. 규칙을 고치면 한 곳만 고친다. 점검 순서는 `.claude/skills/design-review` 스킬이 정한다.
