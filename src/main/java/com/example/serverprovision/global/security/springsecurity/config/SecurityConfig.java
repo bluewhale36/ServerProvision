@@ -104,7 +104,7 @@ public class SecurityConfig {
 
 				// 만료 표시된 세션의 스크립트 요청은 ConcurrentSessionFilter 앞에서 401 로 끊고 세션을 남긴다. 그 필터가 받으면
 				// 세션을 지우며 /login?expired 로 보내는데, 화면의 주기 요청이 그 응답을 받으면 안내가 보이지 않고 사라진다.
-				// 조각을 받는 요청이 로그인 화면을 받아 화면 안에 끼워 넣는 일도 함께 막는다(HF43 과 같은 이유).
+				// 조각을 받는 요청이 로그인 화면을 받아 화면 안에 끼워 넣는 일도 함께 막는다.
 				.addFilterBefore(new ExpiredSessionScriptRequestFilter(sessionRegistry, answeredWithLoginScreen()),
 						ConcurrentSessionFilter.class)
 
@@ -127,11 +127,17 @@ public class SecurityConfig {
 	 */
 	private static RequestMatcher answeredWithLoginScreen() {
 		return new OrRequestMatcher(
-				xhr(), DocumentNavigationAcceptFilter::isDocumentNavigation, htmlWithoutFetchMetadata());
+				xhrFormSubmit(), DocumentNavigationAcceptFilter::isDocumentNavigation, htmlWithoutFetchMetadata());
 	}
 
-	private static RequestMatcher xhr() {
-		return new RequestHeaderRequestMatcher("X-Requested-With", "XMLHttpRequest");
+	/**
+	 * 폼 가로채기가 보내는 제출. 리다이렉트를 받아 브라우저 이동으로 바꾸는 코드가 그쪽에만 있다.
+	 * 같은 표식을 다는 조각 GET 은 그 코드가 없어 넣지 않는다. 넣으면 응답을 버리면서 세션 종료 안내까지 잃는다.
+	 */
+	private static RequestMatcher xhrFormSubmit() {
+		return new AndRequestMatcher(
+				new RequestHeaderRequestMatcher("X-Requested-With", "XMLHttpRequest"),
+				request -> !HttpMethod.GET.matches(request.getMethod()));
 	}
 
 	/**

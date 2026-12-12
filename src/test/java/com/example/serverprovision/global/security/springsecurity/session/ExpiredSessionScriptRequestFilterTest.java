@@ -52,12 +52,17 @@ class ExpiredSessionScriptRequestFilterTest {
 	}
 
 	@Test
-	@DisplayName("만료되지 않은 세션과 세션 없는 요청은 그대로 넘긴다. 세션을 새로 만들지 않는다")
+	@DisplayName("만료되지 않은 세션, 등록소에 없는 세션, 세션 없는 요청은 그대로 넘긴다. 세션을 새로 만들지 않는다")
 	void liveOrNoSession_passes() throws Exception {
 		MockHttpServletRequest live = requestWith(registered());
 		MockFilterChain liveChain = new MockFilterChain();
 		filter.doFilter(live, new MockHttpServletResponse(), liveChain);
 		assertThat(liveChain.getRequest()).isSameAs(live);
+
+		MockHttpServletRequest unregistered = requestWith(new MockHttpSession());
+		MockFilterChain unregisteredChain = new MockFilterChain();
+		filter.doFilter(unregistered, new MockHttpServletResponse(), unregisteredChain);
+		assertThat(unregisteredChain.getRequest()).isSameAs(unregistered);
 
 		MockHttpServletRequest anonymous = new MockHttpServletRequest("GET", "/jobs");
 		MockFilterChain anonymousChain = new MockFilterChain();

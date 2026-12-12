@@ -182,6 +182,13 @@ class LoginPageSecurityTest {
 						.accept(MediaType.TEXT_HTML).header("Sec-Fetch-Dest", "empty"))
 				.andExpect(status().isUnauthorized())
 				.andExpect(header().doesNotExist("Location"));
+		mvc.perform(get("/management/bios/1/bios/2/purge-modal").session(session)   // XHR 표식을 단 조각 GET(확인 창)
+						.accept(MediaType.TEXT_HTML).header("X-Requested-With", "XMLHttpRequest").header("Sec-Fetch-Dest", "empty"))
+				.andExpect(status().isUnauthorized());
+		mvc.perform(post("/jobs/1/dismiss").session(session).accept(MediaType.APPLICATION_JSON))   // 상태를 바꾸는 스크립트 요청
+				.andExpect(status().isUnauthorized());
+		mvc.perform(get("/provisioning/server/stream").session(session).accept(MediaType.TEXT_EVENT_STREAM))
+				.andExpect(status().isUnauthorized());
 		assertThat(session.isInvalid()).isFalse();
 
 		mvc.perform(get("/management/os").session(session).accept(MediaType.TEXT_HTML).header("Sec-Fetch-Dest", "document"))
@@ -190,14 +197,24 @@ class LoginPageSecurityTest {
 	}
 
 	@Test
-	@DisplayName("만료 표시된 세션의 XHR 폼 제출은 /login?expired 로 간다. XhrRedirectFilter 가 브라우저 이동으로 바꾼다")
-	void expiredSession_xhrFormSubmit_redirectsToExpiredLogin() throws Exception {
-		MockHttpSession session = loggedInThenExpired();
-
-		mvc.perform(post("/system/windows-install/oem-sync").session(session)
+	@DisplayName("만료 표시된 세션의 XHR 폼 제출과 문서 이동 표시가 없는 HTML 요청은 /login?expired 로 간다")
+	void expiredSession_formSubmitAndPlainHtml_redirectToExpiredLogin() throws Exception {
+		mvc.perform(post("/system/windows-install/oem-sync").session(loggedInThenExpired())
 						.header("X-Requested-With", "XMLHttpRequest")
 						.accept("application/json,text/html;q=0.9,*/*;q=0.5"))
 				.andExpect(redirectedUrl("/login?expired"));
+		mvc.perform(get("/management/os").session(loggedInThenExpired())
+						.header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"))
+				.andExpect(redirectedUrl("/login?expired"));
+	}
+
+	@Test
+	@DisplayName("세션 없는 조각 GET 은 XHR 표식을 달아도 401 이다. 리다이렉트를 받아 줄 코드가 폼 제출에만 있다")
+	void anonymous_xhrFragmentGet_is401() throws Exception {
+		mvc.perform(get("/management/bios/1/bios/2/purge-modal")
+						.accept(MediaType.TEXT_HTML).header("X-Requested-With", "XMLHttpRequest").header("Sec-Fetch-Dest", "empty"))
+				.andExpect(status().isUnauthorized())
+				.andExpect(header().doesNotExist("Location"));
 	}
 
 	private MockHttpSession loggedInThenExpired() throws Exception {
