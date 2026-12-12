@@ -16,7 +16,7 @@
 
 ## 2. 토큰
 
-모든 색, 반지름, 글꼴은 `style.css` 의 `:root` 토큰으로만 쓴다. 규칙 본문에 색 값을 직접 적지 않는다. 상태색의 옅은 면이나 테두리처럼 농도만 다른 색은 `color-mix(in srgb, var(토큰) N%, transparent)` 로 토큰에서 만든다. 농도마다 토큰을 더하면 색 × 농도만큼 토큰이 늘어나기 때문이다. 예외는 형태가 곧 뜻인 원(`border-radius: 50%`)뿐이다.
+모든 색, 반지름, 글꼴은 `style.css` 의 `:root` 토큰으로만 쓴다. 규칙 본문에 색 값을 직접 적지 않는다. 상태색의 옅은 면이나 테두리처럼 농도만 다른 색은 `color-mix(in srgb, var(토큰) N%, transparent)` 로 토큰에서 만든다. 농도마다 토큰을 더하면 색 × 농도만큼 토큰이 늘어나기 때문이다. 판의 글자색을 따라야 하는 변형(`n-alert-arrive`)은 토큰 자리에 `currentColor` 를 쓴다. 글자색이 이미 토큰이기 때문이다. 예외는 형태가 곧 뜻인 원(`border-radius: 50%`)뿐이다.
 
 색은 흑연 한 계열(색조 없는 중립)과 강조 파랑 하나, 상태색 다섯(green · teal · orange · yellow · red)이다. teal(완료, 연결됨)과 green(활성, 성공)은 뜻이 달라 합치지 않는다(S22 결정).
 
@@ -247,7 +247,7 @@ Miller 의 상태 태그(`n-miller-status-tag-on`, `-off`, `-warn`)는 같은 �
 
 버튼 하나를 감싸는 `<form>` 은 `n-actions`, `n-form-actions`, `n-header-actions` 안에서 `display: contents` 가 되어 배치에 끼어들지 않는다. 인라인 스타일로 폼을 세우지 않는다. `n-inline-form` 은 라벨, 입력, 버튼을 한 줄에 세우는 진짜 폼이라 별개다.
 
-비활성 버튼은 계열과 무관하게 같은 중립 회색이다. 비활성 사유는 `n-btn-tooltip-wrap[data-tooltip]` 으로 감싼다. 사유가 보이는 방식은 화면 폭이 아니라 입력 장치로 가른다(2026-11-22 사용자 결정, HF38). 마우스가 있는 기기(`hover: hover` 이고 `pointer: fine`)는 버튼에 올렸을 때 말풍선으로, 마우스 올림이 없는 터치 기기(`hover: none` 또는 `pointer: coarse`)는 버튼 아래 글자로 늘 보인다. 2026-11-19 의 사용자 지시는 이 뜻이었는데 R21-1 이 폭과 무관한 아래 글자로 옮겨 적었다. 버튼의 `title` 에 사유를 두지 않는다. disabled 버튼은 title 을 띄우지 않기 때문이다(`DesignConventionTest`). 막히지 않았을 때는 `data-tooltip` 을 두지 않거나 `data-tooltip-active="false"` 로 끈다. 곁 글자나 배너가 같은 사유를 이미 말하면 감싸지 않는다. 여러 행이 같은 사유로 막히면 행마다 되풀이하지 않고 표 위나 배너에서 한 번 말한다(7절 표기 3). 사용자가 막힐 행동은 서버가 거절하기 전에 이 방식으로 UI 가 먼저 막고 이유를 알린다.
+비활성 버튼은 계열과 무관하게 같은 중립 회색이다. 비활성 사유는 `n-btn-tooltip-wrap[data-tooltip]` 으로 감싼다. 사유가 보이는 방식은 화면 폭이 아니라 입력 장치로 가른다(2026-11-22 사용자 결정, HF38). 마우스가 있는 기기(`hover: hover` 이고 `pointer: fine`)는 버튼에 올렸을 때 말풍선으로, 마우스 올림이 없는 터치 기기(`hover: none` 또는 `pointer: coarse`)는 버튼 아래 글자로 늘 보인다. 2026-11-19 의 사용자 지시는 이 뜻이었는데 R21-1 이 폭과 무관한 아래 글자로 옮겨 적었다. 버튼의 `title` 에 사유를 두지 않는다. disabled 버튼은 title 을 띄우지 않기 때문이다(`DesignConventionTest`). 막히지 않았을 때는 `data-tooltip` 을 두지 않거나 `data-tooltip-active="false"` 로 끈다. 곁 글자나 배너가 같은 사유를 이미 말하면 감싸지 않는다. 예외는 화면 맨 위 판이 계정 등급처럼 화면 전체의 막힘을 말하는 경우다. 그 판은 버튼에서 멀어 마우스 기기에서는 버튼에 올렸을 때 사유가 보여야 하므로 감싸되, `data-tooltip-touch="off"` 를 달아 터치 기기의 아래 글자는 끈다. 행마다 같은 글자가 되풀이되지 않게 하기 위해서다(2026-12-12 사용자 지시). 여러 행이 같은 사유로 막히면 행마다 되풀이하지 않고 표 위나 배너에서 한 번 말한다(7절 표기 3). 사용자가 막힐 행동은 서버가 거절하기 전에 이 방식으로 UI 가 먼저 막고 이유를 알린다.
 
 ### 폼
 
@@ -262,6 +262,8 @@ Miller 의 상태 태그(`n-miller-status-tag-on`, `-off`, `-warn`)는 같은 �
 ### 알림과 배너
 
 `n-alert` 는 반지름 6px 판이다. `n-alert-success`, `n-alert-info`, `n-alert-warning`(막혔거나 되돌릴 수 없는 상태이되 오류는 아닌 것), `n-alert-danger`(오류, `--n-error`), `n-alert-muted`.
+
+`n-alert-arrive` 는 화면을 열 때 판을 한 번 짙게 했다가 제 색으로 돌린다(2.4초, 움직임을 줄이는 설정이면 돌지 않는다). 계정 등급처럼 그 화면을 여는 동안 늘 참이라 운영자가 지나치기 쉬운 화면 전체의 막힘을 맨 위 판 하나로 알릴 때만 붙인다. 조작 결과 알림, `n-alert-danger` 와 `n-alert-warning`, 창 안의 판, 구획 안의 판에는 붙이지 않고, 한 화면에 하나만 둔다. 색은 판의 글자색(`currentColor`)에서 만들어 변형마다 따로 두지 않는다(2026-12-12 사용자 지시).
 
 `n-banner` 는 페이지 머리 바로 아래의 안내 줄이다. `n-banner-info` 는 도메인 역할 한 문장과 최신 상태 요약(왼쪽 3px 파란 선), `n-banner-warn` 은 다른 도메인의 대기 항목 안내(노랑)다. 이동 동작은 `n-btn n-btn-sm n-btn-secondary`.
 

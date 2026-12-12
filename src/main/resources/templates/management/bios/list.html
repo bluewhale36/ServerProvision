@@ -39,13 +39,16 @@
             <!-- S5-5 — 외부 우상단 + 신규 BIOS 등록. boardId 없는 진입점이라 폼에서 board 선택 단계. -->
             <a th:if="${editBlockReason == null}" th:href="@{/management/bios/new}"
                class="n-btn n-btn-primary">+ BIOS 등록</a>
-            <button th:unless="${editBlockReason == null}" type="button" class="n-btn n-btn-primary" disabled>+ BIOS 등록</button>
+            <span th:unless="${editBlockReason == null}" class="n-btn-tooltip-wrap" data-tooltip-align="right"
+                  th:data-tooltip="${editBlockReason}" data-tooltip-touch="off">
+                <button type="button" class="n-btn n-btn-primary" disabled>+ BIOS 등록</button>
+            </span>
         </div>
     </div>
 
-    <!--/* 등급이 모자라면 이 화면의 등록, 수정, 순위, 상태 전환이 모두 같은 사유로 막힌다. 사유는 여기서 한 번만 말하고
-           그 사유로 막힌 버튼은 감싸지 않은 채 비활성으로만 둔다(DESIGN.md 4절 버튼). 자료 올리기와 승인은 사유가 달라 버튼 곁에 둔다. */-->
-    <div th:if="${editBlockReason != null}" class="n-alert n-alert-info" role="status" th:text="${editBlockReason}">BIOS 펌웨어는 관리자만 등록하거나 바꿀 수 있습니다.</div>
+    <!--/* 등급이 모자라면 이 화면의 등록, 수정, 순위, 상태 전환이 모두 같은 사유로 막힌다. 사유는 여기서 말하고
+           그 사유로 막힌 버튼은 감싸 마우스 기기에서 올렸을 때 같은 사유가 보이게 한다. 터치 기기의 아래 글자는 끈다(DESIGN.md 4절 버튼). 자료 올리기와 승인은 사유가 달라 버튼 곁에 둔다. */-->
+    <div th:if="${editBlockReason != null}" class="n-alert n-alert-info n-alert-arrive" role="status" th:text="${editBlockReason}">BIOS 펌웨어는 관리자만 등록하거나 바꿀 수 있습니다.</div>
 
     <div th:if="${flashMessage}" class="n-alert n-alert-success" role="status" th:text="${flashMessage}"></div>
 
@@ -151,8 +154,9 @@
                 <div class="n-miller-col-foot" th:unless="${board.isDeleted}">
                     <a th:if="${editBlockReason == null}" th:href="@{/management/bios/{boardId}/new(boardId=${board.id})}"
                        class="n-btn n-btn-sm n-btn-secondary n-btn-block">+ BIOS 등록</a>
-                    <button th:unless="${editBlockReason == null}" type="button"
-                            class="n-btn n-btn-sm n-btn-secondary n-btn-block" disabled>+ BIOS 등록</button>
+                    <span th:unless="${editBlockReason == null}" class="n-btn-tooltip-wrap" th:data-tooltip="${editBlockReason}" data-tooltip-touch="off">
+                        <button type="button" class="n-btn n-btn-sm n-btn-secondary n-btn-block" disabled>+ BIOS 등록</button>
+                    </span>
                 </div>
             </div>
         </div>
@@ -237,7 +241,7 @@
                         </div>
                         <div class="n-accordion-field">
                             <dt>상태</dt>
-                            <dd th:with="lifecycleDenied=${editBlockReason != null}">
+                            <dd th:with="lifecycleDenied=${editBlockReason != null}, lifecycleDeniedReason=${editBlockReason}">
                                     <div th:replace="~{fragments/ui/lifecycle-actions :: statusActions(deleted=${bios.isDeleted}, enabled=${bios.isEnabled}, toggleUrl=@{/management/bios/{boardId}/bios/{biosId}/toggle(boardId=${board.id},biosId=${bios.id})}, blockEnable=${bios.parentBlocksEnable}, blockTip='메인보드가 비활성 또는 삭제 상태입니다. 메인보드를 먼저 활성화하거나 복구해야 합니다.', toggleTitle=null, selectKey=null, includeDeleted=null)}"></div>
                                 </dd>
                         </div>
@@ -245,7 +249,7 @@
                                조작을 액션 줄에 두면 무엇이 바뀌는지 화면에서 보이지 않아 상태 옆으로 옮겼다. */-->
                         <div class="n-accordion-field" th:unless="${bios.isDeleted}">
                             <dt>사용 중단 권고</dt>
-                            <dd th:with="lifecycleDenied=${editBlockReason != null}">
+                            <dd th:with="lifecycleDenied=${editBlockReason != null}, lifecycleDeniedReason=${editBlockReason}">
                                 <div th:replace="~{fragments/ui/lifecycle-actions :: deprecateActions(deprecated=${bios.isDeprecated}, deprecateUrl=@{/management/bios/{boardId}/bios/{biosId}/deprecate(boardId=${board.id},biosId=${bios.id})}, undeprecateUrl=@{/management/bios/{boardId}/bios/{biosId}/undeprecate(boardId=${board.id},biosId=${bios.id})}, deprecateConfirm=true, label=|BIOS '${bios.name}'|, extra=null, blockUndeprecate=${bios.parentBlocksUndeprecate}, blockTip='메인보드가 사용 중단 또는 삭제 상태입니다. 메인보드의 사용 중단 권고를 먼저 해제하거나 메인보드를 복구해야 합니다.', undeprecateConfirm=true, resourceType='BIOS_BUNDLE', resourceId=${bios.id}, selectKey=null, includeDeleted=null, badgeOn='사용 중단', btnOn='사용 중단 권고', btnOff='사용 중단 권고 해제')}"></div>
                             </dd>
                         </div>
@@ -262,7 +266,7 @@
                         </th:block>
                     </dl>
 
-                    <!--/* BIOS 자료 수집, 자료 올리기, 수정, 삭제, 복구, 영구 삭제. 등급이 모자라면 숨기지 않고 비활성으로 둔다. 그 사유는 화면 위 안내 띠가 말한다.
+                    <!--/* BIOS 자료 수집, 자료 올리기, 수정, 삭제, 복구, 영구 삭제. 등급이 모자라면 숨기지 않고 비활성으로 둔다. 그 사유는 화면 위 안내 판과 버튼의 말풍선이 말한다.
                            안내 띠가 말하지 않는 등급 사유(BIOS 자료 수집, 자료 올리기)는 버튼 곁에 둔다.
                            수집이 진행 중인 펌웨어는 수집, 자료 올리기, 삭제를 사유와 함께 막는다. 사유는 서버의 가드와 같은 문장이다. */-->
                     <div class="n-form-actions" th:with="collection=${biosCollections[bios.id]}">
@@ -291,10 +295,14 @@
                             </span>
                         </th:block>
                         <th:block th:if="${editBlockReason != null}">
-                            <button type="button" class="n-btn" th:classappend="${bios.isDeleted} ? 'n-btn-outline-info' : 'n-btn-secondary'"
-                                    disabled th:text="${bios.isDeleted} ? '복구' : '수정'">수정</button>
-                            <button type="button" class="n-btn" th:classappend="${bios.isDeleted} ? 'n-btn-danger' : 'n-btn-outline-danger'"
-                                    disabled th:text="${bios.isDeleted} ? '영구 삭제' : '삭제'">삭제</button>
+                            <span class="n-btn-tooltip-wrap" data-tooltip-align="right" th:data-tooltip="${editBlockReason}" data-tooltip-touch="off">
+                                <button type="button" class="n-btn" th:classappend="${bios.isDeleted} ? 'n-btn-outline-info' : 'n-btn-secondary'"
+                                        disabled th:text="${bios.isDeleted} ? '복구' : '수정'">수정</button>
+                            </span>
+                            <span class="n-btn-tooltip-wrap" data-tooltip-align="right" th:data-tooltip="${editBlockReason}" data-tooltip-touch="off">
+                                <button type="button" class="n-btn" th:classappend="${bios.isDeleted} ? 'n-btn-danger' : 'n-btn-outline-danger'"
+                                        disabled th:text="${bios.isDeleted} ? '영구 삭제' : '삭제'">삭제</button>
+                            </span>
                         </th:block>
                         <th:block th:if="${editBlockReason == null and !bios.isDeleted}">
                             <a th:href="@{/management/bios/{boardId}/bios/{biosId}/edit(boardId=${board.id},biosId=${bios.id})}"
