@@ -89,6 +89,18 @@ class FirmwareResolverTest {
     }
 
     @Test
+    @DisplayName("선행 검사(U10) : 보드를 여럿 지정하면 서버 보드가 그 집합에 있을 때만 축을 평가한다")
+    void multipleBoards_acceptsOnlyListedBoards() {
+        BasicUpdateRequest twoBoards = new BasicUpdateRequest(BoardModelSelectionRequest.specified(BOARD_ID, 99L),
+                new FirmwareSelectionRequest(FirmwareSelectionMode.LATEST, null), new FirmwareSelectionRequest(FirmwareSelectionMode.LATEST, null));
+        given(biosRepository.findAllByBoardModel_IdAndIsDeletedFalseOrderByVersionRankAsc(BOARD_ID))
+                .willReturn(List.of(bios(1L, "F27", 1, true)));
+
+        assertThat(resolver.resolve(twoBoards, BOARD_ID).bios().reason()).isNotEqualTo(FirmwareAxisReason.BOARD_MISMATCH);
+        assertThat(resolver.resolve(twoBoards, 7L).bios().reason()).isEqualTo(FirmwareAxisReason.BOARD_MISMATCH);
+    }
+
+    @Test
     @DisplayName("선행 검사 : 보드 AUTO 는 게스트 보드를 그대로 쓴다(대조 대상 없음)")
     void autoBoard_usesGuestBoard() {
         given(biosRepository.findAllByBoardModel_IdAndIsDeletedFalseOrderByVersionRankAsc(BOARD_ID))
@@ -290,14 +302,14 @@ class FirmwareResolverTest {
 
     private BasicUpdateRequest specifiedBoard(Long boardModelId) {
         return new BasicUpdateRequest(
-                new BoardModelSelectionRequest(BoardModelSelectionMode.SPECIFIED, boardModelId),
+                BoardModelSelectionRequest.specified(boardModelId),
                 new FirmwareSelectionRequest(FirmwareSelectionMode.LATEST, null),
                 new FirmwareSelectionRequest(FirmwareSelectionMode.LATEST, null));
     }
 
     private BasicUpdateRequest specifiedBios(Long firmwareId) {
         return new BasicUpdateRequest(
-                new BoardModelSelectionRequest(BoardModelSelectionMode.SPECIFIED, BOARD_ID),
+                BoardModelSelectionRequest.specified(BOARD_ID),
                 new FirmwareSelectionRequest(FirmwareSelectionMode.SPECIFIED, firmwareId),
                 new FirmwareSelectionRequest(FirmwareSelectionMode.LATEST, null));
     }

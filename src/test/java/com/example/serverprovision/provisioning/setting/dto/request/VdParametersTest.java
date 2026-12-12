@@ -80,11 +80,22 @@ class VdParametersTest {
     }
 
     @Test
-    @DisplayName("toDisplay — 8축 전부를 HII 항목 순서로 ' · ' 나열(상세 카드 부기 = 집행에 실리는 값 그대로)")
-    void toDisplay_listsAllAxes() {
+    @DisplayName("items — 8축을 HII 항목 순서로 축 이름 · 값 · 기본값 여부와 함께 낸다(상세 카드 = 집행에 실리는 값 그대로)")
+    void items_listsAllAxesWithDefaultFlag() {
         VdParameters p = of(VdWritePolicy.WRITE_BACK, null, null, null, null,
                 VdDriveCache.OFF, VdBackgroundInit.OFF, null);
-        assertThat(p.toDisplay()).isEqualTo("Strip 256 KB, Read Ahead, Write Back, Direct IO, Access Read Write"
-                + ", Drive Cache Disable, Disable BGI Yes (BGI 미사용), Init No (초기화 생략)");
+        assertThat(p.items()).extracting(VdParameters.Item::name).containsExactly("Strip Size", "Read Policy",
+                "Write Policy", "IO Policy", "Access Policy", "Drive Cache", "Disable BGI", "Default Initialization");
+        assertThat(p.items()).extracting(VdParameters.Item::value).containsExactly("256 KB", "Read Ahead",
+                "Write Back", "Direct IO", "Read Write", "Disable", "Yes (BGI 미사용)", "No (초기화 생략)");
+        assertThat(p.items()).filteredOn(item -> !item.isDefault()).extracting(VdParameters.Item::name)
+                .containsExactly("Drive Cache", "Disable BGI");
+        assertThat(p.nonDefaultCount()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("nonDefaultCount — 비운 축은 기본값이라 0")
+    void nonDefaultCount_allDefaults() {
+        assertThat(VdParameters.DEFAULTS.nonDefaultCount()).isZero();
     }
 }

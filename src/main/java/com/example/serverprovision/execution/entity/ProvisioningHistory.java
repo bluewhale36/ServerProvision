@@ -132,7 +132,8 @@ public class ProvisioningHistory extends BaseTimeEntity {
     }
 
     /**
-     * 굽기 기록을 결과로 닫는다. 무엇을 구웠는지는 지우지 않는다. 이름, 목표 버전, 작업 경로를 결과와 함께 남긴다.
+     * 굽기 기록을 결과로 닫는다. 무엇을 구웠는지는 지우지 않는다. 이름, 목표 버전, 펌웨어 id, 작업 경로를 결과와 함께 남긴다.
+     * 펌웨어 id 는 BIOS 설정이 실제로 구운 펌웨어로 템플릿을 고를 때 읽는다(U10).
      * {@link #close} 는 statusMeta 를 통째로 갈아 끼운다. 그대로 쓰면 목표 버전이 닫는 순간 사라져
      * 반영 확인이 대조할 것 없이 통과한다.
      */
@@ -140,10 +141,14 @@ public class ProvisioningHistory extends BaseTimeEntity {
         String target = flashTargetVersion();
         String task = flashTaskPath();
         String name = flashResourceName();
+        Long firmwareId = flashFirmwareId();
         tools.jackson.databind.node.ObjectNode preserved = outcomeOf(reason, detail);
         if (target != null) {
             if (name != null) {
                 preserved.put("name", name);
+            }
+            if (firmwareId != null) {
+                preserved.put("firmwareId", firmwareId);
             }
             preserved.put("target", target).put("task", task == null ? "" : task);
         }
@@ -184,6 +189,12 @@ public class ProvisioningHistory extends BaseTimeEntity {
     /** 이 행이 굽기 시작 기록이면 그 목표 버전 — 반영 확인이 이 값과 대조한다(D-4). */
     public String flashTargetVersion() {
         return extractMeta("target");
+    }
+
+    /** 이 행이 굽기 기록이면 그 펌웨어 id. U10 전에 닫힌 행에는 없어 null 이다. */
+    public Long flashFirmwareId() {
+        String id = extractMeta("firmwareId");
+        return id != null && id.chars().allMatch(Character::isDigit) && !id.isEmpty() ? Long.valueOf(id) : null;
     }
 
     /** 이 행이 굽기 기록인가. 굽기 기록은 닫힌 뒤에도 목표 버전을 갖고, 그 자리에서 적는 단발 행에는 없다. */

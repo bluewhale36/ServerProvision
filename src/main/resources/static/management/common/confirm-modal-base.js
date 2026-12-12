@@ -10,6 +10,9 @@
 (function () {
     'use strict';
     const TAG = '[confirm-modal-base]';
+    // HF47: bindFormSubmit 등록 기록과 폼마다 단 확인 창. bindWithin 이 조각 안 폼에 같은 확인 창을 다는 데 쓴다.
+    const registrations = [];
+    const boundMarkers = new WeakMap();
 
     /**
      * 공통 modal opener. prefix 별 element id 셋
@@ -87,7 +90,25 @@
      * @param {function} handler    - (form) => void. modal 표시 + 확인 시 approveAndSubmit 호출.
      */
     function bindFormSubmit(markerAttr, handler) {
-        document.querySelectorAll('form[' + markerAttr + ']').forEach(form => {
+        registrations.push({markerAttr, handler});
+        bindMarkerWithin(document, markerAttr, handler);
+    }
+
+    /**
+     * HF47: 조각으로 바꿔 끼운 영역의 폼에도 이미 등록한 확인 창을 단다. bindFormSubmit 은 그때 있던 폼에만 달기 때문에,
+     * 조각을 끼우는 쪽이 끼운 뒤 이것을 부른다. 리스너가 붙는 자리(폼의 capture)는 처음 그린 폼과 같다.
+     * @param {ParentNode} root - 새로 끼운 영역.
+     */
+    function bindWithin(root) {
+        registrations.forEach(r => bindMarkerWithin(root, r.markerAttr, r.handler));
+    }
+
+    function bindMarkerWithin(root, markerAttr, handler) {
+        root.querySelectorAll('form[' + markerAttr + ']').forEach(form => {
+            const bound = boundMarkers.get(form) || new Set();
+            if (bound.has(markerAttr)) return;   // 같은 폼에 같은 확인 창을 두 번 달지 않는다
+            bound.add(markerAttr);
+            boundMarkers.set(form, bound);
             form.addEventListener('submit', e => {
                 if (form.dataset.confirmApproved === '1') {
                     delete form.dataset.confirmApproved;
@@ -270,5 +291,5 @@
         }
     }
 
-    window.ConfirmModal = {open, openLazy, bindFormSubmit, composeMessage, approveAndSubmit};
+    window.ConfirmModal = {open, openLazy, bindFormSubmit, bindWithin, composeMessage, approveAndSubmit};
 })();

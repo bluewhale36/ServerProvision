@@ -108,19 +108,19 @@ class GuestServerGroupControllerBatchAssignTest {
 
     private static SettingSummaryResponse summary(long id, String name) {
         return new SettingSummaryResponse(id, name, List.of(SettingProcessType.BASIC_UPDATE),
-                false, true, false, com.example.serverprovision.support.FixedClockTestConfig.TODAY.atTime(9, 0), null, null);   // R20 — 기본 기간(최근 1 년) 안
+                false, true, false, com.example.serverprovision.support.FixedClockTestConfig.TODAY.atTime(9, 0), null);   // R20 — 기본 기간(최근 1 년) 안
     }
 
     /** 단계 하나를 실은 상세 — 우측 패널이 카드 조각을 실제로 그리는지 보려면 빈 목록으로는 안 된다. */
     private static SettingDetailResponse detail(long id, String name) {
         return new SettingDetailResponse(id, name, false, true, false, 0L,
                 List.of(new BasicUpdateRequest(
-                        new BoardModelSelectionRequest(BoardModelSelectionMode.SPECIFIED, 7L),
+                        BoardModelSelectionRequest.specified(7L),
                         new FirmwareSelectionRequest(FirmwareSelectionMode.LATEST, null),
                         new FirmwareSelectionRequest(FirmwareSelectionMode.LATEST, null))),
                 List.of(), List.of(),
                 new ReferenceNamesResponse(Map.of(7L, "MS03-CE0"),
-                        Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of()),
+                        Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of()),
                 LocalDateTime.now(), LocalDateTime.now());
     }
 

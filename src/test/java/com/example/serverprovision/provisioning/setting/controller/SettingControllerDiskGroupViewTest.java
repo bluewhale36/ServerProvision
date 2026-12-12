@@ -2,6 +2,7 @@ package com.example.serverprovision.provisioning.setting.controller;
 
 import com.example.serverprovision.support.FixedClockTestConfig;
 import org.springframework.context.annotation.Import;
+import com.example.serverprovision.management.raidcard.enums.RaidChipFamily;
 import com.example.serverprovision.management.raidcard.enums.RaidLevel;
 import com.example.serverprovision.provisioning.setting.dto.request.VolumePriorityRuleRequest;
 import com.example.serverprovision.provisioning.setting.enums.DiskGroupRole;
@@ -26,6 +27,9 @@ import com.example.serverprovision.provisioning.setting.enums.DiskTypeRequiremen
 import com.example.serverprovision.provisioning.setting.enums.FileSystem;
 import com.example.serverprovision.provisioning.setting.enums.SizeUnit;
 import com.example.serverprovision.provisioning.setting.service.SettingQueryService;
+import com.example.serverprovision.provisioning.setting.dto.request.VdParameters;
+import com.example.serverprovision.provisioning.setting.enums.VdWritePolicy;
+import com.example.serverprovision.provisioning.setting.enums.VdDriveCache;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -88,12 +92,20 @@ class SettingControllerDiskGroupViewTest {
         return detail(List.of(raid), raidCards);
     }
 
+    /** 카드 계열은 MegaRAID 로 둔다 — VD 파라미터 축이 있는 계열이라 디스크 구성 표가 VD 보조 행을 낸다. */
     private static SettingDetailResponse detail(List<? extends com.example.serverprovision.provisioning.setting.dto.request.AbstractProcessRequest> processes,
                                                 Map<Long, String> raidCards) {
+        Map<Long, RaidChipFamily> families = new java.util.HashMap<>();
+        raidCards.keySet().forEach(id -> families.put(id, RaidChipFamily.MEGARAID));
+        return detail(processes, raidCards, Map.copyOf(families));
+    }
+
+    private static SettingDetailResponse detail(List<? extends com.example.serverprovision.provisioning.setting.dto.request.AbstractProcessRequest> processes,
+                                                Map<Long, String> raidCards, Map<Long, RaidChipFamily> families) {
         return new SettingDetailResponse(1L, "디스크 세팅", false, true, false, 0L,
                 List.copyOf(processes), List.of(), List.of(),
                 new ReferenceNamesResponse(Map.of(), Map.of(), Map.of(), Map.of(1L, "Rocky Linux 9.4"), Map.of(), Map.of(),
-                        Map.of(), Map.of(), raidCards, Map.of()),
+                        Map.of(), Map.of(), raidCards, Map.of(), families),
                 LocalDateTime.now(), LocalDateTime.now());
     }
 
@@ -114,6 +126,68 @@ class SettingControllerDiskGroupViewTest {
                 .andExpect(content().string(containsString(">1개 이상<")))
                 .andExpect(content().string(containsString("자동 탐지")))
                 .andExpect(content().string(not(containsString("(사라진 카드 #"))));
+    }
+
+    @Test
+    @DisplayName("GET /{id} — VD 파라미터는 규칙 행에 딸린 보조 행의 접는 목록: 기본값과 다른 값 수, 축 이름과 값, 기본값은 흐리게(R21-2)")
+    void detail_rendersVdParametersAsDisclosure() throws Exception {
+        VdParameters vd = new VdParameters(VdWritePolicy.WRITE_THROUGH, null, null, null, null, VdDriveCache.OFF, null, null);
+        DiskGroupRuleRequest withVd = new DiskGroupRuleRequest(RaidLevel.RAID1, DiskTypeRequirement.SSD, DiskTransportRequirement.SATA,
+                new DiskCapacityRequirement(CapacityRequirementMode.SPECIFIED, 480L, DiskCapacityUnit.GB),
+                new DiskCountRequirement(DiskCountMode.EXACT, 2), DiskGroupRole.OS, vd);
+        DiskGroupRuleRequest allDefault = new DiskGroupRuleRequest(RaidLevel.RAID5, DiskTypeRequirement.HDD, DiskTransportRequirement.SAS,
+                new DiskCapacityRequirement(CapacityRequirementMode.AUTO, null, null),
+                new DiskCountRequirement(DiskCountMode.AT_LEAST, 3), DiskGroupRole.BY_PRIORITY, VdParameters.DEFAULTS);
+        given(queryService.findDetail(1L)).willReturn(detail(raid(7L, List.of(withVd, allDefault)), Map.of(7L, "AVAGO 9361-8i")));
+
+        mvc.perform(get("/provisioning/setting/{id}", 1L))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("class=\"n-tr-sub\"")))
+                .andExpect(content().string(containsString("<details class=\"n-disclosure\">")))
+                .andExpect(content().string(containsString(">기본값과 다른 값 2개<")))
+                .andExpect(content().string(containsString(">모두 기본값<")))
+                .andExpect(content().string(containsString(">Write Policy<")))
+                .andExpect(content().string(containsString(">Write Through<")))
+                .andExpect(content().string(containsString(">256 KB (기본값)<")))
+                .andExpect(content().string(not(containsString("VD 파라미터: "))));
+    }
+
+    @Test
+    @DisplayName("GET /{id} — VD 축이 없는 구 저장본도 MegaRAID 카드의 RAID 묶음이면 집행에 실리는 기본값을 '모두 기본값' 으로 보인다(R21-2)")
+    void detail_legacyRuleOnMegaRaid_showsDefaultVdParameters() throws Exception {
+        DiskGroupRuleRequest legacy = new DiskGroupRuleRequest(RaidLevel.RAID1, DiskTypeRequirement.SSD, DiskTransportRequirement.SATA,
+                new DiskCapacityRequirement(CapacityRequirementMode.AUTO, null, null),
+                new DiskCountRequirement(DiskCountMode.EXACT, 2), DiskGroupRole.OS);
+        given(queryService.findDetail(1L)).willReturn(detail(raid(7L, List.of(legacy)), Map.of(7L, "GIGABYTE CRA4760")));
+
+        mvc.perform(get("/provisioning/setting/{id}", 1L))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("class=\"n-tr-sub\"")))
+                .andExpect(content().string(containsString(">모두 기본값<")))
+                .andExpect(content().string(containsString(">256 KB (기본값)<")));
+    }
+
+    @Test
+    @DisplayName("GET /{id} — VD 축이 없는 계열(MPT IR) 카드와 RAID 미구성 묶음에는 VD 보조 행을 내지 않는다(R21-2)")
+    void detail_irCardOrNonRaidRule_hasNoVdRow() throws Exception {
+        given(queryService.findDetail(1L)).willReturn(detail(List.of(raid(7L, twoRules())), Map.of(7L, "LSI 3008 IR"),
+                Map.of(7L, RaidChipFamily.MPT_IR)));
+
+        mvc.perform(get("/provisioning/setting/{id}", 1L))
+                .andExpect(status().isOk())
+                .andExpect(content().string(not(containsString("class=\"n-tr-sub\""))));
+    }
+
+    @Test
+    @DisplayName("GET /{id} — 카드를 지정하지 않은 RAID 단계에 묶음이 있어도 상세가 그려지고 VD 보조 행은 없다(R21-2 CP5 D4, 계열 사상은 불변 Map)")
+    void detail_ruleWithoutCard_rendersWithoutVdRow() throws Exception {
+        given(queryService.findDetail(1L)).willReturn(detail(List.of(raid(null, twoRules())), Map.of(),
+                Map.of(7L, RaidChipFamily.MEGARAID)));
+
+        mvc.perform(get("/provisioning/setting/{id}", 1L))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("미지정")))
+                .andExpect(content().string(not(containsString("class=\"n-tr-sub\""))));
     }
 
     @Test

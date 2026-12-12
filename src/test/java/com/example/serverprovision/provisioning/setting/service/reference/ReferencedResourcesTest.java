@@ -82,7 +82,8 @@ class ReferencedResourcesTest {
 	void basicSettingReferencesNoFileBackedResource() {
 		BasicSettingReferenceInspector inspector = new BasicSettingReferenceInspector(
 				Mockito.mock(com.example.serverprovision.provisioning.biossetting.repository.BiosSettingTemplateRepository.class),
-				Mockito.mock(BoardModelRepository.class));
+				Mockito.mock(BoardModelRepository.class),
+				Mockito.mock(com.example.serverprovision.management.bios.repository.BiosRepository.class));
 
 		assertThat(inspector.referencedResources(null)).isEmpty();
 	}

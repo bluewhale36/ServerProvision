@@ -154,7 +154,7 @@ class RaidCardObservationControllerTest {
 	}
 
 	@Test
-	@DisplayName("CONFLICTING — 주의 배너 · 값별 게스트 목록 · 잠긴 버튼 + 버튼 아래 사유(R21-1)")
+	@DisplayName("CONFLICTING — 주의 배너 · 값별 게스트 목록 · 확정 버튼 없음(R21-2, 사유는 배너가 한 번 말한다)")
 	void list_conflicting() throws Exception {
 		stubList(false, card(false, null), summary(null,
 				new RaidCardObservation(G1, "srv-01", "1000:9361"), new RaidCardObservation(G2, "srv-02", "1000:00ce")));
@@ -164,10 +164,9 @@ class RaidCardObservationControllerTest {
 				.andExpect(content().string(containsString("1000:9361, 1000:00ce")))
 				.andExpect(content().string(containsString("srv-01")))
 				.andExpect(content().string(containsString("srv-02")))
-				.andExpect(content().string(containsString("disabled=\"disabled\"")))
-				// R21-1 — disabled 버튼의 title 은 브라우저가 띄우지 않는다. 사유는 감싸개의 data-tooltip 이 버튼 아래 글자로 보인다
-				.andExpect(content().string(containsString("data-tooltip=\"" + RaidCardObservationStatus.CONFLICTING.blockReason() + "\"")))
-				.andExpect(content().string(not(containsString("title=\"" + RaidCardObservationStatus.CONFLICTING.blockReason() + "\""))));
+				// R21-2 — 상충이면 확정 버튼(잠긴 것 포함)을 그리지 않는다. 같은 사실을 배너와 버튼 사유로 두 번 말하지 않는다(7절)
+				.andExpect(content().string(not(containsString("confirm-observed"))))
+				.andExpect(content().string(not(containsString(RaidCardObservationStatus.CONFLICTING.blockReason()))));
 	}
 
 	@Test

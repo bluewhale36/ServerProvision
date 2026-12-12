@@ -62,16 +62,18 @@
                     <table class="n-detail-table">
                         <tbody>
 <!--
-                        selector 계약 : AUTO/LATEST 는 실행 시점 해석 의도이므로 배지로,
-                        SPECIFIED 는 대상 id(#) 로 표시한다 (명칭 해석은 U2-2 의 책임).
+                        selector 계약 : AUTO(U10 전 데이터)/LATEST 는 실행 시점 해석 의도이므로 배지로,
+                        SPECIFIED 는 대상 이름(없으면 #id)으로 표시한다. 보드는 여럿일 수 있다(U10).
                         -->
                         <tr>
                             <th>메인보드 모델</th>
                             <td th:switch="${process.boardModel.mode.name()}">
                                 <span th:case="'AUTO'" class="n-badge n-badge-blue"
                                       th:text="${process.boardModel.mode.displayName}">자동 감지</span>
-                                <code th:case="'SPECIFIED'" class="n-mono"
-                                      th:text="${setting.references.boards.get(process.boardModel.boardModelId)} ?: ('#' + ${process.boardModel.boardModelId})">MS73-HB1</code>
+                                <th:block th:case="'SPECIFIED'">
+                                    <th:block th:each="boardId, stat : ${process.boardModel.boardModelIds}"><code class="n-mono"
+                                          th:text="${setting.references.boards.get(boardId)} ?: ('#' + ${boardId})">MS73-HB1</code><span th:unless="${stat.last}">, </span></th:block>
+                                </th:block>
                             </td>
                         </tr>
                         <tr>
@@ -105,8 +107,10 @@
                             <td th:switch="${process.boardModel != null} ? ${process.boardModel.mode.name()} : 'LEGACY'">
                                 <span th:case="'AUTO'" class="n-badge n-badge-blue"
                                       th:text="${process.boardModel.mode.displayName}">자동 감지</span>
-                                <code th:case="'SPECIFIED'" class="n-mono"
-                                      th:text="${setting.references.boards.get(process.boardModel.boardModelId)} ?: ('#' + ${process.boardModel.boardModelId})">MS73-HB1</code>
+                                <th:block th:case="'SPECIFIED'">
+                                    <th:block th:each="boardId, stat : ${process.boardModel.boardModelIds}"><code class="n-mono"
+                                          th:text="${setting.references.boards.get(boardId)} ?: ('#' + ${boardId})">MS73-HB1</code><span th:unless="${stat.last}">, </span></th:block>
+                                </th:block>
                                 <span th:case="'LEGACY'" class="n-muted">미지정 (구 형식 저장본)</span>
                             </td>
                         </tr>
@@ -202,11 +206,15 @@
                                         <span th:if="${rule.role != null and rule.role.name() != 'OS'}" th:text="${rule.role.displayName}">우선순위에 따름</span>
                                     </td>
                                 </tr>
-                                <!--/* E3.5-6 — VD 파라미터 부기(8축 전부 — 기본값 포함해 집행에 실리는 값 그대로). 축이 없는 규칙(IR 카드 · 구 저장본)은 행을 내지 않는다 — 파서 주석이라 렌더에 남지 않는다 */-->
-                                <tr th:if="${rule.vdParameters != null}">
+                                <!--/* VD 파라미터(E3.5-6 · R21-2) — 위 규칙 행에 딸린 보조 행(n-tr-sub)의 접는 목록. 값은 집행에 실리는 것과 같다
+                                     (effectiveVdParameters: MegaRAID 카드의 RAID 묶음은 축이 없는 구 저장본도 기본값). 축이 없는 계열 · RAID 미구성 묶음은 행을 내지 않는다. */-->
+                                <!--/* th:with 를 감싸개에 두는 이유: 한 요소 안에서는 th:if 가 th:with 보다 먼저 평가되어 vd 가 아직 없다 */-->
+                                <th:block th:with="vd=${rule.effectiveVdParameters(setting.references.raidCardFamilyOf(process.raidCardId))}">
+                                <tr th:if="${vd != null}" class="n-tr-sub">
                                     <td></td>
-                                    <td colspan="6" class="n-muted" th:text="'VD 파라미터: ' + ${rule.vdParameters.toDisplay()}">VD 파라미터</td>
+                                    <td colspan="6"><details th:replace="~{fragments/provisioning/vd-parameters :: disclosure(${vd})}"></details></td>
                                 </tr>
+                                </th:block>
                                 </th:block>
                                 </tbody>
                             </table>

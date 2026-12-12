@@ -2,6 +2,7 @@ package com.example.serverprovision.execution.engine.raid;
 
 import com.example.serverprovision.management.raidcard.enums.RaidLevel;
 import com.example.serverprovision.management.raidcard.vo.DrivesPerSpan;
+import com.example.serverprovision.provisioning.setting.dto.request.VdParameters;
 
 import java.util.List;
 
@@ -25,7 +26,9 @@ public record PlannedVolume(
         /** 초기화 방식("none"|"fast"|"full") — HII 기본은 none(초기화 생략). 축이 없는 계열은 null. */
         String init,
         /** 스팬당 디스크 수(R17-1) — 스팬을 받는 볼륨(MegaRAID RAID10)만, 그 밖 null. 토큰은 이미 createOpts 에 실렸고 이것은 표시용. */
-        DrivesPerSpan span
+        DrivesPerSpan span,
+        /** 조립에 쓴 VD 파라미터(R21-2) — 토큰은 이미 createOpts · setOps · init 에 실렸고 이것은 서버 상세의 표시용. 축이 없는 계열은 null. */
+        VdParameters vdParameters
 ) {
 
     public PlannedVolume {

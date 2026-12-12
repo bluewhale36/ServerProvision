@@ -20,7 +20,7 @@ class RaidApplyPayloadTest {
     private RaidPlan plan() {
         return new RaidPlan(true,
                 List.of(new PlannedVolume("spvR1V1", RaidLevel.RAID1, List.of("252:0", "252:1"),
-                        1L, PlannedVolumeRole.OS, 1, "wb pdcache=off", List.of("autobgi=off"), "full", null)),
+                        1L, PlannedVolumeRole.OS, 1, "wb pdcache=off", List.of("autobgi=off"), "full", null, null)),
                 List.of(new PlannedPassthrough("252:4", 1L, PlannedVolumeRole.DATA, 2)),
                 List.of(), List.of(), null);
     }

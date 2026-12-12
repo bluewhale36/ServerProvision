@@ -176,8 +176,10 @@
 
     // ⑨ 진입하면 검색 입력칸에 커서를 둔다(S8-3 CP6) — 값이 있으면 끝으로. 입력칸은 type="text"(data-list-search)다:
     //    type="search" 는 브라우저가 지우기(x) 버튼과 Esc 지우기를 붙이는데, 이 목록들에서는 쓰지 않는다.
+    //    터치 기기(pointer: coarse)에서는 두지 않는다 — 화면 키보드가 바로 올라와 목록을 가린다(R21-2).
     const searchInput = document.querySelector('form[data-list-query] input[data-list-search]');
-    if (searchInput) {
+    const touch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+    if (searchInput && !touch) {
         searchInput.focus({preventScroll: true});
         const end = searchInput.value.length;
         searchInput.setSelectionRange(end, end);

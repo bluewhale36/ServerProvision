@@ -9,6 +9,7 @@ import com.example.serverprovision.provisioning.biossetting.vo.BiosRegistryDiffe
 import com.example.serverprovision.provisioning.biossetting.vo.BiosSettingValues;
 import com.example.serverprovision.provisioning.biossetting.vo.BiosStaleValue;
 import com.example.serverprovision.provisioning.biossetting.vo.BiosTemplateFitness;
+import com.example.serverprovision.provisioning.biossetting.vo.TemplateChoice;
 import com.example.serverprovision.provisioning.biossetting.vo.ResolvedBiosRegistry;
 import com.example.serverprovision.provisioning.domain.BiosAttribute;
 import com.example.serverprovision.provisioning.domain.vo.BiosAttributeName;
@@ -41,6 +42,9 @@ public class BiosTemplateFirmwarePolicy {
      */
     public static final String NOT_DECLARED_PATTERN =
             "BIOS 세팅 템플릿({0})이 구울 BIOS 펌웨어({1})를 기준이나 호환으로 두지 않습니다. 템플릿에 호환 펌웨어로 추가해야 합니다.";
+    /** {0} 은 메인보드 이름, {1} 은 펌웨어 버전이다. 템플릿이 여럿인 메인보드에서 목표를 선언한 것이 없을 때다(U10). 정의서 폼도 이 틀을 받아 쓴다. */
+    public static final String NONE_DECLARED_PATTERN =
+            "메인보드({0})의 BIOS 세팅 템플릿 가운데 구울 BIOS 펌웨어({1})를 기준이나 호환으로 둔 것이 없습니다. 그 펌웨어를 선언한 템플릿을 정의서에 더해야 합니다.";
     private static final String LINE_SEPARATOR = " / ";
 
     private final BiosRegistryResolver registryResolver;
@@ -180,6 +184,17 @@ public class BiosTemplateFirmwarePolicy {
     public Optional<String> applyBlockReason(BiosSettingTemplate template, BoardBIOS target) {
         return blockReason(template, template.getValues(), target, lines ->
                 "BIOS 세팅 템플릿(" + template.getName() + ")의 값이 구울 BIOS 펌웨어(" + target.getVersion() + ")와 맞지 않습니다: " + lines);
+    }
+
+    /**
+     * 그 메인보드의 템플릿 가운데 목표 펌웨어를 선언한 것이 없다는 문장(U10). 템플릿이 하나면 지금까지처럼 그 템플릿을 짚고,
+     * 여럿이면 메인보드를 짚는다. 여럿일 때는 어느 템플릿에 더할지보다 그 펌웨어용 템플릿이 없다는 사실이 먼저이기 때문이다.
+     */
+    public String noneDeclaredReason(TemplateChoice choice, BoardBIOS target, String boardModelName) {
+        if (choice.candidates().size() == 1) {
+            return NOT_DECLARED_PATTERN.replace("{1}", target.getVersion()).replace("{0}", choice.candidates().getFirst().getName());
+        }
+        return NONE_DECLARED_PATTERN.replace("{1}", target.getVersion()).replace("{0}", boardModelName);
     }
 
     /** 호환 펌웨어와 맞지 않는 값이 있어 저장할 수 없다는 문장. [저장] 의 비활성 사유와 서버 409 가 함께 쓴다. */

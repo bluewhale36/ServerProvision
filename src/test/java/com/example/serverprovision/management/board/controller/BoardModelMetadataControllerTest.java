@@ -138,7 +138,7 @@ class BoardModelMetadataControllerTest {
 
     @Test
     @WithMockUser(roles = "USER")
-    @DisplayName("GET /management/board — 사용자 등급: 등록, 수정, 삭제, 상태 전환이 비활성이고 그 사유는 화면 위 안내 띠가 한 번만 말한다. 링크와 폼은 그리지 않는다")
+    @DisplayName("GET /management/board — 사용자 등급: 등록, 수정, 삭제, 상태 전환이 비활성이고 그 사유는 화면 위 안내 판과 버튼의 말풍선이 말한다(터치 기기의 아래 글자는 끈다). 링크와 폼은 그리지 않는다")
     void detailPane_userBlocked() throws Exception {
         BoardModelResponse board = new BoardModelResponse(
                 1L, Vendor.GIGABYTE, "MS73-HB1", "", true, false, false, LifecycleStage.ACTIVE, null);
@@ -148,8 +148,8 @@ class BoardModelMetadataControllerTest {
         mvc.perform(get("/management/board"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString(
-                        "<div class=\"n-alert n-alert-info\" role=\"status\">메인보드는 관리자만 등록하거나 바꿀 수 있습니다.</div>")))
-                .andExpect(content().string(not(containsString("data-tooltip=\"메인보드는 관리자만 등록하거나 바꿀 수 있습니다.\""))))
+                        "<div class=\"n-alert n-alert-info n-alert-arrive\" role=\"status\">메인보드는 관리자만 등록하거나 바꿀 수 있습니다.</div>")))
+                .andExpect(content().string(containsString("data-tooltip=\"메인보드는 관리자만 등록하거나 바꿀 수 있습니다.\" data-tooltip-touch=\"off\"")))
                 .andExpect(content().string(containsString("<button type=\"button\" class=\"n-btn n-btn-primary\" disabled>+ 메인보드 모델 등록</button>")))
                 .andExpect(content().string(containsString("class=\"n-btn n-btn-secondary\" disabled>수정</button>")))
                 .andExpect(content().string(containsString("class=\"n-btn n-btn-outline-danger\" disabled>삭제</button>")))

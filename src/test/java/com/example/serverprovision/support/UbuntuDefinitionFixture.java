@@ -38,7 +38,7 @@ public final class UbuntuDefinitionFixture {
                 List.of(installation()),
                 List.of(), List.of(),
                 new ReferenceNamesResponse(Map.of(), Map.of(), Map.of(), Map.of(5L, "Ubuntu"),
-                        Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of()),
+                        Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of()),
                 LocalDateTime.now(), LocalDateTime.now());
     }
 }

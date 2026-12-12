@@ -55,10 +55,17 @@ public class OSMetadataService {
 	// ==== 조회 ========================================================
 
 	public OSMetadataResponse findById(Long id) {
+		return findById(id, false);
+	}
+
+	/**
+	 * ISO 목록에 삭제된 ISO 를 넣을지 고른다. ISO 구획 조각이 목록 화면의 '삭제된 항목 포함' 조건과 같은 ISO 를 그리게 한다(HF47).
+	 */
+	public OSMetadataResponse findById(Long id, boolean includeDeletedIsos) {
 		OSMetadata image = requireActiveImage(id);
 		return OSMetadataResponse.ofAssembled(
 				image,
-				assembleIsoResponses(image, false),
+				assembleIsoResponses(image, includeDeletedIsos),
 				buildEnvResponses(image),
 				buildGroupResponses(image)
 		);

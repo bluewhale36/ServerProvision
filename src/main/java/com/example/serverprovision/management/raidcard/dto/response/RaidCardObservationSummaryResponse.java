@@ -21,7 +21,6 @@ public record RaidCardObservationSummaryResponse(
 		List<ObservedValue> values,
 		int guestCount,
 		boolean confirmable,
-		boolean showsButton,
 		String badgeClass,
 		String blockReason
 ) {
@@ -44,7 +43,6 @@ public record RaidCardObservationSummaryResponse(
 				byValue.entrySet().stream().map(e -> new ObservedValue(e.getKey(), List.copyOf(e.getValue()))).toList(),
 				observations.size(),
 				status.confirmable(),
-				status.showsButton(confirmedDisplay != null),
 				status.badgeClass(),
 				status.blockReason()
 		);

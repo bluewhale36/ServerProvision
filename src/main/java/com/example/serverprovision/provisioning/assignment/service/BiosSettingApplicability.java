@@ -12,6 +12,7 @@ import com.example.serverprovision.provisioning.biossetting.entity.BiosSettingTe
 import com.example.serverprovision.provisioning.biossetting.repository.BiosSettingTemplateRepository;
 import com.example.serverprovision.provisioning.biossetting.service.BiosTemplateFirmwarePolicy;
 import com.example.serverprovision.provisioning.biossetting.vo.BiosSettingValues;
+import com.example.serverprovision.provisioning.biossetting.vo.TemplateChoice;
 import com.example.serverprovision.provisioning.setting.dto.request.BasicUpdateRequest;
 import com.example.serverprovision.provisioning.setting.dto.request.SettingSaveRequest;
 import com.example.serverprovision.provisioning.setting.entity.SettingDefinition;
@@ -29,8 +30,8 @@ import java.util.UUID;
 
 /**
  * 정의서의 BIOS 설정을 그 서버에 적용할 수 있는지의 판정 한 곳. 할당 가드와 할당 창, 개시 버튼과 개시 가드, 굽기 해석이 함께 부른다.
- * 판정할 펌웨어는 굽기 해석이 고른 BIOS 펌웨어 하나다. 템플릿이 그 펌웨어를 기준이나 호환으로 두고, 적용할 값이 그 펌웨어에
- * 맞아야 한다. 템플릿과 펌웨어 사이의 사실은 {@link BiosTemplateFirmwarePolicy} 가 내고 여기서는 문장으로 바꾼다.
+ * 판정할 펌웨어는 굽기 해석이 고른 BIOS 펌웨어 하나다. 서버 보드의 템플릿 가운데 그 펌웨어를 기준이나 호환으로 둔 것이 정확히
+ * 하나여야 하고(U10), 그 템플릿의 값이 그 펌웨어에 맞아야 한다. 템플릿과 펌웨어 사이의 사실은 {@link BiosTemplateFirmwarePolicy} 가 낸다.
  */
 @Component
 @RequiredArgsConstructor
@@ -118,18 +119,32 @@ public class BiosSettingApplicability {
         if (target.isEmpty()) {
             return moment.notFlashable(FirmwareAxisReason.REFERENCE_GONE);   // 고른 직후에 지워진 경합이다
         }
-        return applied.stream()
-                .map(values -> templateBlock(moment, values, target.get()))
-                .flatMap(Optional::stream)
-                .findFirst();
+        return chooseAndJudge(moment, applied, target.get());
     }
 
-    private Optional<String> templateBlock(Moment moment, AppliedValues applied, BoardBIOS target) {
-        Optional<BiosSettingTemplate> template = templateRepository.findById(applied.templateId());
-        if (template.isEmpty()) {
+    /**
+     * 서버 보드의 템플릿 가운데 목표 펌웨어를 선언한 하나를 골라 그 값만 대 본다(U10 Q5). 선언은 지금의 템플릿에서 읽으므로
+     * 호환을 더하면 다시 할당하지 않아도 풀린다. 템플릿 하나라도 영구 삭제됐으면 그 선언을 알 수 없어 막는다.
+     */
+    private Optional<String> chooseAndJudge(Moment moment, List<AppliedValues> applied, BoardBIOS target) {
+        List<BiosSettingTemplate> live = templateRepository.findAllById(applied.stream().map(AppliedValues::templateId).toList());
+        if (live.size() < applied.stream().map(AppliedValues::templateId).distinct().count()) {
             return Optional.of(moment.templateGone());
         }
-        return moment.templateBlock(policy, template.get(), applied.values(), target);
+        TemplateChoice choice = TemplateChoice.among(live, target.getId());
+        if (choice.ambiguous()) {
+            return Optional.of(choice.ambiguityReason(target.getVersion()));
+        }
+        if (choice.none()) {
+            return Optional.of(policy.noneDeclaredReason(choice, target, live.getFirst().getBoardModel().getModelName()));
+        }
+        BiosSettingTemplate chosen = choice.single().orElseThrow();
+        BiosSettingValues values = applied.stream()
+                .filter(candidate -> candidate.templateId().equals(chosen.getId()))
+                .findFirst()
+                .map(AppliedValues::values)
+                .orElseThrow();
+        return moment.templateBlock(policy, chosen, values, target);
     }
 
     /** 구울 BIOS 펌웨어를 쓸 수 없다는 문장. 개시와 굽기 직전이 함께 쓴다. */

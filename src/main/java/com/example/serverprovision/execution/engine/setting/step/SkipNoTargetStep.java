@@ -9,7 +9,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 /**
- * 4행 — 감지 보드와 일치하는 BIOS 템플릿이 없다. 실패가 아니라 건너뜀이다 — 열린 행이 있으면(재개 중 할당이 바뀜)
+ * 5행 — 감지 보드와 일치하는 BIOS 템플릿이 없다. 실패가 아니라 건너뜀이다 — 열린 행이 있으면(재개 중 할당이 바뀜)
  * 그 행을 닫는다. BIOS 목표가 없어도 BMC 표준은 밟아야 하므로 phase 종결이 아니라 다음 축으로 간다(E3-2 D-2).
  */
 @Slf4j
@@ -22,7 +22,7 @@ public class SkipNoTargetStep implements SettingStep {
 
     @Override
     public int order() {
-        return 4;
+        return 5;
     }
 
     @Override

@@ -76,7 +76,7 @@ class AssignmentCommandServiceEligibilityTest {
     private SettingDefinition boardSpecificDefinition() {
         FirmwareSelectionRequest latest = new FirmwareSelectionRequest(FirmwareSelectionMode.LATEST, null);
         BasicUpdateRequest firmware = new BasicUpdateRequest(
-                new BoardModelSelectionRequest(BoardModelSelectionMode.SPECIFIED, REQUIRED_BOARD), latest, latest);
+                BoardModelSelectionRequest.specified(REQUIRED_BOARD), latest, latest);
         SettingDefinition definition = SettingDefinition.builder()
                 .name("bios-ms03")
                 .processes(List.of(new SettingProcess(new ProcessPayload(firmware))))

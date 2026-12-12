@@ -28,6 +28,14 @@ public record OSMetadataResponse(
 ) {
 
 	/**
+	 * 등록할 수 없는 옛 OS 상수인가. ISO 구획 조각이 이 값만으로 그려지도록 os 에 둔다(HF47).
+	 * 판정은 {@link OSGroupResponse} 와 같은 {@link OSName#registrable()} 에서 나온다.
+	 */
+	public boolean unsupported() {
+		return !osName.registrable();
+	}
+
+	/**
 	 * 환경·패키지 그룹까지 포함한 풀 응답. A1-1 상세 패널 렌더에 쓰인다.
 	 */
 	public static OSMetadataResponse of(

@@ -122,6 +122,27 @@ class BiosApprovalImpactServiceTest {
     }
 
     @Test
+    @DisplayName("U10 Q7: 더할 수 있는 템플릿 둘이 한 정의서에 함께 있으면 둘 다 미리 고르지 않고 겹치는 정의서 수를 싣는다. 다른 정의서만 쓰는 템플릿은 미리 고른다")
+    void overlappingTemplatesAreNotPreselected() {
+        accepts(f47, "Enable", "Disable");
+        templates(
+                template(4L, "라 맞음", f46, "Disable"),
+                template(5L, "마 맞음", f46, "Enable"),
+                template(6L, "바 맞음", f44, "Disable"));
+        definitions();
+        // 정의서 10 은 '라' 와 '마' 를 함께 쓴다. 정의서 11 은 '바' 만 쓴다.
+        given(definitionRepository.findDefinitionTemplatePairs(List.of(4L, 5L, 6L))).willReturn(List.of(
+                new Object[]{10L, 4L}, new Object[]{10L, 5L}, new Object[]{11L, 6L}));
+
+        List<Row> rows = service.templatesFor(f47).rows();
+
+        assertThat(rows).extracting(Row::name, Row::addable, Row::overlapDefinitionCount, Row::preselected).containsExactly(
+                tuple("라 맞음", true, 1L, false),
+                tuple("마 맞음", true, 1L, false),
+                tuple("바 맞음", true, 0L, true));
+    }
+
+    @Test
     @DisplayName("다시 승인하는 펌웨어: 이미 호환이거나 기준인 줄도 값을 대 본다. 맞지 않으면 그 수가 실린다")
     void declaredRowsAreCompared() {
         accepts(f47, "Enable");
@@ -181,15 +202,18 @@ class BiosApprovalImpactServiceTest {
     }
 
     @Test
-    @DisplayName("승인 취소: 기준인 템플릿 수, 호환으로 둔 템플릿 수, 다음 목표는 두지 않아 새로 막히는 템플릿과 그 정의서 수를 센다")
+    @DisplayName("승인 취소: 기준 · 호환 템플릿 수, 새로 막히는 템플릿 수, 그리고 다음 목표를 선언한 템플릿이 없는 정의서 수를 센다(U10)")
     void revokeDependents() {
         templates(
                 template(1L, "다음도 둠", f46, "Disable", f47, f44),
                 template(2L, "이 펌웨어만", f46, "Disable", f47),
                 template(3L, "이 펌웨어가 기준", f47, "Disable"),
                 template(4L, "둘 다 없음", f46, "Disable"));
-        given(definitionRepository.countDefinitionsReferencingTemplates(List.of(2L, 3L)))
-                .willReturn(List.of(new Object[]{2L, 2L}, new Object[]{3L, 1L}));
+        // 정의서 10 · 11 은 '이 펌웨어만' 템플릿, 12 는 '이 펌웨어가 기준' 템플릿을 쓴다. 13 은 '이 펌웨어만' 과 '다음도 둠' 을 함께 써서
+        // 다음 목표(F44)를 선언한 템플릿이 있으므로 막히지 않는다(U10: 정의서는 목표를 선언한 템플릿을 쓴다).
+        given(definitionRepository.findDefinitionTemplatePairs(List.of(1L, 2L, 3L, 4L))).willReturn(List.of(
+                new Object[]{10L, 2L}, new Object[]{11L, 2L}, new Object[]{12L, 3L},
+                new Object[]{13L, 2L}, new Object[]{13L, 1L}));
 
         BiosRevokeDependentsResponse dependents = service.dependentsOf(f47, Optional.of(f44));
 

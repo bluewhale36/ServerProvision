@@ -8,7 +8,7 @@ import com.example.serverprovision.execution.wininstall.catalog.WindowsImageCata
 import com.example.serverprovision.provisioning.setting.dto.request.WindowsInstallationRequest;
 import com.example.serverprovision.provisioning.setting.dto.response.WindowsImageOptionResponse;
 import com.example.serverprovision.provisioning.setting.enums.WindowsImagePresence;
-import com.example.serverprovision.provisioning.setting.vo.RequiredBoardModel;
+import com.example.serverprovision.provisioning.setting.vo.RequiredBoardModels;
 import com.example.serverprovision.management.bios.entity.BoardBIOS;
 import com.example.serverprovision.management.bios.repository.BiosRepository;
 import com.example.serverprovision.management.bmc.repository.BmcRepository;
@@ -19,6 +19,7 @@ import com.example.serverprovision.management.os.repository.ISORepository;
 import com.example.serverprovision.management.os.repository.OSEnvironmentRepository;
 import com.example.serverprovision.management.os.repository.OSMetadataRepository;
 import com.example.serverprovision.management.os.repository.OSPackageGroupRepository;
+import com.example.serverprovision.management.raidcard.enums.RaidChipFamily;
 import com.example.serverprovision.management.raidcard.repository.RaidCardRepository;
 import com.example.serverprovision.provisioning.setting.dto.request.AbstractProcessRequest;
 import com.example.serverprovision.provisioning.setting.dto.response.BiosTemplateOptionResponse;
@@ -153,7 +154,7 @@ public class JpaSettingQueryService implements SettingQueryService {
      * 뜻이 있고, 그 판정을 하지 않는 화면에서는 보드명 조회가 순수한 낭비이기 때문이다.</p>
      */
     private SettingSummaryResponse toAssignableSummary(SettingDefinition definition) {
-        RequiredBoardModel required = RequiredBoardModel.from(
+        RequiredBoardModels required = RequiredBoardModels.from(
                 definition.getProcesses().stream().map(p -> p.getPayload().request()).toList(),
                 boardModelId -> boardModelRepository.findById(boardModelId)
                         .map(BoardModel::getModelName)
@@ -162,8 +163,7 @@ public class JpaSettingQueryService implements SettingQueryService {
                 definition.getId(), definition.getName(), sortedTypes(definition),
                 definition.isDeleted(), definition.isEnabled(), definition.isDeprecated(),
                 definition.getCreatedAt(),
-                required != null ? required.id() : null,
-                required != null ? required.name() : null);
+                required);
     }
 
     @Override
@@ -300,18 +300,19 @@ public class JpaSettingQueryService implements SettingQueryService {
         Map<Long, String> templates = new LinkedHashMap<>();
         Map<Long, String> isos = new LinkedHashMap<>();
         Map<Long, String> raidCards = new LinkedHashMap<>();
+        Map<Long, RaidChipFamily> raidCardFamilies = new LinkedHashMap<>();
         Map<String, ReferenceNamesResponse.WindowsImageReference> windowsImages = new LinkedHashMap<>();
         for (AbstractProcessRequest process : processList) {
             if (process instanceof BasicSettingRequest basicSetting) {
                 biosSettingTemplateRepository.findAllById(basicSetting.getBiosSettingTemplateIds())
                         .forEach(t -> templates.put(t.getId(), t.getName()));
-                if (basicSetting.getBoardModel() != null && !basicSetting.getBoardModel().isAuto()) {
-                    boardModelRepository.findById(basicSetting.getBoardModel().boardModelId())
-                            .ifPresent(b -> boards.put(b.getId(), b.getModelName()));
+                if (basicSetting.getBoardModel() != null) {
+                    boardModelRepository.findAllById(basicSetting.getBoardModel().boardModelIds())
+                            .forEach(b -> boards.put(b.getId(), b.getModelName()));
                 }
             } else if (process instanceof BasicUpdateRequest firmware && !firmware.getBoardModel().isAuto()) {
-                boardModelRepository.findById(firmware.getBoardModel().boardModelId())
-                        .ifPresent(b -> boards.put(b.getId(), b.getModelName()));
+                boardModelRepository.findAllById(firmware.getBoardModel().boardModelIds())
+                        .forEach(b -> boards.put(b.getId(), b.getModelName()));
                 if (!firmware.getBios().isLatest()) {
                     biosRepository.findById(firmware.getBios().firmwareId())
                             .ifPresent(b -> biosVersions.put(b.getId(), b.getVersion()));
@@ -345,7 +346,10 @@ public class JpaSettingQueryService implements SettingQueryService {
             } else if (process instanceof RaidConfigurationRequest raid && raid.getRaidCardId() != null) {
                 // 소프트참조(U4-1-1) — 삭제된 카드는 맵에 넣지 않아 템플릿이 "(사라진 카드 #id)" 로 그린다.
                 raidCardRepository.findByIdAndIsDeletedFalse(raid.getRaidCardId())
-                        .ifPresent(card -> raidCards.put(card.getId(), card.displayName()));
+                        .ifPresent(card -> {
+                            raidCards.put(card.getId(), card.displayName());
+                            raidCardFamilies.put(card.getId(), card.getChipFamily());
+                        });
             } else if (process instanceof OSSettingRequest setting) {
                 osMetadataRepository.findById(setting.getOsMetadataId())
                         .ifPresent(os -> osNames.put(os.getId(),
@@ -355,7 +359,8 @@ public class JpaSettingQueryService implements SettingQueryService {
         return new ReferenceNamesResponse(
                 Map.copyOf(boards), Map.copyOf(biosVersions), Map.copyOf(bmcVersions),
                 Map.copyOf(osNames), Map.copyOf(environments), Map.copyOf(packageGroups),
-                Map.copyOf(templates), Map.copyOf(isos), Map.copyOf(raidCards), Map.copyOf(windowsImages));
+                Map.copyOf(templates), Map.copyOf(isos), Map.copyOf(raidCards), Map.copyOf(windowsImages),
+                Map.copyOf(raidCardFamilies));
     }
 
     /** 설치 소스의 이미지 목록 그대로(E4-1-a-2) — 준비되지 않았으면 빈 목록(옵션 차단은 installBlockReason 이 맡는다). */

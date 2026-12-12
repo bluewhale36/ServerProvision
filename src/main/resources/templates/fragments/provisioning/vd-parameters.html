@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<!--
+  VD 파라미터 접는 목록 조각 (R21-2)
+  ─────────────────────────────────────────────────────────
+  세팅 정의서의 디스크 구성 표와 서버 상세 프로비저닝 탭의 계획 볼륨 표가 같은 모양으로 쓴다.
+  표의 규칙 행 또는 볼륨 행 아래 보조 행(tr.n-tr-sub) 안에 둔다. 요약 줄은 기본값과 다른 축의 수를 말하고,
+  펼치면 축마다 이름과 값을 보인다. 기본값은 흐리게 '(기본값)' 을 붙인다.
+
+  사용:
+    <details th:replace="~{fragments/provisioning/vd-parameters :: disclosure(${vd})}"></details>
+    vd : VdParameters (null 이 아닌 것만 넘긴다)
+-->
+<head><title>vd-parameters fragments</title></head>
+<body>
+
+<details th:fragment="disclosure(vd)" class="n-disclosure">
+    <summary>VD 파라미터
+        <span th:if="${vd.nonDefaultCount() > 0}" class="n-badge n-badge-blue"
+              th:text="|기본값과 다른 값 ${vd.nonDefaultCount()}개|">기본값과 다른 값 2개</span>
+        <span th:unless="${vd.nonDefaultCount() > 0}" class="n-table-muted">모두 기본값</span>
+    </summary>
+    <div class="n-disclosure-body">
+        <table class="n-detail-table">
+            <tbody>
+            <tr th:each="item : ${vd.items()}">
+                <th th:text="${item.name()}">Strip Size</th>
+                <!--/* 흐림은 칸 안 span 에 단다. .n-detail-table td 의 색이 칸에 단 n-table-muted 를 이긴다(R21-2 CP5 D1) */-->
+                <td th:if="${item.isDefault()}"><span class="n-table-muted" th:text="|${item.value()} (기본값)|">256 KB (기본값)</span></td>
+                <td th:unless="${item.isDefault()}" th:text="${item.value()}">64 KB</td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+</details>
+
+</body>
+</html>

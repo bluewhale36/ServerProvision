@@ -108,7 +108,6 @@ class RaidCardObservationServiceTest {
 		assertThat(summary.values().getFirst().guests()).hasSize(2);
 		assertThat(summary.guestCount()).isEqualTo(3);
 		assertThat(summary.confirmable()).isFalse();
-		assertThat(summary.showsButton()).isTrue();
 	}
 
 	// ==== confirmObserved ================================================

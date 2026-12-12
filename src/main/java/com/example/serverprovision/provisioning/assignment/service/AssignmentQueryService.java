@@ -27,7 +27,7 @@ import com.example.serverprovision.provisioning.assignment.vo.OwnedPhases;
 import com.example.serverprovision.provisioning.assignment.vo.RequiredRaidCard;
 import com.example.serverprovision.provisioning.assignment.repository.SettingAssignmentSnapshotRepository;
 import com.example.serverprovision.provisioning.setting.dto.response.SettingSummaryResponse;
-import com.example.serverprovision.provisioning.setting.vo.RequiredBoardModel;
+import com.example.serverprovision.provisioning.setting.vo.RequiredBoardModels;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -226,7 +226,7 @@ public class AssignmentQueryService {
     private AssignmentEligibility eligibilityOf(GuestServer server, GuestServerDetail detail,
                                                 SettingSummaryResponse summary,
                                                 Map<Long, RequiredRaidCard> requiredCards, RaidInventory inventory) {
-        return new AssignmentEligibility(server, detail, requiredBoardOf(summary),
+        return new AssignmentEligibility(server, detail, summary.requiredBoards(),
                 biosSettingApplicability.assignBlockReason(summary.id(),
                         detail != null ? detail.getBoardModel().getId() : null).orElse(null),
                 requiredCards.get(summary.id()), inventory)
@@ -244,13 +244,6 @@ public class AssignmentQueryService {
     private String serverBlockReasonOf(GuestServer server) {
         String own = server.assignBlockReason();
         return own != null ? own : biosCollectionGuard.assignAndStartBlockReason(server.getId()).orElse(null);
-    }
-
-    /** 요약이 싣고 온 요구 보드를 값 객체로 되돌린다 — 요구하지 않으면 null. */
-    private static RequiredBoardModel requiredBoardOf(SettingSummaryResponse summary) {
-        return summary.requiredBoardModelId() == null
-                ? null
-                : new RequiredBoardModel(summary.requiredBoardModelId(), summary.requiredBoardModelName());
     }
 
     /**
@@ -288,7 +281,7 @@ public class AssignmentQueryService {
             return null;   // 아직 수집 전 — 대조할 것이 없다(막지 않는다는 규칙과 같은 결)
         }
         var requests = assignment.getProcesses().stream().map(p -> p.getPayload().request()).toList();
-        RequiredBoardModel required = RequiredBoardModel.from(requests,
+        RequiredBoardModels required = RequiredBoardModels.from(requests,
                 boardModelId -> boardModelRepository.findById(boardModelId)
                         .map(BoardModel::getModelName)
                         .orElse("등록되지 않은 보드"));

@@ -44,7 +44,7 @@ class BasicUpdateReferenceInspectorTest {
 
     private static BasicUpdateRequest specified(Long boardId, Long biosId) {
         return new BasicUpdateRequest(
-                new BoardModelSelectionRequest(BoardModelSelectionMode.SPECIFIED, boardId),
+                BoardModelSelectionRequest.specified(boardId),
                 biosId == null ? new FirmwareSelectionRequest(FirmwareSelectionMode.LATEST, null)
                         : new FirmwareSelectionRequest(FirmwareSelectionMode.SPECIFIED, biosId),
                 new FirmwareSelectionRequest(FirmwareSelectionMode.LATEST, null));
