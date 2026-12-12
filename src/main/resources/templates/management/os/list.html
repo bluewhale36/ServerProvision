@@ -380,9 +380,10 @@
 
                         <!-- ISO 추가 : 별도 페이지(파일 업로드 지원)로 이동. 삭제된 OS 에는 노출 안 함.
                              S23-1 — 미지원 OS 는 비활성 + 사유를 버튼 곁 글자와 tooltip 둘 다로(DESIGN.md 7절 차단 사유, 서버 가드와 같은 registrable 판정). -->
+                        <!--/* HF47: 이 조각은 iso-section-fragment 가 os 하나만으로 따로 그린다. 바깥 반복문의 group 을 읽지 않는다. */-->
                         <div class="n-form-actions n-block-gap" th:unless="${os.isDeleted}">
-                            <th:block th:if="${group.unsupported}"><th:block th:replace="~{fragments/management/os/unsupported-os :: blockedButton('ISO 추가', 'n-btn n-btn-sm n-btn-secondary')}"></th:block></th:block>
-                            <a th:unless="${group.unsupported}" th:href="@{/management/os/{osId}/iso/new(osId=${os.id})}"
+                            <th:block th:if="${os.unsupported}"><th:block th:replace="~{fragments/management/os/unsupported-os :: blockedButton('ISO 추가', 'n-btn n-btn-sm n-btn-secondary')}"></th:block></th:block>
+                            <a th:unless="${os.unsupported}" th:href="@{/management/os/{osId}/iso/new(osId=${os.id})}"
                                class="n-btn n-btn-sm n-btn-secondary">ISO 추가</a>
                         </div>
                     </div>
