@@ -41,6 +41,8 @@ public record BiosWidgetRowResponse(
 		ConditionalEnable conditional
 ) implements BiosRowResponse {
 
+	private static final int NO_INDENT = 0;
+
 	/** 조건부 활성 계약: {@code controllerAttribute} 가 {@code enableValue} 일 때만 활성, 아니면 {@code forcedValue} 강제. */
 	public record ConditionalEnable(String controllerAttribute, String enableValue, String forcedValue) {
 	}
@@ -54,16 +56,37 @@ public record BiosWidgetRowResponse(
 		return build(attr, storedValue, control.complex().name(), null);
 	}
 
+	/** 메뉴 XML 에 놓인 줄이 조건부 덧붙임의 대상일 때. 놓인 그 줄이 같은 화면의 조절 설정을 따라 켜지고 강제된다. */
+	public static BiosWidgetRowResponse conditionalOf(BiosAttributeControl control, BiosAttribute attr, String storedValue,
+	                                                  BiosConditionalInjection injection) {
+		return build(attr, storedValue, control.complex().name(), conditionalOf(injection));
+	}
+
+	/**
+	 * 메뉴 XML 에는 없고 메뉴 경로가 이 화면을 가리켜 덧붙인 줄. 들여쓰지 않는다.
+	 * 들여쓰기는 윗줄의 하위 항목이라는 뜻인데 묶음 안에서는 윗줄이 서로 관계없는 설정이다.
+	 */
+	public static BiosWidgetRowResponse appendedOf(BiosAttribute attr, String storedValue) {
+		return build(attr, storedValue, "NONE", null, NO_INDENT);
+	}
+
+	private static ConditionalEnable conditionalOf(BiosConditionalInjection injection) {
+		return new ConditionalEnable(injection.afterAttribute().value(), injection.enableWhenValue(), injection.forcedValue());
+	}
+
 	/**
 	 * XML 에 없는 조건부 orphan 위젯 생성 (예외 주입). controller 값에 종속해 활성/강제된다.
 	 */
 	public static BiosWidgetRowResponse conditionalOf(BiosAttribute attr, String storedValue, BiosConditionalInjection injection) {
-		ConditionalEnable conditional = new ConditionalEnable(
-				injection.afterAttribute().value(), injection.enableWhenValue(), injection.forcedValue());
-		return build(attr, storedValue, "NONE", conditional);
+		return build(attr, storedValue, "NONE", conditionalOf(injection));
 	}
 
 	private static BiosWidgetRowResponse build(BiosAttribute attr, String storedValue, String complex, ConditionalEnable conditional) {
+		return build(attr, storedValue, complex, conditional, attr.indentDepth());
+	}
+
+	private static BiosWidgetRowResponse build(BiosAttribute attr, String storedValue, String complex,
+	                                           ConditionalEnable conditional, int indentDepth) {
 		IntegerBounds b = attr.bounds();
 		PasswordLength pw = attr.passwordLength();
 		return new BiosWidgetRowResponse(
@@ -81,7 +104,7 @@ public record BiosWidgetRowResponse(
 				b == null ? null : b.htmlStep(),
 				pw == null ? null : pw.min(),
 				pw == null ? null : pw.max(),
-				attr.indentDepth(),
+				indentDepth,
 				complex,
 				conditional
 		);

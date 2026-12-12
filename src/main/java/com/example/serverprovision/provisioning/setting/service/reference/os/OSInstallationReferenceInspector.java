@@ -82,9 +82,7 @@ public class OSInstallationReferenceInspector implements ProcessReferenceInspect
      * 판별자는 요청 계약의 계열이고 OS 의 계열은 등록 데이터라, 둘이 다르면 계열 검사기가 엉뚱한 계약을 검사하게 된다.
      */
     private void requireInstallable(OSInstallationRequest request, OSMetadata os) {
-        if (request.osFamily() != OSFamily.of(os.getOsName())) {
-            throw new UnsupportedOsInstallTargetException(OsInstallTargetPolicy.FAMILY_MISMATCH_REASON);
-        }
+        OsInstallTargetPolicy.requireFamilyMatches(request.osFamily(), os);
         String blockReason = targetPolicy.blockReason(os);
         if (blockReason != null) {
             throw new UnsupportedOsInstallTargetException(blockReason);

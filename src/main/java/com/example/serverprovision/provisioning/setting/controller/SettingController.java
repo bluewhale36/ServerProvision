@@ -9,7 +9,13 @@ import com.example.serverprovision.provisioning.setting.enums.VdIoPolicy;
 import com.example.serverprovision.provisioning.setting.enums.VdReadPolicy;
 import com.example.serverprovision.provisioning.setting.enums.VdStripSize;
 import com.example.serverprovision.provisioning.setting.enums.VdWritePolicy;
+import com.example.serverprovision.provisioning.biossetting.service.BiosTemplateFirmwarePolicy;
 import com.example.serverprovision.provisioning.setting.dto.request.AbstractProcessRequest;
+import com.example.serverprovision.provisioning.setting.dto.request.SettingSaveRequest;
+import com.example.serverprovision.provisioning.setting.exception.InvalidBiosTemplateSelectionException;
+import com.example.serverprovision.provisioning.setting.dto.request.BasicUpdateRequest;
+import com.example.serverprovision.provisioning.setting.dto.request.BoardModelSelectionRequest;
+import com.example.serverprovision.provisioning.setting.service.FirmwareStepWarnings;
 import com.example.serverprovision.provisioning.setting.dto.response.SettingDetailResponse;
 import com.example.serverprovision.management.raidcard.enums.RaidLevel;
 import com.example.serverprovision.management.raidcard.vo.DrivesPerSpan;
@@ -21,6 +27,9 @@ import com.example.serverprovision.provisioning.setting.enums.DiskCountMode;
 import com.example.serverprovision.provisioning.setting.enums.DiskTransportRequirement;
 import com.example.serverprovision.provisioning.setting.enums.DiskTypeRequirement;
 import com.example.serverprovision.provisioning.setting.enums.FileSystem;
+import com.example.serverprovision.provisioning.setting.enums.OSFamily;
+import com.example.serverprovision.provisioning.setting.dto.request.RHELOSSettingRequest;
+import com.example.serverprovision.provisioning.setting.dto.request.OsSettingScriptRequest;
 import com.example.serverprovision.provisioning.setting.enums.SettingProcessType;
 import com.example.serverprovision.provisioning.setting.enums.SizeUnit;
 import com.example.serverprovision.provisioning.setting.service.SettingQueryService;
@@ -108,6 +117,27 @@ public class SettingController {
         return "provisioning/setting-edit";
     }
 
+    /** OS 설정 카드의 잠금 판정과 스크립트 상한. 저장 가드와 같은 값을 내려 폼이 먼저 막는다(E4-1-b-7). */
+    private void addOsSettingOptions(Model model) {
+        model.addAttribute("osSettingFamilies", OSFamily.osSettingSupportedNames());
+        model.addAttribute("selinuxFamilies", OSFamily.selinuxManagedNames());
+        model.addAttribute("osSettingUnsupported", OSFamily.OS_SETTING_UNSUPPORTED);
+        model.addAttribute("scriptMaxCount", RHELOSSettingRequest.MAX_SCRIPTS);
+        model.addAttribute("scriptMaxBytes", OsSettingScriptRequest.MAX_BYTES);
+    }
+
+    /** BIOS 설정 카드가 보이는 문장. 저장 가드, 할당 판정, 상세의 경고와 같은 문장을 내려 폼이 먼저 알린다. */
+    private void addBiosSettingNotices(Model model) {
+        model.addAttribute("biosSettingNeedsFirmwareUpdate", SettingSaveRequest.BIOS_SETTING_NEEDS_FIRMWARE_UPDATE);
+        model.addAttribute("biosNoneBlocksStart", FirmwareStepWarnings.BIOS_NONE_BLOCKS_START);
+        model.addAttribute("boardBiosNonePattern", FirmwareStepWarnings.BOARD_BIOS_NONE_PATTERN);
+        model.addAttribute("biosTemplateNotDeclaredPattern", BiosTemplateFirmwarePolicy.NOT_DECLARED_PATTERN);
+        model.addAttribute("biosTemplateNoneDeclaredPattern", BiosTemplateFirmwarePolicy.NONE_DECLARED_PATTERN);
+        model.addAttribute("noBoardChosen", BoardModelSelectionRequest.NO_BOARD_CHOSEN);
+        model.addAttribute("firmwareNeedsSingleBoard", BasicUpdateRequest.FIRMWARE_NEEDS_SINGLE_BOARD);
+        model.addAttribute("templateMissingPattern", InvalidBiosTemplateSelectionException.MISSING_TEMPLATE_PATTERN);
+    }
+
     /** 작성/수정 폼 공용 선택지 — 단계 타입·보드/OS 옵션·파티션 입력 보조 enum. */
     private void addFormOptions(Model model) {
         // R11 D-R4 — 노출 여부의 SSOT 는 enum 속성. 컨트롤러는 필터만 한다.
@@ -115,9 +145,11 @@ public class SettingController {
                 .filter(SettingProcessType::isPaletteExposed).toList());
         model.addAttribute("boardOptions", settingQueryService.findBoardOptions());
         model.addAttribute("osOptions", settingQueryService.findOSOptions());
+        addOsSettingOptions(model);
         // E4-1-a-2 — Windows 설치 이미지 선택지(설치 소스 채집). 소스 미준비면 빈 목록 + Windows 옵션은 installBlockReason 으로 차단.
         model.addAttribute("windowsImageOptions", settingQueryService.findWindowsImageOptions());
         model.addAttribute("biosTemplateOptions", settingQueryService.findBiosTemplateOptions());
+        addBiosSettingNotices(model);
         model.addAttribute("timezoneOptions", settingQueryService.findTimezoneOptions());
         model.addAttribute("fileSystems", List.of(FileSystem.values()));
         model.addAttribute("sizeUnits", List.of(SizeUnit.values()));
@@ -164,6 +196,9 @@ public class SettingController {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("name", setting.name());
         payload.put("processList", patched);
+        // 지정한 펌웨어가 선택지에서 사라졌을 때 폼이 그 이름을 안내에 실을 수 있게 저장된 지정의 버전을 함께 준다
+        payload.put("firmwareVersions", Map.of(
+                "bios", setting.references().biosVersions(), "bmc", setting.references().bmcVersions()));
         return objectMapper.writeValueAsString(payload);
     }
 }

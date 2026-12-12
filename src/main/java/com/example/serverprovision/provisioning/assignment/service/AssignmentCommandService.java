@@ -1,6 +1,6 @@
 package com.example.serverprovision.provisioning.assignment.service;
 
-import com.example.serverprovision.provisioning.biossetting.service.BiosTemplateStaleInspector;
+import com.example.serverprovision.execution.collection.service.BiosCollectionGuard;
 import com.example.serverprovision.execution.entity.GuestServer;
 import com.example.serverprovision.execution.entity.GuestServerDetail;
 import com.example.serverprovision.execution.exception.GuestServerNotFoundException;
@@ -11,7 +11,7 @@ import com.example.serverprovision.management.board.repository.BoardModelReposit
 import com.example.serverprovision.provisioning.assignment.enums.AssignmentBlockKind;
 import com.example.serverprovision.provisioning.assignment.enums.AssignmentBlockKind.AssignmentBlock;
 import com.example.serverprovision.provisioning.assignment.vo.AssignmentEligibility;
-import com.example.serverprovision.provisioning.setting.vo.RequiredBoardModel;
+import com.example.serverprovision.provisioning.setting.vo.RequiredBoardModels;
 import com.example.serverprovision.provisioning.assignment.dto.response.AssignmentResponse;
 import com.example.serverprovision.provisioning.assignment.dto.response.ReassignmentResponse;
 import com.example.serverprovision.provisioning.assignment.entity.AssignedProcessSnapshot;
@@ -76,7 +76,8 @@ public class AssignmentCommandService {
     // U3-5-a — 하드웨어 대조 입력. detail 은 서버가 보고한 하드웨어, boardModel 은 사유 문구의 보드명.
     private final GuestServerDetailRepository guestServerDetailRepository;
     private final BoardModelRepository boardModelRepository;
-    private final BiosTemplateStaleInspector staleInspector;
+    private final BiosSettingApplicability biosSettingApplicability;
+    private final BiosCollectionGuard biosCollectionGuard;
     private final RaidCardRequirementReader raidCardReader;
 
     @Transactional
@@ -151,9 +152,11 @@ public class AssignmentCommandService {
                 guest,
                 detail,
                 requiredBoardOf(definition),
-                staleInspector.reasonFor(definition.getId(), detail != null ? detail.getBoardModel().getId() : null),
+                biosSettingApplicability.assignBlockReason(definition.getId(),
+                        detail != null ? detail.getBoardModel().getId() : null).orElse(null),
                 raidCardReader.requiredOf(requestsOf(definition)),
-                raidCardReader.inventoryOf(detail));
+                raidCardReader.inventoryOf(detail))
+                .withBiosCollectionBlock(biosCollectionGuard.assignAndStartBlockReason(guest.getId()).orElse(null));
         AssignmentBlock block = AssignmentBlockKind.evaluate(eligibility);
         if (block != null) {
             throw block.toException(guest.getId());
@@ -167,9 +170,9 @@ public class AssignmentCommandService {
                 .toList();
     }
 
-    /** 정의서가 요구하는 메인보드 — 보드명은 표시 문구에만 쓰이므로 필요할 때만 조회한다. */
-    private RequiredBoardModel requiredBoardOf(SettingDefinition definition) {
-        return RequiredBoardModel.from(
+    /** 정의서가 요구하는 메인보드 집합. 보드명은 표시 문구에만 쓰인다. */
+    private RequiredBoardModels requiredBoardOf(SettingDefinition definition) {
+        return RequiredBoardModels.from(
                 requestsOf(definition),
                 boardModelId -> boardModelRepository.findById(boardModelId)
                         .map(BoardModel::getModelName)

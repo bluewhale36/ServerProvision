@@ -36,7 +36,7 @@ public record OSMetadataCreateRequest(
 	}
 
 	/** 버전이 고른 OS 의 메이저와 맞는가. Rocky Linux 9 는 "9.6" 을 받고 "10.0" 을 거절한다. */
-	@AssertTrue(message = "OS 버전은 고른 OS 의 메이저 버전과 맞아야 합니다.")
+	@AssertTrue(message = "OS 버전은 버전 칸에 미리 채운 값으로 시작해야 합니다.")
 	public boolean isOsVersionAccepted() {
 		// 미지원 OS 나 빈 버전은 다른 검증이 먼저 말한다(오류를 겹쳐 내지 않는다).
 		if (osName == null || !osName.registrable() || osVersion == null || osVersion.isBlank()) {

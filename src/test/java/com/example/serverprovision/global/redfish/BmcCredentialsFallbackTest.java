@@ -52,6 +52,28 @@ class BmcCredentialsFallbackTest {
     }
 
     @Test
+    @DisplayName("보낼 자격 증명 후보가 없으면 아무것도 보내지 않는다. 그 예외는 요청이 적용되지 않았다고 알린다")
+    void noCandidate_sendsNothingAndIsNotApplied() {
+        BmcCredentialsFallback withoutCandidates = new BmcCredentialsFallback(new BmcCredentialsResolver("admin", ""), memory);
+        List<String> attempted = new ArrayList<>();
+
+        assertThatThrownBy(() -> withoutCandidates.attempt(new RedfishTarget("10.0.0.9", null), c -> {
+            attempted.add(c.source());
+            return "ok";
+        })).isInstanceOfSatisfying(RedfishRequestException.class, e -> {
+            assertThat(e.getError()).isEqualTo(RedfishError.AUTH_FAILED);
+            assertThat(e.notApplied()).isTrue();
+        });
+        assertThat(attempted).isEmpty();
+    }
+
+    @Test
+    @DisplayName("요청의 운명을 밝히지 않고 만든 예외는 알 수 없음이다. 거절로 닫는 쪽이 아니라 기다리는 쪽으로 틀린다")
+    void fateDefaultsToUnknown() {
+        assertThat(unauthorized().notApplied()).isFalse();
+    }
+
+    @Test
     @DisplayName("자격 무관 실패(연결 불가)는 기억을 남기지 않는다")
     void connectFailure_notRemembered() {
         assertThatThrownBy(() -> fallback.attempt(TARGET, c -> {

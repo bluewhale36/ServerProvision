@@ -173,7 +173,7 @@ public class BundleExtractionService {
 	}
 
 	/**
-	 * 단일 파일 업로드 (ASUS .cap 등). 원본 파일명 그대로 저장한다.
+	 * 단일 파일 업로드. 원본 파일명 그대로 저장한다.
 	 */
 	public void extractSingleFile(MultipartFile singleFile, Path targetDirectory) {
 		if (singleFile == null || singleFile.isEmpty()) {

@@ -66,4 +66,73 @@ class FirmwareImageTokenRegistryTest {
         assertThat(registry.resolve(bios)).isEmpty();
         assertThat(registry.resolve(bmc)).contains(Path.of("/opt/fw/bmc.ima_enc"));
     }
+
+    @Test
+    @DisplayName("BMC 가 이미지를 요청하면 당겨 갔다고 기억한다. 요청 전은 발급됨, 발급 전과 거둔 뒤는 토큰 없음이다")
+    void pullIsRemembered() {
+        assertThat(registry.pullStateOf(GUEST, FirmwareAxis.BIOS)).isEqualTo(ImagePullState.NO_TOKEN);
+
+        UUID token = registry.issue(GUEST, FirmwareAxis.BIOS, Path.of("/opt/fw/image.RBU"));
+        assertThat(registry.pullStateOf(GUEST, FirmwareAxis.BIOS)).isEqualTo(ImagePullState.ISSUED);
+        // 파일을 찾기만 한 것은 당겨 간 것이 아니다.
+        registry.resolve(token);
+        assertThat(registry.pullStateOf(GUEST, FirmwareAxis.BIOS)).isEqualTo(ImagePullState.ISSUED);
+
+        assertThat(registry.pull(token)).contains(Path.of("/opt/fw/image.RBU"));
+        assertThat(registry.pullStateOf(GUEST, FirmwareAxis.BIOS)).isEqualTo(ImagePullState.PULLED);
+        // 다른 펌웨어의 기억과 섞이지 않는다.
+        assertThat(registry.pullStateOf(GUEST, FirmwareAxis.BMC)).isEqualTo(ImagePullState.NO_TOKEN);
+
+        registry.revoke(GUEST, FirmwareAxis.BIOS);
+        assertThat(registry.pullStateOf(GUEST, FirmwareAxis.BIOS)).isEqualTo(ImagePullState.NO_TOKEN);
+        assertThat(registry.pull(token)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("다시 구우려고 토큰을 새로 내면 앞 토큰의 당겨 간 기억은 따라오지 않는다")
+    void reissueForgetsThePreviousPull() {
+        UUID first = registry.issue(GUEST, FirmwareAxis.BIOS, Path.of("/opt/fw/image.RBU"));
+        registry.pull(first);
+
+        registry.issue(GUEST, FirmwareAxis.BIOS, Path.of("/opt/fw/image.RBU"));
+
+        assertThat(registry.pullStateOf(GUEST, FirmwareAxis.BIOS)).isEqualTo(ImagePullState.ISSUED);
+        assertThat(registry.pull(first)).isEmpty();
+        assertThat(registry.pullStateOf(GUEST, FirmwareAxis.BIOS)).isEqualTo(ImagePullState.ISSUED);
+    }
+
+    @Test
+    @DisplayName("당겨 간 적이 없으면 확인과 함께 토큰을 거둔다. 그 뒤의 요청은 이미지를 받지 못한다")
+    void revokeIfNeverPulled_revokesAnUntouchedToken() {
+        UUID token = registry.issue(GUEST, FirmwareAxis.BIOS, Path.of("/opt/fw/image.RBU"));
+
+        assertThat(registry.revokeIfNeverPulled(GUEST, FirmwareAxis.BIOS)).isTrue();
+
+        assertThat(registry.pull(token)).isEmpty();
+        assertThat(registry.pullStateOf(GUEST, FirmwareAxis.BIOS)).isEqualTo(ImagePullState.NO_TOKEN);
+        // 두 번 묻는다고 참이 되지 않는다. 토큰이 없으면 증거가 없다.
+        assertThat(registry.revokeIfNeverPulled(GUEST, FirmwareAxis.BIOS)).isFalse();
+    }
+
+    @Test
+    @DisplayName("BMC 가 이미 당겨 갔으면 거두지 않고 거짓을 준다. 발급한 적이 없어도 거짓이다")
+    void revokeIfNeverPulled_keepsAPulledToken() {
+        assertThat(registry.revokeIfNeverPulled(GUEST, FirmwareAxis.BIOS)).isFalse();
+
+        UUID token = registry.issue(GUEST, FirmwareAxis.BIOS, Path.of("/opt/fw/image.RBU"));
+        registry.pull(token);
+
+        assertThat(registry.revokeIfNeverPulled(GUEST, FirmwareAxis.BIOS)).isFalse();
+        // 굽는 중일 수 있다. 전송이 끊겨 BMC 가 다시 당길 때도 받을 수 있어야 한다.
+        assertThat(registry.pull(token)).contains(Path.of("/opt/fw/image.RBU"));
+        assertThat(registry.pullStateOf(GUEST, FirmwareAxis.BIOS)).isEqualTo(ImagePullState.PULLED);
+    }
+
+    @Test
+    @DisplayName("당겨 간 적이 없다는 답은 토큰이 살아 있을 때만 참이다. 토큰의 기억이 없으면 증거로 쓰지 않는다")
+    void neverPulledNeedsALiveToken() {
+        assertThat(ImagePullState.ISSUED.neverPulled()).isTrue();
+        assertThat(ImagePullState.PULLED.neverPulled()).isFalse();
+        assertThat(ImagePullState.NO_TOKEN.neverPulled()).isFalse();
+    }
 }

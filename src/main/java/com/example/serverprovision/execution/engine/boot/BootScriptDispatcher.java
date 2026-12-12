@@ -36,7 +36,11 @@ public class BootScriptDispatcher {
             return BootDispatch.plain(IpxeScripts.decommissioned(reentryUrl));
         }
         if (progress.isFailed()) {                                        // 3행 — 실패 지점 = 커서(ES-2 D-5)
-            return BootDispatch.plain(IpxeScripts.failed(progress.getCurrentStep(), reentryUrl));
+            // OS 설치 뒤 단계(OS 설정)에서 실패했으면 OS 는 이미 깔려 있다. 대기 루프를 주면 네트워크 우선 부팅 서버가
+            // 설치된 OS 로 뜨지 못하므로 4행처럼 로컬 부팅으로 넘긴다. 실패 사실은 화면과 원장에 남아 있다.
+            boolean osInstalled = progress.currentPhase() != null && progress.currentPhase().isAfterOsInstall();
+            return BootDispatch.plain(osInstalled
+                    ? IpxeScripts.completedExit() : IpxeScripts.failed(progress.getCurrentStep(), reentryUrl));
         }
         if (progress.isCompleted()) {                                     // 4행 — E1-2 이분(로드맵 D3)
             // OS 미설치 베어메탈에 exit(로컬 부팅 폴스루)는 부팅 실패 루프다. 완주 커서는 "마지막

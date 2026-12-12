@@ -14,11 +14,11 @@
  *   {name, processList:[{type, ...}]}
  *   type: BASIC_UPDATE | BASIC_SETTING | OS_INSTALLATION | OS_SETTING
  *   OS 항목의 2단 판별자 osFamily: RHEL_BASED | DEBIAN_BASED | WINDOWS (E4-1-a-2)
- *   BASIC_UPDATE selector : boardModel {mode: AUTO|SPECIFIED, boardModelId}
+ *   BASIC_UPDATE selector : boardModel {mode: SPECIFIED, boardModelIds: [id...]} (1 개 이상, U10)
  *                           + bios/bmc {mode: LATEST|SPECIFIED, firmwareId}
- *                           (SSOT: 보드 AUTO ⇒ BIOS/BMC 는 LATEST 만 — UI 가 고정+disabled 로 1차 차단)
- *   BASIC_SETTING : biosSettingTemplateIds [id...] (1개 이상 — 서버 400 안전망과 동일 SSOT 의 UI 1차 차단 :
- *                   보드 SPECIFIED ⇒ 그 보드 템플릿 1개(라디오 의미론), AUTO ⇒ 보드당 1개)
+ *                           (SSOT: 보드가 하나일 때만 BIOS/BMC 지정 — UI 가 고정+disabled 로 1차 차단)
+ *   BASIC_SETTING : boardModel 은 펌웨어 업데이트 단계와 같다. biosSettingTemplateIds [id...] (U10 Q5 :
+ *                   고른 보드의 템플릿만, 보드마다 1 개 이상, 같은 보드 템플릿끼리 선언 펌웨어 겹침 불가)
  *   boolean 키 : isUTC / isGrow / isKDumpEnabled / isSudoer / isPasswordEncrypted / keepExistingPassword
  */
 (function () {
@@ -104,10 +104,12 @@
             return btn ? btn.dataset.stepName : type;
         }
 
-        /** 사용자가 고른 단계를 연다. 선행 단계가 닫혀 있으면 먼저 연다. 저장본 pre-fill 은 addStep 을 직접 불러 저장본을 바꾸지 않는다. */
+        /** 사용자가 고른 단계를 연다. 선행 단계의 선행까지 끝까지 따라가 앞 단계부터 연다(E4-1-b-7 D-12: OS 설정 → OS 설치 → RAID 구성).
+            저장본 pre-fill 은 addStep 을 직접 불러 저장본을 바꾸지 않는다. */
         function addStepWithRequired(type) {
             const required = requiredStepOf(type);
-            if (required) addStep(required);
+            if (required) addStepWithRequired(required);
+            if (type === requiredStepOf('BASIC_SETTING')) adoptBsBoardIntoFirmwareStep();
             addStep(type);
         }
 
@@ -180,18 +182,39 @@
 
         refreshEmptyNotice();
 
-        /* ─────────────────────────── BASIC_UPDATE : selector (자동 감지/최신 버전) ─────────────────────────── */
+        /* ─────────────────────────── BASIC_UPDATE : 메인보드 여럿 · 펌웨어 선택(U10) ─────────────────────────── */
 
-        // 센티널 option 값 = mode enum 상수명 (BoardModelSelectionMode.AUTO / FirmwareSelectionMode.LATEST).
-        const BOARD_AUTO = 'AUTO';
+        // 센티널 option 값 = mode enum 상수명 (FirmwareSelectionMode.LATEST).
         const FIRMWARE_LATEST = 'LATEST';
 
-        const buBoardModel = document.getElementById('buBoardModel');
+        const buBoardPanel = document.getElementById('buBoardPanel');
         const buBios = document.getElementById('buBios');
         const buBmc = document.getElementById('buBmc');
 
-        function isBoardAuto() {
-            return !buBoardModel || buBoardModel.value === BOARD_AUTO;
+        function boardChecks() {
+            return buBoardPanel ? Array.from(buBoardPanel.querySelectorAll('input[type="checkbox"]')) : [];
+        }
+
+        /** 펌웨어 업데이트 단계에서 고른 메인보드 id(문자열). */
+        function chosenBoardIds() {
+            return boardChecks().filter(chk => chk.checked).map(chk => chk.value);
+        }
+
+        /** 보드가 하나로 정해졌으면 그 id, 아니면 null. 그때만 버전을 지정할 수 있다(BasicUpdateRequest.isFirmwareSelectionCoherent). */
+        function singleBoardId() {
+            const ids = chosenBoardIds();
+            return ids.length === 1 ? ids[0] : null;
+        }
+
+        function boardNameOf(id) {
+            const chk = boardChecks().find(candidate => candidate.value === id);
+            return chk ? chk.dataset.boardName : id;
+        }
+
+        /** 보드를 하나도 고르지 않았으면 그 사실을 칸 아래에 보인다. 저장은 제출 전 검사가 막는다. */
+        function refreshBoardRequiredHint() {
+            const hint = document.getElementById('buBoardRequiredHint');
+            if (hint) hint.hidden = !stepOpen('BASIC_UPDATE') || chosenBoardIds().length > 0;
         }
 
         /**
@@ -220,7 +243,12 @@
             const wrap = select.closest('.n-btn-tooltip-wrap');
             if (wrap) wrap.setAttribute('data-tooltip-active', autoLocked ? 'true' : 'false');
             // SPECIFIED 보드에 등록 펌웨어 0개 — 저장은 막지 않는 인지용 경고(실행 시 해당 축 skip, 사용자 확정).
-            const emptyHint = document.getElementById(select === buBios ? 'buBiosEmptyHint' : 'buBmcEmptyHint');
+            // BIOS 쪽은 BIOS 설정 단계가 있으면 문장이 달라지므로 refreshBiosEmptyHint 가 맡는다.
+            if (select === buBios) {
+                refreshBiosEmptyHint();
+                return;
+            }
+            const emptyHint = document.getElementById('buBmcEmptyHint');
             if (emptyHint) {
                 const hasAny = !autoLocked && !!boardId
                     && !!select.querySelector('option[data-board-id="' + UiUtil.cssEscape(boardId) + '"]');
@@ -228,16 +256,75 @@
             }
         }
 
-        function onBoardModelChange() {
-            const auto = isBoardAuto();
-            const boardId = auto ? null : buBoardModel.value;
-            syncFirmwareSelect(buBios, auto, boardId);
-            syncFirmwareSelect(buBmc, auto, boardId);
+        function stepOpen(type) {
+            const card = cardOf(type);
+            return !!card && !card.hidden;
         }
 
-        if (buBoardModel) {
-            buBoardModel.addEventListener('change', onBoardModelChange);
-            onBoardModelChange(); // 초기 상태(기본 AUTO) 정렬
+        /**
+         * 지정한 보드에 승인된 BIOS 펌웨어가 없을 때의 안내. BIOS 설정 단계가 없으면 실행 때 BIOS 업데이트를 생략한다는 문장,
+         * 있으면 생략할 수 없어 개시가 막힌다는 문장을 보인다. 둘째 문장은 정의서 상세의 경고와 같은 것을 서버가 내려 준다.
+         */
+        function refreshBiosEmptyHint() {
+            const skipHint = document.getElementById('buBiosEmptyHint');
+            const blocksHint = document.getElementById('buBiosEmptyBlocksHint');
+            if (!skipHint || !blocksHint || !buBios) return;
+            const boardId = singleBoardId();
+            const empty = !!boardId
+                && !buBios.querySelector('option[data-board-id="' + UiUtil.cssEscape(boardId) + '"]');
+            const blocksStart = empty && stepOpen('BASIC_SETTING');
+            skipHint.hidden = !empty || blocksStart;
+            blocksHint.hidden = !blocksStart;
+        }
+
+        /**
+         * 그 메인보드에서 이 정의서가 구울 BIOS 펌웨어. '최신 버전' 이면 서버가 표시한 굽기 목표(data-flash-target),
+         * 지정이면 고른 펌웨어다. 쓸 펌웨어가 없으면 null.
+         */
+        function biosTargetOf(boardId) {
+            if (!buBios || !boardId) return null;
+            const specified = singleBoardId() === boardId && buBios.value !== FIRMWARE_LATEST;
+            const option = specified
+                ? selectedOption(buBios)
+                : buBios.querySelector('option[data-board-id="' + UiUtil.cssEscape(boardId) + '"][data-flash-target="true"]');
+            return option ? {id: option.value, version: option.textContent.trim()} : null;
+        }
+
+        // 저장된 지정 펌웨어의 id → 버전(수정 화면의 초기값이 싣는다). 선택지에서 사라진 지정의 이름을 안내에 싣는 데만 쓴다.
+        let savedFirmwareVersions = {bios: {}, bmc: {}};
+
+        /**
+         * 저장된 지정 펌웨어를 더 고를 수 없어 '최신 버전' 으로 바꿔 보였다는 안내(수정 화면).
+         * 정의서의 뜻이 말없이 바뀌지 않게 하려는 것이라, 사용자가 이 칸의 값을 직접 고를 때만 내린다
+         * (보드를 바꿔도 저장하면 최신 버전이 되는 사실은 그대로다).
+         */
+        function setStaleFirmwareHint(select, shown, version) {
+            const hint = document.getElementById(select === buBios ? 'buBiosStaleHint' : 'buBmcStaleHint');
+            if (!hint) return;
+            hint.hidden = !shown;
+            const name = hint.querySelector('[data-stale-version]');
+            if (name) {
+                name.textContent = version ? '(' + version + ')' : '';
+                name.hidden = !version;
+            }
+        }
+
+        function onBoardModelChange() {
+            const boardId = singleBoardId();
+            syncFirmwareSelect(buBios, boardId === null, boardId);
+            syncFirmwareSelect(buBmc, boardId === null, boardId);
+            refreshBoardRequiredHint();
+        }
+
+        [buBios, buBmc].forEach(select => {
+            if (select) select.addEventListener('change', () => setStaleFirmwareHint(select, false));
+        });
+        // 구울 BIOS 펌웨어가 바뀌면 고른 템플릿과의 관계를 다시 본다.
+        if (buBios) buBios.addEventListener('change', () => refreshBsFirmwareNotice());
+
+        if (buBoardPanel) {
+            buBoardPanel.addEventListener('change', onBoardModelChange);
+            onBoardModelChange(); // 초기 상태(보드 없음 ⇒ 최신 버전 잠금) 정렬
         }
 
         /* ─────────────────────────── OS_INSTALLATION ─────────────────────────── */
@@ -258,6 +345,16 @@
         const oiEnvPlaceholder = document.getElementById('oiEnvPlaceholder');
         const oiPkgPlaceholder = document.getElementById('oiPkgPlaceholder');
         const oiAllowSshBox = document.getElementById('oiAllowSshBox');
+        // E4-1-c-2 — Ubuntu OpenSSH: 서버를 설치하지 않으면 비밀번호 로그인 상자를 막고 곁 글자로 사유를 보인다(값은 그대로 둔다).
+        const oiInstallSsh = document.getElementById('oiInstallSshServer');
+        const oiAllowSshPassword = document.getElementById('oiAllowSshPassword');
+        const oiSshPasswordReason = document.getElementById('oiSshPasswordReason');
+        function syncSshPasswordLock() {
+            if (!oiInstallSsh || !oiAllowSshPassword) return;
+            oiAllowSshPassword.disabled = !oiInstallSsh.checked;
+            if (oiSshPasswordReason) oiSshPasswordReason.hidden = oiInstallSsh.checked;
+        }
+        if (oiInstallSsh) oiInstallSsh.addEventListener('change', syncSshPasswordLock);
         const oiRootKeepWrap = document.getElementById('oiRootKeepWrap');
         const oiRootKeep = document.getElementById('oiRootKeep');
         const oiRootPassword = document.getElementById('oiRootPassword');
@@ -1543,40 +1640,97 @@
                 pwInput.placeholder = keeping ? '기존 비밀번호 유지 중' : '비밀번호';
             }
 
-            if (hasExistingPassword) keepWrap.hidden = false;
+            if (hasExistingPassword) {
+                // 저장본의 값은 같은 이름의 사용자에게만 이어진다(서버 retainFrom). 이름을 바꾸면 유지 칸을 거두고 비밀번호 칸을 연다.
+                const usernameInput = row.querySelector('.uUsername');
+                const savedName = usernameInput.value.trim();
+                keepWrap.hidden = false;
+                usernameInput.addEventListener('input', () => {
+                    keepWrap.hidden = usernameInput.value.trim() !== savedName;
+                    syncKeep();
+                });
+            }
             keepChk.addEventListener('change', syncKeep);
             syncKeep();
             bindRowRemove(row);
             oiUserTbody.appendChild(row);
         }
 
-        const oiAddUser = document.getElementById('oiAddUser');
-        if (oiAddUser) oiAddUser.addEventListener('click', () => addUserRow());
-
-        /* ─────────────── OS 설치 ↔ OS 후처리 대상 OS 동기화 (사용자 확정) ─────────────── */
-
-        // 두 단계가 함께 있으면 같은 OS 여야 한다 — 값이 있는 쪽(설치 우선)이 다른 쪽을 같은 값으로 고정한다.
-        // backend 는 SettingSaveRequest @AssertTrue(osSelectionConsistent)가 direct POST 안전망.
-        // E4-1-b-2 — OS 후처리(OS_SETTING) 카드는 R11 이 화면에서 걷었다. 두 카드 동기화는 대상이 없어 비워 둔다
-        // (backend 의 SettingSaveRequest @AssertTrue(osSelectionConsistent) 는 direct POST 안전망으로 남는다).
-        function syncOsSelectionLock() {
+        /**
+         * [+ 사용자] 로 새로 넣는 줄의 기본값. Debian 계열은 첫 사용자가 설치 identity 가 되어 sudo 그룹에 들므로(렌더러는 칸을 끄면
+         * 그 권한을 뺀다) 표가 비어 있을 때의 첫 줄만 sudo 를 켠다. 저장본으로 채우는 줄(수정 · 복제)은 이 값을 쓰지 않는다.
+         */
+        function newUserDefaults() {
+            const firstDebianUser = installOsFamily() === 'DEBIAN_BASED' && oiUserTbody.children.length === 0;
+            return { isSudoer: firstDebianUser };
         }
 
-        /* ─────────────────────────── OS_SETTING ─────────────────────────── */
+        const oiAddUser = document.getElementById('oiAddUser');
+        if (oiAddUser && oiUserTbody) oiAddUser.addEventListener('click', () => addUserRow(newUserDefaults()));
 
-        const osOsSelect = document.getElementById('osOsSelect');
+        /* ─────────────────────────── OS_SETTING (E4-1-b-7) ─────────────────────────── */
+
+        // OS 는 OS 설치 카드의 값을 따른다. 쓸 수 있는 계열 · 문구 · 스크립트 상한은 카드의 data-* 가 서버 값으로 내려 준다
+        // (저장 가드 SettingSaveRequest.isOsSettingSupported · OsSettingScriptRequest 와 같은 SSOT). JS 는 계열 이름을 분기하지 않는다.
+        const osCard = cardOf('OS_SETTING');
         const osGuide = document.getElementById('osGuide');
         const osDetailFields = document.getElementById('osDetailFields');
         const osServicesTbody = document.querySelector('#osServicesTable tbody');
+        const osScriptTbody = document.getElementById('osScriptTbody');
+        const osScriptError = document.getElementById('osScriptError');
+        const osScriptFile = document.getElementById('osScriptFile');
+        const osAddScript = document.getElementById('osAddScript');
+        const osAddScriptWrap = document.getElementById('osAddScriptWrap');
+        const stepAddBlockedHint = document.getElementById('stepAddBlockedHint');
+        const osScripts = [];
 
-        function onSettingOsChange() {
-            const osId = osOsSelect ? osOsSelect.value : '';
-            if (osGuide) osGuide.hidden = !!osId;
-            if (osDetailFields) osDetailFields.hidden = !osId;
-            syncOsSelectionLock();
+        function osCardData(key) {
+            return osCard ? (osCard.dataset[key] || '') : '';
         }
 
-        if (osOsSelect) osOsSelect.addEventListener('change', onSettingOsChange);
+        /** OS 설치에서 고른 OS 의 계열이 카드 data-* 의 계열 목록(서버 OSFamily 판정)에 드는가. 고르지 않았으면 null. */
+        function installOsFamilyIn(key) {
+            const family = installOsFamily();
+            return family === '' ? null : osCardData(key).split(',').includes(family);
+        }
+
+        /** SELinux 칸은 그 모드를 정하는 계열만 보인다(E4-1-c-6, 서버 OSFamily.isSelinuxManaged). */
+        function selinuxManaged() {
+            return installOsFamilyIn('selinuxFamilies') === true;
+        }
+
+        function syncSelinuxField() {
+            const select = document.getElementById('osSelinuxMode');
+            if (select) select.closest('.n-form-group').hidden = !selinuxManaged();
+        }
+
+        /** OS 설치에서 고른 OS 의 계열이 OS 설정을 쓸 수 있는가. 고르지 않았으면 null. */
+        function osSettingSupported() {
+            return installOsFamilyIn('osSettingFamilies');
+        }
+
+        /** 카드 안내 · 입력 영역 · [+ OS 설정] 버튼을 OS 설치 선택에 맞춘다. 사유 문구는 서버 문장이다. */
+        function syncOsSelectionLock() {
+            if (!osCard) return;
+            const supported = osSettingSupported();
+            const guide = supported === null ? osCardData('osSettingNeedOs')
+                : supported ? '' : osCardData('osSettingUnsupported');
+            if (osGuide) {
+                osGuide.textContent = guide;
+                osGuide.hidden = !guide;
+            }
+            if (osDetailFields) osDetailFields.hidden = supported !== true;
+            syncSelinuxField();
+            const addBtn = addButtonOf('OS_SETTING');
+            const blocked = supported === false && osCard.hidden;
+            if (addBtn) addBtn.disabled = blocked || !osCard.hidden;
+            if (stepAddBlockedHint) {
+                stepAddBlockedHint.textContent = blocked ? osCardData('osSettingUnsupported') : '';
+                stepAddBlockedHint.hidden = !blocked;
+            }
+        }
+
+        if (oiOsSelect) oiOsSelect.addEventListener('change', syncOsSelectionLock);
 
         function addServiceRow(data) {
             const row = cloneTemplateRow('tplServiceRow');
@@ -1590,6 +1744,82 @@
 
         const osAddService = document.getElementById('osAddService');
         if (osAddService) osAddService.addEventListener('click', () => addServiceRow());
+
+        function scriptSizeLabel(content) {
+            const bytes = new TextEncoder().encode(content).length;
+            return bytes < 1024 ? bytes + ' B' : (Math.round(bytes / 102.4) / 10) + ' KB';
+        }
+
+        /** 스크립트 목록을 다시 그리고 상한이면 [스크립트 추가] 를 잠근다(사유는 tooltip). */
+        function renderScripts() {
+            if (!osScriptTbody) return;
+            osScriptTbody.replaceChildren();
+            osScripts.forEach((script, i) => {
+                const row = cloneTemplateRow('tplScriptRow');
+                row.querySelector('.scNo').textContent = String(i + 1);
+                row.querySelector('.scName').textContent = script.fileName;
+                row.querySelector('.scSize').textContent = scriptSizeLabel(script.content);
+                const up = row.querySelector('[data-script-up]');
+                const down = row.querySelector('[data-script-down]');
+                up.disabled = i === 0;
+                down.disabled = i === osScripts.length - 1;
+                up.addEventListener('click', () => moveScript(i, -1));
+                down.addEventListener('click', () => moveScript(i, 1));
+                row.querySelector('[data-script-remove]').addEventListener('click', () => {
+                    osScripts.splice(i, 1);
+                    renderScripts();
+                });
+                osScriptTbody.appendChild(row);
+            });
+            const full = osScripts.length >= Number(osCardData('scriptMaxCount') || 0);
+            if (osAddScript) osAddScript.disabled = full;
+            if (osAddScriptWrap) {
+                osAddScriptWrap.setAttribute('data-tooltip-active', full ? 'true' : 'false');
+                if (full) osAddScriptWrap.setAttribute('data-tooltip', osCardData('scriptLimit'));
+                else osAddScriptWrap.removeAttribute('data-tooltip');
+            }
+        }
+
+        function moveScript(index, delta) {
+            const target = index + delta;
+            if (target < 0 || target >= osScripts.length) return;
+            const [moved] = osScripts.splice(index, 1);
+            osScripts.splice(target, 0, moved);
+            renderScripts();
+        }
+
+        function showScriptError(message) {
+            if (!osScriptError) return;
+            osScriptError.textContent = message || '';
+            osScriptError.hidden = !message;
+        }
+
+        /** 업로드 즉시 거절하는 규칙은 서버 검증(OsSettingScriptRequest)과 같다: 크기 상한, NUL, 빈 내용. */
+        function scriptRejection(content) {
+            if (new TextEncoder().encode(content).length > Number(osCardData('scriptMaxBytes') || 0)) return osCardData('scriptTooBig');
+            if (content.indexOf('\u0000') >= 0) return osCardData('scriptNotText');
+            if (!content.trim()) return osCardData('scriptEmpty');
+            return null;
+        }
+
+        if (osAddScript && osScriptFile) {
+            osAddScript.addEventListener('click', () => osScriptFile.click());
+            osScriptFile.addEventListener('change', () => {
+                const file = osScriptFile.files && osScriptFile.files[0];
+                osScriptFile.value = '';
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = () => {
+                    const content = String(reader.result).split('\r\n').join('\n');
+                    const rejection = scriptRejection(content);
+                    showScriptError(rejection);
+                    if (rejection) return;
+                    osScripts.push({fileName: file.name, content: content});
+                    renderScripts();
+                };
+                reader.readAsText(file, 'UTF-8');
+            });
+        }
 
         /* ─────────────────────────── Deprecated 자원 선택 안내 ─────────────────────────── */
 
@@ -1720,36 +1950,56 @@
             });
         }
 
-        // 적용 대상 5 select — 환경/패키지그룹 선택지는 lifecycle 비대상이라 제외.
-        watchDeprecatedSelect(buBoardModel, '메인보드', function () {
-            onBoardModelChange(); // 복원된 보드 기준으로 펌웨어 select 재정렬
-            commitDeprecatedSelection(buBios);
-            commitDeprecatedSelection(buBmc);
-            refreshBsTemplateRules(); // 복원은 change 미발화 — 템플릿 규칙도 복원 보드 기준으로 재평가
-        });
+        /**
+         * 사용 중단 권고 메인보드를 체크할 때의 확인 창(U10 — 셀렉트가 체크 칸이 됐다). 사용자 조작의 change 에서만 뜬다.
+         * '그래도 적용' 외의 모든 종료는 체크를 되돌리고, 되돌림은 change 를 내지 않으므로 파생 정렬을 직접 부른다.
+         */
+        if (buBoardPanel) {
+            buBoardPanel.addEventListener('change', function (e) {
+                const chk = e.target;
+                if (!chk || chk.type !== 'checkbox' || !chk.checked || chk.dataset.deprecated !== 'true') return;
+                confirmDeprecatedUse('메인보드',
+                    {name: chk.dataset.boardName, deprecatedAt: chk.dataset.deprecatedAt, description: chk.dataset.description},
+                    function () {},
+                    function () {
+                        chk.checked = false;
+                        onBoardModelChange();
+                        commitDeprecatedSelection(buBios);
+                        commitDeprecatedSelection(buBmc);
+                        syncBsBoardLock();
+                    });
+            });
+        }
+
+        // 적용 대상 select — 환경/패키지그룹 선택지는 lifecycle 비대상이라 제외.
         watchDeprecatedSelect(buBios, 'BIOS 펌웨어', null);
         watchDeprecatedSelect(buBmc, 'BMC 펌웨어', null);
-        watchDeprecatedSelect(oiOsSelect, 'OS', onInstallOsChange);
+        // 사용 중단 OS 선택을 되돌리면 change 없이 값이 바뀌므로 OS 설정 잠금도 함께 다시 본다(E4-1-b-7).
+        watchDeprecatedSelect(oiOsSelect, 'OS', () => {
+            onInstallOsChange();
+            syncOsSelectionLock();
+        });
         watchDeprecatedSelect(rcRaidCard, 'RAID 카드', applyDiskGroupConstraints); // U4-1-1
-
-        watchDeprecatedSelect(osOsSelect, 'OS', onSettingOsChange);
 
         // 보드 변경 시 onBoardModelChange 가 BIOS/BMC 를 change 이벤트 없이 LATEST 로 리셋하므로
         // 두 select 의 뱃지·복원 기준값도 함께 정렬한다 (등록 순서상 onBoardModelChange 뒤에 실행됨).
-        if (buBoardModel) {
-            buBoardModel.addEventListener('change', function () {
+        if (buBoardPanel) {
+            buBoardPanel.addEventListener('change', function () {
                 commitDeprecatedSelection(buBios);
                 commitDeprecatedSelection(buBmc);
             });
         }
 
-        /* ─────────────────────────── BASIC_SETTING : 템플릿 선택 규칙 ─────────────────────────── */
+        /* ─────────────────────────── BASIC_SETTING : 템플릿 선택 규칙(U10 Q5) ─────────────────────────── */
 
-        // 서버 안전망(SettingSaveRequest @AssertTrue — SPECIFIED ⇒ 1개 등)과 동일 SSOT 의 UI 1차 차단 :
-        //   보드 SPECIFIED             ⇒ 그 보드 템플릿만 활성 + 1개(라디오 의미론 — change 핸들러가 교체)
-        //   보드 AUTO / 펌웨어 단계 없음 ⇒ 전체 활성하되 보드당 1개(체크된 보드의 나머지 항목 비활성)
+        // 서버 안전망(BasicSettingReferenceInspector)과 같은 규칙의 UI 1차 차단 :
+        //   고른 메인보드(펌웨어 업데이트 단계)의 템플릿만 고를 수 있다. 보드마다 1 개 이상 골라야 저장된다(제출 전 검사).
+        //   같은 보드의 템플릿끼리 선언 펌웨어(data-firmware-ids)가 겹치면 겹치는 쪽을 잠근다. 펌웨어 하나에 템플릿 하나다.
         const bsTemplatePanel = document.getElementById('bsTemplatePanel');
         const bsPrefillWarning = document.getElementById('bsPrefillWarning');
+
+        // 펌웨어 업데이트 단계 없이 저장됐던 옛 정의서의 BIOS 설정 보드 선택. 그 단계를 넣을 때 이어받는다(adoptBsBoardIntoFirmwareStep).
+        let savedBsBoardIds = [];
 
         function bsTemplateChecks() {
             return bsTemplatePanel
@@ -1757,90 +2007,146 @@
                 : [];
         }
 
-        /** BASIC_UPDATE 카드 활성 + 보드 SPECIFIED 일 때만 보드 id, 그 외(AUTO/카드 없음)는 null. */
-        const bsBoardModel = document.getElementById('bsBoardModel');
+        function firmwareIdsOf(chk) {
+            return (chk.dataset.firmwareIds || '').split(',').filter(id => id !== '');
+        }
 
-        /** 템플릿 규칙의 판정 기준 = BASIC_SETTING 자체 selector (2026-07-07 개정 — 공존 시 미러라 동치). */
-        function bsSpecifiedBoardId() {
-            if (!bsBoardModel || bsBoardModel.value === 'AUTO') return null;
-            return bsBoardModel.value;
+        /** 템플릿 규칙이 기준으로 삼는 보드. 펌웨어 업데이트 단계가 있으면 그 선택, 없으면(옛 정의서) 저장돼 있던 선택이다. */
+        function bsBoardIds() {
+            return stepOpen('BASIC_UPDATE') ? chosenBoardIds() : savedBsBoardIds.map(String);
         }
 
         /**
-         * 보드 selector 동기화(사용자 확정) — 펌웨어 업데이트 단계가 함께 있으면 BASIC_SETTING 의
-         * 보드 select 를 그 값으로 미러링해 고정한다(OS 설치↔후처리 syncOsSelectionLock 과 동일 패턴,
-         * 서버 @AssertTrue(boardSelectionConsistent) 가 direct POST 안전망).
+         * 펌웨어 업데이트 단계와 BIOS 설정의 보드를 맞춘다. BIOS 설정 카드는 따로 고를 칸이 없고 펌웨어 업데이트 단계의 선택을 따른다.
+         * 서버 @AssertTrue(boardSelectionConsistent) 가 direct POST 안전망이다.
          */
         function syncBsBoardLock() {
-            if (!bsBoardModel) return;
-            const buCard = cardOf('BASIC_UPDATE');
-            const bsCard = cardOf('BASIC_SETTING');
-            const both = buCard && !buCard.hidden && bsCard && !bsCard.hidden;
-            if (both) {
-                const mirrored = isBoardAuto() ? 'AUTO' : buBoardModel.value;
-                if (bsBoardModel.value !== mirrored) {
-                    bsBoardModel.value = mirrored;
-                    commitDeprecatedSelection(bsBoardModel); // 프로그램적 설정 — 뱃지·복원 기준 동기화
-                }
-                bsBoardModel.disabled = true;
-            } else {
-                bsBoardModel.disabled = false;
-            }
+            refreshBoardRequiredHint();
+            // 펌웨어 업데이트 단계 없이 저장됐던 옛 정의서의 수정 화면. 폼은 둘을 함께 넣고 제거를 잠그므로 새로 만들 때는 생기지 않는다.
+            const firmwareStepRequired = document.getElementById('bsFirmwareStepRequired');
+            if (firmwareStepRequired) firmwareStepRequired.hidden = !biosSettingLacksFirmwareStep();
+            refreshBiosEmptyHint();
             refreshBsTemplateRules();
         }
 
         /**
+         * 사용자가 펌웨어 업데이트 단계를 BIOS 설정보다 나중에 넣을 때(BIOS 설정만 저장돼 있던 옛 정의서의 수정 화면),
+         * BIOS 설정에 저장돼 있던 메인보드 선택을 새 단계가 이어받는다. 이어받지 않으면 새 단계가 보드 없이 시작해
+         * 저장해 둔 보드의 뜻이 말없이 사라진다. 체크만 옮기고 change 이벤트는 내지 않는다(사용 중단 확인 창을 다시 띄울 일이 아니다).
+         */
+        function adoptBsBoardIntoFirmwareStep() {
+            if (!stepOpen('BASIC_SETTING') || stepOpen(requiredStepOf('BASIC_SETTING'))) return;
+            if (savedBsBoardIds.length === 0 || chosenBoardIds().length > 0) return;
+            const saved = savedBsBoardIds.map(String);
+            boardChecks().forEach(chk => { if (saved.includes(chk.value)) chk.checked = true; });
+            onBoardModelChange();
+            [buBios, buBmc].forEach(commitDeprecatedSelection);
+        }
+
+        /** BIOS 설정이 요구하는 단계(서버 enum 이 내려 준 선행 단계)가 열려 있지 않은가. 저장 가드와 같은 조건이다. */
+        function biosSettingLacksFirmwareStep() {
+            const required = requiredStepOf('BASIC_SETTING');
+            return stepOpen('BASIC_SETTING') && !!required && !stepOpen(required);
+        }
+
+        /** 고른 보드 가운데 템플릿을 하나도 고르지 않은 보드(id). 제출 전 검사가 저장을 막는다. */
+        function boardsMissingTemplate() {
+            const checked = bsTemplateChecks().filter(chk => chk.checked);
+            return bsBoardIds().filter(boardId => !checked.some(chk => chk.dataset.boardModelId === boardId));
+        }
+
+        /**
+         * 메인보드마다 구울 BIOS 펌웨어를 선언한 템플릿이 있는지 알린다. 저장은 막지 않는다. 막는 것은 할당과 개시다.
+         * 굽기 목표(data-flash-target), 템플릿의 펌웨어 목록(data-firmware-ids), 문장의 틀은 서버가 내려 주고 여기서는 목록에 들어 있는지만 본다.
+         * 템플릿이 하나인 보드는 그 템플릿을, 여럿인 보드는 메인보드를 짚는다(BiosTemplateFirmwarePolicy.noneDeclaredReason 과 같다).
+         */
+        function refreshBsFirmwareNotice() {
+            const notice = document.getElementById('bsFirmwareNotice');
+            if (!notice) return;
+            const lines = [];
+            if (stepOpen('BASIC_SETTING') && stepOpen('BASIC_UPDATE')) {
+                const checked = bsTemplateChecks().filter(chk => chk.checked);
+                bsBoardIds().forEach(boardId => {
+                    const own = checked.filter(chk => chk.dataset.boardModelId === boardId);
+                    if (own.length === 0) return; // 템플릿이 빠진 보드는 제출 전 검사가 막는다
+                    const target = biosTargetOf(boardId);
+                    if (!target) {
+                        // 보드가 하나인 정의서의 '승인된 펌웨어 없음' 은 펌웨어 업데이트 카드의 안내가 말한다.
+                        if (singleBoardId() === null) {
+                            lines.push(notice.dataset.boardBiosNonePattern.split('{0}').join(boardNameOf(boardId)));
+                        }
+                        return;
+                    }
+                    if (own.some(chk => firmwareIdsOf(chk).includes(target.id))) return;
+                    lines.push(own.length === 1
+                        ? notice.dataset.notDeclaredPattern.split('{1}').join(target.version).split('{0}').join(own[0].dataset.templateName)
+                        : notice.dataset.noneDeclaredPattern.split('{1}').join(target.version).split('{0}').join(boardNameOf(boardId)));
+                });
+            }
+            notice.replaceChildren(...lines.map(text => {
+                const line = document.createElement('div');
+                line.textContent = text;
+                return line;
+            }));
+            notice.hidden = lines.length === 0;
+        }
+
+        /** 그 템플릿을 고를 수 없는 사유. 고를 수 있으면 null. 사유는 잠긴 칸의 title 로 보인다. */
+        function templateLockReason(chk, checked, boards) {
+            if (!boards.includes(chk.dataset.boardModelId)) {
+                return '고른 메인보드의 템플릿이 아닙니다.';
+            }
+            const ids = firmwareIdsOf(chk);
+            const clash = checked.find(other => other !== chk
+                && other.dataset.boardModelId === chk.dataset.boardModelId
+                && firmwareIdsOf(other).some(id => ids.includes(id)));
+            return clash ? "템플릿 '" + clash.dataset.templateName + "' 와 같은 BIOS 펌웨어를 기준이나 호환으로 두고 있습니다." : null;
+        }
+
+        /**
          * 선택 규칙 재평가 — 활성/비활성 정렬 + 규칙 위반이 된 기존 체크 자동 해제.
-         * 훅 : #buBoardModel change / 단계 추가·제거(addStep·removeStep) / 패널 change / pre-fill 말미.
-         * pre-fill 경로는 저장본이 이미 규칙(서버 검증 통과분)을 준수하므로 위반 해제가 발동하지 않는다.
+         * 훅 : 보드 체크 change / 단계 추가·제거(addStep·removeStep) / 패널 change / pre-fill 말미.
+         * 체크는 위에서부터 남긴다. 고른 보드 밖이 되거나 앞의 체크와 선언이 겹치게 된 체크는 푼다.
          */
         function refreshBsTemplateRules() {
             const checks = bsTemplateChecks();
-            if (checks.length === 0) return;
-            const specifiedBoardId = bsSpecifiedBoardId();
-            if (specifiedBoardId !== null) {
-                // SPECIFIED — 대상 보드 외 항목 비활성 + 위반 체크 해제 (1개 제한은 change 라디오 의미론이 담당)
-                checks.forEach(chk => {
-                    const match = chk.dataset.boardModelId === specifiedBoardId;
-                    if (!match && chk.checked) chk.checked = false;
-                    chk.disabled = !match;
-                });
-            } else {
-                // AUTO — 전체 활성하되 보드당 1개 : 체크된 보드의 나머지(미체크) 항목만 비활성
-                const checkedBoard = {};
-                checks.forEach(chk => {
-                    if (!chk.checked) return;
-                    if (checkedBoard[chk.dataset.boardModelId]) chk.checked = false; // 보드당 2개째 잔존 방어
-                    else checkedBoard[chk.dataset.boardModelId] = true;
-                });
-                checks.forEach(chk => {
-                    chk.disabled = !chk.checked && !!checkedBoard[chk.dataset.boardModelId];
-                });
+            if (checks.length === 0) {
+                refreshBsFirmwareNotice();
+                return;
             }
-            // 비활성 항목 시각 처리 — 숨김(.unavailable)이 아닌 흐림(기존 .n-muted 재사용): 사유 인지 목적
+            const boards = bsBoardIds();
+            // 보드를 아직 하나도 고르지 않았으면(새 폼, 옛 '자동 감지' 정의서의 수정 화면) 저장돼 있던 체크를 풀지 않는다.
+            // 보드를 고르면 그 보드 밖의 체크만 풀린다. 저장은 보드 0 개를 제출 전 검사가 막는다.
+            const holdChecks = boards.length === 0;
+            const kept = [];
             checks.forEach(chk => {
+                if (chk.checked && (holdChecks || templateLockReason(chk, kept, boards) === null)) kept.push(chk);
+                else chk.checked = false;
+            });
+            checks.forEach(chk => {
+                const reason = chk.checked ? null : templateLockReason(chk, kept, boards);
+                chk.disabled = reason !== null;
+                // 비활성 항목 시각 처리 — 숨김(.unavailable)이 아닌 흐림(기존 .n-muted 재사용): 사유 인지 목적
                 const label = chk.closest('label.n-checkbox');
                 if (label) label.classList.toggle('n-muted', chk.disabled);
+                // 사유는 감싸개가 플랫폼에 맞게 보인다(마우스 말풍선, 터치 아래 글자). 고를 수 있으면 끈다.
+                const wrap = chk.closest('.n-btn-tooltip-wrap');
+                if (wrap) {
+                    wrap.setAttribute('data-tooltip', reason || '');
+                    wrap.setAttribute('data-tooltip-active', reason ? 'true' : 'false');
+                }
             });
+            refreshBsFirmwareNotice(); // 체크가 정해진 뒤, 고른 템플릿과 구울 BIOS 펌웨어의 관계를 알린다
         }
 
         if (bsTemplatePanel) {
-            // 라디오 의미론 — SPECIFIED 상태에서 다른 항목 체크 시 기존 체크를 해제하고 교체
             bsTemplatePanel.addEventListener('change', function (e) {
                 const chk = e.target;
                 if (!chk || chk.type !== 'checkbox') return;
-                if (chk.checked && bsSpecifiedBoardId() !== null) {
-                    bsTemplateChecks().forEach(other => {
-                        if (other !== chk) other.checked = false;
-                    });
-                }
                 refreshBsTemplateRules();
             });
-            // 보드 selector 변경 재평가 — 기존 listener(펌웨어 정렬/deprecated 뱃지) 뒤에 등록해 최종 값 기준으로 실행
-            if (buBoardModel) buBoardModel.addEventListener('change', syncBsBoardLock);
-            // 단독(BASIC_SETTING 만)일 때의 자체 보드 선택 — 템플릿 필터 재평가. 공존 시엔 disabled 라 미발화.
-            if (bsBoardModel) bsBoardModel.addEventListener('change', refreshBsTemplateRules);
-            if (bsBoardModel) watchDeprecatedSelect(bsBoardModel, '메인보드', refreshBsTemplateRules);
+            // 보드 체크 변경 재평가 — 기존 listener(펌웨어 정렬/deprecated 뱃지) 뒤에 등록해 최종 값 기준으로 실행
+            if (buBoardPanel) buBoardPanel.addEventListener('change', syncBsBoardLock);
             refreshBsTemplateRules(); // 초기 정렬 (생성 폼 기본 상태)
         }
 
@@ -1891,23 +2197,17 @@
 
         const stepBuilders = {
             BASIC_UPDATE: function () {
-                const auto = isBoardAuto();
                 return {
                     type: 'BASIC_UPDATE',
-                    boardModel: auto
-                        ? {mode: 'AUTO', boardModelId: null}
-                        : {mode: 'SPECIFIED', boardModelId: intOrNull(buBoardModel.value)},
+                    boardModel: {mode: 'SPECIFIED', boardModelIds: chosenBoardIds().map(intOrNull)},
                     bios: buildFirmwareSelector(buBios),
                     bmc: buildFirmwareSelector(buBmc)
                 };
             },
             BASIC_SETTING: function () {
-                const bsAuto = !bsBoardModel || bsBoardModel.value === 'AUTO';
                 return {
                     type: 'BASIC_SETTING',
-                    boardModel: bsAuto
-                        ? {mode: 'AUTO'}
-                        : {mode: 'SPECIFIED', boardModelId: intOrNull(bsBoardModel.value)},
+                    boardModel: {mode: 'SPECIFIED', boardModelIds: bsBoardIds().map(intOrNull)},
                     biosSettingTemplateIds: bsTemplateChecks()
                         .filter(chk => chk.checked)
                         .map(chk => intOrNull(chk.value))
@@ -1954,22 +2254,25 @@
                 if (family === 'DEBIAN_BASED') {
                     // HF33 — Ubuntu 고유값(호스트명은 필수 · 형식 검증은 서버 @Valid)
                     payload.hostname = document.getElementById('oiHostname').value.trim();
-                    payload.packages = splitCsv(document.getElementById('oiPackages').value);
+                    payload.installSshServer = oiInstallSsh.checked;
+                    payload.allowSshPassword = oiAllowSshPassword.checked;
                 }
                 return payload;
             },
             OS_SETTING: function () {
-                const opt = selectedOption(osOsSelect);
+                // OS 는 OS 설치 카드의 값을 따른다(선행 단계 · E4-1-b-7). 같은 OS 검사(isOsSelectionConsistent)는 서버 안전망.
+                const opt = oiOsSelect && oiOsSelect.value ? selectedOption(oiOsSelect) : null;
                 return {
                     type: 'OS_SETTING',
-                    osFamily: opt && osOsSelect.value ? (opt.dataset.osFamily || null) : null,
-                    osMetadataId: intOrNull(osOsSelect.value),
-                    selinuxMode: document.getElementById('osSelinuxMode').value,
+                    osFamily: opt ? (opt.dataset.osFamily || null) : null,
+                    osMetadataId: intOrNull(oiOsSelect ? oiOsSelect.value : ''),
+                    selinuxMode: selinuxManaged() ? document.getElementById('osSelinuxMode').value : undefined,
                     services: Array.from(osServicesTbody.querySelectorAll('tr')).map(row => ({
                         name: row.querySelector('.svcName').value.trim(),
                         action: row.querySelector('.svcAction').value
                     })).filter(svc => svc.name.length > 0),
-                    additionalPackages: splitCsv(document.getElementById('osAdditionalPackages').value)
+                    additionalPackages: splitCsv(document.getElementById('osAdditionalPackages').value),
+                    scripts: osScripts.map(script => ({fileName: script.fileName, content: script.content}))
                 };
             }
         };
@@ -2081,6 +2384,22 @@
                 return false;
             }
             let ok = true;
+            // U10 — 펌웨어 업데이트는 메인보드를 하나 이상, BIOS 설정은 고른 보드마다 템플릿을 하나 이상(서버 검증과 같은 문장).
+            if (stepTypeByIndex.includes('BASIC_UPDATE') && chosenBoardIds().length === 0) {
+                const container = cardOf('BASIC_UPDATE').querySelector('[data-error-field="boardModel"]');
+                // 같은 문장이 안내와 오류로 두 번 서지 않게 안내를 숨기고 오류 한 줄로 보인다(OS 설정 안내와 같은 방식).
+                const hint = document.getElementById('buBoardRequiredHint');
+                if (hint) hint.hidden = true;
+                if (container) paintFieldError(container, hint ? hint.textContent.trim() : '');
+                ok = false;
+            }
+            const missingBoards = stepTypeByIndex.includes('BASIC_SETTING') ? boardsMissingTemplate() : [];
+            if (missingBoards.length) {
+                const container = cardOf('BASIC_SETTING').querySelector('[data-error-field="biosSettingTemplateIds"]');
+                if (container) paintFieldError(container,
+                    (bsTemplatePanel.dataset.missingPattern || '').split('{0}').join(missingBoards.map(boardNameOf).join(', ')));
+                ok = false;
+            }
             payload.processList.forEach((proc, i) => {
                 // OS · ISO 선택 누락은 줄(검색 선택기)의 오류 자리에 표시한다. 판별자는 고른 OS 의 계열이라 따로 보지 않는다.
                 if ((proc.type === 'OS_INSTALLATION' || proc.type === 'OS_SETTING')
@@ -2088,6 +2407,15 @@
                     const card = cardOf(stepTypeByIndex[i]);
                     const select = card ? card.querySelector('[data-error-field="osMetadataId"]') : null;
                     if (select) paintFieldError(select, 'OS 를 선택해야 합니다.');
+                    ok = false;
+                }
+                // E4-1-b-7 — OS 설정을 쓸 수 없는 계열이면 막는다. 같은 문장이 회색 안내와 오류로 두 번 서지 않도록 안내를 숨기고
+                // 오류 한 줄로 보인다(CP5 F-1). OS 설치 선택을 바꾸면 syncOsSelectionLock 이 안내를 다시 맞춘다.
+                if (proc.type === 'OS_SETTING' && proc.osMetadataId != null && osSettingSupported() === false) {
+                    if (osGuide) {
+                        osGuide.hidden = true;
+                        paintFieldError(osGuide, osCardData('osSettingUnsupported'));
+                    }
                     ok = false;
                 }
                 if (proc.type === 'OS_INSTALLATION' && proc.osMetadataId != null && proc.isoId == null) {
@@ -2119,6 +2447,18 @@
                     ok = false;
                 }
             });
+            // BIOS 설정은 펌웨어 업데이트와 함께만 저장된다(SettingSaveRequest.isBiosSettingWithFirmwareUpdate 의 1차 차단).
+            // 카드의 안내 줄(bsFirmwareStepRequired)이 이미 같은 문장을 보이므로 문장을 덧붙이지 않고 강조만 한다.
+            if (biosSettingLacksFirmwareStep()) {
+                const container = form.querySelector('[data-error-field="biosSettingWithFirmwareUpdate"]');
+                if (container) {
+                    container.hidden = false;
+                    container.classList.add('has-error');
+                    const card = container.closest('details[data-process-card]');
+                    if (card) card.open = true;
+                }
+                ok = false;
+            }
             if (stepTypeByIndex.includes('RAID_CONFIGURATION') && rcDiskGroupTbody) {
                 // 디스크 묶음(U4-1-1) — 진리표가 막지 못하는 두 상태만 사전 차단: pre-fill 로 카드가 소실된 채 RAID 묶음이 남은 경우 ·
                 // 개수 미달 / 미입력. 문구는 서버 @AssertTrue · DiskGroupRules 와 같다.
@@ -2313,32 +2653,28 @@
                 ? String(selector.firmwareId)
                 : FIRMWARE_LATEST;
             const current = selectedOption(select);
-            if (!current || current.disabled) select.value = FIRMWARE_LATEST; // 선택지에서 사라진 펌웨어 방어
+            // 선택지에서 사라진 펌웨어(삭제, 비활성, 승인 취소)는 '최신 버전' 으로 바꿔 보이고 그 사실을 칸 아래에 알린다
+            const gone = !current || current.disabled;
+            if (gone) select.value = FIRMWARE_LATEST;
+            const versions = (select === buBios ? savedFirmwareVersions.bios : savedFirmwareVersions.bmc) || {};
+            setStaleFirmwareHint(select, gone, gone ? versions[String(selector.firmwareId)] : null);
         }
 
         const stepPrefillers = {
             BASIC_UPDATE: function (proc) {
-                if (!buBoardModel) return;
-                const board = proc.boardModel || {};
-                buBoardModel.value = (board.mode === 'SPECIFIED' && board.boardModelId != null)
-                    ? String(board.boardModelId)
-                    : BOARD_AUTO;
-                if (!selectedOption(buBoardModel)) buBoardModel.value = BOARD_AUTO; // 선택지에서 사라진 보드 방어
+                // 옛 '자동 감지' 저장본은 보드가 없어 아무것도 체크하지 않는다. 그대로는 저장할 수 없다(U10 Q2). 선택지에서 사라진 보드는 건너뛴다.
+                const saved = ((proc.boardModel || {}).boardModelIds || []).map(String);
+                boardChecks().forEach(chk => { chk.checked = saved.includes(chk.value); });
                 onBoardModelChange();
                 prefillFirmwareSelector(buBios, proc.bios);
                 prefillFirmwareSelector(buBmc, proc.bmc);
                 // 기존 사용분의 deprecated 표시는 뱃지만 (modal 없음 — change 이벤트를 dispatch 하지 않는 이유)
-                commitDeprecatedSelection(buBoardModel);
                 commitDeprecatedSelection(buBios);
                 commitDeprecatedSelection(buBmc);
             },
             BASIC_SETTING: function (proc) {
-                if (bsBoardModel) {
-                    // 자체 보드 selector 복원(2026-07-07) — 구 형식(boardModel 없음)은 AUTO 로.
-                    bsBoardModel.value = proc.boardModel && proc.boardModel.boardModelId != null
-                        ? String(proc.boardModel.boardModelId) : 'AUTO';
-                    commitDeprecatedSelection(bsBoardModel);
-                }
+                // 저장돼 있던 보드 선택. 펌웨어 업데이트 단계가 없던 옛 정의서가 그 단계를 넣을 때 이어받는다.
+                savedBsBoardIds = (proc.boardModel || {}).boardModelIds || [];
                 const ids = Array.isArray(proc.biosSettingTemplateIds) ? proc.biosSettingTemplateIds : [];
                 let missing = false;
                 ids.forEach(id => {
@@ -2458,14 +2794,12 @@
                 }
                 if (proc.osFamily === 'DEBIAN_BASED') {
                     document.getElementById('oiHostname').value = proc.hostname || '';
-                    document.getElementById('oiPackages').value = (proc.packages || []).join(', ');
+                    oiInstallSsh.checked = proc.installSshServer !== false;
+                    oiAllowSshPassword.checked = proc.allowSshPassword !== false;
+                    syncSshPasswordLock();
                 }
             },
             OS_SETTING: function (proc) {
-                if (proc.osMetadataId != null && osOsSelect) {
-                    osOsSelect.value = String(proc.osMetadataId);
-                    onSettingOsChange();
-                }
                 if (proc.selinuxMode) document.getElementById('osSelinuxMode').value = proc.selinuxMode;
                 (proc.services || []).forEach(svc => addServiceRow({
                     name: svc && svc.name ? svc.name : '',
@@ -2473,7 +2807,10 @@
                 }));
                 document.getElementById('osAdditionalPackages').value =
                     (proc.additionalPackages || []).join(', ');
-                commitDeprecatedSelection(osOsSelect); // 기존 사용분 deprecated 뱃지 (modal 없음)
+                osScripts.splice(0, osScripts.length, ...(proc.scripts || [])
+                    .map(script => ({fileName: script.fileName || '', content: script.content || ''})));
+                renderScripts();
+                syncOsSelectionLock();
             }
         };
 
@@ -2490,6 +2827,7 @@
                 return;
             }
             if (data.name) document.getElementById('settingName').value = data.name;
+            if (data.firmwareVersions) savedFirmwareVersions = data.firmwareVersions;
             (Array.isArray(data.processList) ? data.processList : []).forEach(proc => {
                 const type = proc && proc.type;
                 if (!type || !cardOf(type)) return;

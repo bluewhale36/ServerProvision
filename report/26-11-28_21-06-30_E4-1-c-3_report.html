@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>E4-1-c-3 Report : autoinstall 생성기</title>
+<style>
+  :root {
+    --bg:#f6f8fa; --card:#fff; --text:#1f2328; --text-muted:#57606a;
+    --border:#d0d7de; --border-soft:#eaecef;
+    --blue:#0075de; --blue-bg:#e6f0ff; --orange:#dd5b00; --orange-bg:rgba(221,91,0,0.10);
+    --yellow:#C29343; --yellow-bg:#FAF3DD; --green:#1aae39; --green-bg:rgba(26,174,57,0.10);
+    --red:#bf2626; --red-bg:rgba(191,38,38,0.10); --purple:#6f4cdd; --purple-bg:rgba(111,76,221,0.10);
+    --code-kw:#cf222e; --code-str:#0a3069; --code-com:#6e7781; --code-ann:#8250df; --code-type:#953800; --code-key:#0550ae;
+    --header-top:#fff; --header-bottom:#fbfcfd;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  }
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif;
+    margin:0; background:var(--bg); color:var(--text); line-height:1.65; font-size:14px; }
+
+  /* 헤더 (top sticky) */
+  header.page-header { background:linear-gradient(180deg,var(--header-top) 0%,var(--header-bottom) 100%);
+    border-bottom:1px solid var(--border); padding:18px 24px; position:sticky; top:0; z-index:100; }
+  header h1 { margin:0 0 6px; font-size:20px; font-weight:700; letter-spacing:-0.2px; }
+  .meta { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--text-muted); }
+  .meta strong { color:var(--text); font-weight:600; }
+  .meta a { color:var(--blue); }
+  .v2-badge { background:var(--blue-bg); color:var(--blue); font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; }
+
+  /* 2단 레이아웃 + ToC */
+  .layout { display:grid; grid-template-columns:220px 1fr; gap:24px; max-width:1680px; margin:0 auto; padding:24px; }
+  main { min-width:0; }
+  nav.toc { position:sticky; top:108px; align-self:start; background:var(--card); border:1px solid var(--border); border-radius:8px; padding:14px 16px; font-size:12px; max-height:calc(100vh - 130px); overflow-y:auto; }
+  nav.toc strong { display:block; margin-bottom:6px; font-size:11px; text-transform:uppercase; color:var(--text-muted); letter-spacing:0.5px; }
+  nav.toc ol { list-style:none; padding:0; margin:0 0 12px; }
+  nav.toc li { padding:3px 0; }
+  nav.toc a { color:var(--text-muted); text-decoration:none; display:block; padding:3px 6px; border-radius:4px; }
+  nav.toc a:hover { background:var(--bg); color:var(--blue); }
+  nav.toc .toc-actions { display:flex; gap:6px; flex-wrap:wrap; }
+  nav.toc button { border:1px solid var(--border); background:var(--card); padding:4px 8px; font-size:11px; border-radius:4px; cursor:pointer; flex:1; }
+
+  /* 검색 */
+  .filter-box { width:100%; padding:9px 12px; font-size:13px; border:1px solid var(--border); border-radius:6px; margin-bottom:14px; background:var(--card); }
+  .filter-box:focus { outline:2px solid var(--blue); outline-offset:-1px; border-color:var(--blue); }
+
+  /* 접이식 섹션 */
+  details.section { background:var(--card); border:1px solid var(--border); border-radius:8px; margin-bottom:14px; overflow:hidden; }
+  details.section > summary { cursor:pointer; padding:14px 18px; font-size:15px; font-weight:600; list-style:none; user-select:none; display:flex; align-items:center; gap:10px; }
+  details.section > summary::-webkit-details-marker { display:none; }
+  details.section > summary::before { content:'›'; color:var(--text-muted); font-size:18px; transition:transform 0.15s; display:inline-block; width:14px; }
+  details.section[open] > summary::before { transform:rotate(90deg); color:var(--blue); }
+  details.section .body { padding:0 18px 18px; border-top:1px solid var(--border-soft); padding-top:14px; }
+
+  /* 타이포 / 표 / 코드 */
+  h4 { margin:16px 0 6px; font-size:13.5px; color:var(--blue); }
+  h4:first-child { margin-top:0; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; font-size:13px; }
+  .table-scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  th,td { border-bottom:1px solid var(--border-soft); padding:7px 9px; text-align:left; vertical-align:middle; word-break:keep-all; overflow-wrap:break-word; min-width:10em; }
+  th:first-child, td:first-child { min-width:7em; }
+  th { background:var(--bg); font-weight:600; font-size:12px; color:var(--text-muted); }
+  tr:last-child td { border-bottom:none; }
+  code { background:var(--bg); padding:1px 5px; border-radius:3px; font-size:0.92em; font-family:var(--mono); }
+  pre { background:var(--bg); padding:12px 14px; border-radius:6px; overflow-x:auto; font-size:12px; font-family:var(--mono); line-height:1.5; }
+  pre code { background:none; padding:0; }
+  ul,ol { padding-left:22px; } li { padding:2px 0; }
+
+  /* chip */
+  .chip { display:inline-block; white-space:nowrap; padding:1px 7px; border-radius:9px; font-size:11px; font-weight:600; letter-spacing:0.3px; }
+  .chip.cp5{background:var(--red-bg);color:var(--red);} .chip.cp6{background:var(--purple-bg);color:var(--purple);}
+  .chip.new,.chip.add{background:var(--green-bg);color:var(--green);} .chip.mod{background:var(--yellow-bg);color:var(--yellow);}
+  .chip.fact{background:var(--green-bg);color:var(--green);} .chip.guess{background:var(--yellow-bg);color:var(--yellow);}
+  .chip.move{background:var(--blue-bg);color:var(--blue);} .chip.keep{background:var(--bg);color:var(--text-muted);}
+
+  /* callout */
+  .callout { border-left:3px solid var(--blue); background:var(--blue-bg); padding:10px 14px; border-radius:0 6px 6px 0; margin:10px 0; font-size:13px; }
+  .callout.warn { border-color:var(--yellow); background:var(--yellow-bg); }
+  .callout.success { border-color:var(--green); background:var(--green-bg); }
+  .callout.danger { border-color:var(--red); background:var(--red-bg); }
+
+  /* check-list */
+  ul.check-list { list-style:none; padding:0; }
+  ul.check-list li { padding:4px 0; }
+  ul.check-list label { cursor:pointer; display:inline-flex; align-items:flex-start; gap:8px; }
+  ul.check-list input[type="checkbox"] { margin-top:4px; cursor:pointer; }
+  ul.check-list label.done span { color:var(--text-muted); text-decoration:line-through; }
+  .hidden { display:none !important; }
+
+  /* pkg-tree */
+  .pkg-tree { font-family:var(--mono); font-size:12px; line-height:1.7; background:var(--bg); border:1px solid var(--border-soft); border-radius:6px; padding:14px; white-space:pre; overflow-x:auto; }
+
+  /* 반응형 (명세 3장, 데스크톱 무변경) */
+  html { -webkit-text-size-adjust:100%; -moz-text-size-adjust:100%; text-size-adjust:100%; }
+  @media (max-width:1024px){
+    .layout { grid-template-columns:1fr; gap:16px; padding:16px; }
+    header.page-header { position:static; }
+    nav.toc { position:static; max-height:none; top:auto; }
+    code { overflow-wrap:break-word; }
+  }
+  @media (max-width:600px){
+    body { font-size:13.5px; line-height:1.6; }
+    header.page-header { padding:14px 16px; }
+    header h1 { font-size:17px; line-height:1.35; }
+    .meta { gap:6px 12px; font-size:11px; }
+    .layout { padding:12px; gap:12px; }
+    details.section > summary { padding:12px 14px; font-size:14px; }
+    pre { font-size:11.5px; }
+    table { display:block; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    th, td { padding:9px 13px; }
+    th:first-child, td:first-child { white-space:nowrap; }
+    th:not(:first-child), td:not(:first-child) { min-width:15em; }
+    table code { font-size:11px; padding:1px 4px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="page-header">
+  <h1>E4-1-c-3 : autoinstall 생성기 <span class="v2-badge">CP6 보고</span></h1>
+  <div class="meta">
+    <span><strong>단계</strong> E4-1-c-3 : autoinstall 생성기</span>
+    <span><strong>Notion</strong> <a href="https://app.notion.com/p/420ef0e868f981fda080f461a69fa371">단계 페이지</a></span>
+    <span><strong>plan</strong> <code>plan/26-11-28_20-47-46_E4-1-c-3_plan.html</code></span>
+    <span><strong>브랜치</strong> <code>feat/E4-1-c_ubuntu-install</code> (커밋 전, 캠페인 PR #138)</span>
+    <span><strong>상태</strong> CP6 제출(무중단 지시로 승인 생략)</span>
+    <span><strong>작성</strong> 2026-11-28 21:06 KST</span>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc">
+    <strong>목차</strong>
+    <ol id="toc-list">
+      <li><a href="#s1">§1 요약</a></li>
+      <li><a href="#s2">§2 진단</a></li>
+      <li><a href="#s3">§3 구현</a></li>
+      <li><a href="#s4">§4 테스트 · 강제 장치</a></li>
+      <li><a href="#s5">§5 CP5 검증 계획</a></li>
+      <li><a href="#s6">§6 CP5 수행 기록</a></li>
+      <li><a href="#s7">§7 미수행 항목과 사유</a></li>
+      <li><a href="#s8">§8 발견한 것</a></li>
+      <li><a href="#s9">§9 Critical Files</a></li>
+      <li><a href="#s10">§10 남은 일</a></li>
+    </ol>
+    <div class="toc-actions">
+      <button id="btn-expand">전부 펴기</button>
+      <button id="btn-collapse">전부 접기</button>
+    </div>
+  </nav>
+
+  <main>
+    <input type="text" class="filter-box" placeholder="섹션 / 단어 검색 …" id="filter">
+
+    <!-- §1 요약 -->
+    <details class="section" id="s1" open>
+      <summary>§1. 요약</summary>
+      <div class="body">
+        <div class="callout">정의서의 Ubuntu 설치 단계로 cloud-init NoCloud 의 user-data · meta-data 를 만드는 생성기를 RHEL kickstart 생성기와 같은 세 겹(해석 · 재료 · 순수 렌더러)으로 붙였다. 두 계열이 함께 쓸 재료 7 개를 <code>osinstall</code> 로 옮겼고 RHEL kickstart 출력은 바이트 그대로다. CP5 9 항목 모두 통과.</div>
+        <div class="table-scroll"><table>
+          <thead><tr><th>항목</th><th>결과</th></tr></thead>
+          <tbody>
+            <tr><td>새 타입</td><td><code>UbuntuAutoinstallRenderer</code> · <code>UbuntuInstallTarget</code> · <code>AutoinstallRuntime</code> · <code>AutoinstallDocument</code> · <code>UbuntuInstallationResolutionProvider</code>(SPI, Service Provider Interface: 도메인이 구현해 끼우는 확장점) · <code>UbuntuInstallationResolutionProviderImpl</code> · <code>LinuxInstallMaterials</code> · <code>UbuntuInstallProperties</code> · <code>UbuntuInstallConfig</code></td></tr>
+            <tr><td>옮긴 타입</td><td>7 개(<code>InstallUser</code> · <code>InstallPartition</code> · <code>InstallDisk</code> · <code>InstallToken</code> · <code>InstallResolution&lt;T&gt;</code> · <code>InstallBlockReason</code> · <code>InstallMedia</code>)</td></tr>
+            <tr><td>설정 키</td><td><code>provision.ubuntu-install.mirror-url</code>(env <code>UBUNTU_INSTALL_MIRROR_URL</code>, 기본 archive.ubuntu.com)</td></tr>
+            <tr><td>DB 변경</td><td>없음</td></tr>
+            <tr><td>테스트</td><td>전체 4,195 통과 · 실패 0 · 건너뜀 8(하네스 전용 표본 훅 1 포함), CH11 규약 검사 포함</td></tr>
+            <tr><td>CP5</td><td>하네스 9 항목, 통과 9</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- §2 진단 -->
+    <details class="section" id="s2">
+      <summary>§2. 진단</summary>
+      <div class="body">
+        <p>착수 시점에 확인한 사실은 넷이다. 이 넷이 "새로 짜지 않고 RHEL 생성기의 모양을 따르되, 공용 재료는 중립 패키지로 옮긴다" 는 구현 방향을 정했다.</p>
+        <ol>
+          <li><b>RHEL 생성기가 이미 세 겹이었다.</b> <code>RhelInstallationResolutionProviderImpl</code> 이 정의서를 해석하고, <code>RhelInstallTarget</code> · <code>KickstartRuntime</code> 이 재료를 담고, <code>KickstartRenderer</code> 가 순수 함수로 문서를 그린다. 출력은 골든 파일 3 개가 고정한다.</li>
+          <li><b>두 계열이 같은 재료를 쓰는데 그 재료가 RHEL 이름으로 RHEL 패키지에 있었다.</b> SHA-512 crypt 사용자, MiB 단위 파티션, OS 영역 by-id 디스크, 셸 값 검사, 해석 결과 · 막힘 사유 · 매체가 그렇다. Ubuntu 생성기가 이것을 RHEL 패키지에서 가져다 쓰면 패키지 의존 방향이 어긋난다.</li>
+          <li><b>YAML 라이브러리는 이미 클래스패스에 있었다.</b> SnakeYAML 2.5 가 Spring Boot 를 따라 들어와 있었고, 직접 선언만 없었다.</li>
+          <li><b>파티션 규칙이 UEFI 부트로더 자리를 정한다.</b> <code>LinuxPartitionRules</code> 가 <code>/boot/efi</code> 를 필수로 두므로, storage 에서 boot 플래그와 <code>grub_device</code> 를 받을 파티션은 ESP 하나로 정해진다.</li>
+        </ol>
+      </div>
+    </details>
+
+    <!-- §3 구현 -->
+    <details class="section" id="s3">
+      <summary>§3. 구현</summary>
+      <div class="body">
+        <h4>3-1 구조</h4>
+        <div class="pkg-tree">execution/engine/osinstall/              InstallUser · InstallPartition · InstallDisk · InstallToken · InstallResolution&lt;T&gt; · InstallBlockReason · InstallMedia (rhel 에서 옮김)
+execution/engine/ubuntu/                 UbuntuInstallTarget · UbuntuInstallationResolutionProvider
+execution/engine/ubuntu/autoinstall/     UbuntuAutoinstallRenderer · AutoinstallRuntime · AutoinstallDocument
+execution/engine/ubuntu/config/          UbuntuInstallProperties · UbuntuInstallConfig
+provisioning/assignment/service/         UbuntuInstallationResolutionProviderImpl · LinuxInstallMaterials (RHEL 구현도 사용)
+provisioning/setting/enums/FileSystem    curtinFsType()</div>
+        <p>두 계열이 함께 쓰는 재료 조립은 <code>LinuxInstallMaterials</code> 로 모았고 RHEL 해석 구현도 이것을 쓴다.</p>
+        <p>렌더 결과의 요지는 골든 파일이 보인다. 설치 프로그램 갱신을 끄고, geoip 를 끄고, storage 의 디스크 경로는 자리표시자로 두고, early-commands 한 줄이 설치 시점에 by-id 를 풀어 자리표시자를 실제 장치로 바꾸며, 추가 사용자는 late-commands 의 useradd · usermod 로 만든다.</p>
+<pre>4:  refresh-installer:
+5:    update: false
+11:  apt:
+12:    geoip: false
+31:      path: __SPV_OS_DISK__
+98:  - sh -c 'd=$(readlink -f /dev/disk/by-id/wwn-0x5000c500a1b2c3d4) &amp;&amp; [ -b "$d" ] &amp;&amp; sed -i "s#__SPV_OS_DISK__#$d#" /autoinstall.yaml'
+100:  - curtin in-target -- useradd -m -s /bin/bash dev
+101:  - curtin in-target -- usermod -p '$6$exDevSalt$exampleDevCryptNotComputed' dev</pre>
+        <p>증거 : <code>src/test/resources/autoinstall/ubuntu-golden.yaml</code> (앞 숫자는 줄 번호)</p>
+
+        <h4>3-2 plan 과 달라진 점</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>항목</th><th>바뀐 것</th><th>사유</th></tr></thead>
+          <tbody>
+            <tr><td>값 검사 예외</td><td>plan 초안 <code>IllegalArgumentException</code> → 실제 <code>IllegalStateException</code></td><td><code>InstallToken.check</code> 의 기존 동작을 따랐다. plan 을 고쳐 다시 냈다</td></tr>
+            <tr><td>비밀번호 없는 추가 사용자</td><td>plan 데모 초안의 <code>usermod -p '!'</code> → usermod 없이 useradd 의 잠금 그대로</td><td>plan 데모를 구현에 맞췄다</td></tr>
+            <tr><td>첫 사용자 sudo 제거</td><td><code>deluser &lt;이름&gt; sudo</code> → <code>sh -c 'deluser &lt;이름&gt; sudo || true'</code></td><td>CP5 O-1 을 받아 실패해도 설치를 세우지 않게 했다. T3 ⑥ 으로 실기 확인</td></tr>
+            <tr><td>하네스 검사 도구</td><td>PyYAML 대신 ruby(Psych) → JSON. early-commands 는 macOS 대신 <code>mariadb:11.4</code> 컨테이너(GNU sed, <code>mknod</code> 가짜 블록 장치)</td><td>호스트에 PyYAML · GNU sed 가 없었다</td></tr>
+            <tr><td>T3 체크리스트</td><td>c-1 이 넘긴 세 항목(casper <code>.iso</code> · iPXE <code>;</code> · RAM)을 함께 적었다</td><td>c-1 report 가 T3 로 넘겼으나 체크리스트에 적혀 있지 않았다</td></tr>
+          </tbody>
+        </table></div>
+        <p>첫 사용자 sudo 제거를 고친 이유는 이렇다. 설치 프로그램 판에 따라 identity 사용자를 설치 중이 아니라 첫 부팅 때 만들면, late-commands 시점에 그 사용자가 없어 <code>deluser</code> 가 0 이 아닌 코드로 끝나고 설치가 멈출 수 있다. 실패를 삼키면 그 경우에도 설치는 이어지고, 결과 계정의 sudo 소속은 실기에서 따로 본다.</p>
+      </div>
+    </details>
+
+    <!-- §4 테스트 · 강제 장치 -->
+    <details class="section" id="s4">
+      <summary>§4. 테스트 · 강제 장치</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>테스트</th><th>수</th><th>다루는 것</th></tr></thead>
+          <tbody>
+            <tr><td><code>UbuntuAutoinstallRendererTest</code></td><td>8</td><td>골든 · 고정 키 · 기본 · identity 잠금과 sudo 아님 · 파티션 규칙 · 디스크 자리표시자 · 값 검사 · 사용자 없음</td></tr>
+            <tr><td><code>UbuntuInstallationResolutionProviderImplTest</code></td><td>4</td><td>Ready · OpenSSH 끔 · 막힘 셋 · 창 밖</td></tr>
+            <tr><td><code>KickstartRendererTest</code></td><td>15</td><td>공용화 회귀(골든 rocky8 · 9 · 10 포함)</td></tr>
+            <tr><td><code>RhelInstallationResolutionProviderImplTest</code></td><td>10</td><td>공용화 회귀</td></tr>
+            <tr><td>CH11 규약 검사</td><td>green</td><td><code>ArchitectureConventionTest</code> · <code>CodingConventionTest</code></td></tr>
+          </tbody>
+        </table></div>
+        <p>전체 테스트는 4,195 개 통과, 실패 0 이다. RHEL 쪽 두 테스트는 재료를 <code>osinstall</code> 로 옮긴 뒤에도 kickstart 출력과 해석 결과가 그대로인지를 지킨다. 골든 파일 3 개가 한 글자도 바뀌지 않았으므로 RHEL kickstart 출력은 바이트 그대로다.</p>
+      </div>
+    </details>
+
+    <!-- §5 CP5 검증 계획 -->
+    <details class="section" id="s5" open>
+      <summary>§5. CP5 검증 계획 (항목 식별자)</summary>
+      <div class="body">
+        <p>화면이 없는 E 단계라 브라우저 대신 하네스(<code>scripts/autoinstall-fixture/render-samples.sh</code>)와 검증자 보조 검사 2 건으로 검증했다. 식별자는 설계 브리프 11 절에서 정했고, §6 의 수행 기록이 같은 식별자로 1:1 대응한다.</p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>ID</th><th>항목</th><th>기대</th></tr></thead>
+          <tbody>
+            <tr><td>A1</td><td>기본 렌더</td><td>렌더 성공, 렌더러 테스트 전부 통과, meta-data 한 줄</td></tr>
+            <tr><td>A2</td><td>고정 키</td><td>5 표본 모두 version 1 · refresh-installer update false · geoip false · updates security</td></tr>
+            <tr><td>A3</td><td>사용자 변형</td><td>p2 두 사용자 useradd + usermod, p3 deluser ops sudo, p4 identity <code>!</code> + dev useradd 만</td></tr>
+            <tr><td>A4</td><td>storage 참조</td><td>13 동작, 참조 끊김 0, grow 맨 뒤 size -1, ESP 만 boot 플래그</td></tr>
+            <tr><td>A5</td><td>early-commands 장치 있음</td><td>rc 0, 자리표시자가 <code>/tmp/fakeblk</code> 로</td></tr>
+            <tr><td>B1</td><td>장치 없음</td><td>rc ≠ 0, 파일 그대로</td></tr>
+            <tr><td>B2</td><td>위험 값 거절</td><td><code>IllegalStateException</code> 으로 거절</td></tr>
+            <tr><td>B3</td><td>kickstart 골든 회귀</td><td>골든 rocky8 · 9 · 10 포함 전부 통과</td></tr>
+            <tr><td>C1</td><td>평문 비밀번호 없음</td><td>표본에서 <code>Plain</code> 0 건</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- §6 CP5 수행 기록 -->
+    <details class="section" id="s6" open>
+      <summary>§6. CP5 수행 기록</summary>
+      <div class="body">
+        <p>2026-11-28 21:00 ~ 21:04 KST 에 cp5-verifier 가 커밋 전 작업 트리(c-2 + c-3)를 대상으로 수행했다. 9 항목, 통과 9, 실패 0, 미수행 0 이다. 검증자는 시작과 끝에 <code>git status</code> · <code>git diff</code> 해시를 구해 저장소 추적 파일을 바꾸지 않았음을 확인했다.</p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>ID</th><th>조작</th><th>실제</th><th>판정</th></tr></thead>
+          <tbody>
+            <tr><td>A1</td><td>하네스 실행, p1 표본 · 골든 모양 비교, 렌더러 테스트 XML</td><td>표본 10 파일 생성. 렌더러 테스트 8/8(골든 일치 포함). meta-data 5 개 모두 1 줄. p1 과 골든은 입력 차이(allow-pw, 추가 사용자, adjtime)만 다르다</td><td>통과</td></tr>
+            <tr><td>A2</td><td><code>checks.txt</code> 고정 키 줄</td><td>5/5 고정 키 통과(shutdown reboot 포함)</td><td>통과</td></tr>
+            <tr><td>A3</td><td>p2 · p3 · p4 late-commands</td><td>기대와 같음. p4 identity 는 <code>password: '!'</code> 로 덤프되고 문자열 <code>!</code> 로 읽힘</td><td>통과</td></tr>
+            <tr><td>A4</td><td>storage 참조 검사 + 보조 검사</td><td>5/5: 13 동작, 참조 끊김 0, disk 뒤 (partition, format, mount) x4, 크기 [1073741824, 1073741824, 4294967296, -1], boot · grub_device · fat32 모두 part-1 하나</td><td>통과</td></tr>
+            <tr><td>A5</td><td>early-commands 컨테이너 실행(장치 있음)</td><td>하네스 rc=0 <code>path: /tmp/fakeblk</code>. 원문 그대로(경로 치환 없이) 실행해도 rc=0 같은 결과</td><td>통과</td></tr>
+            <tr><td>B1</td><td>early-commands 컨테이너 실행(장치 없음)</td><td>하네스 rc=1, <code>path: __SPV_OS_DISK__</code>. by-id 가 일반 파일을 가리키는 경우도 rc=1, 파일 그대로</td><td>통과</td></tr>
+            <tr><td>B2</td><td>렌더러 테스트 <code>unsafeValues_rejected</code> 결과</td><td>XML 에 실패 없음. 호스트명 <code>node 01</code>, 둘째 사용자 <code>d'ev</code> 각각 <code>IllegalStateException</code></td><td>통과</td></tr>
+            <tr><td>B3</td><td><code>KickstartRendererTest</code> XML</td><td>15/15, 실패 0. 골든 rocky8 · 9 · 10 통과</td><td>통과</td></tr>
+            <tr><td>C1</td><td>5 표본에서 <code>Plain</code> 검색, 비밀번호 꼴 검사</td><td><code>Plain</code> 0 건. 비밀번호 값은 <code>$6$…</code> 또는 <code>!</code> 뿐. 표본이 처음부터 crypt 라 이 검사만으로는 근거가 약하다(O-2). 평문이 crypt 로 바뀌는 것은 <code>UbuntuInstallationResolutionProviderImplTest</code>(평문 <code>Plain!23</code> → <code>$6$</code>)가 보인다</td><td>통과</td></tr>
+          </tbody>
+        </table></div>
+
+        <h4>A1 기본 렌더</h4>
+        <p>하네스(<code>bash scripts/autoinstall-fixture/render-samples.sh sbx-u9/cp5-c3</code>, exit 0)가 표본 5 벌의 user-data · meta-data 10 파일을 만들었다. 렌더러 테스트의 골든 비교가 통과했고, meta-data 는 한 줄이다.</p>
+<pre>&lt;testsuite name="com.example.serverprovision.execution.engine.ubuntu.autoinstall.UbuntuAutoinstallRendererTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-11-28T12:00:54.516Z" hostname="MacBook.local" time="0.043"&gt;
+  &lt;testcase name="골든 파일과 한 글자도 다르지 않고, 같은 입력이면 같은 출력이다" classname="com.example.serverprovision.execution.engine.ubuntu.autoinstall.UbuntuAutoinstallRendererTest" time="0.003"/&gt;
+instance-id: spv-00000000-0000-0000-0000-000000000042</pre>
+        <p>증거 : <code>TEST-com.example.serverprovision.execution.engine.ubuntu.autoinstall.UbuntuAutoinstallRendererTest.xml</code> · <code>samples/p1-basic.meta-data</code> · <code>TEST-com.example.serverprovision.execution.engine.ubuntu.autoinstall.AutoinstallSampleDumpTest.xml</code></p>
+
+        <h4>A2 고정 키</h4>
+        <pre>[통과] p1-basic.user-data 고정 키
+[통과] p2-three-users.user-data 고정 키
+[통과] p3-identity-not-sudo.user-data 고정 키
+[통과] p4-no-password.user-data 고정 키
+[통과] p5-local-rtc-no-ssh.user-data 고정 키</pre>
+        <p>증거 : <code>checks.txt</code></p>
+
+        <h4>A3 사용자 변형</h4>
+        <p>p2 는 두 추가 사용자를 useradd + usermod 로, p3 는 sudo 가 아닌 첫 사용자를 sudo 그룹에서 빼고, p4 는 비밀번호 없는 첫 사용자를 <code>!</code> 로 잠그고 추가 사용자를 useradd 만으로 만든다. 아래 p3 줄은 O-1 수정 전 렌더다. 수정 뒤 렌더러는 3-2 의 <code>sh -c 'deluser &lt;이름&gt; sudo || true'</code> 꼴을 낸다.</p>
+<pre>    late-commands: ['curtin in-target -- useradd -m -s /bin/bash -G sudo dev', "curtin in-target -- usermod -p '$6$exDevSalt$exampleDevCryptNotComputed' dev", 'curtin in-target -- useradd -m -s /bin/bash qa', "curtin in-target -- usermod -p '$6$exDevSalt$exampleDevCryptNotComputed' qa"]
+    late-commands: ['curtin in-target -- deluser ops sudo']
+    late-commands: ['curtin in-target -- useradd -m -s /bin/bash dev']
+21:    password: '!'</pre>
+        <p>증거 : <code>checks.txt</code>(앞 세 줄) · <code>samples/p4-no-password.user-data</code> 21 줄 · <code>extra-checks.txt</code></p>
+
+        <h4>A4 storage 참조</h4>
+        <p>참조가 모두 앞서 정의된 id 를 가리키고, grow 는 맨 뒤 size -1, boot 플래그는 ESP 하나다.</p>
+<pre>[통과] p1-basic.user-data storage 참조 끊김 0 : 13 동작
+[통과] p1-basic.user-data: 동작 13, 순서 disk→(partition→format→mount)x4, 파티션 크기 [1073741824, 1073741824, 4294967296, -1], boot=['part-1'] grub=['part-1'] esp=['part-1'], swap={'size': 0}, identity.password='$6$exOpsSalt$exampleOpsCryptNotComputed'(str), usermod -p=[]</pre>
+        <p>증거 : <code>checks.txt</code>(첫 줄) · <code>extra-checks.txt</code>(둘째 줄)</p>
+
+        <h4>A5 early-commands 장치 있음</h4>
+        <p>하네스는 경로를 <code>/tmp</code> 아래로 바꿔 돌렸고, 검증자는 원문을 경로 치환 없이 컨테이너에서 다시 돌려 같은 결과를 얻었다.</p>
+<pre>[통과] A5 장치 있음 : rc=0, 결과=path: /tmp/fakeblk
+== exists
+rc=0
+path: /tmp/fakeblk</pre>
+        <p>증거 : <code>checks.txt</code>(첫 줄) · <code>verbatim-early-commands.txt</code>(나머지)</p>
+
+        <h4>B1 장치 없음</h4>
+        <p>by-id 가 블록 장치가 아니면 0 이 아닌 코드로 끝나고 파일은 바뀌지 않는다.</p>
+<pre>[통과] B1 장치 없음 : rc=1, 결과=path: __SPV_OS_DISK__
+== regfile
+rc=1
+path: __SPV_OS_DISK__</pre>
+        <p>증거 : <code>checks.txt</code>(첫 줄) · <code>verbatim-early-commands.txt</code>(나머지)</p>
+
+        <h4>B2 위험 값 거절</h4>
+        <p>셸에 끼우는 값에 공백 · 따옴표가 있으면 렌더하지 않는다. 같은 XML 의 머리 줄(A1 발췌)이 실패 0 을 보인다.</p>
+<pre>  &lt;testcase name="셸에 끼우는 값에 공백 · 따옴표가 있으면 렌더하지 않는다(값 검사)" classname="com.example.serverprovision.execution.engine.ubuntu.autoinstall.UbuntuAutoinstallRendererTest" time="0.0"/&gt;</pre>
+        <p>증거 : <code>TEST-com.example.serverprovision.execution.engine.ubuntu.autoinstall.UbuntuAutoinstallRendererTest.xml</code></p>
+
+        <h4>B3 kickstart 골든 회귀</h4>
+        <p>재료를 <code>osinstall</code> 로 옮긴 뒤에도 kickstart 골든 3 개가 그대로 통과한다.</p>
+<pre>&lt;testsuite name="com.example.serverprovision.execution.engine.rhel.kickstart.KickstartRendererTest" tests="15" skipped="0" failures="0" errors="0" timestamp="2026-11-28T12:00:54.373Z" hostname="MacBook.local" time="0.105"&gt;
+  &lt;testcase name="&amp;quot;rocky8&amp;quot; = &amp;quot;rocky8.ks&amp;quot;" classname="com.example.serverprovision.execution.engine.rhel.kickstart.KickstartRendererTest" time="0.004"/&gt;
+  &lt;testcase name="&amp;quot;rocky9&amp;quot; = &amp;quot;rocky9.ks&amp;quot;" classname="com.example.serverprovision.execution.engine.rhel.kickstart.KickstartRendererTest" time="0.001"/&gt;
+  &lt;testcase name="&amp;quot;rocky10&amp;quot; = &amp;quot;rocky10.ks&amp;quot;" classname="com.example.serverprovision.execution.engine.rhel.kickstart.KickstartRendererTest" time="0.001"/&gt;</pre>
+        <p>증거 : <code>TEST-com.example.serverprovision.execution.engine.rhel.kickstart.KickstartRendererTest.xml</code></p>
+
+        <h4>C1 평문 비밀번호 없음</h4>
+        <p>표본 재료가 처음부터 crypt 라 표본 검사만으로는 근거가 약하다(O-2). 검증자가 해석 테스트를 함께 돌려 4/4 통과를 확인했고, 이것이 평문 → crypt 변환의 근거다.</p>
+<pre>[통과] p1-basic.user-data 평문 비밀번호 없음
+[통과] p2-three-users.user-data 평문 비밀번호 없음
+[통과] p4-no-password.user-data 평문 비밀번호 없음
+&lt;testsuite name="com.example.serverprovision.provisioning.assignment.service.UbuntuInstallationResolutionProviderImplTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-11-28T12:02:38.684Z" hostname="MacBook.local" time="0.767"&gt;
+  &lt;testcase name="Ready: 호스트명 · 시간대 · 파티션(curtin 형식 · MiB) · 사용자(crypt) · OpenSSH 를 옮기고 매체를 함께 낸다" classname="com.example.serverprovision.provisioning.assignment.service.UbuntuInstallationResolutionProviderImplTest" time="0.036"/&gt;</pre>
+        <p>증거 : <code>checks.txt</code>(앞 세 줄) · <code>TEST-com.-J39BGLBKT6166.serverprovision.provisioning.assignment.service.UbuntuInstallationResolutionProviderImplTest.xml</code>(나머지, 긴 이름이라 Gradle 이 파일 이름을 줄였다)</p>
+      </div>
+    </details>
+
+    <!-- §7 미수행 항목과 사유 -->
+    <details class="section" id="s7" open>
+      <summary>§7. 미수행 항목과 사유</summary>
+      <div class="body">
+        <p>계획한 9 항목은 모두 수행했다. 아래는 이 단계에서 확인할 수 없어 다른 수단으로 덮거나 뒤로 넘긴 것이다.</p>
+        <ol>
+          <li><b>설치 프로그램이 실제로 이 user-data 를 받아들이는지(스키마 검증 · 설치 완주).</b> 사유: 설치기와 서빙이 c-4 에서 생기고, 받아들임은 실기(T3)에서만 확인된다. 대신 덮은 것: SnakeYAML · Psych 로 구조를, 컨테이너로 early-commands 를 확인했다.</li>
+          <li><b>공식 autoinstall JSON 스키마로 검증.</b> 사유: 스키마 파일을 내려받는 일이 필요해 하지 않았다(내려받기 허가 범위 밖). 남는 곳: T3 ① ~ ⑥.</li>
+          <li><b>instance-id 가 재설치마다 바뀌는지.</b> 사유: 표본이 같은 값을 써서 c-3 에서 볼 수 없다(CP5 O-3). 넘기는 곳: c-4 가 토큰으로 만든다(c-4 plan D4).</li>
+        </ol>
+        <div class="callout warn"><b>하네스 판독기 차이</b> : 설치 프로그램은 PyYAML 로 읽지만 하네스는 ruby Psych 로 읽었다. 이번 표본의 값(따옴표 든 <code>'!'</code>, <code>$6$…</code>, <code>''</code>, 정수 -1)은 두 판독기에서 해석이 갈리지 않는 꼴이지만, PyYAML 로 직접 확인하지는 않았다.</div>
+      </div>
+    </details>
+
+    <!-- §8 발견한 것 -->
+    <details class="section" id="s8">
+      <summary>§8. 발견한 것 (CP5 관찰, 세션 판정)</summary>
+      <div class="body">
+        <p>테스트 · 하네스가 기대와 다르게 끝난 결함은 없다. 아래는 하네스로 판정할 수 없어 세션이 판단한 관찰이다.</p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>발견</th><th>관찰</th><th>처리</th></tr></thead>
+          <tbody>
+            <tr><td>O-1 <span class="chip guess">추정</span></td><td>첫 사용자 sudo 제거가 설치를 세울 수 있음</td><td>고침(3-2), T3 ⑥ 으로 실기 확인</td></tr>
+            <tr><td>O-2</td><td>C1 표본 검사는 그 자체로 근거가 약함</td><td>§6 C1 행에 해석 테스트를 근거로 적음</td></tr>
+            <tr><td>O-3</td><td>instance-id 가 표본 다섯에서 같음</td><td>c-4 에서 토큰 기반으로(c-4 plan D4)</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- §9 Critical Files -->
+    <details class="section" id="s9">
+      <summary>§9. Critical Files</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>분류</th><th>파일</th><th>변경</th></tr></thead>
+          <tbody>
+            <tr><td><span class="chip new">신규</span></td><td><code>execution/engine/ubuntu/</code> 아래 · <code>provisioning/assignment/service/</code> 의 Ubuntu 해석과 공용 재료</td><td>§3-1 트리의 새 타입</td></tr>
+            <tr><td><span class="chip move">이동</span></td><td><code>execution/engine/osinstall/</code></td><td>rhel 에서 옮긴 7 개</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>provisioning/setting/enums/FileSystem</code></td><td><code>curtinFsType()</code></td></tr>
+            <tr><td><span class="chip new">신규</span></td><td><code>src/test/resources/autoinstall/ubuntu-golden.yaml</code></td><td>렌더 골든</td></tr>
+            <tr><td><span class="chip new">신규</span></td><td><code>scripts/autoinstall-fixture/render-samples.sh</code> · <code>check-samples.py</code> · <code>AutoinstallSampleDumpTest</code></td><td>CP5 하네스</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>build.gradle</code> · <code>application.properties</code></td><td>snakeyaml · mirror-url</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>docs/deploy/pending/E4-1-c.md</code></td><td>c-3 env</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>docs/dev/maintenance-points.md</code> · <code>docs/T3-checklist.md</code></td><td>렌더러 행 · Ubuntu 두 항목</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- §10 남은 일 -->
+    <details class="section" id="s10" open>
+      <summary>§10. 남은 일</summary>
+      <div class="body">
+        <ul class="check-list" data-storage="E4-1-c-3-report-next">
+          <li><label><input type="checkbox" data-key="c4"> <span>c-4 설치기가 렌더러를 부르고 seed 를 서빙한다(차단 해제 포함).</span></label></li>
+          <li><label><input type="checkbox" data-key="c5"> <span>c-5 첫 부팅 보고 · 설치 중 오류 보고를 late-commands · error-commands 로 더한다.</span></label></li>
+          <li><label><input type="checkbox" data-key="c6"> <span>c-6 OS 설정(packages · 서비스 · 스크립트).</span></label></li>
+          <li><label><input type="checkbox" data-key="cp7"> <span>CP7 실기 일괄: T3 Ubuntu 두 항목.</span></label></li>
+        </ul>
+      </div>
+    </details>
+
+  </main>
+</div>
+
+<script>
+  // ① ToC 클릭 → 해당 섹션 펼치고 부드럽게 스크롤
+  document.querySelectorAll('nav.toc a[href^="#"]').forEach(a => {
+    a.addEventListener('click', e => {
+      const target = document.querySelector(a.getAttribute('href'));
+      if (!target) return;
+      e.preventDefault();
+      target.open = true;
+      window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - 108, behavior: 'smooth' });
+    });
+  });
+  // ② 전부 펴기 / 접기
+  document.getElementById('btn-expand').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = true));
+  document.getElementById('btn-collapse').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = false));
+  // ③ filter 입력 → 매칭 섹션만 표시
+  document.getElementById('filter').addEventListener('input', e => {
+    const q = e.target.value.trim().toLowerCase();
+    document.querySelectorAll('details.section').forEach(d => {
+      if (!q) { d.classList.remove('hidden'); return; }
+      if (d.textContent.toLowerCase().includes(q)) { d.classList.remove('hidden'); d.open = true; }
+      else d.classList.add('hidden');
+    });
+  });
+  // ④ check-list localStorage 동기화
+  document.querySelectorAll('ul.check-list').forEach(ul => {
+    const key = ul.dataset.storage;
+    let stored = {};
+    try { stored = JSON.parse(localStorage.getItem(key) || '{}'); } catch (err) { stored = {}; }
+    ul.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      cb.checked = !!stored[cb.dataset.key];
+      cb.closest('label').classList.toggle('done', cb.checked);
+      cb.addEventListener('change', () => {
+        stored[cb.dataset.key] = cb.checked;
+        try { localStorage.setItem(key, JSON.stringify(stored)); } catch (err) { /* 저장 불가 환경 */ }
+        cb.closest('label').classList.toggle('done', cb.checked);
+      });
+    });
+  });
+</script>
+</body>
+</html>

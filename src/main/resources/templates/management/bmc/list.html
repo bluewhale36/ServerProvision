@@ -82,7 +82,8 @@
                         type="button"
                         class="n-miller-item n-miller-item-split"
                         th:classappend="${bmc.isDeleted} ? 'n-miller-item-disabled' : ''"
-                        th:data-os-id="${bmc.id}">
+                        th:data-os-id="${bmc.id}"
+                        th:data-latest-candidate="${bmc.isEnabled and !bmc.isDeleted}">
                     <span class="n-miller-version-label">
                         <span class="n-rank-handle n-tooltip n-tooltip-float" th:unless="${includeDeleted or query.filtered or bmc.isDeleted}"
                               data-tooltip="끌어서 순서 변경" aria-label="끌어서 순서 변경">☰</span>

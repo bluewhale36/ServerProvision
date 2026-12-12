@@ -1,12 +1,7 @@
 package com.example.serverprovision.provisioning.parser;
 
-import com.example.serverprovision.provisioning.domain.BiosAttributeControl;
-import com.example.serverprovision.provisioning.domain.BiosControl;
-import com.example.serverprovision.provisioning.domain.BiosPage;
 import com.example.serverprovision.provisioning.domain.BiosSetupMenu;
-import com.example.serverprovision.provisioning.domain.BiosSubmenuControl;
 import com.example.serverprovision.provisioning.domain.enums.BiosComplexHint;
-import com.example.serverprovision.provisioning.domain.vo.BiosAttributeName;
 import com.example.serverprovision.provisioning.domain.vo.PageId;
 import com.example.serverprovision.provisioning.exception.BiosResourceLoadException;
 import com.example.serverprovision.provisioning.parser.BiosRegistryParser.ParsedRegistry;
@@ -26,7 +21,6 @@ import java.io.Reader;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -50,10 +44,9 @@ public class BiosSetupDataParser {
 			throw new BiosResourceLoadException("SetupData 루트 요소가 아닙니다: " + rootName);
 		}
 
-		// Pass 1 — 모든 Platform 의 모든 <Page> 를 문서 순서로 수집(전역 맵), 메뉴바 도출.
+		// 모든 Platform 의 모든 <Page> 를 문서 순서로 모은다(전역 맵). 탭, 형제 화면의 보정, 덧붙임은 조립이 맡는다.
 		NodeList pageNodes = root.getElementsByTagName("Page");
 		Map<PageId, RawPage> rawPages = new LinkedHashMap<>();
-		List<PageId> menuBarOrder = new ArrayList<>();
 		for (int i = 0; i < pageNodes.getLength(); i++) {
 			Element pageEl = (Element) pageNodes.item(i);
 			PageId id = PageId.of(required(pageEl.getAttribute("PageID"), "PageID"));
@@ -62,53 +55,10 @@ public class BiosSetupDataParser {
 			}
 			String parentRaw = pageEl.getAttribute("PageParentID");
 			PageId parent = PageId.of(parentRaw == null || parentRaw.isBlank() ? "0x0" : parentRaw);
-			RawPage rp = new RawPage(id, parent, pageEl.getAttribute("PageTitle"),
-					pageEl.getAttribute("PageFlags"), readControls(pageEl));
-			rawPages.put(id, rp);
-			if (parent.isRoot()) {
-				menuBarOrder.add(id);
-			}
+			rawPages.put(id, new RawPage(id, parent, pageEl.getAttribute("PageTitle"),
+					pageEl.getAttribute("PageFlags"), readControls(pageEl)));
 		}
-
-		// AMI anchor/content 분리 보정: 메뉴 dest 가 빈 'anchor' 페이지이고 실제 위젯이 동일
-		// (PageParentID, PageTitle) 형제 'content' 페이지에 있는 경우(예: Trusted Computing 0x4 ← 0x5+0x6),
-		// 형제 컨트롤을 anchor 로 병합해 클릭 시 빈 화면이 뜨지 않게 한다. 병합 대상이 없으면 그대로 빈 페이지로 둔다
-		// (조건부 장치 부재로 실제 BIOS 도 비워 보여주는 경우 — 정상 fidelity).
-		Map<String, List<RawControl>> contentByGroup = new LinkedHashMap<>();
-		for (RawPage rp : rawPages.values()) {
-			if (!rp.controls().isEmpty()) {
-				contentByGroup.computeIfAbsent(siblingGroupKey(rp), k -> new ArrayList<>()).addAll(rp.controls());
-			}
-		}
-
-		// Pass 2 — navigable 해석(전체 PageId 집합 필요) 후 도메인 페이지 빌드.
-		Map<PageId, BiosPage> pages = new LinkedHashMap<>();
-		for (RawPage rp : rawPages.values()) {
-			List<RawControl> effective = rp.controls();
-			if (effective.isEmpty()) {
-				List<RawControl> mergedSiblings = contentByGroup.get(siblingGroupKey(rp));
-				if (mergedSiblings != null) {
-					effective = mergedSiblings;
-				}
-			}
-			List<BiosControl> controls = new ArrayList<>(effective.size());
-			for (RawControl rc : effective) {
-				if (rc.submenu()) {
-					boolean navigable = rc.dest() != null
-							&& rawPages.containsKey(rc.dest())
-							&& !rc.dest().equals(rp.id());
-					controls.add(new BiosSubmenuControl(
-							rc.dest() != null ? rc.dest() : PageId.ROOT,
-							rc.label(), rc.help(), rc.refGuid(), rc.complex(), navigable));
-				} else {
-					controls.add(new BiosAttributeControl(BiosAttributeName.of(rc.attributeName()), rc.complex()));
-				}
-			}
-			pages.put(rp.id(), new BiosPage(rp.id(), rp.parent(), rp.title(), rp.flags(), List.copyOf(controls)));
-		}
-
-		return new BiosSetupMenu(boardKey, List.copyOf(menuBarOrder),
-				Collections.unmodifiableMap(pages), registry.attributes(), registry.dependencies());
+		return new BiosMenuAssembler(rawPages, registry).assemble(boardKey);
 	}
 
 	private List<RawControl> readControls(Element pageEl) {
@@ -194,18 +144,12 @@ public class BiosSetupDataParser {
 		return value;
 	}
 
-	// 동일 (PageParentID, PageTitle) 형제 그룹 키 — anchor/content 병합용.
-	// parent hex 는 항상 "0x.." 형태(공백 없음)라 공백 구분자로 충돌이 발생하지 않는다.
-	private static String siblingGroupKey(RawPage rp) {
-		return rp.parent().hex() + ' ' + (rp.title() == null ? "" : rp.title());
-	}
-
 	/* ─────────────────────────── 파싱 임시 구조 ─────────────────────────── */
 
-	private record RawPage(PageId id, PageId parent, String title, String flags, List<RawControl> controls) {
+	record RawPage(PageId id, PageId parent, String title, String flags, List<RawControl> controls) {
 	}
 
-	private record RawControl(
+	record RawControl(
 			boolean submenu, String attributeName, PageId dest,
 			String label, String help, String refGuid, BiosComplexHint complex
 	) {

@@ -140,23 +140,35 @@ table.has-error {
     margin-left: 6px;
 }
 
+/* 휴대폰 카드의 제목 칸 안에서도 보조 줄과 사유는 보통 굵기다(S25-8 디자인 검수) */
 .n-option-desc {
     display: block;
     margin: 2px 0 0;
     font-size: 13.5px;
+    font-weight: 400;
     line-height: 1.55;
     color: var(--n-text-muted);
 }
 
+/* 고를 수 없는 후보. 표지 클래스 없이 입력의 disabled 가 꼴을 정한다. 이름은 흐리게, 손가락 커서는 거둔다.
+   막힌 사유(n-option-reason)는 흐리게 두지 않는다. 막는 사실을 흐린 글자에 묻지 않는다(DESIGN.md 7절 위계, 원장 D-52) */
+.n-option-row:has(> input:disabled) > label { cursor: default; }
+.n-option-row:has(> input:disabled) .n-option-title { color: var(--n-text-muted); }
+.n-option-reason {
+    display: block;
+    margin: 2px 0 0;
+    font-size: 13.5px;
+    font-weight: 400;
+    line-height: 1.55;
+    color: var(--n-text);
+}
+
+/* 보조 줄 가운데 주의. n-option-desc 의 흐린 색이 적재 순서로 n-hint-warn 을 이기므로 겹쳐 쓴다 */
+.n-option-desc.n-hint-warn { color: var(--n-yellow); }
+
 /* 되돌릴 수 없는 처리를 무인으로 맡기는 후보 — 고르기 전에 무게를 알려야 한다 */
 .n-option-warn {
     color: var(--n-red);
-}
-
-/* 상단 오류 요약의 목록 */
-.n-error-list {
-    margin: 0;
-    padding-left: 18px;
 }
 
 /* 모드에 따라 통째로 켜고 끄는 필드 묶음(R16 PXE 네트워크 구성) — 브라우저 기본 fieldset 테두리를 걷고, 꺼지면 흐리게 */

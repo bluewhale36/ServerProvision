@@ -1,5 +1,6 @@
 package com.example.serverprovision.provisioning.assignment.enums;
 
+import java.util.List;
 import com.example.serverprovision.execution.entity.GuestServer;
 import com.example.serverprovision.execution.entity.GuestServerDetail;
 import com.example.serverprovision.management.board.entity.BoardModel;
@@ -7,7 +8,7 @@ import com.example.serverprovision.provisioning.assignment.enums.AssignmentBlock
 import com.example.serverprovision.provisioning.assignment.exception.DefinitionHardwareMismatchException;
 import com.example.serverprovision.provisioning.assignment.exception.ServerNotAssignableException;
 import com.example.serverprovision.provisioning.assignment.vo.AssignmentEligibility;
-import com.example.serverprovision.provisioning.setting.vo.RequiredBoardModel;
+import com.example.serverprovision.provisioning.setting.vo.RequiredBoardModels;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -60,7 +61,7 @@ class AssignmentBlockKindTest {
     @DisplayName("통과 — 정상 서버 · 요구 보드와 일치")
     void evaluate_matchingBoard_passes() {
         AssignmentEligibility context = new AssignmentEligibility(
-                server(false), detailWithBoard(3L, "MS03-CE0"), new RequiredBoardModel(3L, "MS03-CE0"));
+                server(false), detailWithBoard(3L, "MS03-CE0"), new RequiredBoardModels(List.of(new RequiredBoardModels.Board(3L, "MS03-CE0"))));
 
         assertThat(AssignmentBlockKind.evaluate(context)).isNull();
     }
@@ -69,7 +70,7 @@ class AssignmentBlockKindTest {
     @DisplayName("통과 — 보드를 요구하지만 서버가 수집 전이면 막지 않고 '대조 못 함' 으로 표시한다")
     void evaluate_unknownServerBoard_passesButUnverified() {
         AssignmentEligibility context = new AssignmentEligibility(
-                server(false), null, new RequiredBoardModel(3L, "MS03-CE0"));
+                server(false), null, new RequiredBoardModels(List.of(new RequiredBoardModels.Board(3L, "MS03-CE0"))));
 
         assertThat(AssignmentBlockKind.evaluate(context)).isNull();
         assertThat(context.boardUnverified()).isTrue();
@@ -93,7 +94,7 @@ class AssignmentBlockKindTest {
     @DisplayName("차단 — 요구 보드와 다르면 하드웨어 불일치로 막고 화면이 적색으로 칠할 수 있게 답한다")
     void evaluate_boardMismatch_blocksAsHardware() {
         AssignmentEligibility context = new AssignmentEligibility(
-                server(false), detailWithBoard(9L, "X11SPM"), new RequiredBoardModel(3L, "MS03-CE0"));
+                server(false), detailWithBoard(9L, "X11SPM"), new RequiredBoardModels(List.of(new RequiredBoardModels.Board(3L, "MS03-CE0"))));
 
         AssignmentBlock block = AssignmentBlockKind.evaluate(context);
 
@@ -108,7 +109,7 @@ class AssignmentBlockKindTest {
     @DisplayName("순서 — 회수와 보드 불일치가 겹치면 회수가 이긴다(지금 할 수 있는 일이 없다는 사실이 먼저다)")
     void evaluate_bothBlockers_decommissionedWins() {
         AssignmentEligibility context = new AssignmentEligibility(
-                server(true), detailWithBoard(9L, "X11SPM"), new RequiredBoardModel(3L, "MS03-CE0"));
+                server(true), detailWithBoard(9L, "X11SPM"), new RequiredBoardModels(List.of(new RequiredBoardModels.Board(3L, "MS03-CE0"))));
 
         assertThat(AssignmentBlockKind.evaluate(context).kind())
                 .isEqualTo(AssignmentBlockKind.DECOMMISSIONED);
@@ -137,31 +138,60 @@ class AssignmentBlockKindTest {
         }
     }
 
-    // ---- E3-3 — BIOS 템플릿 드리프트 --------------------------------------------
+    // ---- BIOS 설정을 이 서버에 적용할 수 없음 ------------------------------------
 
     @Test
-    @DisplayName("TEMPLATE_STALE — 사유가 있으면 옵션을 잠그고 409 예외로 매핑된다, 보드 요구가 없어도 성립")
-    void templateStale_blocksWithOwnException() {
-        String reason = "BIOS 템플릿 'MD72-HB3 공장 표준 세팅' 의 값이 보드 레지스트리(F44 · 2026-08-27 채집 · 192.168.1.130)와 어긋납니다 — Whitley0000 = Disabled(허용 값: Disable, Enable)";
+    @DisplayName("BIOS_SETTING_BLOCKED: 사유가 있으면 정의서를 잠그고 409 예외로 매핑된다. 보드 요구가 없어도 성립한다")
+    void biosSettingBlocked_blocksWithOwnException() {
+        String reason = "BIOS 세팅 템플릿(MD72-HB3 공장 표준 세팅)이 구울 BIOS 펌웨어(F44)를 기준이나 호환으로 두지 않습니다. 템플릿에 호환 펌웨어로 추가해야 합니다.";
 
         AssignmentBlock block = AssignmentBlockKind.evaluate(
                 new com.example.serverprovision.provisioning.assignment.vo.AssignmentEligibility(server(false), null, null, reason));
 
         assertThat(block).isNotNull();
-        assertThat(block.kind()).isEqualTo(AssignmentBlockKind.TEMPLATE_STALE);
+        assertThat(block.kind()).isEqualTo(AssignmentBlockKind.BIOS_SETTING_BLOCKED);
         assertThat(block.reason()).isEqualTo(reason);
         assertThat(block.kind().hardwareIncompatible()).isFalse();
         assertThat(block.toException(GUEST))
-                .isInstanceOf(com.example.serverprovision.provisioning.assignment.exception.BiosTemplateStaleException.class)
+                .isInstanceOf(com.example.serverprovision.provisioning.assignment.exception.BiosSettingNotApplicableException.class)
                 .hasMessage(reason);
     }
 
     @Test
-    @DisplayName("TEMPLATE_STALE — 회수가 먼저다(회수된 서버엔 템플릿이 맞든 아니든 손댈 수 없다)")
-    void decommissioned_winsOverTemplateStale() {
+    @DisplayName("BIOS_SETTING_BLOCKED: 회수가 먼저다. 회수된 서버에는 BIOS 설정이 맞든 아니든 손댈 수 없다")
+    void decommissioned_winsOverBiosSettingBlock() {
         AssignmentBlock block = AssignmentBlockKind.evaluate(
                 new com.example.serverprovision.provisioning.assignment.vo.AssignmentEligibility(server(true), null, null, "stale"));
 
         assertThat(block.kind()).isEqualTo(AssignmentBlockKind.DECOMMISSIONED);
     }
+    @Test
+    @DisplayName("차단: BIOS 자료 수집이 막는 서버는 어떤 정의서든 막는다. 사유는 수집의 가드가 만든 문장 그대로다")
+    void evaluate_biosCollection_blocks() {
+        AssignmentEligibility context = new AssignmentEligibility(server(false), detailWithBoard(3L, "MS03-CE0"), null)
+                .withBiosCollectionBlock("BIOS 자료 수집이 진행 중입니다. 끝난 뒤 다시 시도해야 합니다.");
+
+        AssignmentBlock block = AssignmentBlockKind.evaluate(context);
+
+        assertThat(block).isNotNull();
+        assertThat(block.kind()).isEqualTo(AssignmentBlockKind.BIOS_COLLECTION);
+        assertThat(block.reason()).isEqualTo("BIOS 자료 수집이 진행 중입니다. 끝난 뒤 다시 시도해야 합니다.");
+        assertThat(block.hardwareIncompatible()).isFalse();
+        assertThat(block.toException(GUEST)).isInstanceOf(ServerNotAssignableException.class);
+        // 하드웨어만 보는 판정에는 걸리지 않는다. 할당 스냅숏의 하드웨어 불일치 표시가 수집과 섞이지 않는다.
+        assertThat(AssignmentBlockKind.evaluateHardware(context)).isNull();
+    }
+
+    @Test
+    @DisplayName("수집의 사유가 없으면 막지 않는다. 회수가 수집보다 먼저다")
+    void evaluate_biosCollection_orderAndAbsence() {
+        assertThat(AssignmentBlockKind.evaluate(
+                new AssignmentEligibility(server(false), detailWithBoard(3L, "MS03-CE0"), null)
+                        .withBiosCollectionBlock(null))).isNull();
+        assertThat(AssignmentBlockKind.evaluate(
+                new AssignmentEligibility(server(true), detailWithBoard(3L, "MS03-CE0"), null)
+                        .withBiosCollectionBlock("BIOS 자료 수집이 진행 중입니다. 끝난 뒤 다시 시도해야 합니다.")).kind())
+                .isEqualTo(AssignmentBlockKind.DECOMMISSIONED);
+    }
+
 }

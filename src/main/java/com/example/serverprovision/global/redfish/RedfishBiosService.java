@@ -19,6 +19,7 @@ public class RedfishBiosService {
     static final String BIOS_PATH = "/redfish/v1/Systems/Self/Bios";
     static final String REGISTRIES_PATH = "/redfish/v1/Registries/";
     static final String PENDING_PATH = "/redfish/v1/Systems/Self/Bios/SD";
+    static final String SETUP_DATA_PATH = "/redfish/v1/Oem/Ami/BiosStaticFiles/SetupData.xml";
 
     private final RedfishClient redfishClient;
     private final BmcCredentialsFallback credentialsFallback;
@@ -60,6 +61,32 @@ public class RedfishBiosService {
         }
         JsonNode body = credentialsFallback.attempt(target, c -> redfishClient.getJson(target.bmcIp(), c, uri));
         return new RedfishRegistry(registryId, uri, body.toString());
+    }
+
+    /**
+     * BIOS 메뉴 XML 의 원본 바이트. 경로는 고정이고 응답은 gzip 으로 눌려 온다(2026-11-30 실기 두 대).
+     * 응답에 {@code Content-Encoding} 머리가 있으면 클라이언트가 이미 풀었고, 없으면 눌린 채로 온다.
+     * 그래서 받은 바이트의 첫머리로 눌렸는지를 보고 푼다. 빈 본문은 PROTOCOL 로 올린다.
+     */
+    public byte[] setupData(RedfishTarget target) {
+        byte[] body = credentialsFallback.attempt(target,
+                c -> redfishClient.getBytes(target.bmcIp(), c, SETUP_DATA_PATH));
+        if (body.length == 0) {
+            throw new RedfishRequestException(RedfishError.PROTOCOL, "GET " + SETUP_DATA_PATH + " — 빈 본문", null);
+        }
+        return isGzip(body) ? gunzip(body) : body;
+    }
+
+    private static boolean isGzip(byte[] body) {
+        return body.length > 2 && (body[0] & 0xFF) == 0x1F && (body[1] & 0xFF) == 0x8B;
+    }
+
+    private static byte[] gunzip(byte[] body) {
+        try (java.util.zip.GZIPInputStream in = new java.util.zip.GZIPInputStream(new java.io.ByteArrayInputStream(body))) {
+            return in.readAllBytes();
+        } catch (java.io.IOException e) {
+            throw new RedfishRequestException(RedfishError.PROTOCOL, "GET " + SETUP_DATA_PATH + " — gzip 을 풀지 못함", e);
+        }
     }
 
     /** pending 전문 — 비어 있으면(404) empty. 실패 판정이 아니라 관찰 기록의 재료다(E3-1 D-4 개정 2). */

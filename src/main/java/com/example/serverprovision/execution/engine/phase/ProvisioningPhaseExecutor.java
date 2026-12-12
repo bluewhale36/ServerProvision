@@ -55,10 +55,11 @@ public interface ProvisioningPhaseExecutor {
     }
 
     /**
-     * 운영자가 이 phase 의 게스트를 수동 실패 전환한 직후, 같은 트랜잭션에서 호출된다(E4-1-a-3 CP5 F-1). 게스트가
-     * 보고할 수 없는 phase 는 열린 원장 행과 발급 토큰을 서버가 닫아야 한다 — 그 뒷정리가 여기 실린다. default no-op.
+     * 이 phase 의 진행이 게스트 보고 없이 멈춘 직후(운영자 실패 전환 · 회수 · 결손 대기 시한 만료), 같은 트랜잭션에서
+     * 호출된다. 게스트가 보고할 수 없는 phase 는 열린 원장 행과 발급 토큰을 서버가 닫아야 해서 그 뒷정리가 여기 실린다.
+     * default no-op.
      */
-    default void onOperatorFailed(GuestServer server, ProvisioningProgress progress, LocalDateTime now) {
+    default void onHalted(GuestServer server, ProvisioningProgress progress, PhaseHaltCause cause, LocalDateTime now) {
     }
 
     /**

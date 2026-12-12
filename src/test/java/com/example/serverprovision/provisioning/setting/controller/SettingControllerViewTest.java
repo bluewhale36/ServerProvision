@@ -6,6 +6,7 @@ import org.springframework.context.annotation.Import;
 import com.example.serverprovision.provisioning.setting.dto.request.BasicSettingRequest;
 import com.example.serverprovision.provisioning.setting.dto.request.BasicUpdateRequest;
 import com.example.serverprovision.provisioning.setting.dto.request.RHELOSSettingRequest;
+import com.example.serverprovision.provisioning.setting.dto.request.UbuntuOSSettingRequest;
 import com.example.serverprovision.provisioning.setting.enums.OSFamily;
 import com.example.serverprovision.provisioning.setting.dto.request.BoardModelSelectionRequest;
 import com.example.serverprovision.provisioning.setting.dto.request.FirmwareSelectionRequest;
@@ -14,6 +15,7 @@ import com.example.serverprovision.provisioning.setting.dto.request.RHELInstalla
 import com.example.serverprovision.provisioning.setting.dto.request.RootPasswordRequest;
 import com.example.serverprovision.provisioning.setting.dto.request.TimezoneRequest;
 import com.example.serverprovision.provisioning.setting.dto.request.UserRequest;
+import com.example.serverprovision.provisioning.setting.dto.response.ReferenceNamesResponse;
 import com.example.serverprovision.provisioning.setting.dto.response.SettingDetailResponse;
 import com.example.serverprovision.provisioning.setting.dto.response.SettingSummaryResponse;
 import com.example.serverprovision.provisioning.setting.enums.BoardModelSelectionMode;
@@ -38,6 +40,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
@@ -97,7 +100,7 @@ class SettingControllerViewTest {
         return new SettingDetailResponse(id, "표준 세팅",
                 false, enabled, deprecated, 0L,
                 List.of(new BasicUpdateRequest(
-                                new BoardModelSelectionRequest(BoardModelSelectionMode.SPECIFIED, 1L),
+                                BoardModelSelectionRequest.specified(1L),
                                 new FirmwareSelectionRequest(FirmwareSelectionMode.LATEST, null),
                                 new FirmwareSelectionRequest(FirmwareSelectionMode.SPECIFIED, 1L)),
                         rhel),
@@ -120,18 +123,55 @@ class SettingControllerViewTest {
                 false, true, false, 0L,
                 List.of(
                         new BasicUpdateRequest(
-                                new BoardModelSelectionRequest(BoardModelSelectionMode.SPECIFIED, 1L),
+                                BoardModelSelectionRequest.specified(1L),
                                 new FirmwareSelectionRequest(FirmwareSelectionMode.LATEST, null),
                                 new FirmwareSelectionRequest(FirmwareSelectionMode.SPECIFIED, 1L)),
                         new BasicSettingRequest(List.of(9L)),
                         rhel,
-                        new RHELOSSettingRequest(1L, "enforcing", List.of(), List.of("vim"))),
+                        new RHELOSSettingRequest(1L, "enforcing", List.of(), List.of("vim"),
+                                List.of(new com.example.serverprovision.provisioning.setting.dto.request.OsSettingScriptRequest(
+                                        "init-ntp.sh", "#!/bin/bash\necho <ntp>\n")))),
                 List.of(), List.of(),
                 new com.example.serverprovision.provisioning.setting.dto.response.ReferenceNamesResponse(
                         java.util.Map.of(1L, "MS03-CE0"), java.util.Map.of(), java.util.Map.of(),
                         java.util.Map.of(1L, "Rocky Linux"), java.util.Map.of(), java.util.Map.of(),
                         java.util.Map.of(9L, "성능 우선"), java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), java.util.Map.of()),
                 LocalDateTime.now(), LocalDateTime.now());
+    }
+
+    @Test
+    @DisplayName("E4-1-b-7 GET /new — OS 설정 카드가 서버 판정(계열 · 문장 · 상한)을 data-* 로 싣고 안내 넷을 보인다")
+    void newForm_osSettingCard() throws Exception {
+        given(queryService.findBoardOptions()).willReturn(List.of());
+        given(queryService.findOSOptions()).willReturn(List.of());
+
+        String html = mvc.perform(get("/provisioning/setting/new"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(html).contains("data-process-card=\"OS_SETTING\"", "data-os-setting-families=\"RHEL_BASED,DEBIAN_BASED\"",
+                "data-selinux-families=\"RHEL_BASED\"",
+                "data-os-setting-unsupported=\"OS 설정은 RHEL 계열과 Ubuntu 를 설치할 때만 쓸 수 있습니다.\"",
+                "data-script-max-count=\"10\"", "data-script-max-bytes=\"65536\"",
+                "data-script-limit=\"스크립트는 10 개까지 넣을 수 있습니다.\"",
+                "스크립트의 종료 코드가 0 이면 성공, 0 이 아니면 실패로 판정합니다.",
+                "systemctl enable 은 동작하고 systemctl start 는 동작하지 않습니다.",
+                "설치 기록에 남을 수 있습니다", "<template id=\"tplScriptRow\">");
+    }
+
+    @Test
+    @DisplayName("E4-1-b-7 GET /{id} — 상세의 추가 스크립트 칸 안에서 순서 · 파일 이름을 펼치면 줄 단위 원문(이스케이프)")
+    void detail_showsScripts() throws Exception {
+        given(queryService.findDetail(1L)).willReturn(detailWithAllProcessTypes(1L));
+
+        String html = mvc.perform(get("/provisioning/setting/{id}", 1L))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        // 원문은 칸 안(n-cell-code 가 칸을 남는 폭에 묶음), 줄마다 span 하나(줄 번호는 CSS 카운터), 원문은 이스케이프
+        assertThat(html).contains("<th>추가 스크립트</th>", "<td class=\"n-cell-code\">", "<summary>1. init-ntp.sh</summary>",
+                "<pre class=\"n-code-block n-code-lines\"><span>#!/bin/bash</span><span>echo &lt;ntp&gt;</span></pre>");
+        assertThat(html.indexOf("<summary>1. init-ntp.sh</summary>")).isLessThan(html.indexOf("</table>", html.indexOf("<th>추가 스크립트</th>")));
     }
 
     // ==== 성공 2xx ====================================================
@@ -217,18 +257,42 @@ class SettingControllerViewTest {
 
     /**
      * HF33 O-2 — 카드의 리눅스 공통 갈래가 RHEL 전용 rootPassword 를 읽어 Ubuntu 정의서에서 렌더가 예외로 끝났다.
-     * Ubuntu 고유값(호스트명 · 패키지)은 Debian 조각이 그리고, root 비밀번호 행은 나오지 않아야 한다.
+     * Ubuntu 고유값(호스트명 · OpenSSH 두 항목, E4-1-c-2)은 Debian 조각이 그리고, root 비밀번호 행은 나오지 않아야 한다.
      */
     @Test
-    @DisplayName("HF33 GET /{id} — Ubuntu 설치 단계도 200 · 호스트명과 패키지를 그리고 root 비밀번호 행은 없다")
+    @DisplayName("HF33 GET /{id} — Ubuntu 설치 단계도 200 · 호스트명과 OpenSSH 두 행을 그리고 root 비밀번호 · 패키지 행은 없다")
     void detail_ubuntuInstallation_rendersDebianDetailWithoutRootPassword() throws Exception {
         given(queryService.findDetail(1L)).willReturn(UbuntuDefinitionFixture.detail(1L, "ubuntu-standard"));
 
         mvc.perform(get("/provisioning/setting/{id}", 1L))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString(UbuntuDefinitionFixture.HOSTNAME)))
-                .andExpect(content().string(containsString(UbuntuDefinitionFixture.PACKAGE)))
+                .andExpect(content().string(containsString("<th>OpenSSH 서버</th>")))
+                .andExpect(content().string(containsString("<th>비밀번호 로그인</th>")))
+                .andExpect(content().string(containsString(">차단</span>")))
+                .andExpect(content().string(not(containsString("추가 설치 패키지"))))
                 .andExpect(content().string(not(containsString("<th>root 비밀번호</th>"))));
+    }
+
+    @Test
+    @DisplayName("E4-1-c-6 GET /{id} — Ubuntu OS 설정 카드는 리눅스 공통 표를 그리고 SELinux 행이 없다. RHEL 카드는 SELinux 행을 그린다")
+    void detail_osSettingCard_selinuxRowFollowsFamily() throws Exception {
+        SettingDetailResponse ubuntu = UbuntuDefinitionFixture.detail(1L, "ubuntu-standard");
+        given(queryService.findDetail(1L)).willReturn(new SettingDetailResponse(1L, "ubuntu-standard", false, true, false, 0L,
+                List.of(UbuntuDefinitionFixture.installation(),
+                        new UbuntuOSSettingRequest(5L, List.of(), List.of("htop"), List.of())),
+                List.of(), List.of(), ubuntu.references(), LocalDateTime.now(), LocalDateTime.now()));
+        given(queryService.findDetail(2L)).willReturn(detailWithAllProcessTypes(2L));
+
+        mvc.perform(get("/provisioning/setting/{id}", 1L))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString(SettingProcessType.OS_SETTING.getDisplayName())))
+                .andExpect(content().string(containsString("htop")))
+                .andExpect(content().string(not(containsString("<th>SELinux 모드</th>"))))
+                .andExpect(content().string(not(containsString("OS 설정 표시는 아직 지원되지 않습니다"))));
+        mvc.perform(get("/provisioning/setting/{id}", 2L))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("<th>SELinux 모드</th>")));
     }
 
     @Test
@@ -243,7 +307,7 @@ class SettingControllerViewTest {
     }
 
     @Test
-    @DisplayName("HF33 GET /new — 작성 폼에 Debian 계열 패널(호스트명 · 추가 패키지)이 붙어 있다 (O-1)")
+    @DisplayName("HF33 GET /new — 작성 폼에 Debian 계열 패널(호스트명 · OpenSSH 두 항목, E4-1-c-2)이 붙어 있다 (O-1)")
     void newForm_includesDebianHostnamePane() throws Exception {
         given(queryService.findBoardOptions()).willReturn(List.of());
         given(queryService.findOSOptions()).willReturn(List.of());
@@ -252,7 +316,102 @@ class SettingControllerViewTest {
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("data-os-family=\"DEBIAN_BASED\"")))
                 .andExpect(content().string(containsString("id=\"oiHostname\"")))
-                .andExpect(content().string(containsString("id=\"oiPackages\"")));
+                .andExpect(content().string(containsString("id=\"oiInstallSshServer\"")))
+                .andExpect(content().string(containsString("id=\"oiAllowSshPassword\"")))
+                .andExpect(content().string(containsString("OpenSSH 서버를 설치할 때만 고를 수 있습니다.")))
+                .andExpect(content().string(not(containsString("id=\"oiPackages\""))));
+    }
+
+    @Test
+    @DisplayName("GET /new — 지정했던 펌웨어를 더 고를 수 없을 때의 안내가 BIOS 와 BMC 칸에 숨은 채 붙어 있다(수정 화면의 스크립트가 띄운다)")
+    void newForm_includesStaleFirmwareHints() throws Exception {
+        given(queryService.findBoardOptions()).willReturn(List.of());
+        given(queryService.findOSOptions()).willReturn(List.of());
+
+        mvc.perform(get("/provisioning/setting/new"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("id=\"buBiosStaleHint\" hidden>지정했던 BIOS 펌웨어<span data-stale-version hidden></span>는 지금 쓸 수 없습니다. 저장하면 최신 버전으로 바뀝니다.</span>")))
+                .andExpect(content().string(containsString("id=\"buBmcStaleHint\" hidden>지정했던 BMC 펌웨어<span data-stale-version hidden></span>는 지금 쓸 수 없습니다. 저장하면 최신 버전으로 바뀝니다.</span>")));
+    }
+
+    @Test
+    @DisplayName("GET /new: 메인보드의 굽기 목표인 BIOS 선택지 하나에만 표지가 붙고, 템플릿 선택지가 기준과 호환 펌웨어의 id 를 싣는다")
+    void newForm_marksFlashTargetAndTemplateFirmwares() throws Exception {
+        var board = new com.example.serverprovision.provisioning.setting.dto.response.SettingBoardOptionResponse(
+                6L, "MS73-HB1", false, null, null, true,
+                List.of(new com.example.serverprovision.provisioning.setting.dto.response.SettingBoardOptionResponse.FirmwareOption(9L, "F47", false, null, null),
+                        new com.example.serverprovision.provisioning.setting.dto.response.SettingBoardOptionResponse.FirmwareOption(3L, "F46", false, null, null)),
+                List.of());
+        given(queryService.findBoardOptions()).willReturn(List.of(
+                new com.example.serverprovision.provisioning.setting.dto.response.SettingBoardOptionGroupResponse("Gigabyte", List.of(board))));
+        given(queryService.findOSOptions()).willReturn(List.of());
+        given(queryService.findBiosTemplateOptions()).willReturn(List.of(
+                new com.example.serverprovision.provisioning.setting.dto.response.BiosTemplateOptionResponse(
+                        1L, "표준 BIOS", 6L, "MS73-HB1", List.of(3L, 9L))));
+
+        String html = mvc.perform(get("/provisioning/setting/new"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(html.split("data-flash-target=\"true\"", -1)).hasSize(2);
+        assertThat(html).containsPattern("<option[^>]*value=\"9\"[^>]*data-flash-target=\"true\"");
+        assertThat(html).doesNotContainPattern("<option[^>]*value=\"3\"[^>]*data-flash-target");
+        assertThat(html).containsPattern("data-board-model-name=\"MS73-HB1\"\\s+data-template-name=\"표준 BIOS\"\\s+data-firmware-ids=\"3,9\"");
+    }
+
+    @Test
+    @DisplayName("GET /new: BIOS 설정의 안내 셋 · 보드 안내 · 문장 틀이 숨은 채 서 있고, 문장과 문장 틀은 서버의 상수에서 온다(U10 포함)")
+    void newForm_carriesBiosSettingNoticesFromServer() throws Exception {
+        given(queryService.findBoardOptions()).willReturn(List.of());
+        given(queryService.findOSOptions()).willReturn(List.of());
+
+        String html = mvc.perform(get("/provisioning/setting/new"))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("biosSettingNeedsFirmwareUpdate", "BIOS 설정 단계는 펌웨어 업데이트 단계와 함께 있어야 합니다."))
+                .andExpect(model().attribute("biosNoneBlocksStart",
+                        "이 보드에 승인되고 활성인 BIOS 펌웨어가 없습니다. BIOS 설정 단계가 있어 개시할 수 없습니다."))
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(html).contains("id=\"buBiosEmptyBlocksHint\" hidden>이 보드에 승인되고 활성인 BIOS 펌웨어가 없습니다. BIOS 설정 단계가 있어 개시할 수 없습니다.</span>");
+        assertThat(html).containsPattern("id=\"bsFirmwareStepRequired\" data-error-field=\"biosSettingWithFirmwareUpdate\" hidden>\\s*"
+                + "<div class=\"n-hint n-hint-warn\">BIOS 설정 단계는 펌웨어 업데이트 단계와 함께 있어야 합니다.</div>");
+        assertThat(html).containsPattern("id=\"bsFirmwareNotice\" hidden\\s+"
+                + "data-not-declared-pattern=\"BIOS 세팅 템플릿\\(\\{0}\\)이 구울 BIOS 펌웨어\\(\\{1}\\)를 기준이나 호환으로 두지 않습니다. 템플릿에 호환 펌웨어로 추가해야 합니다.\"\\s+"
+                + "data-none-declared-pattern=\"메인보드\\(\\{0}\\)의 BIOS 세팅 템플릿 가운데 구울 BIOS 펌웨어\\(\\{1}\\)를 기준이나 호환으로 둔 것이 없습니다. 그 펌웨어를 선언한 템플릿을 정의서에 더해야 합니다.\"\\s+"
+                + "data-board-bios-none-pattern=\"메인보드\\(\\{0}\\)에 승인되고 활성인 BIOS 펌웨어가 없습니다. BIOS 설정 단계가 있어 이 메인보드의 서버를 개시할 수 없습니다.\"></div>");
+        // BIOS 설정 카드에는 메인보드 칸이 없고 펌웨어 업데이트 단계의 선택을 따른다는 안내만 있다(U10).
+        assertThat(html).contains("<div class=\"n-hint\" id=\"bsBoardFollowsHint\">메인보드는 펌웨어 업데이트 단계에서 고른 것을 따릅니다.</div>");
+        // 보드를 고르지 않았을 때의 안내와 템플릿이 빠진 보드의 문장 틀은 서버의 상수에서 온다.
+        assertThat(html).contains("id=\"buBoardRequiredHint\" hidden>메인보드를 하나 이상 골라야 합니다.</span>");
+        assertThat(html).contains("data-missing-pattern=\"고른 메인보드마다 BIOS 세팅 템플릿을 하나 이상 골라야 합니다. (빠진 메인보드: {0})\"");
+    }
+
+    private static SettingDetailResponse withWarnings(
+            SettingDetailResponse d, List<com.example.serverprovision.provisioning.setting.dto.response.ExecutionWarningResponse> warnings) {
+        return new SettingDetailResponse(d.id(), d.name(), d.deleted(), d.enabled(), d.deprecated(), d.referencingCount(),
+                d.processList(), d.deprecatedUsages(), warnings, d.references(), d.createdAt(), d.updatedAt());
+    }
+
+    @Test
+    @DisplayName("GET /{id}: BIOS 설정을 적용할 수 없는 정의서는 BIOS 설정 카드에 '실행 불가' 배지가 서고 사유가 배지에 실린다. 펌웨어 생략 경고는 '실행 시 생략 가능' 이다")
+    void detail_marksBiosSettingCardAsNotExecutable() throws Exception {
+        String notDeclared = "BIOS 세팅 템플릿(성능 우선)이 구울 BIOS 펌웨어(F47)를 기준이나 호환으로 두지 않습니다. 템플릿에 호환 펌웨어로 추가해야 합니다.";
+        String bmcSkipped = "이 보드에 등록된 BMC 펌웨어가 없어 실행 시 BMC 업데이트를 생략합니다.";
+        given(queryService.findDetail(1L)).willReturn(withWarnings(detailWithAllProcessTypes(1L), List.of(
+                new com.example.serverprovision.provisioning.setting.dto.response.ExecutionWarningResponse(
+                        SettingProcessType.BASIC_UPDATE, List.of(bmcSkipped), false),
+                new com.example.serverprovision.provisioning.setting.dto.response.ExecutionWarningResponse(
+                        SettingProcessType.BASIC_SETTING, List.of(notDeclared), true))));
+
+        String html = mvc.perform(get("/provisioning/setting/{id}", 1L))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(html).containsPattern("<span class=\"n-badge n-badge-red\"\\s+title=\""
+                + java.util.regex.Pattern.quote(notDeclared) + "\">실행 불가</span>");
+        assertThat(html).containsPattern("<span class=\"n-badge n-badge-yellow\"\\s+title=\""
+                + java.util.regex.Pattern.quote(bmcSkipped) + "\">실행 시 생략 가능</span>");
+        assertThat(html.split(">실행 불가</span>", -1)).hasSize(2);
     }
 
     private static SettingDetailResponse deletedCopy(SettingDetailResponse d) {
@@ -295,19 +454,24 @@ class SettingControllerViewTest {
     private static final String REMOVE_BLOCKED =
             "data-step-remove-blocked=\"{0} 단계가 있으면 제거할 수 없습니다.\"";
 
-    /** HF34 — 선행 단계 표지는 [+ OS 설치] 하나에만, [단계 제거] 4 개는 꺼진 tooltip 래퍼 안 · 숨은 곁 글자 옆, 사유 문구는 폼 data 속성 한 곳. */
+    /**
+     * 선행 단계 표지는 [+ BIOS 설정], [+ OS 설치], [+ OS 설정] 셋, [단계 제거] 5 개는 꺼진 tooltip 래퍼 안 · 숨은 곁 글자 옆,
+     * 사유 문구는 폼 data 속성 한 곳.
+     */
     private static void assertStepDependencyMarkup(String html) {
+        assertThat(html).contains("data-step-requires=\"BASIC_UPDATE\">+ BIOS 설정</button>");
         assertThat(html).contains("data-step-requires=\"RAID_CONFIGURATION\">+ OS 설치</button>");
-        assertThat(html.split("data-step-requires=", -1)).hasSize(2);
-        assertThat(html.split("data-step-remove-wrap", -1)).hasSize(5);
-        assertThat(html.split("class=\"n-btn-tooltip-wrap\" data-tooltip-align=\"right\" data-tooltip-active=\"false\" data-step-remove-wrap>", -1)).hasSize(5);
-        assertThat(html.split("data-step-remove>단계 제거</button>", -1)).hasSize(5);
-        assertThat(html.split("<span class=\"n-hint\" data-step-remove-reason hidden></span>", -1)).hasSize(5);
+        assertThat(html).contains("data-step-requires=\"OS_INSTALLATION\">+ OS 설정</button>");
+        assertThat(html.split("data-step-requires=", -1)).hasSize(4);
+        assertThat(html.split("data-step-remove-wrap", -1)).hasSize(6);
+        assertThat(html.split("class=\"n-btn-tooltip-wrap\" data-tooltip-align=\"right\" data-tooltip-active=\"false\" data-step-remove-wrap>", -1)).hasSize(6);
+        assertThat(html.split("data-step-remove>단계 제거</button>", -1)).hasSize(6);
+        assertThat(html.split("<span class=\"n-hint\" data-step-remove-reason hidden></span>", -1)).hasSize(6);
         assertThat(html).contains(REMOVE_BLOCKED);
     }
 
     @Test
-    @DisplayName("HF34 GET /new — [+ OS 설치] 가 선행 단계 RAID 구성을 싣고, [단계 제거] 4 개가 사유 tooltip 래퍼 안에 있다")
+    @DisplayName("GET /new: [+ BIOS 설정], [+ OS 설치], [+ OS 설정] 이 선행 단계를 싣고, [단계 제거] 5 개가 사유 tooltip 래퍼 안에 있다")
     void newForm_marksRequiredStepAndRemoveLocks() throws Exception {
         given(queryService.findBoardOptions()).willReturn(List.of());
         given(queryService.findOSOptions()).willReturn(List.of());
@@ -390,7 +554,26 @@ class SettingControllerViewTest {
                 // 비밀번호는 서버 밖으로 다시 내보내지 않는다 (기존-유지 플래그로 대체).
                 .andExpect(model().attribute("initialSettingJson", not(containsString("root-secret-pw"))))
                 .andExpect(model().attribute("initialSettingJson", not(containsString("user-secret-pw"))))
-                .andExpect(model().attribute("initialSettingJson", containsString("\"keepExistingPassword\":true")));
+                .andExpect(model().attribute("initialSettingJson", containsString("\"keepExistingPassword\":true")))
+                // 지정한 펌웨어가 선택지에서 사라졌을 때 폼이 그 이름을 안내에 싣도록 저장된 지정의 버전을 함께 준다
+                .andExpect(model().attribute("initialSettingJson", containsString("\"firmwareVersions\":{")));
+    }
+
+    @Test
+    @DisplayName("GET /{id}/edit — initialSettingJson 이 저장된 지정 펌웨어의 버전을 싣는다(승인 취소된 지정도 이름을 알 수 있다)")
+    void editForm_initialJsonCarriesFirmwareVersions() throws Exception {
+        SettingDetailResponse base = detailWithPasswords(1L);
+        ReferenceNamesResponse names = new ReferenceNamesResponse(Map.of(), Map.of(3L, "F46"), Map.of(1L, "13.06.27"),
+                Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of());
+        given(queryService.findDetail(1L)).willReturn(new SettingDetailResponse(base.id(), base.name(), false, true, false, 0L,
+                base.processList(), List.of(), List.of(), names, base.createdAt(), base.updatedAt()));
+        given(queryService.findBoardOptions()).willReturn(List.of());
+        given(queryService.findOSOptions()).willReturn(List.of());
+
+        mvc.perform(get("/provisioning/setting/{id}/edit", 1L))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("initialSettingJson", containsString("\"3\":\"F46\"")))
+                .andExpect(model().attribute("initialSettingJson", containsString("\"1\":\"13.06.27\"")));
     }
 
     // ==== 404 ========================================================

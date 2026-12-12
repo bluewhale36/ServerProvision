@@ -74,21 +74,20 @@
     }
 
     /*
-     * 'latest' 표시 이동 — 술어(순위 1위 enabled)는 서버가 소유하고(BiosService.latestOf), 여기서는
-     * 새 규칙을 만들지 않고 서버가 렌더해 둔 상태 태그('활성화')를 읽어 첫 활성 항목으로 표시를 옮긴다.
+     * '최신' 표시 이동. 어느 항목이 최신이 될 수 있는지는 서버가 정해 항목마다 data-latest-candidate 로 그려 둔다
+     * (BIOS 는 승인되고 활성인 펌웨어, BMC 는 활성인 펌웨어). 여기서는 규칙을 만들지 않고 그 표지를 가진 첫 항목으로 옮긴다.
      */
     function moveLatestMark(panel) {
         var mark = panel.querySelector('[data-latest-mark]');
-        var firstEnabled = liveItems(panel).find(function (el) {
-            var st = el.querySelector('.n-miller-status-tag');
-            return st && st.classList.contains('n-miller-status-tag-on');
+        var firstCandidate = liveItems(panel).find(function (el) {
+            return el.dataset.latestCandidate === 'true';
         });
         if (mark) mark.remove();
-        if (!firstEnabled) return;
+        if (!firstCandidate) return;
         var next = document.createElement('span');
         next.className = 'n-miller-latest';
         next.setAttribute('data-latest-mark', '');
         next.textContent = '최신';
-        firstEnabled.querySelector('.n-miller-version-label').appendChild(next);
+        firstCandidate.querySelector('.n-miller-version-label').appendChild(next);
     }
 })();

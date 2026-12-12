@@ -27,6 +27,8 @@ public class FlashTimeoutPolicy {
     private static final String FLASH_KEY_PREFIX = "provision.execution.flash-timeout.";
     private static final String RETURN_KEY = "provision.execution.return-timeout";
     private static final Duration DEFAULT_RETURN_LIMIT = Duration.ofMinutes(20);
+    private static final String CONFIRM_WINDOW_KEY = "provision.execution.flash-request-confirm-window";
+    private static final Duration DEFAULT_CONFIRM_WINDOW = Duration.ofMinutes(3);
 
     private final Environment environment;
 
@@ -38,6 +40,14 @@ public class FlashTimeoutPolicy {
     /** 전원을 켠 뒤 게스트가 돌아오기를 기다리는 시한. */
     public Duration returnLimit() {
         return durationOf(RETURN_KEY, DEFAULT_RETURN_LIMIT);
+    }
+
+    /**
+     * 응답을 받지 못한 굽기 요청을 굽기를 시작하지 않은 것으로 닫기 전에 기다리는 시간.
+     * BMC 가 요청을 늦게 처리하면 갱신 Task 와 이미지 내려받기가 그만큼 늦게 시작된다.
+     */
+    public Duration confirmWindow() {
+        return durationOf(CONFIRM_WINDOW_KEY, DEFAULT_CONFIRM_WINDOW);
     }
 
     /**

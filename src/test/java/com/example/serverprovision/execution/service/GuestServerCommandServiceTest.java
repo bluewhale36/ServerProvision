@@ -5,6 +5,7 @@ import com.example.serverprovision.execution.entity.GuestServer;
 import com.example.serverprovision.execution.entity.ProvisioningProgress;
 import com.example.serverprovision.execution.enums.ProvisioningPhase;
 import com.example.serverprovision.execution.enums.ProvisioningPhaseStep;
+import com.example.serverprovision.execution.enums.RetryBlock;
 import com.example.serverprovision.execution.event.GuestServerChangedEvent;
 import com.example.serverprovision.execution.exception.GuestServerNotFoundException;
 import com.example.serverprovision.execution.exception.ProvisioningRetryRejectedException;
@@ -37,6 +38,8 @@ import static org.mockito.Mockito.verify;
  */
 @ExtendWith(MockitoExtension.class)
 class GuestServerCommandServiceTest {
+
+    @Mock com.example.serverprovision.execution.collection.service.BiosCollectionGuard biosCollectionGuard;   // 기본 mock 은 빈 값이라 BIOS 자료 수집의 잠금이 없다
 
     @Mock
 
@@ -102,6 +105,23 @@ class GuestServerCommandServiceTest {
 
         assertThat(s.getDecommissionedAt()).isNotNull();
         verify(eventPublisher).publishEvent(new GuestServerChangedEvent(id));
+    }
+
+    @Test
+    @DisplayName("decommission — 커서 phase 의 실행기에 회수 사유로 뒷정리를 맡긴다(회수 시각과 같은 now) · 진행 신호는 그대로")
+    void decommission_notifiesHalted() {
+        UUID id = UUID.randomUUID();
+        GuestServer s = server(id);
+        ProvisioningProgress progress = seedProgress();
+        progress.start(LocalDateTime.now());
+        given(guestServerRepository.findById(id)).willReturn(Optional.of(s));
+        given(provisioningProgressRepository.findByGuestServer_Id(id)).willReturn(Optional.of(progress));
+
+        service.decommission(id);
+
+        verify(phaseExecutorRegistry).notifyHalted(s, progress,
+                com.example.serverprovision.execution.engine.phase.PhaseHaltCause.DECOMMISSIONED, s.getDecommissionedAt());
+        assertThat(progress.isFailed()).isFalse();
     }
 
     @Test
@@ -337,7 +357,7 @@ class GuestServerCommandServiceTest {
                 .build();
         given(guestServerRepository.existsById(id)).willReturn(true);
         given(provisioningProgressRepository.findByGuestServer_Id(id)).willReturn(Optional.of(progress));
-        given(retryPolicy.isBlocked(progress)).willReturn(true);   // 굽다가 난 실패 — 정책이 차단으로 판정
+        given(retryPolicy.blockOf(progress)).willReturn(Optional.of(RetryBlock.FIRMWARE_FLASH));   // 굽다가 난 실패 — 정책이 차단으로 판정
 
         assertThatThrownBy(() -> service.retry(id))
                 .isInstanceOf(ProvisioningRetryRejectedException.class);
@@ -427,7 +447,7 @@ class GuestServerCommandServiceTest {
     }
 
     @Test
-    @DisplayName("markFailedManually — 커서 phase 의 실행기에 onOperatorFailed 훅(E4-1-a-3 CP5 F-1) · 미등록 phase 는 조용히 지나간다")
+    @DisplayName("markFailedManually — 커서 phase 의 실행기에 운영자 실패 사유로 뒷정리를 맡긴다(E4-1-a-3 CP5 F-1)")
     void markFailedManually_callsPhaseHook() {
         UUID id = UUID.randomUUID();
         GuestServer server = GuestServer.builder().id(id).systemUUID(UUID.randomUUID()).build();
@@ -435,16 +455,29 @@ class GuestServerCommandServiceTest {
                 .currentStep(com.example.serverprovision.execution.enums.ProvisioningPhaseStep.OS_INSTALLING)
                 .lastTransitionAt(LocalDateTime.now()).build();
         progress.start(LocalDateTime.now());
-        var executor = org.mockito.Mockito.mock(com.example.serverprovision.execution.engine.phase.ProvisioningPhaseExecutor.class);
         given(guestServerRepository.existsById(id)).willReturn(true);
         given(provisioningProgressRepository.findByGuestServer_Id(id)).willReturn(Optional.of(progress));
-        given(phaseExecutorRegistry.find(com.example.serverprovision.execution.enums.ProvisioningPhase.OS_INSTALLING))
-                .willReturn(Optional.of(executor));
 
         service.markFailedManually(id);
 
         assertThat(progress.isFailed()).isTrue();
-        org.mockito.Mockito.verify(executor).onOperatorFailed(org.mockito.ArgumentMatchers.eq(server),
-                org.mockito.ArgumentMatchers.eq(progress), org.mockito.ArgumentMatchers.any());
+        verify(phaseExecutorRegistry).notifyHalted(server, progress,
+                com.example.serverprovision.execution.engine.phase.PhaseHaltCause.OPERATOR_FAILED, progress.getFailedAt());
     }
+    @Test
+    @DisplayName("decommission: BIOS 자료 수집이 진행 중이면 그 사유로 409 다. 회수 시각을 적지 않는다")
+    void decommission_duringBiosCollection_rejected() {
+        UUID id = UUID.randomUUID();
+        GuestServer s = server(id);
+        given(guestServerRepository.findById(id)).willReturn(Optional.of(s));
+        given(provisioningProgressRepository.findByGuestServer_Id(id)).willReturn(Optional.empty());
+        given(biosCollectionGuard.powerAndRecallBlockReason(id))
+                .willReturn(Optional.of("BIOS 자료 수집이 진행 중입니다. 끝난 뒤 다시 시도해야 합니다."));
+
+        assertThatThrownBy(() -> service.decommission(id))
+                .isInstanceOf(com.example.serverprovision.execution.exception.DisruptiveActionRejectedException.class)
+                .hasMessageContaining("BIOS 자료 수집이 진행 중입니다. 끝난 뒤 다시 시도해야 합니다.");
+        assertThat(s.getDecommissionedAt()).isNull();
+    }
+
 }

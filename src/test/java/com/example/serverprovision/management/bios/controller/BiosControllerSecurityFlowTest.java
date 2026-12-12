@@ -1,5 +1,6 @@
 package com.example.serverprovision.management.bios.controller;
 
+import org.springframework.security.test.context.support.WithMockUser;
 import com.example.serverprovision.global.security.exception.ExecutableContentRejectedException;
 import com.example.serverprovision.management.bios.service.BiosService;
 import com.example.serverprovision.management.bios.service.BiosUploadIntentService;
@@ -38,6 +39,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * DENY 정책)으로 교체했다. 매핑 회귀 검증이라는 목적은 동일하다.</p>
  */
 @WebMvcTest(controllers = BiosUploadController.class)
+@WithMockUser(roles = "ADMIN")   // BIOS 펌웨어와 메인보드의 상태 변경은 관리자 이상이다(경로 가드)
 class BiosControllerSecurityFlowTest {
     @org.springframework.test.context.bean.override.mockito.MockitoBean com.example.serverprovision.global.trash.service.TypedNameVerifier typedNameVerifier;
 

@@ -102,6 +102,8 @@
                                     th:data-step-requires="${type.requiredStep().orElse(null)?.name()}"
                                     th:text="'+ ' + ${type.displayName}">+ 단계</button>
                         </div>
+                        <!-- 단계 추가를 막은 사유(E4-1-b-7 OS 설정 계열 잠금). 비활성 버튼 곁 글자(DESIGN.md 7절). -->
+                        <div class="n-hint" id="stepAddBlockedHint" hidden></div>
                     </div>
 
                     <div id="stepEmptyNotice" class="n-accordion-empty">
@@ -119,33 +121,37 @@
                             </summary>
                             <div class="n-accordion-body">
                                 <!--
-                                  selector 계약 (BasicUpdateRequest) :
-                                    보드 = AUTO(자동 감지) | SPECIFIED(#id), BIOS/BMC = LATEST(최신 버전) | SPECIFIED(#id).
-                                  option value 의 AUTO/LATEST 센티널은 mode enum 상수명이고 숫자는 SPECIFIED 대상 id 다.
-                                  SSOT 규칙(BasicUpdateRequest.isFirmwareSelectionCoherent) : 보드 AUTO ⇒ BIOS/BMC 는 LATEST 만 —
+                                  selector 계약 (BasicUpdateRequest, U10) :
+                                    보드 = SPECIFIED(1 개 이상 체크), BIOS/BMC = LATEST(최신 버전) | SPECIFIED(#id).
+                                  SSOT 규칙(BasicUpdateRequest.isFirmwareSelectionCoherent) : 보드가 하나일 때만 BIOS/BMC 를 지정할 수 있다.
                                   UI 는 같은 규칙으로 펌웨어 select 를 '최신 버전' 고정 + disabled 처리하고(1차 차단),
                                   서버 @AssertTrue 400 은 direct POST 안전망으로만 발동한다.
                                 -->
                                 <div class="n-form-group" data-error-field="boardModel">
-                                    <label class="n-label strong" for="buBoardModel">메인보드 모델</label>
-                                    <select id="buBoardModel" class="n-select">
-                                        <option value="AUTO" selected>자동 감지</option>
-                                        <optgroup th:each="group : ${boardOptions}" th:label="${group.vendor}">
-                                            <option th:each="board : ${group.boards}"
-                                                    th:value="${board.boardModelId}"
-                                                    th:text="${board.name}"
-                                                    th:data-deprecated="${board.deprecated}"
-                                                    th:data-deprecated-at="${board.deprecatedAtDisplay}"
-                                                    th:data-description="${board.description}"></option>
-                                        </optgroup>
-                                    </select>
+                                    <label class="n-label strong">메인보드 모델</label>
+                                    <div id="buBoardPanel" class="n-check-panel">
+                                        <th:block th:each="group : ${boardOptions}">
+                                            <label class="n-checkbox" th:each="board : ${group.boards}">
+                                                <input type="checkbox" th:value="${board.boardModelId}"
+                                                       th:data-board-name="${board.name}"
+                                                       th:data-deprecated="${board.deprecated}"
+                                                       th:data-deprecated-at="${board.deprecatedAtDisplay}"
+                                                       th:data-description="${board.description}">
+                                                <span th:text="${board.supported} ? ${board.name} : |${board.name} (미검증)|">MS74-HB0</span>
+                                                <span class="n-badge n-badge-gray" th:text="${group.vendor}">GIGABYTE</span>
+                                                <span class="n-badge n-badge-yellow" th:if="${board.deprecated}">사용 중단</span>
+                                            </label>
+                                        </th:block>
+                                    </div>
+                                    <!--/* 보드를 하나도 고르지 않았을 때(새 폼, 옛 '자동 감지' 정의서의 수정 화면) 보인다. 저장 검증과 같은 문장이다. */-->
+                                    <span class="n-hint n-hint-warn" id="buBoardRequiredHint" hidden th:text="${noBoardChosen}">메인보드를 하나 이상 골라야 합니다.</span>
                                 </div>
                                 <div class="n-row" data-error-field="firmwareSelectionCoherent">
                                     <div class="n-form-group" data-error-field="bios">
                                         <label class="n-label strong" for="buBios">업데이트할 BIOS 버전</label>
                                         <!-- disabled select 는 native title 이 표시되지 않으므로 wrapper tooltip 사용 (S5-3-2 자산 재사용) -->
                                         <span class="n-btn-tooltip-wrap n-tooltip-block"
-                                              data-tooltip="보드 모델 자동 감지 시 BIOS/BMC 는 최신 버전만 선택할 수 있습니다.">
+                                              th:data-tooltip="${firmwareNeedsSingleBoard}" data-tooltip="메인보드를 하나만 고르면 버전을 지정할 수 있습니다.">
                                             <select id="buBios" class="n-select" disabled>
                                                 <option value="LATEST" selected>최신 버전</option>
                                                 <th:block th:each="group : ${boardOptions}">
@@ -154,6 +160,7 @@
                                                             th:value="${fw.id}"
                                                             th:text="${fw.version}"
                                                             th:data-board-id="${board.boardModelId}"
+                                                            th:data-flash-target="${fw.id == board.biosFlashTargetId()} ? 'true'"
                                                             th:data-deprecated="${fw.deprecated}"
                                                             th:data-deprecated-at="${fw.deprecatedAtDisplay}"
                                                             th:data-description="${fw.description}"
@@ -162,14 +169,22 @@
                                                 </th:block>
                                             </select>
                                         </span>
-                                        <!-- SPECIFIED 보드에 등록 펌웨어 0개 — 저장은 허용(실행 시 skip), deprecated 와 같은 노란 강조(사용자 지시) -->
+                                        <!-- 지정한 보드에 승인된 BIOS 펌웨어 0 개 — 저장은 허용(실행 때 생략), deprecated 와 같은 노란 강조(사용자 지시) -->
                                         <span class="n-hint n-hint-warn-panel" id="buBiosEmptyHint" hidden>
-                                            이 보드에 등록된 BIOS 펌웨어가 없습니다. 실행 전까지 등록하지 않으면 BIOS 업데이트를 생략합니다.</span>
+                                            이 보드에 승인된 BIOS 펌웨어가 없습니다. 실행 전까지 승인하지 않으면 BIOS 업데이트를 생략합니다.</span>
+                                        <!--/* BIOS 설정 단계가 함께 있으면 BIOS 업데이트를 생략할 수 없어 개시가 막힌다. 위 문장 대신 이 문장을 보인다.
+                                               정의서 상세의 경고와 같은 문장을 서버가 내려 준다. */-->
+                                        <span class="n-hint n-hint-warn-panel" id="buBiosEmptyBlocksHint" hidden
+                                              th:text="${biosNoneBlocksStart}">이 보드에 승인되고 활성인 BIOS 펌웨어가 없습니다.</span>
+                                        <!-- 수정 화면에서 저장된 지정 펌웨어를 더 고를 수 없을 때(삭제, 비활성, 승인 취소) 값을 '최신 버전' 으로 바꿔 보인다.
+                                             정의서의 뜻이 말없이 바뀌지 않게 그 사실을 알린다. 사용자가 이 칸의 값을 직접 고르면 내린다.
+                                             지정했던 버전을 알면 스크립트가 괄호 안에 채운다(문장은 여기 것을 쓴다). -->
+                                        <span class="n-hint n-hint-warn-panel" id="buBiosStaleHint" hidden>지정했던 BIOS 펌웨어<span data-stale-version hidden></span>는 지금 쓸 수 없습니다. 저장하면 최신 버전으로 바뀝니다.</span>
                                     </div>
                                     <div class="n-form-group" data-error-field="bmc">
                                         <label class="n-label strong" for="buBmc">업데이트할 BMC 버전</label>
                                         <span class="n-btn-tooltip-wrap n-tooltip-block"
-                                              data-tooltip="보드 모델 자동 감지 시 BIOS/BMC 는 최신 버전만 선택할 수 있습니다.">
+                                              th:data-tooltip="${firmwareNeedsSingleBoard}" data-tooltip="메인보드를 하나만 고르면 버전을 지정할 수 있습니다.">
                                             <select id="buBmc" class="n-select" disabled>
                                                 <option value="LATEST" selected>최신 버전</option>
                                                 <th:block th:each="group : ${boardOptions}">
@@ -189,6 +204,7 @@
                                         <!-- SPECIFIED 보드에 등록 펌웨어 0개 — 저장은 허용(실행 시 skip), deprecated 와 같은 노란 강조(사용자 지시) -->
                                         <span class="n-hint n-hint-warn-panel" id="buBmcEmptyHint" hidden>
                                             이 보드에 등록된 BMC 펌웨어가 없습니다. 실행 전까지 등록하지 않으면 BMC 업데이트를 생략합니다.</span>
+                                        <span class="n-hint n-hint-warn-panel" id="buBmcStaleHint" hidden>지정했던 BMC 펌웨어<span data-stale-version hidden></span>는 지금 쓸 수 없습니다. 저장하면 최신 버전으로 바뀝니다.</span>
                                     </div>
                                 </div>
                             </div>
@@ -203,28 +219,21 @@
                             </summary>
                             <div class="n-accordion-body">
                                 <!--
-                                  템플릿 선택 규칙 (U2-2-3) — 서버 400 안전망(SettingSaveRequest @AssertTrue)과 동일 SSOT :
-                                    보드 SPECIFIED(#buBoardModel) ⇒ 그 보드의 템플릿만 활성 + 1개(라디오 의미론 — 교체),
-                                    보드 AUTO / 펌웨어 단계 없음   ⇒ 전체 활성하되 보드당 1개.
-                                  setting-form.js refreshBsTemplateRules() 가 활성/비활성 정렬 + 위반 체크 자동 해제를 구동한다.
+                                  템플릿 선택 규칙 (U10 Q5) — 서버 400 안전망(BasicSettingReferenceInspector)과 같은 규칙 :
+                                    고른 메인보드(펌웨어 업데이트 단계)의 템플릿만 고를 수 있고, 보드마다 1 개 이상 골라야 저장된다.
+                                    같은 보드의 템플릿끼리 선언 펌웨어(data-firmware-ids)가 겹치면 뒤의 것을 잠근다.
+                                  setting-form.js refreshBsTemplateRules() 가 활성/비활성 정렬과 잠금 사유를 맡는다.
                                 -->
-                                <!-- 자체 보드 selector (사용자 확정 2026-07-07) — BIOS 설정만 있는 정의서도 보드 의도를
-                                     명시한다. 펌웨어 업데이트 단계와 공존하면 그 쪽 선택을 미러링해 고정(JS syncBsBoardLock,
-                                     OS 설치↔후처리 동기화와 동일 패턴) — 서버 @AssertTrue(boardSelectionConsistent) 안전망. -->
+                                <!--/* 펌웨어 업데이트 단계 없이 저장됐던 옛 정의서의 수정 화면에서만 보인다. 저장 가드와 같은 문장으로
+                                       제출을 먼저 막는다. 저장본을 말없이 바꾸지 않으려고 펌웨어 업데이트를 자동으로 넣지는 않는다.
+                                       카드 머리 선 바로 아래 자리라 상자를 두르지 않는다(경계 하나에 선 하나). */-->
+                                <div class="n-form-group" id="bsFirmwareStepRequired" data-error-field="biosSettingWithFirmwareUpdate" hidden>
+                                    <div class="n-hint n-hint-warn" th:text="${biosSettingNeedsFirmwareUpdate}">BIOS 설정 단계는 펌웨어 업데이트 단계와 함께 있어야 합니다.</div>
+                                </div>
+                                <!-- 메인보드는 펌웨어 업데이트 단계의 선택을 따른다(U10). BIOS 설정은 펌웨어 업데이트와 함께만 들어가므로 따로 고를 칸을 두지 않는다.
+                                     서버 @AssertTrue(boardSelectionConsistent) 가 안전망이다. -->
                                 <div class="n-form-group" data-error-field="boardModel">
-                                    <label class="n-label strong" for="bsBoardModel">메인보드 모델</label>
-                                    <select id="bsBoardModel" class="n-select">
-                                        <option value="AUTO" selected>자동 감지</option>
-                                        <optgroup th:each="group : ${boardOptions}" th:label="${group.vendor}">
-                                            <option th:each="board : ${group.boards}"
-                                                    th:value="${board.boardModelId}"
-                                                    th:text="${board.name}"
-                                                    th:data-deprecated="${board.deprecated}"
-                                                    th:data-deprecated-at="${board.deprecatedAtDisplay}"
-                                                    th:data-description="${board.description}"></option>
-                                        </optgroup>
-                                    </select>
-                                    <div class="n-hint">펌웨어 업데이트 단계가 있으면 그 단계의 보드 선택을 따릅니다.</div>
+                                    <div class="n-hint" id="bsBoardFollowsHint">메인보드는 펌웨어 업데이트 단계에서 고른 것을 따릅니다.</div>
                                 </div>
                                 <!-- 수정 pre-fill 시 저장본의 템플릿이 선택지에서 사라졌으면(삭제 레이스) 경고 — JS 가 표시 -->
                                 <div class="n-hint n-hint-warn" id="bsPrefillWarning" hidden>
@@ -232,15 +241,27 @@
                                 </div>
                                 <div class="n-form-group" data-error-field="biosSettingTemplateIds">
                                     <label class="n-label strong">적용할 BIOS 세팅 템플릿</label>
-                                    <div id="bsTemplatePanel" class="n-check-panel">
+                                    <div id="bsTemplatePanel" class="n-check-panel" th:data-missing-pattern="${templateMissingPattern}">
                                         <span class="n-hint" th:if="${#lists.isEmpty(biosTemplateOptions)}">
                                             등록된 BIOS 세팅 템플릿이 없습니다. BIOS 세팅 템플릿을 먼저 작성해야 합니다.</span>
-                                        <label class="n-checkbox" th:each="tpl : ${biosTemplateOptions}">
-                                            <input type="checkbox" th:value="${tpl.id}" th:data-board-model-id="${tpl.boardModelId}">
+                                        <!--/* 잠긴 템플릿의 사유는 감싸개가 마우스에서는 말풍선, 터치에서는 아래 글자로 보인다(JS 가 data-tooltip 을 채운다). */-->
+                                        <span class="n-btn-tooltip-wrap n-tooltip-block" data-tooltip-active="false" th:each="tpl : ${biosTemplateOptions}">
+                                        <label class="n-checkbox">
+                                            <input type="checkbox" th:value="${tpl.id}" th:data-board-model-id="${tpl.boardModelId}"
+                                                   th:data-board-model-name="${tpl.boardModelName}"
+                                                   th:data-template-name="${tpl.name}"
+                                                   th:data-firmware-ids="${#strings.listJoin(tpl.firmwareIds, ',')}">
                                             <span th:text="${tpl.name}">템플릿 명칭</span>
                                             <span class="n-badge n-badge-gray" th:text="${tpl.boardModelName}">MS74-HB0</span>
                                         </label>
+                                        </span>
                                     </div>
+                                    <!--/* 고른 템플릿이 구울 BIOS 펌웨어를 기준이나 호환으로 두지 않으면 알린다. 저장은 막지 않고 할당과 개시가 막는다.
+                                           문장의 틀은 서버가 내려 주고 스크립트는 이름과 버전만 채운다. */-->
+                                    <div class="n-hint n-hint-warn-panel" id="bsFirmwareNotice" hidden
+                                         th:data-not-declared-pattern="${biosTemplateNotDeclaredPattern}"
+                                         th:data-none-declared-pattern="${biosTemplateNoneDeclaredPattern}"
+                                         th:data-board-bios-none-pattern="${boardBiosNonePattern}"></div>
                                 </div>
                             </div>
                         </details>
@@ -324,37 +345,39 @@
                                     </div>
                                     <!-- 도달 불가 안내(CP6 검수 반영 — 제목 아래로 이동) + 해당 행 색상은 is-unreachable 클래스가 담당 -->
                                     <div class="n-hint is-danger" id="rcUnreachableHint" hidden></div>
-                                    <table class="n-tbl-list" id="rcDiskGroupTable">
-                                        <colgroup>
-                                            <col class="n-col-4"><!-- 순서 핸들(드래그) -->
-                                            <col class="n-col-8"><!-- 순위(E3.5-7-a) — 행 순서 = 적용 순서. 우선순위 표와 같은 배지, JS 가 다시 매긴다 -->
-                                            <col class="n-col-12"><!-- RAID 레벨 -->
-                                            <col class="n-col-10"><!-- 종류 -->
-                                            <col class="n-col-10"><!-- 전송 -->
-                                            <col class="n-col-18"><!-- 용량: 방식 / (지정 시 아래 줄) 값 + 단위 -->
-                                            <col class="n-col-18"><!-- 개수: 값 + 방식(개 · 개씩 · 개 이상) -->
-                                            <col class="n-col-12"><!-- 역할(U4-1-2) -->
-                                            <col class="n-col-8"><!-- 삭제 -->
-                                        </colgroup>
-                                        <thead>
-                                        <tr>
-                                            <th></th>
-                                            <th>순위</th>
-                                            <th>RAID 레벨</th>
-                                            <th>종류</th>
-                                            <th>전송</th>
-                                            <th>용량</th>
-                                            <th>개수</th>
-                                            <th>
-                                                <!-- 표 맨 오른쪽 열이라 tooltip 을 오른쪽 정렬로 연다(전역 data-tooltip-align="right") — 왼쪽 정렬이면 카드의
-                                                     overflow:hidden 경계에서 잘린다(CP5 F-1). -->
-                                                <span class="n-label-with-help">역할</span>
-                                            </th>
-                                            <th></th>
-                                        </tr>
-                                        </thead>
-                                        <tbody></tbody>
-                                    </table>
+                                    <div class="n-table-scroll">
+                                        <table class="n-tbl-list" id="rcDiskGroupTable">
+                                            <colgroup>
+                                                <col class="n-col-4"><!-- 순서 핸들(드래그) -->
+                                                <col class="n-col-8"><!-- 순위(E3.5-7-a) — 행 순서 = 적용 순서. 우선순위 표와 같은 배지, JS 가 다시 매긴다 -->
+                                                <col class="n-col-12"><!-- RAID 레벨 -->
+                                                <col class="n-col-10"><!-- 종류 -->
+                                                <col class="n-col-10"><!-- 전송 -->
+                                                <col class="n-col-18"><!-- 용량: 방식 / (지정 시 아래 줄) 값 + 단위 -->
+                                                <col class="n-col-18"><!-- 개수: 값 + 방식(개 · 개씩 · 개 이상) -->
+                                                <col class="n-col-12"><!-- 역할(U4-1-2) -->
+                                                <col class="n-col-8"><!-- 삭제 -->
+                                            </colgroup>
+                                            <thead>
+                                            <tr>
+                                                <th></th>
+                                                <th>순위</th>
+                                                <th>RAID 레벨</th>
+                                                <th>종류</th>
+                                                <th>전송</th>
+                                                <th>용량</th>
+                                                <th>개수</th>
+                                                <th>
+                                                    <!-- 표 맨 오른쪽 열이라 tooltip 을 오른쪽 정렬로 연다(전역 data-tooltip-align="right") — 왼쪽 정렬이면 카드의
+                                                         overflow:hidden 경계에서 잘린다(CP5 F-1). -->
+                                                    <span class="n-label-with-help">역할</span>
+                                                </th>
+                                                <th></th>
+                                            </tr>
+                                            </thead>
+                                            <tbody></tbody>
+                                        </table>
+                                    </div>
                                     <button type="button" id="rcAddDiskGroup" class="n-btn n-btn-outline n-btn-sm">+ 묶음 추가</button>
                                     <!-- U4-1-2 — OS 후보 규칙(우선순위에 따름 · OS 영역)이 하나도 없을 때. OS 설치 카드가 있으면 저장이 막힌다(SettingSaveRequest.isOsVolumeDeterminable). -->
                                     <div class="n-hint" id="rcNoOsCandidateHint" hidden></div>
@@ -378,27 +401,29 @@
                                     <!-- 정의서 수준 @AssertTrue(SettingSaveRequest.isOsVolumeDeterminable) 오류는 최상위 경로라 이 컨테이너가 exact-match 로 받는다 -->
                                     <div data-error-field="osVolumeDeterminable">
                                     <div data-error-field="volumePriorityDistinct">
-                                    <table class="n-tbl-list" id="rcPriorityTable">
-                                        <colgroup>
-                                            <col class="n-col-4"><!-- 순서 핸들(드래그) -->
-                                            <col class="n-col-8"><!-- 순위 — 행 순서가 곧 우선순위임을 숫자로 명시(CP6 검수). JS 가 재정렬 · 추가 · 삭제마다 다시 매긴다 -->
-                                            <col class="n-col-24"><!-- 종류 -->
-                                            <col class="n-col-24"><!-- 전송 -->
-                                            <col class="n-col-30"><!-- 용량 순서 -->
-                                            <col class="n-col-10"><!-- 삭제 -->
-                                        </colgroup>
-                                        <thead>
-                                        <tr>
-                                            <th></th>
-                                            <th>순위</th>
-                                            <th>종류</th>
-                                            <th>전송</th>
-                                            <th>용량 순서</th>
-                                            <th></th>
-                                        </tr>
-                                        </thead>
-                                        <tbody></tbody>
-                                    </table>
+                                    <div class="n-table-scroll">
+                                        <table class="n-tbl-list" id="rcPriorityTable">
+                                            <colgroup>
+                                                <col class="n-col-4"><!-- 순서 핸들(드래그) -->
+                                                <col class="n-col-8"><!-- 순위 — 행 순서가 곧 우선순위임을 숫자로 명시(CP6 검수). JS 가 재정렬 · 추가 · 삭제마다 다시 매긴다 -->
+                                                <col class="n-col-24"><!-- 종류 -->
+                                                <col class="n-col-24"><!-- 전송 -->
+                                                <col class="n-col-30"><!-- 용량 순서 -->
+                                                <col class="n-col-10"><!-- 삭제 -->
+                                            </colgroup>
+                                            <thead>
+                                            <tr>
+                                                <th></th>
+                                                <th>순위</th>
+                                                <th>종류</th>
+                                                <th>전송</th>
+                                                <th>용량 순서</th>
+                                                <th></th>
+                                            </tr>
+                                            </thead>
+                                            <tbody></tbody>
+                                        </table>
+                                    </div>
                                     </div>
                                     </div>
                                     <button type="button" id="rcAddPriority" class="n-btn n-btn-outline n-btn-sm">+ 행 추가</button>
@@ -522,11 +547,12 @@
                                                                           th:text="${iso.integrityStatus.displayMessage}">미검증</span>
                                                                     <span th:if="${iso.integrityStatus == null}">-</span></td>
                                                             </tr>
-                                                            <tr>
+                                                            <!-- 설치 환경 · 패키지 그룹은 comps.xml 을 가진 계열의 ISO 만 보인다(E4-1-c-4 CP5 O-4, 판정은 OSFamily.isCompsSelectable). -->
+                                                            <tr th:if="${os.osFamily.compsSelectable}">
                                                                 <th>설치 환경</th>
                                                                 <td th:text="${#lists.isEmpty(iso.environments)} ? '-' : ${#strings.listJoin(iso.environments.![name], ', ')}">-</td>
                                                             </tr>
-                                                            <tr>
+                                                            <tr th:if="${os.osFamily.compsSelectable}">
                                                                 <th>패키지 그룹</th>
                                                                 <td th:text="${#lists.isEmpty(iso.packageGroups)} ? '-' : ${#strings.listJoin(iso.packageGroups.![name], ', ')}">-</td>
                                                             </tr>
@@ -617,27 +643,29 @@
                                                 <div class="n-hint" id="oiOsVolumeTargetKind"></div>
                                                 <div class="n-hint" id="oiOsVolumeTargetCapacity" hidden></div>
                                             </div>
-                                            <table class="n-tbl-list" id="oiPartitionTable">
-                                                <colgroup>
-                                                    <col class="n-col-30">
-                                                    <col class="n-col-18">
-                                                    <col class="n-col-18">
-                                                    <col class="n-col-12">
-                                                    <col class="n-col-10">
-                                                    <col class="n-col-12">
-                                                </colgroup>
-                                                <thead>
-                                                <tr>
-                                                    <th>마운트포인트</th>
-                                                    <th>파일시스템</th>
-                                                    <th>크기</th>
-                                                    <th>단위</th>
-                                                    <th>Grow</th>
-                                                    <th></th>
-                                                </tr>
-                                                </thead>
-                                                <tbody id="oiPartitionTbody"></tbody>
-                                            </table>
+                                            <div class="n-table-scroll">
+                                                <table class="n-tbl-list" id="oiPartitionTable">
+                                                    <colgroup>
+                                                        <col class="n-col-30">
+                                                        <col class="n-col-18">
+                                                        <col class="n-col-18">
+                                                        <col class="n-col-12">
+                                                        <col class="n-col-10">
+                                                        <col class="n-col-12">
+                                                    </colgroup>
+                                                    <thead>
+                                                    <tr>
+                                                        <th>마운트포인트</th>
+                                                        <th>파일시스템</th>
+                                                        <th>크기</th>
+                                                        <th>단위</th>
+                                                        <th>Grow</th>
+                                                        <th></th>
+                                                    </tr>
+                                                    </thead>
+                                                    <tbody id="oiPartitionTbody"></tbody>
+                                                </table>
+                                            </div>
                                             <button type="button" id="oiAddPartition" class="n-btn n-btn-outline n-btn-sm">+ 파티션 추가</button>
                                         </div>
 
@@ -661,23 +689,25 @@
                                         <div class="n-form-group" data-error-field="users">
                                             <label class="n-label strong">일반 사용자</label>
                                             <div class="n-hint">Ubuntu 는 한 명 이상 추가해야 합니다. RHEL 계열은 root 비밀번호가 없으면 한 명 이상 추가해야 합니다. 저장된 비밀번호는 표시하지 않습니다.</div>
-                                            <table class="n-tbl-list" id="oiUserTable">
-                                                <colgroup>
-                                                    <col class="n-col-30">
-                                                    <col class="n-col-30">
-                                                    <col class="n-col-12">
-                                                    <col class="n-col-12">
-                                                </colgroup>
-                                                <thead>
-                                                <tr>
-                                                    <th>사용자명</th>
-                                                    <th>비밀번호</th>
-                                                    <th>sudo</th>
-                                                    <th></th>
-                                                </tr>
-                                                </thead>
-                                                <tbody id="oiUserTbody"></tbody>
-                                            </table>
+                                            <div class="n-table-scroll">
+                                                <table class="n-tbl-list" id="oiUserTable">
+                                                    <colgroup>
+                                                        <col class="n-col-30">
+                                                        <col class="n-col-30">
+                                                        <col class="n-col-12">
+                                                        <col class="n-col-12">
+                                                    </colgroup>
+                                                    <thead>
+                                                    <tr>
+                                                        <th>사용자명</th>
+                                                        <th>비밀번호</th>
+                                                        <th>sudo</th>
+                                                        <th></th>
+                                                    </tr>
+                                                    </thead>
+                                                    <tbody id="oiUserTbody"></tbody>
+                                                </table>
+                                            </div>
                                             <button type="button" id="oiAddUser" class="n-btn n-btn-outline n-btn-sm">+ 사용자 추가</button>
                                         </div>
 
@@ -690,9 +720,99 @@
                             </div>
                         </details>
 
-                        <!-- OS_SETTING 카드 마크업은 R11 CP5 D1 로 제거 — 팔레트 차단으로 열 수 없는 잔존
-                             마크업의 null 미보호(os.osFamily.name())가 Windows 옵션에서 렌더를 중단시켰다.
-                             계약(direct POST)은 보존되며, 화면 부활 시 git 이력에서 복원한다. -->
+                        <!-- OS 설정(E4-1-b-7) — OS 는 OS 설치 카드의 값을 따른다(선행 단계). 쓸 수 있는 계열과 스크립트 상한은 서버가
+                             data-* 로 내려 준다(저장 가드 SettingSaveRequest.isOsSettingSupported · OsSettingScriptRequest 와 같은 값). -->
+                        <details class="n-accordion-item n-step-card" data-process-card="OS_SETTING" hidden
+                                 th:data-os-setting-families="${#strings.listJoin(osSettingFamilies, ',')}"
+                                 th:data-selinux-families="${#strings.listJoin(selinuxFamilies, ',')}"
+                                 th:data-os-setting-unsupported="${osSettingUnsupported}"
+                                 th:data-os-setting-need-os="#{provisioning.setting.os-setting.need-os}"
+                                 th:data-script-max-count="${scriptMaxCount}"
+                                 th:data-script-max-bytes="${scriptMaxBytes}"
+                                 th:data-script-too-big="#{provisioning.setting.os-setting.script.too-big}"
+                                 th:data-script-not-text="#{provisioning.setting.os-setting.script.not-text}"
+                                 th:data-script-empty="#{provisioning.setting.os-setting.script.empty}"
+                                 th:data-script-limit="#{provisioning.setting.os-setting.script.limit}">
+                            <summary class="n-accordion-head">
+                                <span class="n-accordion-chevron"></span>
+                                <span class="n-accordion-title n-step-title">OS 설정</span>
+                                <span th:replace="~{fragments/provisioning/setting/step-remove :: stepRemoveButton}"></span>
+                            </summary>
+                            <div class="n-accordion-body">
+                                <div class="n-hint" id="osGuide" data-error-field="osMetadataId"></div>
+                                <div id="osDetailFields" hidden>
+                                    <div class="n-form-group">
+                                        <label class="n-label strong" for="osSelinuxMode">SELinux 모드</label>
+                                        <select id="osSelinuxMode" class="n-select" data-error-field="selinuxMode">
+                                            <option value="enforcing" selected>enforcing</option>
+                                            <option value="permissive">permissive</option>
+                                            <option value="disabled">disabled</option>
+                                        </select>
+                                    </div>
+                                    <div class="n-form-group" data-error-field="services">
+                                        <label class="n-label strong">서비스</label>
+                                        <div class="n-table-scroll">
+                                            <table class="n-tbl-list" id="osServicesTable">
+                                                <colgroup>
+                                                    <col>
+                                                    <col class="n-col-24">
+                                                    <col class="n-col-12">
+                                                </colgroup>
+                                                <thead>
+                                                <tr>
+                                                    <th>서비스 이름</th>
+                                                    <th>설정</th>
+                                                    <th></th>
+                                                </tr>
+                                                </thead>
+                                                <tbody></tbody>
+                                            </table>
+                                        </div>
+                                        <button type="button" id="osAddService" class="n-btn n-btn-outline n-btn-sm">+ 서비스 추가</button>
+                                    </div>
+                                    <div class="n-form-group">
+                                        <label class="n-label strong" for="osAdditionalPackages">추가 패키지</label>
+                                        <input type="text" id="osAdditionalPackages" class="n-input" data-error-field="additionalPackages"
+                                               placeholder="예: vim, tmux">
+                                        <div class="n-hint" th:text="#{provisioning.setting.os-setting.packages.separator}">여러 패키지는 쉼표로 구분합니다.</div>
+                                    </div>
+                                    <div class="n-form-group" data-error-field="scripts">
+                                        <label class="n-label strong">추가 스크립트</label>
+                                        <!-- 안내 넷은 한 판으로 묶는다(plan 데모의 안내 상자, DESIGN.md 5절 정보 안내 n-alert-info). 줄 나눔은 경보 띠와 같은 방식. -->
+                                        <div class="n-alert n-alert-info">
+                                            <div th:text="#{provisioning.setting.os-setting.script.how-run}">스크립트는 설치 중에 root 권한으로 위에서부터 차례로 실행합니다.</div>
+                                            <div class="n-block-gap-sm" th:text="#{provisioning.setting.os-setting.script.how-judge}">스크립트의 종료 코드가 0 이면 성공, 0 이 아니면 실패로 판정합니다.</div>
+                                            <div class="n-block-gap-sm" th:text="#{provisioning.setting.os-setting.script.chroot}">systemctl start 는 동작하지 않습니다.</div>
+                                            <div class="n-block-gap-sm" th:text="#{provisioning.setting.os-setting.script.secret}">비밀번호 같은 값을 넣지 않아야 합니다.</div>
+                                        </div>
+                                        <div class="n-table-scroll">
+                                            <table class="n-tbl-list" id="osScriptTable">
+                                                <colgroup>
+                                                    <col class="n-col-8">
+                                                    <col>
+                                                    <col class="n-col-12">
+                                                    <col class="n-col-30">
+                                                </colgroup>
+                                                <thead>
+                                                <tr>
+                                                    <th>순서</th>
+                                                    <th>파일 이름</th>
+                                                    <th>크기</th>
+                                                    <th></th>
+                                                </tr>
+                                                </thead>
+                                                <tbody id="osScriptTbody"></tbody>
+                                            </table>
+                                        </div>
+                                        <div class="n-hint is-danger" id="osScriptError" hidden></div>
+                                        <input type="file" id="osScriptFile" accept=".sh,text/plain" hidden>
+                                        <span class="n-btn-tooltip-wrap" data-tooltip-active="false" id="osAddScriptWrap">
+                                            <button type="button" id="osAddScript" class="n-btn n-btn-outline n-btn-sm">+ 스크립트 추가</button>
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+                        </details>
 
                     </div><!-- /n-accordion -->
                 </div><!-- /data-error-field=processList -->
@@ -890,6 +1010,19 @@
                 <td class="n-td-center"><input type="checkbox" class="uSudoer"></td>
                 <td class="n-td-center">
                     <button type="button" class="n-btn n-btn-outline-danger n-btn-sm" data-row-remove>삭제</button>
+                </td>
+            </tr>
+        </template>
+
+        <template id="tplScriptRow">
+            <tr>
+                <td class="scNo"></td>
+                <td class="scName"></td>
+                <td class="scSize"></td>
+                <td class="n-td-center">
+                    <button type="button" class="n-btn n-btn-outline n-btn-sm" data-script-up>위로</button>
+                    <button type="button" class="n-btn n-btn-outline n-btn-sm" data-script-down>아래로</button>
+                    <button type="button" class="n-btn n-btn-outline-danger n-btn-sm" data-script-remove>삭제</button>
                 </td>
             </tr>
         </template>

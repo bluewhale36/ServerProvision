@@ -17,9 +17,9 @@ import com.example.serverprovision.execution.repository.GuestServerDetailReposit
 import com.example.serverprovision.execution.repository.GuestServerRepository;
 import com.example.serverprovision.execution.repository.HostNicBindingRepository;
 import com.example.serverprovision.execution.repository.ProvisioningProgressRepository;
+import com.example.serverprovision.execution.exception.BoardModelInTrashException;
 import com.example.serverprovision.management.board.entity.BoardModel;
 import com.example.serverprovision.management.board.enums.Vendor;
-import com.example.serverprovision.management.board.exception.BoardModelNotFoundException;
 import com.example.serverprovision.management.board.exception.VendorNotFoundException;
 import com.example.serverprovision.management.board.repository.BoardModelRepository;
 import org.junit.jupiter.api.DisplayName;
@@ -35,6 +35,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -52,11 +53,12 @@ class GuestServerRegistrationServiceTest {
     @Mock ProvisioningProgressRepository provisioningProgressRepository;
     @Mock ProvisioningHistoryRecorder provisioningHistoryRecorder;
     @Mock BoardModelRepository boardModelRepository;
+    @Mock BoardAutoRegistrar boardAutoRegistrar;
 
     GuestServerRegistrationService service() {
         return new GuestServerRegistrationService(
                 guestServerRepository, guestServerDetailRepository,
-                hostNicBindingRepository, provisioningProgressRepository, provisioningHistoryRecorder, boardModelRepository);
+                hostNicBindingRepository, provisioningProgressRepository, provisioningHistoryRecorder, boardModelRepository, boardAutoRegistrar);
     }
 
     private static final String UUID_STR = "11111111-1111-1111-1111-111111111111";
@@ -78,7 +80,7 @@ class GuestServerRegistrationServiceTest {
                 .willReturn(Optional.of(board));
         given(guestServerRepository.save(any(GuestServer.class))).willAnswer(inv -> inv.getArgument(0));
 
-        GuestServer registered = service().initialRegistry(validReq());
+        GuestServer registered = service().initialRegistry(validReq()).server();
 
         // E1-0b — 게스트 신원 토큰이 등록 트랜잭션에서 발급된다(DEC-5).
         assertThat(registered.getGuestToken()).isNotNull();
@@ -159,7 +161,7 @@ class GuestServerRegistrationServiceTest {
                         .macAddress(MacAddressVO.of("aa:bb:cc:dd:ee:ff")).ipAddress(IpAddressVO.of("10.20.3.11"))
                         .ipSource(IpSource.DHCP).isPrimary(true).build()));
 
-        GuestServer existing = service().initialRegistry(validReq());
+        GuestServer existing = service().initialRegistry(validReq()).server();
 
         verify(guestServerRepository, never()).save(any());
         verify(guestServerDetailRepository, never()).save(any());
@@ -171,15 +173,50 @@ class GuestServerRegistrationServiceTest {
     }
 
     @Test
-    @DisplayName("미등록 보드 모델 → BoardModelNotFoundException")
-    void register_unknownBoard_throws() {
+    @DisplayName("S23-2-4 — 카탈로그에 없는 모델은 자동 등록 보드로 등록을 이어 가고, 결과에 그 보드를 싣는다")
+    void register_unknownBoard_autoRegisters() {
+        BoardModel auto = BoardModel.builder().vendor(Vendor.GIGABYTE).modelName("MS73-HB1").build();
         given(guestServerRepository.findBySystemUUIDAndDecommissionedAtIsNull(any(UUID.class))).willReturn(Optional.empty());
-        given(boardModelRepository.findByVendorAndModelNameAndIsDeletedFalse(Vendor.GIGABYTE, "MS73-HB1-000"))
+        given(boardModelRepository.findByVendorAndModelNameAndIsDeletedFalse(eq(Vendor.GIGABYTE), any()))
                 .willReturn(Optional.empty());
+        given(boardAutoRegistrar.register(Vendor.GIGABYTE, "MS73-HB1-000", "MS73-HB1")).willReturn(auto);
+        given(guestServerRepository.save(any(GuestServer.class))).willAnswer(inv -> inv.getArgument(0));
+
+        GuestRegistration result = service().initialRegistry(validReq());
+
+        assertThat(result.autoRegistered()).containsSame(auto);
+        ArgumentCaptor<GuestServerDetail> detailCap = ArgumentCaptor.forClass(GuestServerDetail.class);
+        verify(guestServerDetailRepository).save(detailCap.capture());
+        assertThat(detailCap.getValue().getBoardModel()).isSameAs(auto);
+    }
+
+    @Test
+    @DisplayName("S23-2-4 — 자동 등록이 휴지통 동명으로 거절되면 서버를 저장하지 않는다")
+    void register_unknownBoardInTrash_savesNothing() {
+        given(guestServerRepository.findBySystemUUIDAndDecommissionedAtIsNull(any(UUID.class))).willReturn(Optional.empty());
+        given(boardModelRepository.findByVendorAndModelNameAndIsDeletedFalse(eq(Vendor.GIGABYTE), any()))
+                .willReturn(Optional.empty());
+        given(boardAutoRegistrar.register(Vendor.GIGABYTE, "MS73-HB1-000", "MS73-HB1"))
+                .willThrow(new BoardModelInTrashException(Vendor.GIGABYTE, "MS73-HB1"));
 
         assertThatThrownBy(() -> service().initialRegistry(validReq()))
-                .isInstanceOf(BoardModelNotFoundException.class);
+                .isInstanceOf(BoardModelInTrashException.class);
         verify(guestServerRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("이미 카탈로그에 있는 모델이면 자동 등록하지 않고 결과에 자동 등록 보드가 없다")
+    void register_knownBoard_noAutoRegistration() {
+        BoardModel board = BoardModel.builder().vendor(Vendor.GIGABYTE).modelName("MS73-HB1-000").build();
+        given(guestServerRepository.findBySystemUUIDAndDecommissionedAtIsNull(any(UUID.class))).willReturn(Optional.empty());
+        given(boardModelRepository.findByVendorAndModelNameAndIsDeletedFalse(Vendor.GIGABYTE, "MS73-HB1-000"))
+                .willReturn(Optional.of(board));
+        given(guestServerRepository.save(any(GuestServer.class))).willAnswer(inv -> inv.getArgument(0));
+
+        GuestRegistration result = service().initialRegistry(validReq());
+
+        assertThat(result.autoRegistered()).isEmpty();
+        verify(boardAutoRegistrar, never()).register(any(), any(), any());
     }
 
     @Test
@@ -244,17 +281,14 @@ class GuestServerRegistrationServiceTest {
     }
 
     @Test
-    @DisplayName("비 Gigabyte 는 -000 을 깎지 않음 — Asus 'P13R-E-000' → 정규화 미적용 → 404, 'P13R-E' 재시도 없음")
-    void register_nonGigabyte_notStripped() {
+    @DisplayName("목록에 없는 제조사(S23-2-3 에서 뺀 Asus) — VendorNotFoundException, 보드 조회까지 가지 않음")
+    void register_removedVendor_rejected() {
         given(guestServerRepository.findBySystemUUIDAndDecommissionedAtIsNull(any(UUID.class))).willReturn(Optional.empty());
-        given(boardModelRepository.findByVendorAndModelNameAndIsDeletedFalse(Vendor.ASUS, "P13R-E-000"))
-                .willReturn(Optional.empty());
 
         assertThatThrownBy(() -> service().initialRegistry(
                 req("aa:bb:cc:dd:ee:ff", "10.20.3.11", UUID_STR, "Asus", "P13R-E-000")))
-                .isInstanceOf(BoardModelNotFoundException.class);
-        verify(boardModelRepository, never())
-                .findByVendorAndModelNameAndIsDeletedFalse(Vendor.ASUS, "P13R-E");
+                .isInstanceOf(com.example.serverprovision.management.board.exception.VendorNotFoundException.class);
+        verify(boardModelRepository, never()).findByVendorAndModelNameAndIsDeletedFalse(any(), any());
     }
 
     @Test
@@ -268,7 +302,7 @@ class GuestServerRegistrationServiceTest {
                 .willReturn(Optional.of(board));
         given(guestServerRepository.save(any(GuestServer.class))).willAnswer(inv -> inv.getArgument(0));
 
-        GuestServer registered = service().initialRegistry(validReq());
+        GuestServer registered = service().initialRegistry(validReq()).server();
 
         assertThat(registered.getGuestToken()).isNotNull();
         verify(guestServerRepository).save(any(GuestServer.class));   // 회수 행 재사용이 아니라 새 행

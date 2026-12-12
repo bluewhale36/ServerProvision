@@ -36,8 +36,8 @@ public abstract class LinuxInstallationRequest extends OSInstallationRequest {
      * 일반 사용자 목록. root 비밀번호는 이 층이 아니라 {@link RHELInstallationRequest} 소유다
      * (사용자 확정 2026-07-05): Ubuntu autoinstall 은 root 잠금이 기본이고 identity 사용자가
      * 필수이며, root 접근은 설치 후 {@code sudo passwd root} 로 여는 관례라 설치 계약에
-     * root 비밀번호 개념 자체가 없다. 계열별 접근성 규칙(RHEL: root 비밀번호 또는 사용자 1+,
-     * Ubuntu: 사용자 1+)은 계열 검사기가 검증한다.
+     * root 비밀번호 개념 자체가 없다. 계열별 접근성 규칙(RHEL: 비밀번호가 있는 root 또는 사용자 1+,
+     * Ubuntu: 비밀번호가 있는 sudo 사용자 1+)은 계열 검사기가 {@code LinuxAccountRules} 로 검증한다.
      */
     @Valid
     protected final List<UserRequest> users;
@@ -64,13 +64,13 @@ public abstract class LinuxInstallationRequest extends OSInstallationRequest {
         RootPasswordRequest root(RootPasswordRequest root);
     }
 
-    /** 값 제거 + 기존 유지 플래그 — 비밀번호는 서버 밖으로 다시 내보내지 않는다. */
+    /** 값 제거 + 기존 유지 플래그(값이 있던 항목만) — 비밀번호는 서버 밖으로 다시 내보내지 않는다. */
     private static final PasswordPatch STRIP = new PasswordPatch() {
         @Override public UserRequest user(UserRequest u) {
             return u.withoutPassword();
         }
         @Override public RootPasswordRequest root(RootPasswordRequest r) {
-            return r == null ? null : RootPasswordRequest.keepExisting();
+            return r == null || !r.hasPassword() ? r : RootPasswordRequest.keepExisting();
         }
     };
 

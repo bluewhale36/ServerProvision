@@ -65,40 +65,45 @@ public class ProvisioningHistory extends BaseTimeEntity {
         return stepCode != null ? stepCode.getPhaseType() : null;
     }
 
+    /** 자원 대기 시한 만료로 실패한 기록의 origin. 굽기를 시작하기 전의 사건이라 어느 펌웨어의 굽기 결과도 아니다. */
+    public static final String HOLD_TTL_ORIGIN = "hold-ttl";
+
     /**
-     * 자원 결손 대기의 시한 만료로 실패 전환된 기록의 statusMeta(E2-1-b) — 사유(어느 축이 왜 막혔는지)와
-     * 시한은 나중에 파생할 수 없으므로 사건 시점에 적는다. 값은 ASCII 코드 요약이라 이스케이프가 필요 없다.
+     * 자원 결손 대기의 시한 만료로 실패 전환된 기록의 statusMeta(E2-1-b). 무엇이 왜 막혔는지와 시한은 나중에
+     * 되짚을 수 없어 사건 시점에 적는다. 요약에는 펌웨어 버전이 들어가므로 어떤 글자가 와도 JSON 이 되게 쓴다.
      */
     public static String holdTtlMeta(String wireSummary, java.time.Duration ttl) {
         // detail(S22-3) — 화면 사유 칸이 원인 코드("hold-ttl") 대신 읽을 문장. 코드 요약(shortage)은 원문 그대로 남긴다.
         String detail = "자원 대기 시한(" + ttl.toHours() + "시간)이 지나 실패했습니다. 자원을 되살린 뒤 재시도해야 합니다.";
-        return "{\"origin\":\"hold-ttl\",\"ttl\":\"" + ttl + "\",\"shortage\":\"" + wireSummary
-                + "\",\"detail\":\"" + detail + "\"}";
+        return written(metaOf(HOLD_TTL_ORIGIN).put("ttl", ttl.toString()).put("shortage", wireSummary).put("detail", detail));
     }
 
     /** 이 행이 자원 결손 시한 만료의 기록인가(E2-1-b) — 재시도 차단 판정이 이 사실을 읽는다. */
     public boolean isHoldTtlOrigin() {
-        return statusMeta != null && statusMeta.contains("\"origin\":\"hold-ttl\"");
+        return statusMeta != null && statusMeta.contains("\"origin\":\"" + HOLD_TTL_ORIGIN + "\"");
     }
 
     /**
-     * 굽기를 시작하며 여는 행의 statusMeta(E2-2 D-4) — <b>무엇을 어느 Task 로 굽는지</b>를 사건 시점에 적는다.
-     *
-     * <p>적어 두는 이유가 셋이다. ① 굽는 동안 운영자가 자원을 바꿔도 확인 기준이 흔들리지 않는다.
-     * ② 워커가 다음 주기에 이 게스트를 다시 집을 때 <b>어디까지 갔는지를 원장에서 복원</b>한다 —
-     * 워커가 메모리에 상태를 들고 있으면 재기동에 취약하다. ③ 나중에 "이 서버에 무엇을 구웠나" 를
-     * 되짚을 유일한 근거다. 값은 버전 문자열과 서버 생성 경로뿐이라 이스케이프가 필요 없다.</p>
+     * 굽기 시작 기록의 statusMeta(E2-2 D-4). 무엇을 굽는지를 여는 때에 적고, 작업 경로는 요청이 받아들여진 뒤에 적는다.
+     * 굽는 동안 자원이 바뀌어도 확인 기준이 흔들리지 않고, 워커가 다음 주기에 어디까지 갔는지를 여기서 되찾으며,
+     * 나중에 이 서버에 무엇을 구웠는지 되짚을 유일한 근거가 된다.
      */
     public static String flashTargetMeta(String targetVersion, Long firmwareId, String taskPath) {
         return flashTargetMeta(null, targetVersion, firmwareId, taskPath);
     }
 
-    /** 자원 이름을 함께 싣는 변형(E2-4 R7) — 표시용이며, 대조 재료(target)는 버전 그대로 둔다. */
+    /**
+     * 자원 이름을 함께 싣는 변형(E2-4 R7). 이름은 표시용이고 대조 재료(target)는 버전 그대로 둔다.
+     * 이름과 버전은 운영자가 적는 글자라 큰따옴표가 들어올 수 있다. 이 기록이 저장되지 않으면 굽기를
+     * 시작하지 못하므로, 어떤 글자가 와도 JSON 이 되게 쓴다.
+     */
     public static String flashTargetMeta(String resourceName, String targetVersion, Long firmwareId, String taskPath) {
-        return "{\"origin\":\"flash\""
-                + (resourceName == null ? "" : ",\"name\":\"" + resourceName + "\"")
-                + ",\"target\":\"" + targetVersion + "\",\"firmwareId\":" + firmwareId
-                + ",\"task\":\"" + (taskPath == null ? "" : taskPath) + "\"}";
+        tools.jackson.databind.node.ObjectNode meta = metaOf("flash");
+        if (resourceName != null) {
+            meta.put("name", resourceName);
+        }
+        return written(meta.put("target", targetVersion).put("firmwareId", firmwareId)
+                .put("task", taskPath == null ? "" : taskPath));
     }
 
     /**
@@ -107,27 +112,60 @@ public class ProvisioningHistory extends BaseTimeEntity {
      * 사유마다 갈린다. 뭉치면 원장을 읽고도 어디부터 봐야 할지 알 수 없다.
      */
     public static String flashOutcomeMeta(String reason, String detail) {
-        return "{\"origin\":\"" + reason + "\",\"detail\":\"" + (detail == null ? "" : detail) + "\"}";
+        return written(outcomeOf(reason, detail));
+    }
+
+    private static tools.jackson.databind.node.ObjectNode outcomeOf(String reason, String detail) {
+        return metaOf(reason).put("detail", detail == null ? "" : detail);
+    }
+
+    private static tools.jackson.databind.node.ObjectNode metaOf(String origin) {
+        return META_READER.createObjectNode().put("origin", origin);
     }
 
     /**
-     * 굽기 행을 결과로 닫는다(E2-2) — <b>무엇을 구웠는지는 지우지 않는다.</b>
-     *
-     * <p>{@link #close}는 statusMeta 를 통째로 갈아 끼운다. 그 계약을 그대로 쓰면 열림 시점에 적어 둔
-     * 목표 · 자원 id · Task 경로가 닫는 순간 사라지고, 그러면 재부팅 뒤 <b>무엇과 대조해야 하는지를
-     * 잃는다</b> — 반영 확인이 대조 대상 없이 통과해 버린다(CP5 F-1 실측). 굽기는 "무엇을 했는가" 와
-     * "어떻게 끝났는가" 가 <b>둘 다 사건 사실</b>이라 한쪽이 다른 쪽을 덮으면 안 된다.</p>
+     * 기록의 상세를 문자열로 쓴다. 읽는 쪽과 같은 도구로 써서 큰따옴표나 줄바꿈이 든 값도 JSON 이 되게 한다.
+     * status_meta 의 CHECK 는 JSON 이 아닌 행을 받지 않는다.
+     */
+    private static String written(tools.jackson.databind.node.ObjectNode meta) {
+        return META_READER.writeValueAsString(meta);
+    }
+
+    /**
+     * 굽기 기록을 결과로 닫는다. 무엇을 구웠는지는 지우지 않는다. 이름, 목표 버전, 펌웨어 id, 작업 경로를 결과와 함께 남긴다.
+     * 펌웨어 id 는 BIOS 설정이 실제로 구운 펌웨어로 템플릿을 고를 때 읽는다(U10).
+     * {@link #close} 는 statusMeta 를 통째로 갈아 끼운다. 그대로 쓰면 목표 버전이 닫는 순간 사라져
+     * 반영 확인이 대조할 것 없이 통과한다.
      */
     public boolean closeFlash(ProvisioningStatus result, String reason, String detail, LocalDateTime at) {
         String target = flashTargetVersion();
         String task = flashTaskPath();
         String name = flashResourceName();
-        String preserved = target == null
-                ? flashOutcomeMeta(reason, detail)
-                : "{\"origin\":\"" + reason + "\",\"detail\":\"" + (detail == null ? "" : detail)
-                        + (name == null ? "" : "\",\"name\":\"" + name)
-                        + "\",\"target\":\"" + target + "\",\"task\":\"" + (task == null ? "" : task) + "\"}";
-        return close(result, preserved, at);
+        Long firmwareId = flashFirmwareId();
+        tools.jackson.databind.node.ObjectNode preserved = outcomeOf(reason, detail);
+        if (target != null) {
+            if (name != null) {
+                preserved.put("name", name);
+            }
+            if (firmwareId != null) {
+                preserved.put("firmwareId", firmwareId);
+            }
+            preserved.put("target", target).put("task", task == null ? "" : task);
+        }
+        return close(result, written(preserved), at);
+    }
+
+    /**
+     * 열어 둔 굽기 시작 기록에 작업 경로를 적는다. 굽기 요청이 받아들여진 뒤에 부른다.
+     * 워커가 다음 주기에 이 경로로 진행을 읽는다. 굽기 시작 기록이 아니거나 이미 닫힌 기록이면 바꾸지 않는다.
+     */
+    public boolean assignFlashTask(String taskPath) {
+        tools.jackson.databind.JsonNode root = metaRoot();
+        if (status != ProvisioningStatus.RUNNING || root == null || !"flash".equals(flashFailureReason())) {
+            return false;
+        }
+        this.statusMeta = written(((tools.jackson.databind.node.ObjectNode) root).put("task", taskPath));
+        return true;
     }
 
     /**
@@ -151,6 +189,23 @@ public class ProvisioningHistory extends BaseTimeEntity {
     /** 이 행이 굽기 시작 기록이면 그 목표 버전 — 반영 확인이 이 값과 대조한다(D-4). */
     public String flashTargetVersion() {
         return extractMeta("target");
+    }
+
+    /** 이 행이 굽기 기록이면 그 펌웨어 id. U10 전에 닫힌 행에는 없어 null 이다. */
+    public Long flashFirmwareId() {
+        String id = extractMeta("firmwareId");
+        return id != null && id.chars().allMatch(Character::isDigit) && !id.isEmpty() ? Long.valueOf(id) : null;
+    }
+
+    /** 이 행이 굽기 기록인가. 굽기 기록은 닫힌 뒤에도 목표 버전을 갖고, 그 자리에서 적는 단발 행에는 없다. */
+    public boolean isFlashRecord() {
+        return flashTargetVersion() != null;
+    }
+
+    /** 굽기 요청이 받아들여져 작업 경로가 적힌 굽기 기록인가. 거절된 요청과 결과를 모르는 요청에는 경로가 없다. */
+    public boolean hasFlashTask() {
+        String task = flashTaskPath();
+        return task != null && !task.isBlank();
     }
 
     /** 이 행의 사유 코드 — 화면이 무엇 때문에 멈췄는지 가릴 때 읽는다(E2-2). */
@@ -265,9 +320,9 @@ public class ProvisioningHistory extends BaseTimeEntity {
     }
 
     /**
-     * 여는 시점에 이미 알고 있는 사실을 함께 싣는 변형(E2-2) — 무엇을 어느 Task 로 굽는지가 그렇다.
-     * 나중에 채우려면 열림과 기록 사이에 그 사실이 없는 창이 생기고, 그 사이에 워커가 재기동되면
-     * 진행 중인 굽기를 원장에서 복원하지 못한다.
+     * 여는 시점에 이미 알고 있는 사실을 함께 싣는 변형. 굽기는 무엇을 굽는지가 그때 정해진다.
+     * 굽기의 작업 경로는 이 기록이 커밋되고 요청이 받아들여진 뒤에 {@link #assignFlashTask} 가 다른 트랜잭션에서 적는다.
+     * 그 사이에는 작업 경로가 빈 열린 기록이 있다. 결과를 적지 못하면 그대로 남고, 굽기 시한이 지난 뒤 실패로 닫힌다.
      */
     public static ProvisioningHistory openRunning(GuestServer guestServer, ProvisioningPhaseStep stepCode,
                                                   LocalDateTime at, String statusMeta) {

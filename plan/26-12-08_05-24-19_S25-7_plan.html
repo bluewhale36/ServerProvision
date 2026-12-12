@@ -1,0 +1,1026 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>S25-7 : BIOS 세팅 템플릿 편집 화면의 덧붙임과 결함 넷</title>
+<style>
+  :root {
+    --bg:#f6f8fa; --card:#fff; --text:#1f2328; --text-muted:#57606a;
+    --border:#d0d7de; --border-soft:#eaecef;
+    --blue:#0075de; --blue-bg:#e6f0ff; --orange:#dd5b00; --orange-bg:rgba(221,91,0,0.10);
+    --yellow:#C29343; --yellow-bg:#FAF3DD; --green:#1aae39; --green-bg:rgba(26,174,57,0.10);
+    --red:#bf2626; --red-bg:rgba(191,38,38,0.10); --purple:#6f4cdd; --purple-bg:rgba(111,76,221,0.10);
+    --code-kw:#cf222e; --code-str:#0a3069; --code-com:#6e7781; --code-ann:#8250df; --code-type:#953800; --code-key:#0550ae;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  }
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif;
+    margin:0; background:var(--bg); color:var(--text); line-height:1.65; font-size:14px; }
+
+  /* 헤더 (top sticky) */
+  header.page-header { background:linear-gradient(180deg,var(--card) 0%,var(--bg) 100%);
+    border-bottom:1px solid var(--border); padding:18px 24px; position:sticky; top:0; z-index:100; }
+  header h1 { margin:0 0 6px; font-size:20px; font-weight:700; letter-spacing:-0.2px; }
+  .meta { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--text-muted); }
+  .meta strong { color:var(--text); font-weight:600; }
+
+  /* 2단 레이아웃 + ToC */
+  .layout { display:grid; grid-template-columns:220px 1fr; gap:24px; max-width:1680px; margin:0 auto; padding:24px; }
+  main { min-width:0; }
+  nav.toc { position:sticky; top:108px; align-self:start; background:var(--card); border:1px solid var(--border); border-radius:8px; padding:14px 16px; font-size:12px; max-height:calc(100vh - 130px); overflow-y:auto; }
+  nav.toc strong { display:block; margin-bottom:6px; font-size:11px; text-transform:uppercase; color:var(--text-muted); letter-spacing:0.5px; }
+  nav.toc ol { list-style:none; padding:0; margin:0 0 12px; }
+  nav.toc li { padding:3px 0; }
+  nav.toc a { color:var(--text-muted); text-decoration:none; display:block; padding:3px 6px; border-radius:4px; }
+  nav.toc a:hover { background:var(--bg); color:var(--blue); }
+  nav.toc a.preview { color:var(--orange); font-weight:600; }
+  nav.toc .toc-actions { display:flex; gap:6px; flex-wrap:wrap; }
+  nav.toc button { border:1px solid var(--border); background:var(--card); padding:4px 8px; font-size:11px; border-radius:4px; cursor:pointer; flex:1; }
+
+  /* 검색 */
+  .filter-box { width:100%; padding:9px 12px; font-size:13px; border:1px solid var(--border); border-radius:6px; margin-bottom:14px; background:var(--card); }
+  .filter-box:focus { outline:2px solid var(--blue); outline-offset:-1px; border-color:var(--blue); }
+
+  /* 접이식 섹션 */
+  details.section { background:var(--card); border:1px solid var(--border); border-radius:8px; margin-bottom:14px; overflow:hidden; }
+  details.section > summary { cursor:pointer; padding:14px 18px; font-size:15px; font-weight:600; list-style:none; user-select:none; display:flex; align-items:center; gap:10px; }
+  details.section > summary::-webkit-details-marker { display:none; }
+  details.section > summary::before { content:'›'; color:var(--text-muted); font-size:18px; transition:transform 0.15s; display:inline-block; width:14px; }
+  details.section[open] > summary::before { transform:rotate(90deg); color:var(--blue); }
+  details.section .body { padding:0 18px 18px; border-top:1px solid var(--border-soft); padding-top:14px; }
+  details.section.preview > summary { background:linear-gradient(90deg,var(--orange-bg) 0%,transparent 60%); }
+
+  /* 타이포, 표, 코드 */
+  h3 { margin:20px 0 8px; font-size:14.5px; color:var(--text); }
+  h3:first-child { margin-top:0; }
+  h4 { margin:16px 0 6px; font-size:13.5px; color:var(--blue); }
+  h4:first-child { margin-top:0; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; font-size:13px; }
+  .table-scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  th,td { border-bottom:1px solid var(--border-soft); padding:7px 9px; text-align:left; vertical-align:middle; word-break:keep-all; overflow-wrap:break-word; min-width:10em; }
+  th:first-child, td:first-child { min-width:7em; }
+  th { background:var(--bg); font-weight:600; font-size:12px; color:var(--text-muted); }
+  tr:last-child td { border-bottom:none; }
+  code { background:var(--bg); padding:1px 5px; border-radius:3px; font-size:0.92em; font-family:var(--mono); }
+  pre { background:var(--bg); padding:12px 14px; border-radius:6px; overflow-x:auto; font-size:12px; font-family:var(--mono); line-height:1.5; }
+  pre code { background:none; padding:0; }
+  ul,ol { padding-left:22px; } li { padding:2px 0; }
+
+  /* chip */
+  .chip { display:inline-block; white-space:nowrap; padding:1px 7px; border-radius:9px; font-size:11px; font-weight:600; letter-spacing:0.3px; }
+
+  /* callout */
+  .callout { border-left:3px solid var(--blue); background:var(--blue-bg); padding:10px 14px; border-radius:0 6px 6px 0; margin:10px 0; font-size:13px; }
+  .callout.warn { border-color:var(--yellow); background:var(--yellow-bg); }
+  .callout.success { border-color:var(--green); background:var(--green-bg); }
+  .callout.danger { border-color:var(--red); background:var(--red-bg); }
+
+  .hidden { display:none !important; }
+
+  /* 카드 그리드 */
+  .card-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; margin:12px 0; }
+  .card { background:var(--card); border:1px solid var(--border-soft); border-radius:6px; padding:14px; min-width:0; }
+  .card h4 { margin:0 0 8px; font-size:14px; font-family:var(--mono); }
+
+  /* 🎬 인터랙티브 미리보기 */
+  .ux-wrap { border:1px solid var(--border); border-radius:8px; background:var(--bg); padding:16px; margin:12px 0; }
+  .ux-toolbar { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px; align-items:center; }
+  .ux-toolbar .group-label { font-size:11px; color:var(--text-muted); margin-right:4px; min-width:150px; }
+  .ux-toolbar .seg { padding:5px 12px; font-size:12px; font-weight:600; border:1px solid var(--border); background:var(--card); border-radius:6px; cursor:pointer; }
+  .ux-toolbar .seg:hover { background:var(--blue-bg); }
+  .ux-toolbar .seg.active { background:var(--blue); color:var(--card); border-color:var(--blue); }
+  .ux-row { display:flex; align-items:center; flex-wrap:wrap; gap:10px; padding:9px 12px; background:var(--card); border:1px solid var(--border-soft); border-radius:6px; margin-bottom:6px; font-size:13px; }
+  .ux-row.muted { opacity:0.6; }
+  .ux-row .label { flex:1; min-width:0; }
+  .ux-row .badge { font-size:10px; padding:2px 7px; border-radius:8px; font-weight:600; white-space:nowrap; }
+  .ux-row .badge.on { background:var(--green-bg); color:var(--green); } .ux-row .badge.off { background:var(--bg); color:var(--text-muted); }
+  .ux-row .badge.dep { background:var(--yellow-bg); color:var(--yellow); } .ux-row .badge.del { background:var(--red-bg); color:var(--red); }
+  .n-demo-btn { padding:4px 11px; font-size:12px; border:1px solid var(--blue); color:var(--blue); background:var(--card); border-radius:5px; cursor:pointer; font-weight:600; }
+  .n-demo-btn:hover:not(:disabled) { background:var(--blue-bg); }
+  .n-demo-btn:disabled { opacity:1; cursor:not-allowed; background:var(--border-soft); border-color:transparent; color:var(--text-muted); }
+  .tip { position:relative; display:inline-block; }
+  .tip[data-tip]:hover::after { content:attr(data-tip); position:absolute; bottom:calc(100% + 7px); left:50%; transform:translateX(-50%);
+    background:var(--text); color:var(--card); font-size:11px; line-height:1.4; padding:7px 10px; border-radius:6px; width:240px; z-index:5; }
+  .tip[data-tip]:hover::before { content:''; position:absolute; bottom:calc(100% + 1px); left:50%; transform:translateX(-50%); border:6px solid transparent; border-top-color:var(--text); z-index:5; }
+  .ux-message { padding:10px 12px; border-radius:6px; font-size:12.5px; min-height:20px; border:1px solid var(--border-soft); background:var(--card); margin-top:10px; }
+  .ux-message.error { background:var(--red-bg); border-color:var(--red); color:var(--red); }
+  .ux-message.success { background:var(--green-bg); border-color:var(--green); color:var(--green); }
+
+
+  /* 데모의 편집 화면과 저장 목록 (카탈로그 객체 .card-grid, .card, .ux-row, .badge, .seg 를 id 와 data 속성으로 좁혀 쓴다) */
+  #demo-panels { grid-template-columns:minmax(0,2fr) minmax(0,1fr); align-items:start; word-break:keep-all; overflow-wrap:break-word; }
+  #demo-panels h4 { font-family:inherit; }
+  #demo-panels .ux-row { font-size:12.5px; gap:8px; }
+  #demo-panels .ux-row select { max-width:100%; font-size:12.5px; padding:3px 6px; border:1px solid var(--border); border-radius:5px; background:var(--card); color:var(--text); }
+  #demo-panels .ux-row select:disabled { background:var(--border-soft); color:var(--text-muted); }
+  #demo-panels .ux-row[data-goto] { cursor:pointer; color:var(--blue); font-weight:600; }
+  #demo-panels .ux-row[data-goto]:hover { background:var(--blue-bg); }
+  #demo-panels .ux-row[data-state="hidden"] { opacity:0.55; border-style:dashed; }
+  #demo-panels .ux-row[data-state="gray"] { background:var(--bg); }
+  #demo-panels .ux-row[data-origin="i"] { border-left:3px solid var(--yellow); }
+  #demo-panels .ux-row[data-origin="h"] { border-left:3px solid var(--purple); }
+  #demo-panels .callout p { margin:2px 0 8px; }
+  #demo-panels [data-role="tabs"] { margin-bottom:8px; }
+  #demo-panels [data-role="crumbs"] button { border:none; background:none; color:var(--blue); cursor:pointer; padding:0; font:inherit; }
+  #demo-panels [data-role="save-list"] { margin:0; padding-left:20px; font-size:12.5px; }
+
+  /* 반응형 (명세 3장, 데스크톱 무변경) */
+  html { -webkit-text-size-adjust:100%; -moz-text-size-adjust:100%; text-size-adjust:100%; }
+  @media (max-width:1024px){
+    .layout { grid-template-columns:1fr; gap:16px; padding:16px; }
+    header.page-header { position:static; }
+    nav.toc { position:static; max-height:none; top:auto; }
+    code { overflow-wrap:break-word; }
+    #demo-panels { grid-template-columns:1fr; }
+  }
+  @media (max-width:600px){
+    body { font-size:13.5px; line-height:1.6; }
+    header.page-header { padding:14px 16px; }
+    header h1 { font-size:17px; line-height:1.35; }
+    .meta { gap:6px 12px; font-size:11px; }
+    .layout { padding:12px; gap:12px; }
+    details.section > summary { padding:12px 14px; font-size:14px; }
+    pre { font-size:11.5px; }
+    .ux-toolbar .group-label { min-width:0; width:100%; margin:0 0 2px; }
+    table { display:block; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    th, td { padding:9px 13px; }
+    th:first-child, td:first-child { white-space:nowrap; }
+    th:not(:first-child), td:not(:first-child) { min-width:15em; }
+    table code { font-size:11px; padding:1px 4px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="page-header">
+  <h1>S25-7 : BIOS 세팅 템플릿 편집 화면의 덧붙임과 결함 넷</h1>
+  <div class="meta">
+    <span><strong>작성</strong> 2026-12-08 (KST)</span>
+    <span><strong>브랜치</strong> <code>feat/S25_bios-fw-approval</code> (캠페인 브랜치)</span>
+    <span><strong>출처</strong> S25-0 의 Q14, S25-5 토론(2026-12-07 종결)의 Q43, Q44, Q64. 2026-11-30 에 별도로 보고한 편집 화면의 결함 후보 넷</span>
+    <span>DDL 없음. 설정 키 없음</span>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc">
+    <strong>목차</strong>
+    <ol id="toc-list">
+      <li><a href="#s1">§1 배경</a></li>
+      <li><a href="#s2">§2 지금의 모습</a></li>
+      <li><a href="#s2-preview" class="preview">🎬 데모</a></li>
+      <li><a href="#s3">§3 설계</a></li>
+      <li><a href="#s4">§4 바꾸는 것</a></li>
+      <li><a href="#s5">§5 검증 계획</a></li>
+      <li><a href="#s6">§6 질문과 남는 것</a></li>
+    </ol>
+    <div class="toc-actions">
+      <button id="btn-expand">전부 펴기</button>
+      <button id="btn-collapse">전부 접기</button>
+    </div>
+  </nav>
+
+  <main>
+    <input type="text" class="filter-box" placeholder="섹션, 단어 검색" id="filter">
+
+    <!-- §1 배경 -->
+    <details class="section" id="s1" open>
+      <summary>§1. 배경</summary>
+      <div class="body">
+        <h3>이 단계가 하는 일</h3>
+        <p>BIOS 세팅 템플릿의 편집 화면은 BMC 에서 받은 메뉴 XML 에 놓인 설정만 보인다. 메뉴 XML 은 자료를 받은 그 서버의 BIOS 가 화면에 보이던 설정만 담는다. 그 서버에서 숨겨져 있던 설정은 속성 JSON 에는 있어도 편집 화면에 없어 템플릿에 넣을 수 없다.</p>
+        <p>이 단계는 그런 설정을 속성 JSON 이 적어 둔 메뉴 경로의 화면에 덧붙여 보인다. 그리고 편집 화면이 실제 BIOS 와 다르게 보이던 결함 넷을 고친다.</p>
+
+        <h3>지난 결정</h3>
+        <ul>
+          <li><b>Q14.</b> 메뉴 XML 에 없는 설정을 속성 JSON 의 메뉴 경로가 가리키는 화면에 덧붙여 보인다. 메뉴 경로가 없는 메인보드는 받은 메뉴 XML 그대로 둔다.</li>
+          <li><b>Q43.</b> 덧붙인 설정을 템플릿에 넣을 수 있다. 따로 묶어 표시한다. BMC 가 값을 거절하거나 반영하지 않으면 BIOS 설정 단계가 실패로 드러낸다(보낸 뒤 다시 읽어 대조하는 것은 이미 있다). 실기 확인 항목으로 둔다.</li>
+          <li><b>Q44, Q64.</b> 2026-11-30 에 찾은 편집 화면의 결함 후보 넷을 이 단계에서 판정한다.</li>
+        </ul>
+
+        <h3>결함 후보 넷의 판정</h3>
+        <p>조사에서 넷 모두 사실로 확인했다. 넷 모두 고친다.</p>
+        <p><b>표 1. 결함 넷</b></p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>번호</th><th>결함</th><th>운영자에게 보이는 것</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td>의존 규칙의 조건을 읽지 않아 '같지 않을 때' 를 '같을 때' 로 본다. 조건 항이 여럿인 규칙은 첫 항만 본다</td><td>MS04-CE0 에서 Quick Settings 가 'Best Performance' 일 때 설정 둘이 숨는다. 그 상태로는 그 둘에 값을 넣을 수 없고, 저장해 둔 값도 다시 저장하면 빠진다</td></tr>
+            <tr><td>2</td><td>탭에서 숨기라는 표시(PageFlags 의 0x1)를 보지 않는다</td><td>MS04-CE0 에서 탭이 8 개다(실제 6 개). 잃는 설정은 없다</td></tr>
+            <tr><td>3</td><td>조건부 덧붙임이 대상 설정이 이미 그 화면에 있어도 덧붙인다</td><td>Power Policy 에 같은 설정이 둘이다. 하나는 회색이 되고 다른 하나는 늘 고를 수 있다</td></tr>
+            <tr><td>4</td><td>같은 제목의 형제 화면을 합치는 보정이 컨트롤이 하나도 없는 화면에만 일어난다</td><td>Trusted Computing 에 들어가면 설정 하나만 보인다. TPM 설정 7 개를 고를 수 없다</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- §2 지금의 모습 -->
+    <details class="section" id="s2" open>
+      <summary>§2. 지금의 모습</summary>
+      <div class="body">
+        <p><b>표 2. 지금의 구현</b></p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>자리</th><th>지금</th></tr></thead>
+          <tbody>
+            <tr><td>편집 화면의 줄</td><td>메뉴 XML 화면의 컨트롤에서만 생긴다. 메뉴 XML 에 없는 설정은 화면 어디에도 모이지 않는다</td></tr>
+            <tr><td>메뉴 경로</td><td>속성마다 글자로 읽는다. 쓰는 곳은 템플릿 상세의 묶음 하나다</td></tr>
+            <tr><td>조건부 덧붙임</td><td>코드에 적어 둔 두 쌍만 조절 설정의 바로 뒤에 덧붙인다</td></tr>
+            <tr><td>저장 검증, 호환 판정, 설정 직전의 대조</td><td>속성 JSON 만 본다. 메뉴의 배치를 보지 않는다</td></tr>
+            <tr><td>의존 규칙</td><td>첫 조건 항의 설정과 값만 읽는다. 조건(같음, 같지 않음)과 항의 결합(OR, AND)을 읽지 않는다</td></tr>
+            <tr><td>탭</td><td>부모가 없는 화면이면 탭이다</td></tr>
+            <tr><td>자료 대조 문장</td><td>"메뉴 XML 에 놓인 속성 N개, 속성 JSON 에만 있는 속성 M개"</td></tr>
+          </tbody>
+        </table></div>
+
+        <p><b>표 3. 자료로 센 것(MS73-HB1 의 자료)</b></p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>셈</th><th>값</th></tr></thead>
+          <tbody>
+            <tr><td>속성 JSON 의 속성</td><td>287</td></tr>
+            <tr><td>메뉴 XML 에 놓인 속성</td><td>254</td></tr>
+            <tr><td>메뉴 XML 에 없는 속성</td><td>33</td></tr>
+            <tr><td>그 가운데 메뉴 경로가 없는 것</td><td>0</td></tr>
+            <tr><td>그 가운데 메뉴 경로가 가리키는 화면이 메뉴 XML 에 있는 것</td><td>33</td></tr>
+            <tr><td>그 가운데 같은 제목의 화면이 여럿인 것</td><td>11 (Trusted Computing, 화면 셋)</td></tr>
+            <tr><td>그 가운데 조건부 덧붙임으로 이미 보이는 것</td><td>1</td></tr>
+          </tbody>
+        </table></div>
+        <ul>
+          <li>메뉴 경로는 <code>./탭/화면/화면</code> 꼴이다. 화면 제목에 <code>/</code> 가 든 것이 있어(<code>Intel VT for Directed I/O (VT-d)</code>) <code>/</code> 로 쪼개면 깨진다. 화면 제목을 부모의 사슬로 이은 글자와 통째로 견주면 33 개가 모두 맞는다.</li>
+          <li>MS04-CE0 의 자료에는 메뉴 경로가 가리키는 화면이 메뉴 XML 에 없는 설정이 2 개 있다.</li>
+          <li>모든 자료에서 의존 규칙의 조건은 같음과 같지 않음 둘뿐이다. 조건 항이 여럿인 규칙은 MD72-HB3 에 10 건이고 모두 OR 다. 그 가운데 9 건은 둘째 항에 값이 없다.</li>
+        </ul>
+      </div>
+    </details>
+
+    <!-- 🎬 데모 -->
+    <details class="section preview" id="s2-preview" open>
+      <summary>🎬 데모</summary>
+      <div class="body">
+        <p>편집 화면을 고치기 전과 뒤로 바꿔 가며 눌러 보는 시뮬레이터다. 화면은 편집 화면 하나(탭 줄, 화면 하나의 설정 줄, 하위 화면으로 가는 줄)다.</p>
+        <ul>
+          <li>상태: 메인보드의 자료 둘(MS04-CE0 꼴, MS73-HB1 꼴), 고치기 전과 뒤의 스위치, 조절 설정의 값.</li>
+          <li>조작: 탭과 하위 화면으로 가는 줄 누르기, 조절 설정의 값 바꾸기, [고치기 전] 과 [고친 뒤], 시나리오 버튼.</li>
+          <li>보이는 것: 탭의 수, 화면의 설정 줄(숨김, 회색, 덧붙인 묶음), 저장하면 실릴 설정의 목록.</li>
+          <li>판정은 3 절의 표 4, 표 5 와 D6, D7, D8 그대로다.</li>
+          <li>시나리오 다섯(원클릭)
+            <ol>
+              <li>덧붙임: MS73-HB1 의 Processor Configuration 화면. 고치기 전에는 메뉴 XML 의 16 줄만 보인다. 고친 뒤에는 화면 끝에 덧붙인 묶음 7 줄이 보이고 값을 바꿔 저장 목록에 실을 수 있다.</li>
+              <li>같지 않을 때: MS04-CE0 의 Power Policy 화면. 고치기 전에는 Quick Settings 를 'Best Performance' 로 바꾸면 Hyper Performance 와 Turbo Frequency Lock 이 숨는다(거꾸로다). 고친 뒤에는 어느 값에서도 보인다.</li>
+              <li>두 번 나오는 설정: 같은 화면. 고치기 전에는 ENERGY_PERF_BIAS_CFG mode 가 두 줄이고 둘째 줄은 늘 고를 수 있다. 고친 뒤에는 한 줄이며 Power Performance Tuning 이 'BIOS Controls EPB' 가 아니면 회색이다.</li>
+              <li>탭: MS04-CE0. 고치기 전 8 개, 고친 뒤 6 개. 빠진 두 화면에는 설정이 없고 하위 화면으로 가는 줄만 있다. 그 줄이 가리키는 화면 가운데 설정이 놓인 것은 모두 Chipset 탭의 줄로도 닿는다. 빠진 두 화면은 고친 뒤 어디서도 닿지 않는다.</li>
+              <li>Trusted Computing: 고치기 전에는 설정 1 줄, 고친 뒤에는 형제 화면에서 이어 받은 것까지 8 줄과 덧붙인 묶음 11 줄.</li>
+            </ol>
+          </li>
+        </ul>
+
+        <div class="ux-wrap" data-playing="0">
+          <div class="ux-toolbar" id="demo-scenarios">
+            <span class="group-label">원클릭 시나리오</span>
+            <button class="n-demo-btn" data-scenario="1">1 덧붙임</button>
+            <button class="n-demo-btn" data-scenario="2">2 같지 않을 때</button>
+            <button class="n-demo-btn" data-scenario="3">3 두 번 나오는 설정</button>
+            <button class="n-demo-btn" data-scenario="4">4 탭</button>
+            <button class="n-demo-btn" data-scenario="5">5 Trusted Computing</button>
+          </div>
+          <div id="demo-controls">
+            <div class="ux-toolbar">
+              <span class="group-label">메인보드의 자료(처음 상태로)</span>
+              <button class="seg" data-board="MS04-CE0">MS04-CE0 꼴</button>
+              <button class="seg" data-board="MS73-HB1">MS73-HB1 꼴</button>
+            </div>
+            <div class="ux-toolbar">
+              <span class="group-label">편집 화면</span>
+              <button class="seg" data-mode="before">고치기 전</button>
+              <button class="seg" data-mode="after">고친 뒤</button>
+            </div>
+          </div>
+          <div class="ux-message" data-role="message">시나리오 버튼을 누르거나, 탭과 하위 화면으로 가는 줄을 눌러 본다.</div>
+
+          <div class="card-grid" id="demo-panels">
+            <div class="card" id="demo-screen">
+              <h4>편집 화면</h4>
+              <div class="ux-row"><strong>탭</strong><span class="label" data-role="tab-count">-</span><span class="badge off" data-role="mode-badge">고치기 전</span></div>
+              <div class="ux-toolbar" data-role="tabs"></div>
+              <div class="ux-row" data-role="crumbs"></div>
+              <div data-role="rows"></div>
+              <div class="callout hidden" data-role="append-group">
+                <b data-role="append-title"></b>
+                <p data-role="append-note"></p>
+                <div data-role="append-rows"></div>
+              </div>
+              <div class="ux-row hidden" data-role="empty"></div>
+            </div>
+            <div class="card" id="demo-save">
+              <h4>저장하면 실릴 설정</h4>
+              <div class="ux-row"><span class="label" data-role="save-count">-</span></div>
+              <ol data-role="save-list"></ol>
+            </div>
+          </div>
+        </div>
+      </div>
+    </details>
+
+    <!-- §3 설계 -->
+    <details class="section" id="s3">
+      <summary>§3. 설계</summary>
+      <div class="body">
+        <h3>D1. 덧붙임의 대상과 자리</h3>
+        <p>덧붙이는 것은 탭에서 하위 화면으로 닿는 어느 화면에도 컨트롤이 없는 설정이다. 메뉴 XML 에 놓여 있어도 닿지 않는 화면에만 있으면 덧붙인다(MS73-HB1 에 2 개, MS04-CE0 에 1 개다. 부모 화면이 메뉴 XML 에 없다). 닿는지는 탭의 기준(D6)과 형제 화면의 보정(D8)을 적용한 뒤에 센다. 속성 JSON 의 메뉴 경로가 있는 설정만 덧붙인다. 조절 설정이 닿는 화면에 놓여 있어 조건부로 덧붙을 설정은 뺀다(둘이 되지 않게 한다).</p>
+        <p><b>표 4. 덧붙일 화면을 고르는 순서</b></p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>순서</th><th>조건</th><th>자리</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td>메뉴 경로와 제목의 사슬이 같은, 탭에서 닿는 화면이 하나</td><td>그 화면</td></tr>
+            <tr><td>2</td><td>그런 화면이 여럿</td><td>메뉴 XML 에서 먼저 나오는 것</td></tr>
+            <tr><td>3</td><td>그런 화면이 없다</td><td>메뉴 경로의 앞부분과 제목의 사슬이 같은, 탭에서 닿는 화면 가운데 가장 깊은 것(가장 가까운 상위 화면)</td></tr>
+            <tr><td>4</td><td>상위 화면도 없다. 메뉴 경로가 없다</td><td>덧붙이지 않는다. 자료 대조 문장이 그 수를 센다</td></tr>
+          </tbody>
+        </table></div>
+        <ul>
+          <li>후보는 탭에서 닿는 화면뿐이다. 닿지 않는 화면에 덧붙인 줄은 편집 화면에 보이지 않는다.</li>
+          <li>판정은 설정마다 한다. 메뉴 경로가 하나도 없는 펌웨어는 덧붙는 것이 없어 받은 메뉴 XML 그대로가 된다(Q14 의 MD72-HB3).</li>
+          <li>메뉴 경로는 값 객체로 둔다. 화면 제목의 사슬과 견주는 규칙을 그 객체가 갖는다.</li>
+        </ul>
+
+        <h3>D2. 덧붙인 묶음의 표시</h3>
+        <p>그 화면의 설정 줄 끝에 제목을 단 묶음으로 둔다. 실제 BIOS 와 같은 화면에서 찾을 수 있다. 묶음 안의 순서는 속성 JSON 의 순서다.</p>
+        <ul>
+          <li>메뉴 모델이 화면마다 덧붙인 설정의 목록을 낸다. 메뉴 XML 그대로의 컨트롤 목록은 건드리지 않는다. 화면 응답은 덧붙인 줄을 따로 싣는다.</li>
+          <li>덧붙인 줄은 다른 줄과 같은 위젯이다. 값을 모으고 채우고 되돌리는 스크립트가 그대로 다룬다.</li>
+          <li>묶음의 제목은 "BIOS 화면에 없던 설정" 이고 그 아래 한 줄 "자료를 받은 서버의 BIOS 화면에는 보이지 않던 설정입니다." 를 둔다.</li>
+          <li>컨트롤도 덧붙인 줄도 없는 화면에만 "이 페이지에 표시할 항목이 없습니다." 가 보인다.</li>
+          <li>복제는 덧붙인 줄도 편집 화면에 있는 설정으로 센다(원본의 값이 새 화면으로 옮겨진다).</li>
+        </ul>
+
+        <h3>D3. 값의 판정과 실행</h3>
+        <p>덧붙인 설정의 값은 속성 JSON 의 판정 그대로다. 서버의 저장 검증과 호환 판정은 지금도 메뉴의 배치를 보지 않으므로 바꾸지 않는다. 실행 쪽도 바꾸지 않는다. BIOS 설정 단계가 보낸 뒤 다시 읽어 대조하고 어긋나면 실패로 닫는다.</p>
+
+        <h3>D4. 자료 대조 문장</h3>
+        <p>"메뉴 XML 에 놓인 속성 N개, 편집 화면에 덧붙이는 속성 A개" 로 바꾼다. 자리를 찾지 못한 설정이 있으면 ", 자리를 찾지 못한 속성 U개" 를 붙인다. 메뉴 XML 에만 있는 속성의 꼬리(", 속성 JSON 에 없는 속성 K개")는 그대로다. N 은 닿는 화면에 놓인 설정의 수다(D1 과 같은 경계). 세 수는 메뉴 모델이 내고 문장을 만드는 자리는 세지 않는다.</p>
+
+        <h3>D5. 결함 1: 의존 규칙의 조건</h3>
+        <p><b>표 5. 의존 규칙을 읽는 규칙</b></p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>자료의 꼴</th><th>읽는 법</th></tr></thead>
+          <tbody>
+            <tr><td>조건이 같음</td><td>조절 설정의 값이 그 값과 같으면 적용한다</td></tr>
+            <tr><td>조건이 같지 않음</td><td>그 규칙을 버린다(실기에서 확인하기 전)</td></tr>
+            <tr><td>그 밖의 조건</td><td>그 규칙을 버린다</td></tr>
+            <tr><td>항이 여럿이고 OR</td><td>평가할 수 있는 항 가운데 하나라도 참이면 적용한다. 값이 없는 항과 버린 항은 평가에서 뺀다</td></tr>
+            <tr><td>항이 여럿이고 AND</td><td>모든 항이 참이면 적용한다. 평가할 수 없는 항이 있으면 그 규칙을 버린다</td></tr>
+            <tr><td>항이 여럿인데 결합이 적혀 있지 않거나, 항마다 다르거나, 모르는 결합이다</td><td>그 규칙을 버린다</td></tr>
+          </tbody>
+        </table></div>
+        <ul>
+          <li>결합은 규칙이 아니라 항마다 적혀 있다(MD72-HB3 의 OR 규칙 10 건은 둘째 항에 적혀 있다). 적힌 것이 모두 같을 때만 그 결합을 쓴다.</li>
+          <li>버리는 쪽을 고른 까닭: 규칙을 잘못 적용하면 설정이 숨어 값을 넣을 수 없다. 규칙을 버리면 설정이 보이고, 넣은 값은 BMC 가 판정한다.</li>
+          <li>'같지 않을 때' 를 버리는 까닭: 지금처럼 '같을 때' 로 읽는 것은 어느 기준으로도 틀리다. 표준의 뜻(다르면 적용)으로 읽으면 MS04-CE0 의 기본 상태에서 Hyper Performance 와 Turbo Frequency Lock 이 숨어 값을 넣을 수 없게 되고, 그 상태로 저장해 둔 값이 다시 저장할 때 빠진다. 그런데 실제 BIOS 가 그렇게 숨기는지는 확인한 적이 없고, BMC 의 화면 스크립트는 이 조건을 적용하지 않는다. 버리면 BMC 화면과 같아지고 값을 잃는 일이 없다. 실기에서 확인되면 표준의 뜻으로 켠다(6 절의 Q2).</li>
+          <li>조건과 결합은 enum 으로 둔다. 의존 규칙은 대상, 동작, 항의 목록, 결합을 갖는다. 조건은 읽어서 갖고 있고, 버리는 판정은 조건이 스스로 답한다(실기 뒤에 켤 때 한 자리만 고친다).</li>
+          <li>화면의 스크립트가 항마다 조건을 보고 결합으로 잇는다. 대상 설정의 위젯이 여러 화면에 있으면 모두에 적용하고, 조절 설정은 같은 화면의 위젯을 먼저 읽는다(지금은 문서에서 처음 나오는 위젯 하나만 다룬다). 서버는 지금처럼 의존 규칙으로 값을 막지 않는다.</li>
+          <li>S25-5-3 의 속성 JSON 비교는 의존 규칙을 값으로 견준다. 조건만 다른 규칙도 이제 '의존 규칙이 다릅니다' 로 잡힌다.</li>
+        </ul>
+
+        <h3>D6. 결함 2: 탭</h3>
+        <p>부모가 없고 PageFlags 의 0x1 이 서지 않은 화면만 탭이다. BMC 의 화면 스크립트와 같은 기준이다. PageFlags 는 값 객체로 읽는다.</p>
+
+        <h3>D7. 결함 3: 조건부 덧붙임의 중복</h3>
+        <p>대상 설정이 이미 그 화면에 컨트롤로 놓여 있으면 새 줄을 덧붙이지 않는다. 놓여 있는 그 줄이 조건부 덧붙임의 줄이 하던 일을 한다(같은 화면의 조절 설정이 켜는 값일 때만 고를 수 있고, 아니면 강제값 'Balanced Performance' 와 회색). 대상이 놓여 있지 않은 화면에서는 지금처럼 조절 설정의 바로 뒤에 덧붙인다.</p>
+        <ul>
+          <li>화면마다 한 줄이 되고, 그 줄은 같은 화면의 조절 설정을 따른다. MS04-CE0 의 실기 자료는 이 설정이 두 화면에 놓여 있어 두 화면 모두에서 그렇게 된다.</li>
+          <li>조절 설정이 켜는 값이 아닌 상태에서는 그 줄이 회색이라 저장에 실리지 않는다. 지금은 둘째 줄(늘 고를 수 있음)로 넣은 값이 저장됐다. 그런 값은 고친 뒤 수정 화면에서 다시 저장할 때 빠진다(6 절의 Q3).</li>
+        </ul>
+
+        <h3>D8. 결함 4: 같은 제목의 형제 화면</h3>
+        <p>하위 화면으로 가는 줄이 가리키는 화면은, 같은 부모와 같은 제목을 가진 형제 가운데 아무 줄도 가리키지 않는 화면의 컨트롤을 이어 받는다. 같은 설정은 한 번만 둔다. 지금의 보정(컨트롤이 하나도 없는 화면만)은 이 규칙의 한 경우다.</p>
+        <p>조사한 자료 여섯 벌에서 이 규칙으로 바뀌는 묶음은 Trusted Computing 하나다.</p>
+
+        <h3>비채택 대안</h3>
+        <p><b>표 6. 고르지 않은 길과 까닭</b></p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>대안</th><th>까닭</th></tr></thead>
+          <tbody>
+            <tr><td>메뉴 경로를 <code>/</code> 로 쪼개 탭부터 따라 내려간다</td><td>제목에 <code>/</code> 가 든 화면에서 깨진다. 하위 화면으로 가는 줄의 이름과 화면 제목이 다를 수 있다</td></tr>
+            <tr><td>덧붙인 설정을 화면과 별개의 탭 하나에 모은다</td><td>Q14 는 메뉴 경로의 화면에 덧붙인다고 정했다</td></tr>
+            <tr><td>덧붙인 줄에 표지만 달고 다른 줄 사이에 끼운다</td><td>메뉴 XML 에 그 설정의 자리가 없어 끼울 기준이 없다</td></tr>
+            <tr><td>메뉴 XML 의 컨트롤 목록에 덧붙인 설정을 넣는다</td><td>자료 대조, 복제 판정 같은 다른 쓰임이 메뉴 XML 에 놓인 것과 덧붙인 것을 가르지 못한다</td></tr>
+            <tr><td>메인보드 이름으로 덧붙임을 끈다</td><td>판정의 재료는 그 펌웨어의 속성 JSON 에 메뉴 경로가 있는지다. 이름을 코드에 적을 까닭이 없다</td></tr>
+            <tr><td>지원하지 않는 의존 규칙을 같음으로 읽는다(지금)</td><td>설정이 거꾸로 숨는다</td></tr>
+            <tr><td>'같지 않을 때' 를 표준의 뜻으로 지금 켠다</td><td>실제 BIOS 의 동작을 확인하지 못했다. 틀리면 운영 메인보드의 기본 상태에서 설정 둘을 넣을 수 없게 되고 저장값이 말없이 빠진다</td></tr>
+            <tr><td>덧붙이는 대상을 메뉴 XML 에 컨트롤이 없는 설정으로만 둔다</td><td>메뉴 XML 에 놓였지만 닿지 않는 화면에만 있는 설정을 여전히 고를 수 없다</td></tr>
+            <tr><td>놓여 있는 줄은 의존 규칙에 맡기고 조건부 덧붙임을 뺀다</td><td>'같지 않을 때' 규칙을 버리므로 그 줄이 늘 고를 수 있게 된다. 실기 자료에서는 둘째 화면의 줄이 어느 규칙도 받지 않는다</td></tr>
+            <tr><td>조건부 덧붙임을 없애고 의존 규칙에 맡긴다</td><td>MS73-HB1 의 자료에는 그 종속을 말하는 의존 규칙이 없다</td></tr>
+            <tr><td>형제 화면으로 가는 줄을 만들어 준다</td><td>실제 BIOS 에 없는 줄이 생긴다</td></tr>
+            <tr><td>수정 저장에서 화면에 없는 저장값을 보존한다</td><td>저장의 계약(값 전체를 바꿔 씀)과 스크립트가 바뀐다. 덧붙임으로 그런 값이 거의 없어진다(6 절)</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- §4 바꾸는 것 -->
+    <details class="section" id="s4">
+      <summary>§4. 바꾸는 것</summary>
+      <div class="body">
+        <p><b>표 7. 바꾸는 파일</b></p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>파일</th><th>바꾸는 것</th></tr></thead>
+          <tbody>
+            <tr><td><code>provisioning/domain/vo/</code> 의 메뉴 경로 값 객체(새 파일)</td><td>화면 제목의 사슬과 견주는 규칙</td></tr>
+            <tr><td><code>provisioning/domain/vo/</code> 의 PageFlags 값 객체(새 파일)</td><td>탭에서 숨기는 표시</td></tr>
+            <tr><td><code>provisioning/domain/BiosAttribute</code>, <code>BiosPage</code>, <code>BiosSetupMenu</code></td><td>메뉴 경로의 타입, 화면마다 덧붙인 설정의 목록, 자리를 찾지 못한 설정</td></tr>
+            <tr><td><code>provisioning/domain/BiosDependency</code> 와 조건, 결합의 enum(새 파일)</td><td>항의 목록과 결합</td></tr>
+            <tr><td><code>provisioning/parser/BiosRegistryParser</code></td><td>조건과 결합 읽기, 표 5 의 규칙</td></tr>
+            <tr><td><code>provisioning/parser/BiosSetupDataParser</code></td><td>탭의 기준, 형제 화면의 보정, 덧붙일 화면 고르기</td></tr>
+            <tr><td><code>provisioning/dto/response/BiosPageResponse</code>, <code>BiosSetupPageResponse</code></td><td>덧붙인 줄, 조건부 덧붙임의 중복 거르기, 의존 규칙의 항</td></tr>
+            <tr><td><code>provisioning/biossetting/service/BiosMaterialQueryService</code></td><td>자료 대조 문장</td></tr>
+            <tr><td><code>provisioning/biossetting/service/BiosSettingTemplateQueryService</code></td><td>상세의 묶음이 메뉴 경로의 값 객체를 쓴다</td></tr>
+            <tr><td><code>templates/provisioning/bios-setting-editor.html</code>, <code>static/provisioning/bios-setting-editor.js</code> 와 그 시트</td><td>덧붙인 묶음, 의존 규칙의 평가</td></tr>
+            <tr><td><code>docs/T3-checklist.md</code>, <code>docs/dev/maintenance-points.md</code>, <code>docs/deploy/pending/S25.md</code></td><td>실기 항목, 조건부 덧붙임 목록의 관리 포인트, 배포 전에 영향받는 템플릿을 세는 읽기 전용 점검 SQL</td></tr>
+          </tbody>
+        </table></div>
+
+        <p><b>표 8. 테스트</b></p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>묶음</th><th>고정하는 것</th></tr></thead>
+          <tbody>
+            <tr><td>메뉴 경로의 값 객체</td><td>제목의 사슬과 같음, 제목에 <code>/</code> 가 든 경우, 앞부분만 같은 경우</td></tr>
+            <tr><td>속성 JSON 의 파서</td><td>표 5 의 여섯 줄</td></tr>
+            <tr><td>메뉴 XML 의 파서</td><td>탭의 기준, 형제 화면의 보정(같은 설정은 한 번), 표 4 의 네 줄, 조건부 덧붙임의 대상을 빼는 것</td></tr>
+            <tr><td>화면 응답</td><td>덧붙인 줄, 조건부 덧붙임의 중복 거르기, 복제가 덧붙인 줄을 세는 것</td></tr>
+            <tr><td>자료 대조</td><td>새 문장의 세 꼴</td></tr>
+            <tr><td>속성 JSON 비교</td><td>조건만 다른 규칙을 다르다고 보는 것</td></tr>
+            <tr><td>편집 화면의 렌더</td><td>덧붙인 묶음의 제목과 줄, 빈 화면의 문장, 의존 규칙의 항과 조건과 결합이 화면에 실리는 것(스크립트가 받는 계약)</td></tr>
+          </tbody>
+        </table></div>
+
+        <p><b>표 9. 함께 고치는 기존 테스트와 픽스처</b></p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>자리</th><th>까닭</th></tr></thead>
+          <tbody>
+            <tr><td>공용 픽스처 <code>BiosTemplateFixtures</code>(속성, 화면, 메뉴를 만드는 자리)</td><td>메뉴 경로와 PageFlags 의 타입, 화면과 메뉴의 칸</td></tr>
+            <tr><td>메뉴를 직접 만드는 테스트 넷(<code>BiosTemplateValueCoercerTest</code>, <code>BiosSettingTemplateCommandServiceTest</code>, <code>BiosTemplateFirmwarePolicyTest</code>, <code>BiosSettingTemplateQueryServiceTest</code>)</td><td>메뉴의 칸, 메뉴 경로를 글자로 견주던 자리</td></tr>
+            <tr><td><code>BiosRegistryComparisonTest</code></td><td>의존 규칙의 꼴</td></tr>
+            <tr><td><code>BiosMaterialQueryServiceTest</code>, <code>BiosFirmwareApprovalScreenFlowTest</code>, 조각 <code>firmware-materials.html</code> 의 자리표시 글자</td><td>자료 대조 문장</td></tr>
+            <tr><td>새 고정 자료</td><td>하위 화면으로 가는 줄, 같은 제목의 형제 화면, 조건이 다른 의존 규칙과 OR 규칙, 메뉴 경로가 없는 속성 JSON. 실기 파일을 옮기지 않고 같은 꼴을 작게 만든다</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- §5 검증 계획 -->
+    <details class="section" id="s5">
+      <summary>§5. 검증 계획</summary>
+      <div class="body">
+        <p>샌드박스 <code>sbx-s23-2-1</code> 을 다시 쓴다. MS73-HB1 은 지금 자료로 본다. MS04-CE0 은 샌드박스의 자료가 짝이 맞지 않아, 미승인 펌웨어에 실기에서 받은 자료 둘을 화면으로 올리고 승인해 본다.</p>
+        <p><b>표 10. 검증 항목</b></p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>식별자</th><th>확인하는 것</th></tr></thead>
+          <tbody>
+            <tr><td>A1</td><td>MS73-HB1 의 템플릿 작성 화면에서 덧붙인 묶음이 메뉴 경로의 화면 끝에 보인다. 묶음의 줄 수의 합이 자료 대조 문장의 수와 같다</td></tr>
+            <tr><td>A2</td><td>덧붙인 설정의 값을 바꿔 저장하면 템플릿에 들어가고 상세와 수정 화면에 그 값이 보인다</td></tr>
+            <tr><td>A3</td><td>Trusted Computing 에 TPM 설정이 모두 보이고 값을 넣어 저장할 수 있다</td></tr>
+            <tr><td>A4</td><td>MS04-CE0 의 탭이 6 개다. 빠진 두 화면이 가리키던 화면 가운데 설정이 놓인 것이 모두 Chipset 탭에서 닿는다</td></tr>
+            <tr><td>A5</td><td>MS04-CE0 의 Power Policy 에서 Quick Settings 가 어느 값이어도 Hyper Performance 와 Turbo Frequency Lock 이 보이고 값을 넣어 저장할 수 있다</td></tr>
+            <tr><td>A6</td><td>같은 화면에서 ENERGY_PERF_BIAS_CFG mode 가 한 줄이고 Power Performance Tuning 의 값에 따라 회색이 된다. Energy Perf BIAS 화면에서도 한 줄이고 그 화면의 Power Performance Tuning 을 따른다</td></tr>
+            <tr><td>A7</td><td>펌웨어 칸의 자료 대조 문장이 새 꼴로 보인다</td></tr>
+            <tr><td>A8</td><td>덧붙인 설정이 든 템플릿을 다른 펌웨어를 기준으로 복제하면 그 값이 옮겨진다</td></tr>
+            <tr><td>A9</td><td>MS04-CE0 에서 덧붙인 Numa 를 'Disable' 로 바꾸면 Virtual Numa 가 숨는다(조절 설정이 화면에 생겨 처음 도는 규칙이다)</td></tr>
+            <tr><td>B1</td><td>숨은 설정과 회색인 설정은 저장에 실리지 않는다. 값을 넣어 둔 뒤 조절 설정을 바꿔 숨기고 저장한다</td></tr>
+            <tr><td>B2</td><td>덧붙인 설정에 속성 JSON 이 허용하지 않는 값을 직접 요청으로 보내면 거절된다</td></tr>
+            <tr><td>B3</td><td>고치기 전에 저장한 템플릿을 수정 화면에서 열어 저장한다. 조절 설정이 켜는 값이 아닌 채 ENERGY_PERF_BIAS_CFG mode 에 값이 든 템플릿은 그 값이 빠지고, 다른 값은 그대로다. Hyper Performance 와 Turbo Frequency Lock 의 값은 빠지지 않는다</td></tr>
+            <tr><td>B4</td><td>메뉴 경로가 없는 메인보드(MD72-HB3 의 자료를 미승인 펌웨어에 올린다)의 편집 화면은 덧붙인 묶음이 없고 자료 대조가 자리를 찾지 못한 수를 말한다</td></tr>
+            <tr><td>B5</td><td>같은 메인보드에서 항이 여럿인 규칙을 본다. 둘째 값에서 회색이 되는 설정 하나가 그렇게 되고, 둘째 항에 값이 없는 규칙 아홉의 숨김이 종전과 같다</td></tr>
+            <tr><td>C1</td><td>덧붙인 묶음이 다른 줄과 구별되고 무엇인지 말한다(1440, 360)</td></tr>
+            <tr><td>C2</td><td>편집 화면의 가로 넘침, 긴 설정 이름의 줄바꿈(360)</td></tr>
+            <tr><td>C3</td><td>디자인 점검 도구 셋(1440, 1024, 360)</td></tr>
+          </tbody>
+        </table></div>
+        <p>실기 항목으로 넘기는 것: 덧붙인 설정에 값을 보냈을 때 BMC 와 BIOS 가 어떻게 받는지, '같지 않을 때' 규칙 셋이 실제 BIOS 의 화면에서 어떻게 도는지(Quick Settings 와 Hyper Performance, Turbo Frequency Lock).</p>
+      </div>
+    </details>
+
+    <!-- §6 질문과 남는 것 -->
+    <details class="section" id="s6">
+      <summary>§6. 질문과 남는 것</summary>
+      <div class="body">
+        <ul>
+          <li><b>Q1.</b> 덧붙인 묶음의 제목과 문장, 묶음의 모양, 자료 대조 문장은 구현 뒤 디자인 세션의 검수를 받는다. 권장안으로 진행하고 답을 기다리지 않는다.</li>
+          <li><b>Q2.</b> '같지 않을 때' 규칙을 실기 확인 뒤에 표준의 뜻(다르면 적용)으로 켤지. 이 단계는 버린다(설정이 늘 보인다). 켜면 MS04-CE0 의 기본 상태에서 Hyper Performance 와 Turbo Frequency Lock 이 숨고, 그 상태로 값을 넣어 둔 템플릿은 다시 저장할 때 그 값이 빠진다. 실기 결과와 함께 사용자가 정한다.</li>
+          <li><b>Q3.</b> 고친 뒤 회색이 되는 상태의 저장값. ENERGY_PERF_BIAS_CFG mode 에 값을 넣어 두었는데 Power Performance Tuning 이 'BIOS Controls EPB' 가 아닌 템플릿은, 수정 화면에서 다시 저장할 때 그 값이 빠진다(회색인 설정은 저장에 싣지 않는 지금의 규칙이다. 지금은 두 번 나오는 둘째 줄 때문에 남았다). MD72-HB3 에서 둘째 값일 때 회색이 되는 설정 하나도 같다. 이 단계는 그대로 두고, 배포 전에 그런 템플릿을 세는 읽기 전용 점검 SQL 을 배포 대기 문서에 둔다. 화면에서 알리거나 값을 보존하게 할지는 사용자가 정한다.</li>
+          <li>수정 화면은 화면에 줄이 없는 저장값을 싣지 않는다. 덧붙임 뒤에는 자리를 찾지 못한 설정과 메뉴 경로가 없는 펌웨어의 설정만 그렇다.</li>
+          <li>형제 화면을 합친 뒤에도 아무 줄도 가리키지 않는 형제 화면은 화면에 그려진다(닿지 않는다). 같은 설정의 위젯이 둘이 되는 것은 지금의 수집 규칙(만진 위젯 우선)이 다룬다.</li>
+          <li>조건부 덧붙임의 목록은 코드에 있다. 새 메인보드에서 같은 종속이 나오면 코드를 고쳐야 한다(관리 포인트에 적는다).</li>
+          <li>화면 스크립트의 평가(조건, 결합, 여러 위젯)를 겨누는 자동 테스트 수단이 저장소에 없다. 서버가 화면에 싣는 계약은 렌더 테스트로, 평가의 결과는 샌드박스 검증으로 확인한다.</li>
+        </ul>
+      </div>
+    </details>
+
+  </main>
+</div>
+
+<script>
+  // 4 불가침 동작: ToC 클릭, 전부 펴기와 접기, filter, check-list localStorage
+  document.querySelectorAll('nav.toc a').forEach(a => {
+    a.addEventListener('click', e => {
+      const href = a.getAttribute('href');
+      if (!href || !href.startsWith('#')) return;
+      e.preventDefault();
+      const target = document.querySelector(href);
+      if (!target) return;
+      target.open = true;
+      window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - 108, behavior: 'smooth' });
+    });
+  });
+  document.getElementById('btn-expand').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = true));
+  document.getElementById('btn-collapse').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = false));
+  document.getElementById('filter').addEventListener('input', e => {
+    const q = e.target.value.trim().toLowerCase();
+    document.querySelectorAll('details.section').forEach(d => {
+      if (!q) { d.classList.remove('hidden'); return; }
+      if (d.textContent.toLowerCase().includes(q)) { d.classList.remove('hidden'); d.open = true; }
+      else d.classList.add('hidden');
+    });
+  });
+  document.querySelectorAll('ul.check-list').forEach(ul => {
+    const key = ul.dataset.storage;
+    let stored = {};
+    try { stored = JSON.parse(localStorage.getItem(key) || '{}'); } catch (err) { stored = {}; }
+    ul.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      cb.checked = !!stored[cb.dataset.key];
+      cb.closest('label').classList.toggle('done', cb.checked);
+      cb.addEventListener('change', () => {
+        stored[cb.dataset.key] = cb.checked;
+        try { localStorage.setItem(key, JSON.stringify(stored)); } catch (err) { /* 저장소가 막힌 환경 */ }
+        cb.closest('label').classList.toggle('done', cb.checked);
+      });
+    });
+  });
+
+  // 🎬 데모: 편집 화면 하나를 고치기 전(표 1, 표 2 의 지금 동작)과 고친 뒤(표 4, 표 5, D6, D7, D8)로 그린다.
+  // 판정은 demoLayout(화면의 줄), demoEvaluate(숨김, 회색, 저장 목록) 두 함수가 낸다. 화면 문구는 브리프의 문장을 옮겼다.
+  const MSG = {
+    appendTitle: 'BIOS 화면에 없던 설정',
+    appendNote: '자료를 받은 서버의 BIOS 화면에는 보이지 않던 설정입니다.',
+    empty: '이 페이지에 표시할 항목이 없습니다.'
+  };
+  const MODE_LABEL = { before: '고치기 전', after: '고친 뒤' };
+  const TAB_HIDDEN = 0x1;   // PageFlags 의 탭에서 숨기는 표시(D6)
+
+  // 의존 규칙의 조건(표 5). 버리는 판정은 조건이 스스로 답한다. 실기 뒤에 '같지 않음' 을 켤 때 이 한 자리만 고친다.
+  const CONDITIONS = {
+    EQU: { dropped: false, holds: (cur, v) => cur === v },
+    NEQ: { dropped: true }
+  };
+  function conditionOf(code) { return CONDITIONS[code] || { dropped: true }; }   // 그 밖의 조건은 버린다
+
+  // 조건부 덧붙임: 코드에 적어 둔 목록. 데모 자료에 쓰이는 한 쌍만 둔다.
+  const INJECTIONS = [
+    { controller: 'PPT', target: 'EPB', enableValue: 'BIOS Controls EPB', forced: 'Balanced Performance' }
+  ];
+
+  // 데모 자료 둘. 브리프에 이름이 없는 줄과 화면은 '설정 n', '탭 n', '화면 n' 처럼 꾸민 이름이다. 값의 선택지도 꾸민 값이다.
+  function makeBoard(spec) {
+    const attrs = {};
+    spec.registry.forEach(a => { attrs[a.key] = a; });
+    const byId = {};
+    spec.pages.forEach(p => { byId[p.id] = p; });
+    return { name: spec.name, pages: spec.pages, byId: byId, registry: spec.registry, attrs: attrs, rules: spec.rules };
+  }
+  function seqAttrs(prefix, from, to, path) {
+    const out = [];
+    for (let i = from; i <= to; i += 1) out.push({ key: prefix + i, name: (prefix === 'TPM' ? 'TPM 설정 ' : '설정 ') + i, options: ['값 1', '값 2'], path: path });
+    return out;
+  }
+  function itemsOf(prefix, from, to) {
+    const out = [];
+    for (let i = from; i <= to; i += 1) out.push({ attr: prefix + i });
+    return out;
+  }
+  const PC_PATH = './탭 1/Processor Configuration', TC_PATH = './탭 1/Trusted Computing', PP_PATH = './Chipset/Power Policy';
+  const BOARDS = {
+    'MS73-HB1': makeBoard({
+      name: 'MS73-HB1 꼴',
+      pages: [
+        { id: 'H-T1', parent: null, title: '탭 1', flags: 0, items: [{ go: 'H-PC', text: 'Processor Configuration' }, { go: 'H-TC1', text: 'Trusted Computing' }] },
+        { id: 'H-T2', parent: null, title: '탭 2', flags: 0, items: itemsOf('S', 36, 37) },
+        { id: 'H-T3', parent: null, title: '탭 3', flags: 0, items: itemsOf('S', 38, 38) },
+        { id: 'H-PC', parent: 'H-T1', title: 'Processor Configuration', flags: 0, items: itemsOf('S', 1, 16) },
+        { id: 'H-TC1', parent: 'H-T1', title: 'Trusted Computing', flags: 0, items: itemsOf('S', 24, 24) },
+        { id: 'H-TC2', parent: 'H-T1', title: 'Trusted Computing', flags: 0, items: itemsOf('TPM', 1, 4) },
+        { id: 'H-TC3', parent: 'H-T1', title: 'Trusted Computing', flags: 0, items: itemsOf('TPM', 5, 7) }
+      ],
+      // 속성 JSON 의 순서. 설정 17 ~ 23, 설정 25 ~ 35 는 메뉴 XML 에 없다.
+      registry: [].concat(seqAttrs('S', 1, 23, PC_PATH), seqAttrs('S', 24, 24, TC_PATH), seqAttrs('TPM', 1, 7, TC_PATH),
+        seqAttrs('S', 25, 35, TC_PATH), seqAttrs('S', 36, 37, './탭 2'), seqAttrs('S', 38, 38, './탭 3')),
+      rules: []
+    }),
+    'MS04-CE0': makeBoard({
+      name: 'MS04-CE0 꼴',
+      pages: [
+        { id: 'C-T1', parent: null, title: '탭 1', flags: 0, items: itemsOf('S', 1, 2) },
+        { id: 'C-T2', parent: null, title: '탭 2', flags: 0, items: itemsOf('S', 3, 3) },
+        { id: 'C-T3', parent: null, title: '탭 3', flags: 0, items: itemsOf('S', 4, 4) },
+        { id: 'C-CH', parent: null, title: 'Chipset', flags: 0, items: [{ go: 'C-PP', text: 'Power Policy' }, { go: 'C-A', text: '화면 3' }, { go: 'C-B', text: '화면 4' }] },
+        // 빠지는 두 화면: 설정 줄은 없고 하위 화면으로 가는 줄만 있다. 화면 5 는 설정이 없고 Chipset 에 줄이 없다.
+        { id: 'C-X1', parent: null, title: '화면 1', flags: TAB_HIDDEN, items: [{ go: 'C-A', text: '화면 3' }, { go: 'C-E', text: '화면 5' }] },
+        { id: 'C-X2', parent: null, title: '화면 2', flags: TAB_HIDDEN, items: [{ go: 'C-B', text: '화면 4' }] },
+        { id: 'C-T4', parent: null, title: '탭 4', flags: 0, items: itemsOf('S', 8, 8) },
+        { id: 'C-T5', parent: null, title: '탭 5', flags: 0, items: itemsOf('S', 11, 11) },
+        { id: 'C-PP', parent: 'C-CH', title: 'Power Policy', flags: 0, items: [{ attr: 'QS' }, { attr: 'PPT' }, { attr: 'EPB' }, { attr: 'HP' }, { attr: 'TFL' }] },
+        { id: 'C-A', parent: 'C-CH', title: '화면 3', flags: 0, items: itemsOf('S', 5, 6) },
+        { id: 'C-B', parent: 'C-CH', title: '화면 4', flags: 0, items: itemsOf('S', 7, 7) },
+        { id: 'C-E', parent: 'C-X1', title: '화면 5', flags: 0, items: [] }
+      ],
+      // 설정 9, 10 은 메뉴 경로가 가리키는 화면이 메뉴 XML 에 없다.
+      registry: [].concat(seqAttrs('S', 1, 2, './탭 1'), seqAttrs('S', 3, 3, './탭 2'), seqAttrs('S', 4, 4, './탭 3'),
+        seqAttrs('S', 5, 6, './Chipset/화면 3'), seqAttrs('S', 7, 7, './Chipset/화면 4'), seqAttrs('S', 8, 8, './탭 4'),
+        seqAttrs('S', 9, 10, './탭 5/화면 6'), seqAttrs('S', 11, 11, './탭 5'), [
+          { key: 'QS', name: 'Quick Settings', options: ['값 1', 'Best Performance', '값 2'], path: PP_PATH },
+          { key: 'PPT', name: 'Power Performance Tuning', options: ['값 1', 'BIOS Controls EPB', '값 2'], path: PP_PATH },
+          { key: 'EPB', name: 'ENERGY_PERF_BIAS_CFG mode', options: ['Balanced Performance', '값 2', '값 3'], path: PP_PATH },
+          { key: 'HP', name: 'Hyper Performance', options: ['값 1', '값 2'], path: PP_PATH },
+          { key: 'TFL', name: 'Turbo Frequency Lock', options: ['값 1', '값 2'], path: PP_PATH }
+        ]),
+      // '같지 않을 때' 규칙 셋
+      rules: [
+        { target: 'EPB', action: 'GRAYOUT', terms: [{ attr: 'PPT', value: 'BIOS Controls EPB', cond: 'NEQ' }] },
+        { target: 'HP', action: 'HIDDEN', terms: [{ attr: 'QS', value: 'Best Performance', cond: 'NEQ' }] },
+        { target: 'TFL', action: 'HIDDEN', terms: [{ attr: 'QS', value: 'Best Performance', cond: 'NEQ' }] }
+      ]
+    })
+  };
+
+  // 메뉴 경로: 제목의 사슬과 통째로 견준다(D1). '/' 로 쪼개지 않는다.
+  function titleChain(board, id) {
+    const parts = [];
+    const seen = {};
+    let cur = board.byId[id];
+    while (cur && !seen[cur.id]) { seen[cur.id] = true; parts.unshift(cur.title); cur = cur.parent ? board.byId[cur.parent] : null; }
+    return './' + parts.join('/');
+  }
+  function pathIsChain(path, chain) { return path === chain; }
+  function pathUnderChain(path, chain) { return path.startsWith(chain + '/'); }
+
+  function isTab(page, mode) {
+    if (page.parent) return false;
+    return mode === 'before' || (page.flags & TAB_HIDDEN) === 0;   // 지금: 부모가 없으면 탭. 고친 뒤: 0x1 이 서지 않은 것만(D6)
+  }
+  function gotoTargets(board) {
+    const t = {};
+    board.pages.forEach(p => p.items.forEach(it => { if (it.go) t[it.go] = true; }));
+    return t;
+  }
+  // 형제 화면의 보정. 지금: 컨트롤이 하나도 없는 화면만. 고친 뒤(D8): 가리키는 줄이 있는 화면은 늘. 같은 설정은 한 번.
+  function inheritedOf(board, mode, page, targets) {
+    if (!targets[page.id]) return [];
+    const own = page.items.filter(it => it.attr).map(it => it.attr);
+    if (mode === 'before' && own.length > 0) return [];
+    const got = [];
+    board.pages.forEach(s => {
+      if (s.id === page.id || s.parent !== page.parent || s.title !== page.title || targets[s.id]) return;
+      s.items.forEach(it => { if (it.attr && own.indexOf(it.attr) < 0 && got.indexOf(it.attr) < 0) got.push(it.attr); });
+    });
+    return got;
+  }
+  function widget(page, attr, origin, inj) { return { kind: 'w', key: page + '|' + attr + '|' + origin, page: page, attr: attr, origin: origin, inj: inj || null }; }
+
+  // 화면마다의 줄: 메뉴 XML 의 줄(x), 하위 화면으로 가는 줄, 형제에서 이어 받은 줄(h), 조건부 덧붙임(i), 덧붙인 묶음(a)
+  function demoLayout(board, mode) {
+    const targets = gotoTargets(board);
+    const seqs = {};
+    board.pages.forEach(p => {
+      const seq = [];
+      p.items.forEach(it => seq.push(it.go ? { kind: 'go', to: it.go, text: it.text } : widget(p.id, it.attr, 'x')));
+      inheritedOf(board, mode, p, targets).forEach(a => seq.push(widget(p.id, a, 'h')));
+      INJECTIONS.forEach(inj => {
+        if (!board.attrs[inj.controller] || !board.attrs[inj.target]) return;
+        const at = seq.findIndex(e => e.kind === 'w' && e.attr === inj.controller);
+        if (at < 0) return;
+        const placed = seq.find(e => e.kind === 'w' && e.attr === inj.target);
+        if (mode === 'after' && placed) { placed.inj = inj; return; }   // D7: 놓여 있는 줄이 그 일을 한다
+        seq.splice(at + 1, 0, widget(p.id, inj.target, 'i', inj));      // 지금: 대상이 있어도 조절 설정의 바로 뒤에 덧붙인다
+      });
+      seqs[p.id] = seq;
+    });
+    const tabs = board.pages.filter(p => isTab(p, mode)).map(p => p.id);
+    const appended = {};
+    board.pages.forEach(p => { appended[p.id] = []; });
+    let unplaced = 0;
+    // 닿는 화면은 탭의 기준(D6)과 형제 화면의 보정(D8)을 적용한 뒤에 센다(D1)
+    const reach = {};
+    const queue = tabs.slice();
+    while (queue.length) {
+      const id = queue.shift();
+      if (reach[id]) continue;
+      reach[id] = true;
+      seqs[id].forEach(e => { if (e.kind === 'go' && !reach[e.to]) queue.push(e.to); });
+    }
+    if (mode === 'after') {
+      const placed = {};
+      Object.keys(reach).forEach(id => seqs[id].forEach(e => { if (e.kind === 'w') placed[e.attr] = true; }));
+      const injected = {};
+      INJECTIONS.forEach(inj => { if (placed[inj.controller] && board.attrs[inj.target]) injected[inj.target] = true; });   // 조절 설정이 닿는 화면에 있으면 조건부로 덧붙는다
+      board.registry.forEach(a => {
+        if (placed[a.key] || injected[a.key]) return;
+        const page = pickPage(board, a.path, reach);
+        if (page) appended[page].push(widget(page, a.key, 'a'));
+        else unplaced += 1;
+      });
+    }
+    return { tabs: tabs, seqs: seqs, appended: appended, unplaced: unplaced, reach: reach };
+  }
+  // 표 4. 덧붙일 화면을 고르는 순서. 후보는 탭에서 닿는 화면뿐이다.
+  function pickPage(board, path, reach) {
+    if (!path) return null;                                                       // 4: 메뉴 경로가 없다
+    const reachable = board.pages.filter(p => reach[p.id]);
+    const same = reachable.filter(p => pathIsChain(path, titleChain(board, p.id)));
+    if (same.length >= 1) return same[0].id;                                      // 1, 2: 메뉴 XML 에서 먼저 나오는 것
+    let best = null, depth = -1;
+    reachable.forEach(p => {                                                      // 3: 가장 가까운 상위 화면
+      const chain = titleChain(board, p.id);
+      if (pathUnderChain(path, chain) && chain.length > depth) { best = p.id; depth = chain.length; }
+    });
+    return best;                                                                  // 없으면 4
+  }
+
+  // 표 5. 고친 뒤의 규칙 읽기. 버린 규칙은 null. 결합은 항마다 적혀 있고, 적힌 것이 모두 같을 때만 쓴다.
+  function readRule(r) {
+    const usable = t => !conditionOf(t.cond).dropped && t.value != null;
+    if (r.terms.length === 1) return usable(r.terms[0]) ? { join: 'OR', terms: r.terms } : null;
+    const written = r.terms.map(t => t.join).filter(j => j != null);
+    if (!written.length || written.some(j => j !== written[0])) return null;      // 적혀 있지 않거나 항마다 다르다
+    const join = written[0];
+    if (join === 'AND') return r.terms.every(usable) ? { join: 'AND', terms: r.terms } : null;
+    if (join === 'OR') { const ev = r.terms.filter(usable); return ev.length ? { join: 'OR', terms: ev } : null; }
+    return null;                                                                  // 모르는 결합
+  }
+
+  function demoEvaluate(board, mode, layout, values) {
+    const widgets = [];
+    board.pages.forEach(p => {
+      layout.seqs[p.id].forEach(e => { if (e.kind === 'w') widgets.push(e); });
+      layout.appended[p.id].forEach(e => widgets.push(e));
+    });
+    const val = w => values[w.key] != null ? values[w.key] : board.attrs[w.attr].options[0];
+    const st = {};
+    widgets.forEach(w => { st[w.key] = { hidden: false, gray: false, forced: false }; });
+    const mark = (w, action) => { if (action === 'HIDDEN') st[w.key].hidden = true; else st[w.key].gray = true; };
+    const firstOf = attr => widgets.find(w => w.attr === attr);
+    board.rules.forEach(r => {
+      if (mode === 'before') {
+        // 지금: 첫 항의 설정과 값만 읽고 조건을 보지 않는다(같을 때로 본다). 대상과 조절 설정 모두 문서에서 처음 나오는 위젯 하나.
+        const t = r.terms[0], src = firstOf(t.attr), tgt = firstOf(r.target);
+        if (src && tgt && val(src) === t.value) mark(tgt, r.action);
+        return;
+      }
+      const read = readRule(r);
+      if (!read) return;
+      widgets.filter(w => w.attr === r.target).forEach(tgt => {
+        const holds = t => {
+          const src = widgets.find(w => w.page === tgt.page && w.attr === t.attr) || firstOf(t.attr);   // 같은 화면의 위젯을 먼저
+          return !!src && conditionOf(t.cond).holds(val(src), t.value);
+        };
+        if (read.join === 'AND' ? read.terms.every(holds) : read.terms.some(holds)) mark(tgt, r.action);
+      });
+    });
+    // 조건부 덧붙임의 줄: 같은 화면의 조절 설정이 켜는 값일 때만 고를 수 있고, 아니면 강제값과 회색
+    widgets.filter(w => w.inj).forEach(w => {
+      const ctrl = widgets.find(c => c.page === w.page && c.attr === w.inj.controller);
+      const enabled = !!ctrl && val(ctrl) === w.inj.enableValue;
+      st[w.key].gray = !enabled;
+      st[w.key].forced = !enabled;
+    });
+    // 저장하면 실릴 설정: 숨거나 회색인 줄은 빼고, 같은 설정이 여럿이면 만진 위젯이 먼저다. 기본값과 다른 것만 싣는다.
+    const shown = w => st[w.key].forced ? w.inj.forced : val(w);
+    const picked = {}, order = [];
+    widgets.forEach(w => {
+      if (st[w.key].hidden || st[w.key].gray) return;
+      const cur = shown(w), def = board.attrs[w.attr].options[0], touched = cur !== def;
+      const prev = picked[w.attr];
+      if (prev && prev.touched && !touched) return;
+      if (!prev) order.push(w.attr);
+      picked[w.attr] = { cur: cur, touched: touched, def: def };
+    });
+    const saveList = order.filter(a => picked[a].cur !== picked[a].def).map(a => ({ attr: a, name: board.attrs[a].name, value: picked[a].cur }));
+    return { st: st, shown: shown, saveList: saveList, widgets: widgets };
+  }
+
+  function demoInitial(boardKey) {
+    const board = BOARDS[boardKey || 'MS04-CE0'];
+    const first = board.pages.find(p => !p.parent).id;
+    return { board: boardKey || 'MS04-CE0', mode: 'before', screen: first, trail: [first], values: {} };
+  }
+  // 이동 경로: 탭을 누르면 새로 시작하고, 하위 화면으로 가는 줄을 누르면 잇고, 경로의 화면을 누르면 거기서 자른다.
+  function moveTo(board, s, id) {
+    const layout = demoLayout(board, s.mode);
+    const at = s.trail.indexOf(id);
+    const trail = layout.tabs.indexOf(id) >= 0 ? [id] : (at >= 0 ? s.trail.slice(0, at + 1) : s.trail.concat([id]));
+    return Object.assign({}, s, { screen: id, trail: trail });
+  }
+  // 편집 화면을 바꾼 뒤 경로가 그 상태에서 이어지는지 본다. 끊기면 부모의 사슬로, 닿지 않는 화면이면 첫 탭으로 간다.
+  function revalidate(board, s) {
+    const layout = demoLayout(board, s.mode);
+    const linked = s.trail.every((id, i) => i === 0 ? layout.tabs.indexOf(id) >= 0
+      : layout.seqs[s.trail[i - 1]].some(e => e.kind === 'go' && e.to === id));
+    if (linked) return { state: s, moved: false };
+    if (layout.reach[s.screen]) {
+      const chain = [];
+      let cur = board.byId[s.screen];
+      while (cur) { chain.unshift(cur.id); cur = cur.parent ? board.byId[cur.parent] : null; }
+      if (layout.tabs.indexOf(chain[0]) >= 0) return { state: Object.assign({}, s, { trail: chain }), moved: false };
+    }
+    return { state: Object.assign({}, s, { screen: layout.tabs[0], trail: [layout.tabs[0]] }), moved: true };
+  }
+  // 강제값은 위젯의 값을 바꿔 둔다(스크립트가 강제값을 위젯에 써 넣는 것과 같다).
+  function settle(s) {
+    const board = BOARDS[s.board];
+    const ev = demoEvaluate(board, s.mode, demoLayout(board, s.mode), s.values);
+    const values = Object.assign({}, s.values);
+    ev.widgets.forEach(w => { if (ev.st[w.key].forced) values[w.key] = w.inj.forced; });
+    return Object.assign({}, s, { values: values });
+  }
+  function demoJudge(prev, action) {
+    const board = BOARDS[prev.board];
+    let s = Object.assign({}, prev), line = '';
+    if (action.type === 'board') { s = demoInitial(action.value); line = BOARDS[action.value].name + '의 자료를 처음 상태로 연다.'; }
+    else if (action.type === 'mode') {
+      s.mode = action.value;
+      const r = revalidate(board, s);
+      s = r.state;
+      line = MODE_LABEL[action.value] + '의 편집 화면으로 바꾼다.' + (r.moved ? ' 보던 화면은 탭에서 닿지 않아 첫 탭으로 간다.' : '');
+    }
+    else if (action.type === 'nav') { s = moveTo(board, s, action.screen); line = board.byId[action.screen].title + ' 화면으로 간다.'; }
+    else if (action.type === 'set') {
+      s.values = Object.assign({}, s.values);
+      s.values[action.key] = action.value;
+      line = board.attrs[action.key.split('|')[1]].name + ' 의 값을 \'' + action.value + '\' 로 바꾼다.';
+    }
+    return { state: settle(s), line: line };
+  }
+
+  function demoView(s) {
+    const board = BOARDS[s.board];
+    const layout = demoLayout(board, s.mode);
+    const ev = demoEvaluate(board, s.mode, layout, s.values);
+    const row = w => {
+      const x = ev.st[w.key], badges = [];
+      if (x.hidden) badges.push({ text: '숨김', kind: 'del' });
+      else if (x.gray) badges.push({ text: '회색', kind: 'off' });
+      if (x.forced) badges.push({ text: '강제값', kind: 'off' });
+      if (w.origin === 'i') badges.push({ text: '조건부 덧붙임', kind: 'dep' });
+      if (w.origin === 'h') badges.push({ text: '형제 화면에서 이어 받음', kind: 'on' });
+      return { kind: 'w', key: w.key, attr: w.attr, origin: w.origin, name: board.attrs[w.attr].name, options: board.attrs[w.attr].options,
+        value: ev.shown(w), hidden: x.hidden, gray: x.gray && !x.hidden, badges: badges };
+    };
+    const rows = layout.seqs[s.screen].map(e => e.kind === 'go' ? { kind: 'go', to: e.to, text: e.text } : row(e));
+    const appended = layout.appended[s.screen].map(row);
+    const crumbs = s.trail.map(id => ({ id: id, title: board.byId[id].title }));
+    return {
+      board: s.board, mode: s.mode, screenTitle: board.byId[s.screen].title,
+      tabs: layout.tabs.map(id => ({ id: id, title: board.byId[id].title, active: id === crumbs[0].id })),
+      tabCount: layout.tabs.length, crumbs: crumbs, rows: rows, appended: appended,
+      empty: rows.length === 0 && appended.length === 0, saveList: ev.saveList, unplaced: layout.unplaced
+    };
+  }
+  function demoBlocks(s) { return demoView(s); }
+  function demoRunSteps(steps) { return steps.reduce((st, a) => demoJudge(st, a).state, demoInitial()); }
+
+  const set = (key, value) => ({ type: 'set', key: key, value: value });
+  const nav = id => ({ type: 'nav', screen: id });
+  const SCENARIOS = {
+    1: { steps: [{ type: 'board', value: 'MS73-HB1' }, { type: 'mode', value: 'before' }, nav('H-T1'), nav('H-PC'), { type: 'mode', value: 'after' }, set('H-PC|S17|a', '값 2')],
+         line: '덧붙임: MS73-HB1 의 Processor Configuration 화면. 고치기 전에는 메뉴 XML 의 16 줄만 보인다. 고친 뒤에는 화면 끝에 덧붙인 묶음 7 줄이 보이고 값을 바꿔 저장 목록에 실을 수 있다.' },
+    2: { steps: [{ type: 'board', value: 'MS04-CE0' }, { type: 'mode', value: 'before' }, nav('C-CH'), nav('C-PP'), set('C-PP|HP|x', '값 2'), set('C-PP|QS|x', 'Best Performance'),
+           { type: 'mode', value: 'after' }, set('C-PP|QS|x', '값 2'), set('C-PP|QS|x', 'Best Performance')],
+         line: "같지 않을 때: MS04-CE0 의 Power Policy 화면. 고치기 전에는 Quick Settings 를 'Best Performance' 로 바꾸면 Hyper Performance 와 Turbo Frequency Lock 이 숨는다(거꾸로다). 고친 뒤에는 어느 값에서도 보인다." },
+    3: { steps: [{ type: 'board', value: 'MS04-CE0' }, { type: 'mode', value: 'before' }, nav('C-CH'), nav('C-PP'), set('C-PP|EPB|x', '값 2'),
+           { type: 'mode', value: 'after' }, set('C-PP|PPT|x', 'BIOS Controls EPB'), set('C-PP|EPB|x', '값 3'), set('C-PP|PPT|x', '값 1')],
+         line: "두 번 나오는 설정: 같은 화면. 고치기 전에는 ENERGY_PERF_BIAS_CFG mode 가 두 줄이고 둘째 줄은 늘 고를 수 있다. 고친 뒤에는 한 줄이며 Power Performance Tuning 이 'BIOS Controls EPB' 가 아니면 회색이다." },
+    4: { steps: [{ type: 'board', value: 'MS04-CE0' }, { type: 'mode', value: 'before' }, nav('C-X1'), nav('C-E'), nav('C-X1'), nav('C-A'),
+           { type: 'mode', value: 'after' }, nav('C-CH'), nav('C-A')],
+         line: '탭: MS04-CE0. 고치기 전 8 개, 고친 뒤 6 개. 빠진 두 화면에는 설정이 없고 하위 화면으로 가는 줄만 있다. 그 줄이 가리키는 화면 가운데 설정이 놓인 것은 모두 Chipset 탭의 줄로도 닿는다. 빠진 두 화면은 고친 뒤 어디서도 닿지 않는다.' },
+    5: { steps: [{ type: 'board', value: 'MS73-HB1' }, { type: 'mode', value: 'before' }, nav('H-T1'), nav('H-TC1'), { type: 'mode', value: 'after' }],
+         line: 'Trusted Computing: 고치기 전에는 설정 1 줄, 고친 뒤에는 형제 화면에서 이어 받은 것까지 8 줄과 덧붙인 묶음 11 줄.' }
+  };
+  window.DEMO = { demoJudge: demoJudge, demoView: demoView, demoInitial: demoInitial, demoRunSteps: demoRunSteps, SCENARIOS: SCENARIOS };
+
+  let demo = demoInitial();
+  let demoMessage = null, demoMessageKind = '';
+  let playTimer = null;
+  const wrap = document.querySelector('#s2-preview .ux-wrap');
+  function q(role) { return wrap.querySelector('[data-role="' + role + '"]'); }
+  function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function rowEl(r) {
+    if (r.kind === 'go') {
+      const d = el('div', 'ux-row');
+      d.dataset.goto = r.to;
+      d.appendChild(el('span', 'label', '› ' + r.text));
+      return d;
+    }
+    const d = el('div', 'ux-row' + (r.hidden ? ' muted' : ''));
+    d.dataset.rowKey = r.key;
+    d.dataset.origin = r.origin;
+    d.dataset.state = r.hidden ? 'hidden' : (r.gray ? 'gray' : 'open');
+    d.appendChild(el('span', 'label', r.name));
+    if (!r.hidden) {
+      const sel = el('select');
+      sel.dataset.key = r.key;
+      sel.setAttribute('aria-label', r.name);
+      r.options.forEach(o => { const op = el('option', null, o); op.value = o; sel.appendChild(op); });
+      sel.value = r.value;
+      sel.disabled = r.gray;
+      d.appendChild(sel);
+    }
+    r.badges.forEach(b => d.appendChild(el('span', 'badge ' + b.kind, b.text)));
+    return d;
+  }
+  function demoRender() {
+    const v = demoView(demo);
+    wrap.querySelectorAll('.seg[data-board]').forEach(b => b.classList.toggle('active', b.dataset.board === v.board));
+    wrap.querySelectorAll('.seg[data-mode]').forEach(b => b.classList.toggle('active', b.dataset.mode === v.mode));
+    q('tab-count').textContent = v.tabCount + '개';
+    const mb = q('mode-badge');
+    mb.textContent = MODE_LABEL[v.mode];
+    mb.className = 'badge ' + (v.mode === 'after' ? 'on' : 'off');
+    const tabs = q('tabs');
+    tabs.innerHTML = '';
+    v.tabs.forEach(t => { const b = el('button', 'seg' + (t.active ? ' active' : ''), t.title); b.dataset.tab = t.id; tabs.appendChild(b); });
+    const crumbs = q('crumbs');
+    crumbs.innerHTML = '';
+    v.crumbs.forEach((c, i) => {
+      if (i > 0) crumbs.appendChild(el('span', null, '›'));
+      if (i === v.crumbs.length - 1) crumbs.appendChild(el('strong', null, c.title));
+      else { const b = el('button', null, c.title); b.dataset.crumb = c.id; crumbs.appendChild(b); }
+    });
+    const rows = q('rows');
+    rows.innerHTML = '';
+    v.rows.forEach(r => rows.appendChild(rowEl(r)));
+    const group = q('append-group');
+    group.classList.toggle('hidden', v.appended.length === 0);
+    q('append-title').textContent = MSG.appendTitle;
+    q('append-note').textContent = MSG.appendNote;
+    const ar = q('append-rows');
+    ar.innerHTML = '';
+    v.appended.forEach(r => ar.appendChild(rowEl(r)));
+    const empty = q('empty');
+    empty.textContent = MSG.empty;
+    empty.classList.toggle('hidden', !v.empty);
+    q('save-count').textContent = v.saveList.length ? v.saveList.length + '개' : '없음';
+    const sl = q('save-list');
+    sl.innerHTML = '';
+    v.saveList.forEach(x => { const li = el('li', null, x.name + ': ' + x.value); li.dataset.saveAttr = x.name; sl.appendChild(li); });
+    const msg = q('message');
+    if (demoMessage) { msg.textContent = demoMessage; msg.className = 'ux-message' + (demoMessageKind ? ' ' + demoMessageKind : ''); }
+  }
+  function demoStop() { if (playTimer) { clearTimeout(playTimer); playTimer = null; } wrap.dataset.playing = '0'; }
+  function demoApply(action) {
+    demoStop();
+    const r = demoJudge(demo, action);
+    demo = r.state; demoMessage = r.line; demoMessageKind = '';
+    demoRender();
+  }
+  // 시나리오: 조작을 하나씩 차례로 재생해 끝 상태까지 간다.
+  function demoPlay(n) {
+    demoStop();
+    const sc = SCENARIOS[n];
+    let i = 0;
+    demo = demoInitial();
+    wrap.dataset.playing = '1';
+    const tick = () => {
+      const r = demoJudge(demo, sc.steps[i]);
+      demo = r.state; i += 1;
+      demoMessage = '시나리오 ' + n + ' 재생 중 (' + i + '/' + sc.steps.length + '): ' + r.line; demoMessageKind = '';
+      if (i >= sc.steps.length) {
+        demoMessage = sc.line; demoMessageKind = 'success';
+        playTimer = null; wrap.dataset.playing = '0';
+        demoRender();
+        return;
+      }
+      demoRender();
+      playTimer = setTimeout(tick, 550);
+    };
+    tick();
+  }
+  document.getElementById('demo-scenarios').addEventListener('click', e => {
+    const btn = e.target.closest('[data-scenario]');
+    if (btn) demoPlay(btn.dataset.scenario);
+  });
+  wrap.addEventListener('change', e => {
+    if (e.target.matches('select[data-key]')) demoApply({ type: 'set', key: e.target.dataset.key, value: e.target.value });
+  });
+  wrap.addEventListener('click', e => {
+    const seg = e.target.closest('.seg');
+    if (seg && seg.dataset.board) { demoApply({ type: 'board', value: seg.dataset.board }); return; }
+    if (seg && seg.dataset.mode) { demoApply({ type: 'mode', value: seg.dataset.mode }); return; }
+    if (seg && seg.dataset.tab) { demoApply(nav(seg.dataset.tab)); return; }
+    const crumb = e.target.closest('[data-crumb]');
+    if (crumb) { demoApply(nav(crumb.dataset.crumb)); return; }
+    const go = e.target.closest('[data-goto]');
+    if (go) demoApply(nav(go.dataset.goto));
+  });
+  demoRender();   // 불가침: 파일 끝에서 1회 호출
+</script>
+</body>
+</html>

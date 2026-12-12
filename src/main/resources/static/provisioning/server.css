@@ -242,41 +242,10 @@
    폭과 높이만 넓힌다. 고를 대상이 목록이라 480px 로는 표가 읽히지 않는다.
    좁은 목록을 아코디언으로 펼치던 방식을 버리고 모달로 옮긴 이유는,
    '고르는 일' 이 상세 화면을 스크롤하는 도중에 곁다리로 일어나지 않게 하기 위해서다. */
-/* 선택자를 .cm-card 와 겹쳐 쓰는 이유(U3-5-b) : confirm-modal.css 의 .cm-card{max-width:480px} 와
-   명시도가 같으면 두 파일의 적재 순서가 승부를 가른다. 화면이 confirm-modal.css 를 한 번 더 걸기만 해도
-   모달이 480px 로 접히는데, 그 원인은 마크업 어디에도 보이지 않아 찾기 어렵다(실제로 U3-5-b 에서 겪었다).
-   겹쳐 쓰면 순서와 무관하게 이긴다. */
-.cm-card.cm-card-wide {
-    max-width: 1080px;
-    /* 카드가 뷰포트보다 길면 .cm-overlay 의 세로 가운데 정렬이 위쪽을 화면 밖으로 밀어내는데,
-       오버레이는 스크롤되지 않으므로 잘린 부분에 손이 닿지 않는다. 넘칠 때는 카드 안에서 스크롤한다. */
-    max-height: calc(100vh - 48px);
-    overflow-y: auto;
-}
-
-.n-picker-body {
-    max-height: 62vh;
-    overflow-y: auto;
-    margin: 4px 0 14px;
-}
-
 /* 모달 안의 묶음은 화면보다 한 단계 조밀하게 — 좁은 폭에서 여백이 내용을 밀어낸다 */
 .n-picker-body .n-glist {
     padding: 10px 12px 12px;
     margin-bottom: 14px;
-}
-
-.n-picker-footer {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    flex-wrap: wrap;
-}
-
-.n-picker-count {
-    font-size: 14px;
-    color: var(--n-text-muted);
 }
 
 /* 선택 열 — 체크박스는 가운데로 모으고 폭을 좁게 고정한다 */
@@ -302,18 +271,14 @@
 .n-table-picker td:nth-child(3) { white-space: normal; overflow-wrap: anywhere; line-height: 1.45; }
 
 @media (max-width: 640px) {
-    /* 위 규칙과 같은 형태로 겹쳐 쓴다 — 명시도는 미디어 쿼리를 따지지 않으므로, 기본 규칙만 (0,2,0) 으로
-       올리고 이쪽을 (0,1,0) 으로 두면 좁은 화면에서도 기본값이 이겨 이 규칙이 죽는다(CP5 재검증에서 확인). */
-    .cm-card.cm-card-wide { max-width: 100%; }
-    .n-picker-body { max-height: 70vh; }
     /* 표가 카드가 되므로 열 폭 배분과 첫 칸 가운데 정렬을 푼다(그룹 표와 같은 사정, R21-1 CP6) */
     .n-table-picker th:nth-child(n), .n-table-picker td:nth-child(n) { width: auto; }
     .n-table-picker td:nth-child(1) { text-align: left; }
 }
 
 /* ---- 정의서 고르기 모달 — 검색 줄 + 표 + 펼침 (R20, U3-5-b · U3-5-c 의 2 열 miller 를 대체) ----
-   검색 줄은 조회 조건 창의 줄(.n-filter-row) · 표는 S8-6 검색 팝업의 표(.n-lookup-*)를 그대로 쓰고, 모달이라는 자리에
-   맞는 치수와 선택 강조 · 펼침만 여기서 더한다. 고른 행의 내용(단계 카드)은 표 아래 전체 폭에 펼친다.
+   조회 창의 공통 규칙(넓은 판, 검색칸의 치수, 줄의 커서와 초점, 고른 줄의 강조, 아래 줄)은 css/confirm-modal.css 에 있다(S25-8).
+   여기에는 표 아래에 펼침이 있는 정의서 창의 높이 값과 펼침만 남는다. 고른 행의 내용(단계 카드)은 표 아래 전체 폭에 펼친다.
 
    min-height 는 내용을 받기 전에도 카드가 제 크기를 갖게 한다 — 없으면 "불러오는 중" 한 줄만큼 작았다가 커지는데,
    그 사이 표가 뜰 자리를 누르면 backdrop 에 닿아 모달이 닫힌다(U3-5-b CP5 실측). 기본 class 와 겹쳐 쓰는 이유는
@@ -323,41 +288,10 @@
     min-height: 56vh;
 }
 
-/* 검색칸은 목록 화면의 조회 띠(.n-filter-search)를 그대로 쓴다 — 표와 붙지 않게 아래만 띄운다 */
-.n-picker-filter-search {
-    display: flex;
-    max-width: 100%;
-    margin-bottom: 10px;
-}
-
-/* 목록 조회 띠의 입력칸은 260px 고정이다 — 모달은 좁은 화면에서 카드 폭이 그보다 좁아질 수 있어, 남는 폭만 쓰고 줄어들게 한다
-   (CP5 D1 — 390 폭에서 [Search] 가 카드 밖으로 밀려 잘렸다). 넓은 화면에서는 목록과 같은 260px 이다. */
-.n-picker-filter-search .n-input {
-    flex: 0 1 260px;
-    width: auto;
-    min-width: 0;
-}
-
 /* 표는 자기 높이 안에서 스크롤한다 — 펼친 내용이 길어도 다른 행을 다시 고를 수 있게 표 머리가 남는다. */
 .n-lookup-results.n-picker-table-wrap {
     max-height: 30vh;
     min-height: 0;
-}
-
-.n-picker-table tbody tr[data-picker-row] {
-    cursor: pointer;
-}
-
-.n-picker-table tbody tr[data-picker-row]:focus-visible {
-    outline: 2px solid var(--n-blue);
-    outline-offset: -2px;
-}
-
-/* 고른 행 — 흐린 잠김 행(.n-lookup-row-disabled)을 골라도 강조가 이기도록 같은 모양으로 겹쳐 쓴다 */
-.n-picker-table tbody tr.n-lookup-row-selected td,
-.n-picker-table tbody tr.n-lookup-row-disabled.n-lookup-row-selected td {
-    background: var(--n-blue-badge-bg);
-    color: var(--n-text);
 }
 
 .n-picker-detail {
@@ -383,12 +317,6 @@
 
 .n-picker-detail-title b {
     color: var(--n-text);
-}
-
-/* 하단 상태줄이 차단 사유를 그대로 싣는다 — 사유는 문장이라 회색 보조 텍스트로는 묻힌다. */
-.n-picker-count-blocked {
-    color: var(--n-red);
-    font-weight: 500;
 }
 
 /* 휴대폰(640 이하) — 정의서 고르기 창은 화면을 다 쓰는 판이 되고, 목록 칸이 남는 높이를 더 받는다(R21-2).
@@ -534,6 +462,9 @@
     background: transparent;
     color: var(--n-text);
 }
+
+/* 표준 지정 모드에서는 잠긴 줄도 보통 줄이다. 흐린 줄의 이름 버튼이 칸 글자색을 따르는 규칙(global/style.css)을 링크색으로 되돌린다 */
+.n-picker-standard-mode .n-picker-table tbody tr.n-lookup-row-disabled .n-lookup-pick { color: var(--n-blue); }
 
 /* 표준 지정 모드에서 '0 대' 는 금지가 아니다(정해 둘 수 있다) — 붉은 배지 · 배너가 막힘으로 읽히지 않게 회색으로.
    골라 할당 모드에서는 0 대면 확정이 닫히므로 붉은색을 그대로 둔다. 값은 .n-badge-gray 와 같은 토큰. */
@@ -811,6 +742,11 @@
     margin: 8px 0 0;
     font-size: 13.5px;
     color: var(--n-text-sec);
+}
+
+/* 다음 행동 안내 중 주의 한 줄(S23-2-3 검증 개시 경고). 위 규칙이 전역 .n-hint-warn 과 명시도가 같고 뒤에 실려 색을 덮으므로 두 클래스를 함께 건다 */
+.n-next-hint.n-hint-warn {
+    color: var(--n-yellow);
 }
 
 /* 개요 표의 실패 사유 · 관리 탭의 차단 사유 — 값 아래 한 줄 경고 */

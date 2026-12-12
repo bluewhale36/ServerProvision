@@ -1,0 +1,1072 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>S25-6 : BIOS 펌웨어 승인 창의 영향 표시와 호환 템플릿 일괄 추가</title>
+<style>
+  :root {
+    --bg:#f6f8fa; --card:#fff; --text:#1f2328; --text-muted:#57606a;
+    --border:#d0d7de; --border-soft:#eaecef;
+    --blue:#0075de; --blue-bg:#e6f0ff; --orange:#dd5b00; --orange-bg:rgba(221,91,0,0.10);
+    --yellow:#C29343; --yellow-bg:#FAF3DD; --green:#1aae39; --green-bg:rgba(26,174,57,0.10);
+    --red:#bf2626; --red-bg:rgba(191,38,38,0.10); --purple:#6f4cdd; --purple-bg:rgba(111,76,221,0.10);
+    --code-kw:#cf222e; --code-str:#0a3069; --code-com:#6e7781; --code-ann:#8250df; --code-type:#953800; --code-key:#0550ae;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  }
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif;
+    margin:0; background:var(--bg); color:var(--text); line-height:1.65; font-size:14px; }
+
+  /* 헤더 (top sticky) */
+  header.page-header { background:linear-gradient(180deg,var(--card) 0%,var(--bg) 100%);
+    border-bottom:1px solid var(--border); padding:18px 24px; position:sticky; top:0; z-index:100; }
+  header h1 { margin:0 0 6px; font-size:20px; font-weight:700; letter-spacing:-0.2px; }
+  .meta { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--text-muted); }
+  .meta strong { color:var(--text); font-weight:600; }
+
+  /* 2단 레이아웃 + ToC */
+  .layout { display:grid; grid-template-columns:220px 1fr; gap:24px; max-width:1680px; margin:0 auto; padding:24px; }
+  main { min-width:0; }
+  nav.toc { position:sticky; top:108px; align-self:start; background:var(--card); border:1px solid var(--border); border-radius:8px; padding:14px 16px; font-size:12px; max-height:calc(100vh - 130px); overflow-y:auto; }
+  nav.toc strong { display:block; margin-bottom:6px; font-size:11px; text-transform:uppercase; color:var(--text-muted); letter-spacing:0.5px; }
+  nav.toc ol { list-style:none; padding:0; margin:0 0 12px; }
+  nav.toc li { padding:3px 0; }
+  nav.toc a { color:var(--text-muted); text-decoration:none; display:block; padding:3px 6px; border-radius:4px; }
+  nav.toc a:hover { background:var(--bg); color:var(--blue); }
+  nav.toc a.preview { color:var(--orange); font-weight:600; }
+  nav.toc .toc-actions { display:flex; gap:6px; flex-wrap:wrap; }
+  nav.toc button { border:1px solid var(--border); background:var(--card); padding:4px 8px; font-size:11px; border-radius:4px; cursor:pointer; flex:1; }
+
+  /* 검색 */
+  .filter-box { width:100%; padding:9px 12px; font-size:13px; border:1px solid var(--border); border-radius:6px; margin-bottom:14px; background:var(--card); }
+  .filter-box:focus { outline:2px solid var(--blue); outline-offset:-1px; border-color:var(--blue); }
+
+  /* 접이식 섹션 */
+  details.section { background:var(--card); border:1px solid var(--border); border-radius:8px; margin-bottom:14px; overflow:hidden; }
+  details.section > summary { cursor:pointer; padding:14px 18px; font-size:15px; font-weight:600; list-style:none; user-select:none; display:flex; align-items:center; gap:10px; }
+  details.section > summary::-webkit-details-marker { display:none; }
+  details.section > summary::before { content:'›'; color:var(--text-muted); font-size:18px; transition:transform 0.15s; display:inline-block; width:14px; }
+  details.section[open] > summary::before { transform:rotate(90deg); color:var(--blue); }
+  details.section .body { padding:0 18px 18px; border-top:1px solid var(--border-soft); padding-top:14px; }
+  details.section.preview > summary { background:linear-gradient(90deg,var(--orange-bg) 0%,transparent 60%); }
+
+  /* 타이포, 표, 코드 */
+  h3 { margin:20px 0 8px; font-size:14.5px; color:var(--text); }
+  h3:first-child { margin-top:0; }
+  h4 { margin:16px 0 6px; font-size:13.5px; color:var(--blue); }
+  h4:first-child { margin-top:0; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; font-size:13px; }
+  .table-scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  th,td { border-bottom:1px solid var(--border-soft); padding:7px 9px; text-align:left; vertical-align:middle; word-break:keep-all; overflow-wrap:break-word; min-width:10em; }
+  th:first-child, td:first-child { min-width:7em; }
+  th { background:var(--bg); font-weight:600; font-size:12px; color:var(--text-muted); }
+  tr:last-child td { border-bottom:none; }
+  code { background:var(--bg); padding:1px 5px; border-radius:3px; font-size:0.92em; font-family:var(--mono); }
+  pre { background:var(--bg); padding:12px 14px; border-radius:6px; overflow-x:auto; font-size:12px; font-family:var(--mono); line-height:1.5; }
+  pre code { background:none; padding:0; }
+  ul,ol { padding-left:22px; } li { padding:2px 0; }
+
+  /* chip */
+  .chip { display:inline-block; white-space:nowrap; padding:1px 7px; border-radius:9px; font-size:11px; font-weight:600; letter-spacing:0.3px; }
+
+  /* callout */
+  .callout { border-left:3px solid var(--blue); background:var(--blue-bg); padding:10px 14px; border-radius:0 6px 6px 0; margin:10px 0; font-size:13px; }
+  .callout.warn { border-color:var(--yellow); background:var(--yellow-bg); }
+  .callout.success { border-color:var(--green); background:var(--green-bg); }
+  .callout.danger { border-color:var(--red); background:var(--red-bg); }
+
+  .hidden { display:none !important; }
+
+  /* 카드 그리드 */
+  .card-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; margin:12px 0; }
+  .card { background:var(--card); border:1px solid var(--border-soft); border-radius:6px; padding:14px; min-width:0; }
+  .card h4 { margin:0 0 8px; font-size:14px; font-family:var(--mono); }
+
+  /* 🎬 인터랙티브 미리보기 */
+  .ux-wrap { border:1px solid var(--border); border-radius:8px; background:var(--bg); padding:16px; margin:12px 0; }
+  .ux-toolbar { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px; align-items:center; }
+  .ux-toolbar .group-label { font-size:11px; color:var(--text-muted); margin-right:4px; min-width:150px; }
+  .ux-toolbar .seg { padding:5px 12px; font-size:12px; font-weight:600; border:1px solid var(--border); background:var(--card); border-radius:6px; cursor:pointer; }
+  .ux-toolbar .seg:hover { background:var(--blue-bg); }
+  .ux-toolbar .seg.active { background:var(--blue); color:var(--card); border-color:var(--blue); }
+  .ux-row { display:flex; align-items:center; flex-wrap:wrap; gap:10px; padding:9px 12px; background:var(--card); border:1px solid var(--border-soft); border-radius:6px; margin-bottom:6px; font-size:13px; }
+  .ux-row.muted { opacity:0.6; }
+  .ux-row .label { flex:1; min-width:0; }
+  .ux-row .badge { font-size:10px; padding:2px 7px; border-radius:8px; font-weight:600; white-space:nowrap; }
+  .ux-row .badge.on { background:var(--green-bg); color:var(--green); } .ux-row .badge.off { background:var(--bg); color:var(--text-muted); }
+  .ux-row .badge.dep { background:var(--yellow-bg); color:var(--yellow); } .ux-row .badge.del { background:var(--red-bg); color:var(--red); }
+  .n-demo-btn { padding:4px 11px; font-size:12px; border:1px solid var(--blue); color:var(--blue); background:var(--card); border-radius:5px; cursor:pointer; font-weight:600; }
+  .n-demo-btn:hover:not(:disabled) { background:var(--blue-bg); }
+  .n-demo-btn:disabled { opacity:1; cursor:not-allowed; background:var(--border-soft); border-color:transparent; color:var(--text-muted); }
+  .tip { position:relative; display:inline-block; }
+  .tip[data-tip]:hover::after { content:attr(data-tip); position:absolute; bottom:calc(100% + 7px); left:50%; transform:translateX(-50%);
+    background:var(--text); color:var(--card); font-size:11px; line-height:1.4; padding:7px 10px; border-radius:6px; width:240px; z-index:5; }
+  .tip[data-tip]:hover::before { content:''; position:absolute; bottom:calc(100% + 1px); left:50%; transform:translateX(-50%); border:6px solid transparent; border-top-color:var(--text); z-index:5; }
+  .ux-message { padding:10px 12px; border-radius:6px; font-size:12.5px; min-height:20px; border:1px solid var(--border-soft); background:var(--card); margin-top:10px; }
+  .ux-message.error { background:var(--red-bg); border-color:var(--red); color:var(--red); }
+  .ux-message.success { background:var(--green-bg); border-color:var(--green); color:var(--green); }
+
+  /* 데모의 펌웨어 칸, 템플릿 목록, 확인 창 (카탈로그 객체 .card-grid, .card, .ux-row, .badge, .callout 을 id 와 data 속성으로 좁혀 쓴다) */
+  #s2-preview .ux-wrap { word-break:keep-all; overflow-wrap:break-word; }
+  #demo-panels { grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:start; }
+  #s2-preview .card h4 { font-family:inherit; }
+  #s2-preview .ux-row { font-size:12.5px; gap:8px; }
+  #s2-preview .ux-row select { max-width:100%; font-size:12px; padding:2px 5px; border:1px solid var(--border); border-radius:5px; background:var(--card); color:var(--text); }
+  #s2-preview .ux-row select:disabled { background:var(--border-soft); color:var(--text-muted); }
+  #s2-preview .ux-row input[type="checkbox"] { width:16px; height:16px; margin:0; flex:none; }
+  #s2-preview [data-line] { display:block; font-size:12px; color:var(--text-muted); }
+  #s2-preview [data-line][data-level="reason"] { color:var(--text); }
+  #s2-preview [data-line][data-level="warn"] { color:var(--text); background:var(--yellow-bg); border-radius:4px; padding:1px 6px; margin-top:2px; }
+  #s2-preview [data-role="mis"] { display:flex; flex-wrap:wrap; gap:6px 10px; width:100%; font-size:12px; color:var(--text-muted); }
+  #s2-preview [data-role="mis"] label { display:inline-flex; align-items:center; gap:4px; }
+  #s2-preview [data-fw-row] > .label { flex:1 0 auto; white-space:nowrap; }
+  #s2-preview [data-role="clone-guide"] { margin:4px 0 6px; font-size:12px; color:var(--text-muted); }
+  #s2-preview [data-role="scenario-line"] { margin-top:6px; }
+  #s2-preview .callout p { margin:2px 0; }
+  #s2-preview .callout ul { margin:2px 0; }
+  #demo-dialog { border:2px solid var(--orange); margin:12px 0; }
+  #demo-last { margin:12px 0 0; }
+  #demo-last [data-role="dialog-host"] { opacity:0.85; }
+
+  /* 반응형 (명세 3장, 데스크톱 무변경) */
+  html { -webkit-text-size-adjust:100%; -moz-text-size-adjust:100%; text-size-adjust:100%; }
+  @media (max-width:1024px){
+    .layout { grid-template-columns:1fr; gap:16px; padding:16px; }
+    header.page-header { position:static; }
+    nav.toc { position:static; max-height:none; top:auto; }
+    code { overflow-wrap:break-word; }
+    #demo-panels { grid-template-columns:1fr; }
+  }
+  @media (max-width:600px){
+    body { font-size:13.5px; line-height:1.6; }
+    header.page-header { padding:14px 16px; }
+    header h1 { font-size:17px; line-height:1.35; }
+    .meta { gap:6px 12px; font-size:11px; }
+    .layout { padding:12px; gap:12px; }
+    details.section > summary { padding:12px 14px; font-size:14px; }
+    pre { font-size:11.5px; }
+    .ux-toolbar .group-label { min-width:0; width:100%; margin:0 0 2px; }
+    .ux-wrap { padding:10px; }
+    table { display:block; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    th, td { padding:9px 13px; }
+    th:first-child, td:first-child { white-space:nowrap; }
+    th:not(:first-child), td:not(:first-child) { min-width:15em; }
+    table code { font-size:11px; padding:1px 4px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="page-header">
+  <h1>S25-6 : BIOS 펌웨어 승인 창의 영향 표시와 호환 템플릿 일괄 추가</h1>
+  <div class="meta">
+    <span><strong>작성</strong> 2026-12-08 (KST)</span>
+    <span><strong>브랜치</strong> <code>feat/S25_bios-fw-approval</code> (캠페인 브랜치)</span>
+    <span><strong>출처</strong> S25-5 토론(2026-12-07 종결)의 Q44, Q64. S25-6 토론(2026-12-08)의 Q67 ~ Q75</span>
+    <span>DDL 한 칸(<code>bios_setting_template.version</code>). 설정 키 없음</span>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc">
+    <strong>목차</strong>
+    <ol id="toc-list">
+      <li><a href="#s1">§1 배경</a></li>
+      <li><a href="#s2">§2 지금의 모습</a></li>
+      <li><a href="#s2-preview" class="preview">🎬 데모</a></li>
+      <li><a href="#s3">§3 설계</a></li>
+      <li><a href="#s4">§4 바꾸는 것</a></li>
+      <li><a href="#s5">§5 검증 계획</a></li>
+      <li><a href="#s6">§6 질문과 남는 것</a></li>
+    </ol>
+    <div class="toc-actions">
+      <button id="btn-expand">전부 펴기</button>
+      <button id="btn-collapse">전부 접기</button>
+    </div>
+  </nav>
+
+  <main>
+    <input type="text" class="filter-box" placeholder="섹션, 단어 검색" id="filter">
+
+    <!-- §1 배경 -->
+    <details class="section" id="s1" open>
+      <summary>§1. 배경</summary>
+      <div class="body">
+        <h3>이 단계가 하는 일</h3>
+        <p>BIOS 세팅 템플릿은 "이 펌웨어에도 쓸 수 있다" 고 적어 둔 호환 펌웨어의 목록을 가진다. 할당과 개시는 값이 맞는지보다 먼저 이 선언을 본다(S25-3 의 규칙). 그래서 최고 관리자가 새 BIOS 펌웨어를 승인해 그것이 굽기 목표가 되면, 그 펌웨어를 호환에 두지 않은 템플릿을 쓰는 서버는 할당과 개시가 막힌다. 지금은 승인이 확인 없이 바로 되고, 호환 펌웨어는 템플릿 수정 화면에서 하나씩 더해야 한다.</p>
+        <p>이 단계는 [승인] 과 [승인 취소] 에 확인 창을 둔다. 승인 창은 그 메인보드의 템플릿마다 이 펌웨어와 맞는지를 보이고, 맞는 템플릿에 이 펌웨어를 승인과 함께 한 번에 더한다. 승인 취소 창은 그 펌웨어에 기대는 것을 경고로 보인다.</p>
+
+        <h3>지난 결정</h3>
+        <p><b>표 1. S25-6 토론의 답(2026-12-08)</b></p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>질문</th><th>답</th></tr></thead>
+          <tbody>
+            <tr><td>Q67. 영향을 보일 자리</td><td>[승인] 과 [승인 취소] 를 누르면 뜨는 확인 창</td></tr>
+            <tr><td>Q68. 승인과 추가</td><td>한 동작이다. 하나라도 더하지 못하면 승인도 되지 않는다</td></tr>
+            <tr><td>Q69. 더할 템플릿</td><td>맞는 템플릿을 모두 미리 골라 두고 최고 관리자가 뺄 수 있다</td></tr>
+            <tr><td>Q70. 맞지 않는 템플릿</td><td>맞지 않는 값의 수와 그 템플릿을 쓰는 정의서 수를 보이고, 복제 화면으로 가는 링크를 둔다</td></tr>
+            <tr><td>Q71. 누가</td><td>최고 관리자가 승인 창에서 한다</td></tr>
+            <tr><td>Q72. 예전에 잘못 든 호환 펌웨어가 있는 템플릿</td><td>새 펌웨어만 대조해 더한다. 그 템플릿의 줄에 맞지 않는 호환 펌웨어가 있음을 알린다</td></tr>
+            <tr><td>Q73. 승인 취소</td><td>영향을 보이고 막지 않는다. 영향은 경고 수준으로 적는다</td></tr>
+            <tr><td>Q74. 템플릿의 동시 수정</td><td>템플릿에 버전 칸을 두고, 그 사이 바뀐 템플릿의 저장은 409 로 거절한다</td></tr>
+            <tr><td>Q75. 승인해도 굽기 목표가 되지 않는 펌웨어</td><td>그래도 호환 추가를 같은 창에서 보인다. 창은 굽기 목표가 바뀌지 않음을 알린다</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>운영 절차</h3>
+        <ul>
+          <li>관리자가 새 BIOS 펌웨어를 등록하고 BIOS 자료 수집으로 자료를 받는다(S25-5).</li>
+          <li>최고 관리자가 BIOS 파일 관리의 펌웨어 칸에서 [승인] 을 누른다. 확인 창이 뜬다.</li>
+          <li>창이 굽기 목표가 이 펌웨어로 바뀌는지, 그 메인보드의 템플릿마다 이 펌웨어와 맞는지, 그 템플릿을 쓰는 정의서가 몇 개인지를 보인다.</li>
+          <li>맞는 템플릿은 호환에 더하도록 미리 골라져 있다. 최고 관리자가 뺄 수 있다. 맞지 않는 템플릿은 고를 수 없고 사유가 보인다.</li>
+          <li>창의 [승인] 을 누르면 승인과 호환 추가가 함께 된다.</li>
+          <li>맞지 않는 템플릿은 승인한 뒤 이 펌웨어를 기준으로 복제한다.</li>
+          <li>승인을 취소할 때도 확인 창을 거친다. 창이 굽기 목표가 어떻게 바뀌는지와 이 펌웨어에 기대는 템플릿, 정의서, 서버를 경고로 보인다.</li>
+        </ul>
+      </div>
+    </details>
+
+    <!-- §2 지금의 모습 -->
+    <details class="section" id="s2" open>
+      <summary>§2. 지금의 모습</summary>
+      <div class="body">
+        <p><b>표 2. 지금의 구현</b></p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>자리</th><th>지금</th></tr></thead>
+          <tbody>
+            <tr><td>[승인], [승인 취소]</td><td>펌웨어 칸의 '승인 상태' 필드에 있는 폼 하나다. 확인 창 없이 바로 제출된다. 같은 목록의 사용 중단 권고와 휴지통 이동은 확인 창을 거친다</td></tr>
+            <tr><td>확인 창의 장치</td><td>누를 때 서버에서 창의 조각을 받아 그리는 장치(<code>ConfirmModal.openLazy</code>)가 있다. 영구 삭제의 확인 창이 쓴다</td></tr>
+            <tr><td>승인의 서버</td><td>펌웨어 404, 권한 403, 수집 중 409, 승인 전제 409 순으로 보고 승인한다. 템플릿을 보지 않는다</td></tr>
+            <tr><td>승인 취소의 서버</td><td>승인 상태인지만 본다. 템플릿, 정의서, 할당, 진행 중인 프로비저닝을 보지 않는다</td></tr>
+            <tr><td>호환 펌웨어를 더하는 길</td><td>템플릿 수정 화면의 저장 하나다. 이름, 값 전체, 호환 목록 전체를 통째로 바꿔 쓴다. 저장할 때마다 호환 목록의 모든 펌웨어를 다시 대조한다</td></tr>
+            <tr><td>한 펌웨어와 템플릿들의 관계를 내는 코드</td><td>없다. 템플릿 하나에서 펌웨어 여럿을 보는 쪽만 있다. 판정(<code>BiosTemplateFirmwarePolicy</code>)은 있다</td></tr>
+            <tr><td>템플릿의 동시 수정</td><td>버전 칸이 없다. 수정 화면은 열 때의 호환 목록을 들고 있다가 저장 때 통째로 보낸다. 그 사이 다른 길로 더한 호환 펌웨어는 말없이 지워진다</td></tr>
+            <tr><td>낙관적 잠금의 응답</td><td>버전이 어긋난 커밋을 409 로 바꾸는 처리가 전역에 있다(다른 엔티티가 쓴다)</td></tr>
+            <tr><td>굽기 목표</td><td>그 메인보드의 펌웨어를 순위 순으로 놓고 쓸 수 있는(휴지통 아님, 활성, 승인) 첫 펌웨어다. 저장하지 않고 볼 때마다 다시 계산한다</td></tr>
+            <tr><td>자원의 사용 깊이</td><td>펌웨어를 직접 지정한 정의서가 있는지, 그 정의서가 서버에 할당됐는지, 프로비저닝이 진행 중인지를 내는 조회(<code>ResourceUsageQuery</code>)가 있다. '최신 버전' 을 고른 정의서는 세지 않는다</td></tr>
+            <tr><td>템플릿을 쓰는 정의서</td><td>그 템플릿을 고른 단계 행의 수를 세는 질의가 있다. 휴지통의 정의서도 센다. 정의서 수를 내는 질의는 없다</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- 🎬 데모 -->
+    <details class="section preview" id="s2-preview" open>
+      <summary>🎬 데모</summary>
+      <div class="body">
+        <p>[승인] 과 [승인 취소] 를 눌러 확인 창을 직접 열어 보는 시뮬레이터다. 화면은 펌웨어 칸의 목록(순위 순)과 그 메인보드의 템플릿 목록, 그리고 확인 창이다.</p>
+        <ul>
+          <li>상태: 펌웨어마다 승인 여부와 활성 여부, 템플릿마다 기준 펌웨어와 호환 펌웨어와 그 템플릿을 쓰는 정의서 수, 템플릿의 값이 펌웨어마다 맞는지, 굽기 목표.</li>
+          <li>조작: 펌웨어의 [승인] 과 [승인 취소], 창 안의 체크 상자, 창의 [승인] 과 [승인 취소] 와 [취소], 시나리오 버튼.</li>
+          <li>보이는 것: 창의 줄(3 절의 표 3 과 표 5 그대로), 승인 뒤 템플릿의 호환 목록과 굽기 목표가 바뀐 모습, 그 결과로 막히는 템플릿의 표시.</li>
+          <li>판정은 3 절의 D3, D4, D5, D6 그대로다. 문장은 표 4 와 표 5 의 것을 그대로 쓴다.</li>
+          <li>시나리오 일곱(원클릭)
+            <ol>
+              <li>새 펌웨어를 승인한다. 굽기 목표가 이 펌웨어로 바뀐다. 템플릿 셋 가운데 둘은 맞아 미리 골라져 있고, 하나는 값 2 건이 맞지 않아 고를 수 없다. 승인하면 둘에 호환으로 들어간다.</li>
+              <li>맞는 템플릿 하나를 빼고 승인한다. 그 템플릿은 호환 선언이 없어 굽기 목표가 바뀐 뒤 막히는 템플릿으로 표시된다.</li>
+              <li>예전에 잘못 든 호환 펌웨어가 있는 템플릿. 줄에 "맞지 않는 호환 펌웨어" 가 보이지만 고를 수 있고, 승인하면 새 펌웨어만 더해진다(Q72).</li>
+              <li>앞 순위에 승인된 펌웨어가 있는 예전 버전을 승인한다. 창이 굽기 목표가 바뀌지 않는다고 알리고, 맞는 템플릿은 그래도 미리 골라져 있다(Q75).</li>
+              <li>굽기 목표인 펌웨어의 승인을 취소한다. 창이 굽기 목표가 다음 펌웨어로 내려가는 것과, 이 펌웨어는 두었지만 다음 목표는 두지 않은 템플릿 수를 경고로 보인다.</li>
+              <li>하나뿐인 승인 펌웨어의 승인을 취소한다. 창이 굽을 수 있는 BIOS 펌웨어가 없어진다고 경고한다.</li>
+              <li>승인을 취소했다가 다시 승인하는 펌웨어. 그 사이 자료가 바뀌어 이미 호환으로 둔 템플릿의 값이 맞지 않는다. 줄이 "이미 호환 펌웨어입니다." 와 함께 맞지 않는 값의 수를 경고한다.</li>
+            </ol>
+          </li>
+        </ul>
+
+        <div class="ux-wrap" data-playing="0">
+          <div class="ux-toolbar" id="demo-scenarios">
+            <span class="group-label">원클릭 시나리오</span>
+            <button class="n-demo-btn" data-scenario="1">1 새 펌웨어 승인</button>
+            <button class="n-demo-btn" data-scenario="2">2 하나 빼고 승인</button>
+            <button class="n-demo-btn" data-scenario="3">3 잘못 든 호환</button>
+            <button class="n-demo-btn" data-scenario="4">4 목표가 그대로인 승인</button>
+            <button class="n-demo-btn" data-scenario="5">5 목표의 승인 취소</button>
+            <button class="n-demo-btn" data-scenario="6">6 하나뿐인 승인 취소</button>
+            <button class="n-demo-btn" data-scenario="7">7 다시 승인</button>
+          </div>
+          <div class="ux-toolbar">
+            <span class="group-label">손 조작</span>
+            <button class="n-demo-btn" data-reset="1">처음 상태로</button>
+          </div>
+          <div class="ux-message" data-role="message">시나리오 버튼을 누르거나, 펌웨어 칸의 [승인] 과 [승인 취소] 를 눌러 창을 연다.</div>
+          <div class="callout hidden" data-role="scenario-line"></div>
+
+          <div class="card hidden" id="demo-dialog">
+            <div data-role="dialog-host"></div>
+          </div>
+
+          <div class="card-grid" id="demo-panels">
+            <div class="card" id="demo-firmware">
+              <h4>펌웨어 칸(순위 순)</h4>
+              <div class="ux-row"><strong>굽기 목표</strong><span class="label" data-role="target">-</span></div>
+              <div data-role="fw-rows"></div>
+            </div>
+            <div class="card" id="demo-templates">
+              <h4>그 메인보드의 템플릿</h4>
+              <div data-role="tpl-rows"></div>
+            </div>
+          </div>
+
+          <div class="card hidden" id="demo-last">
+            <h4>마지막으로 닫은 창</h4>
+            <div data-role="dialog-host"></div>
+          </div>
+        </div>
+      </div>
+    </details>
+
+    <!-- §3 설계 -->
+    <details class="section" id="s3">
+      <summary>§3. 설계</summary>
+      <div class="body">
+        <h3>D1. 확인 창의 장치</h3>
+        <p>이미 있는 지연 확인 창(<code>ConfirmModal.openLazy</code>)을 쓴다. 승인 상태 필드의 폼은 그대로 두고 표지와 창의 주소를 단다. 폼을 제출하면 스크립트가 창의 조각을 받아 띄우고, 창의 확인 버튼을 누르면 그 폼이 제출된다.</p>
+        <ul>
+          <li>창의 조각: <code>GET /management/bios/{boardId}/bios/{biosId}/approval/approve/confirm</code>, <code>GET …/approval/revoke/confirm</code>.</li>
+          <li>제출: 종전의 <code>POST …/approval/approve</code>(폼 값 <code>templateIds</code> 가 더해진다), <code>POST …/approval/revoke</code>(그대로).</li>
+          <li>고른 템플릿을 싣는 법: 그 장치는 확인 버튼을 누르면 창을 먼저 지운다. 그래서 창을 지우기 전의 자리(<code>beforeConfirm</code>)에서 폼에 남아 있던 숨은 값 <code>templateIds</code> 를 모두 지우고, 체크된 줄마다 숨은 값을 새로 만든다. 창을 열 때도 남은 숨은 값을 지운다. 거절된 뒤 다시 열어 고르면 그때 고른 것만 실린다.</li>
+          <li>버튼이 막혀 있을 때(권한, 수집 중, 승인 전제)는 종전처럼 비활성과 사유다. 창은 열리지 않는다.</li>
+          <li>창을 여는 사이 상태가 바뀐 경우(다른 최고 관리자가 먼저 승인했다, 수집이 시작됐다): 조각을 200 으로 내리고 창 안에 막힌 사유를 보인다. 확인 버튼은 비활성이다. 사유는 버튼이 쓰는 판정(<code>BiosFirmwareApprovalPolicy.actionBlock</code>)의 문장 그대로다. 그 장치는 받지 못한 조각의 까닭을 보이지 못하기 때문이다.</li>
+          <li>권한이 없는 요청과 없는 펌웨어는 403 과 404 다(화면에서는 버튼이 막혀 있어 직접 요청에서만 생긴다).</li>
+          <li>스크립트는 BIOS 파일 관리 화면이 싣는다.</li>
+        </ul>
+
+        <h3>D2. 패키지의 경계</h3>
+        <p>승인은 펌웨어 관리(<code>management.bios</code>)의 일이고 템플릿, 정의서, 할당은 프로비저닝(<code>provisioning</code>)의 일이다. 펌웨어 관리는 프로비저닝을 직접 알지 않는다(지금의 방향이다). 펌웨어 관리 쪽에 창구 둘을 두고 프로비저닝이 구현한다.</p>
+        <ul>
+          <li>영향 조회의 창구: 승인할 때의 템플릿 줄, 승인을 취소할 때 기대는 것. 구현은 정의서와 할당을 이미 읽는 자리(<code>provisioning.usage</code>)에 둔다.</li>
+          <li>호환 추가의 창구: 승인한 펌웨어를 고른 템플릿에 더한다. 구현은 템플릿의 자리(<code>provisioning.biossetting</code>)에 둔다.</li>
+          <li>창구가 주고받는 것은 펌웨어 관리가 가진 꼴이다. 직접 지정한 정의서의 사용 깊이는 펌웨어 관리 쪽의 enum(없음, 정의서 지정, 서버 할당, 진행 중)으로 받고, 프로비저닝의 구현이 자기 타입을 그 enum 으로 옮긴다. 깊이마다의 문장은 그 enum 이 갖는다. 복제 화면의 주소는 구현이 줄에 담아 넘긴다. 펌웨어 관리의 화면 조각은 프로비저닝의 경로를 적지 않는다.</li>
+          <li>굽기 목표가 바뀌는지는 펌웨어 관리가 스스로 판정한다(D4).</li>
+        </ul>
+
+        <h3>D3. 승인 창의 내용</h3>
+        <p>창은 위에서부터 대상(메인보드와 펌웨어), 굽기 목표의 문장, 템플릿의 줄, 버튼이다. 템플릿의 줄은 고르기 창의 부품을 쓴다(목록만 스크롤되는 판, 줄마다 체크 상자와 이름과 보조 줄). 그 줄 부품은 서버 고르기 창이 이미 쓰지만 디자인 규약의 고르기 표에 행이 없었다. 구현 전에 디자인 세션에 요청해 행과 정의를 받았다(4 절의 표 7).</p>
+        <p><b>표 3. 템플릿의 줄</b></p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>템플릿과 이 펌웨어의 관계</th><th>줄에 보이는 것</th><th>고르기</th></tr></thead>
+          <tbody>
+            <tr><td>선언이 없고 값이 모두 맞는다</td><td>그 템플릿을 쓰는 정의서 수</td><td>미리 골라져 있다. 뺄 수 있다</td></tr>
+            <tr><td>선언이 없고 맞지 않는 값이 있다</td><td>"값 N건이 맞지 않습니다."(이름 바로 아래, 보통 글자색), 그 템플릿을 쓰는 정의서 수, 복제 화면으로 가는 링크</td><td>고를 수 없다. 빈 체크 상자가 막혀 있다</td></tr>
+            <tr><td>이미 호환 펌웨어다</td><td>"이미 호환 펌웨어입니다." 값이 맞지 않으면 "값 N건이 이 펌웨어와 맞지 않습니다." 를 주의로 더한다</td><td>고를 것이 없다. 체크된 상자가 막혀 있다</td></tr>
+            <tr><td>이 펌웨어가 그 템플릿의 기준이다</td><td>"이 펌웨어가 기준입니다." 값이 맞지 않으면 같은 주의를 더한다</td><td>고를 것이 없다. 체크된 상자가 막혀 있다</td></tr>
+          </tbody>
+        </table></div>
+        <ul>
+          <li>줄의 순서는 표의 순서다. 같은 무리 안에서는 이름 순이다.</li>
+          <li>이미 호환이거나 기준인 줄도 값을 대 본다. 승인을 취소한 동안 그 펌웨어의 자료가 바뀔 수 있고, 그 템플릿의 값도 그 펌웨어와 대 보지 않은 채 바뀔 수 있다. 다시 승인하면 선언은 있는데 값이 맞지 않아 할당과 개시가 막힌다.</li>
+          <li><b>Q72.</b> 그 템플릿에 이미 든 다른 호환 펌웨어 가운데 템플릿의 값과 맞지 않는 것이 있으면 줄에 "맞지 않는 호환 펌웨어(버전)가 있습니다." 를 주의로 더한다. 판정은 템플릿 상세의 '불일치' 표지와 같은 것이다(쓸 수 있는 호환 펌웨어만 대 본다. 휴지통, 미승인, 자료 없는 것은 대 보지 않는다). 두 자리가 같은 메서드를 부른다. 고를 수 있는지는 이 펌웨어와 맞는지만으로 정한다.</li>
+          <li>정의서 수는 휴지통에 없는 정의서 가운데 그 템플릿을 고른 것의 수다. 라벨은 "이 템플릿을 쓰는 세팅 정의서 N개" 다. '최신 버전' 을 골랐는지는 가리지 않는다. 이미 호환이거나 기준인 줄에는 보이지 않는다.</li>
+          <li>막힌 체크 상자는 제출에 실리지 않는다. 이미 호환인 템플릿이 다시 가지 않는다. 고를 수 없는 줄과 고를 것이 없는 줄은 체크 상자의 상태로 갈린다(빈 상자와 사유, 체크된 상자).</li>
+          <li>복제 링크는 그 템플릿의 복제 화면(기준 펌웨어 고르기)을 새 탭으로 연다. 승인 전에는 그 화면에서 이 펌웨어를 고를 수 없다. 안내 "맞지 않는 템플릿은 승인한 뒤 이 펌웨어를 기준으로 복제할 수 있습니다." 는 맞지 않는 줄 무리의 머리에 한 번만 둔다.</li>
+          <li>그 메인보드에 템플릿이 없으면 줄 대신 "이 메인보드에는 BIOS 세팅 템플릿이 없습니다." 를 보인다.</li>
+          <li>이 펌웨어의 자료를 읽을 수 없으면(자료는 있으나 해석되지 않는다) 줄을 고르기 없이 이름만 보이고 "이 펌웨어의 BIOS 자료를 읽을 수 없어 템플릿과 대 보지 못했습니다." 를 주의로 보인다. 승인은 종전처럼 할 수 있다(승인의 전제는 자료가 있는가다. 이 단계가 바꾸지 않는다).</li>
+        </ul>
+
+        <p><b>표 4. 굽기 목표의 문장(승인 창)</b></p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>경우</th><th>문장</th><th>수준</th></tr></thead>
+          <tbody>
+            <tr><td>승인하면 이 펌웨어가 굽기 목표가 된다</td><td>"승인하면 '최신 버전' 을 고른 세팅 정의서가 굽는 BIOS 펌웨어가 (지금 목표) 버전에서 이 펌웨어로 바뀝니다." 지금 목표가 없으면 "승인하면 '최신 버전' 을 고른 세팅 정의서가 굽는 BIOS 펌웨어가 이 펌웨어가 됩니다." 이어서 "'최신 버전' 과 'BIOS 설정' 을 함께 쓰는 세팅 정의서는, 이 펌웨어를 기준이나 호환으로 두지 않은 템플릿을 고르면 할당과 개시가 막힙니다. 진행 중인 서버는 BIOS 를 굽기 전이면 대기하고, 풀리지 않으면 실패합니다."</td><td>주의</td></tr>
+            <tr><td>앞 순위에 굽을 수 있는 펌웨어가 있다</td><td>"승인해도 굽기 목표는 바뀌지 않습니다. 지금 굽기 목표는 (지금 목표) 버전입니다."</td><td>안내</td></tr>
+          </tbody>
+        </table></div>
+        <ul>
+          <li>버전 뒤에 '버전' 을 붙여 쓴다. 버전의 끝 글자에 따라 조사가 달라지지 않게 한다.</li>
+          <li>비활성이거나 휴지통에 있는 펌웨어는 승인 전제에 걸려 버튼이 막혀 있다. 그래서 승인하는 펌웨어는 승인하면 굽을 수 있는 펌웨어이고, 굽기 목표가 바뀌지 않는다면 앞 순위에 지금 목표가 있다.</li>
+        </ul>
+
+        <h3>D4. 굽기 목표가 바뀌는지의 판정</h3>
+        <p>그 메인보드의 휴지통이 아닌 펌웨어를 순위 순으로 놓는다. 굽을 수 있는 펌웨어는 휴지통이 아니고 활성이고 승인된 것이다.</p>
+        <ul>
+          <li>승인: 이 펌웨어를 승인된 것으로 쳤을 때 굽을 수 있는 첫 펌웨어가 이 펌웨어이면 굽기 목표가 바뀐다.</li>
+          <li>승인 취소: 지금 굽을 수 있는 첫 펌웨어가 이 펌웨어이면 굽기 목표가 바뀐다. 다음 목표는 이 펌웨어를 뺀 첫 펌웨어이고, 없으면 굽기 목표가 없어진다. 승인됐지만 비활성인 펌웨어만 남아도 없어진다.</li>
+        </ul>
+        <p>'굽을 수 있는가' 는 실행이 굽기 목표를 고를 때 쓰는 술어 그대로다(<code>BoardBiosCatalog</code>). 가정의 판정도 그 자리에 둔다. 화면이 말하는 것과 실행이 고르는 것이 어긋나지 않는다.</p>
+
+        <h3>D5. 승인과 호환 추가</h3>
+        <p>한 트랜잭션에서 한다(Q68).</p>
+        <ul>
+          <li>순서: 종전의 검사(404, 403, 수집 중 409, 승인 전제 409), 승인, 고른 템플릿마다 호환 추가.</li>
+          <li>고른 템플릿은 id 순으로 한 번에 읽고 그 순서로 고친다. 두 승인이 같은 템플릿들을 고칠 때 행을 잡는 순서가 같아진다.</li>
+          <li>고른 템플릿마다의 판정
+            <ul>
+              <li>그 메인보드의 템플릿이 아니거나 없으면 404.</li>
+              <li>이 펌웨어가 기준이거나 이미 호환이면 건너뛴다(창을 연 뒤 다른 사람이 더한 경우다).</li>
+              <li>템플릿의 지금 값을 이 펌웨어의 속성 JSON 에만 대 본다(Q72). 맞지 않는 값이 있으면 409 다. 창을 연 뒤 템플릿의 값이 바뀐 경우다. 문장은 "BIOS 세팅 템플릿(이름)의 값이 이 펌웨어와 맞지 않게 바뀌었습니다. 승인 창을 다시 열어야 합니다." 다(지금 있는 호환 거절 예외에 생성 메서드를 더한다).</li>
+              <li>이 펌웨어의 자료를 읽을 수 없으면 409 다.</li>
+            </ul>
+          </li>
+          <li>창의 '고를 수 있음' 과 이 거절은 판정 자리(<code>BiosTemplateFirmwarePolicy</code>)의 같은 메서드 하나를 부른다. 그 메서드는 열어 둔 자료를 받고 예외를 내지 않는다.</li>
+          <li>하나라도 404 나 409 면 예외가 그대로 나가 승인까지 되돌려진다. 예외를 잡아 넘기지 않는다.</li>
+          <li>템플릿 엔티티에 호환 펌웨어 하나를 더하는 메서드를 둔다. 값과 이름과 다른 호환 펌웨어는 건드리지 않는다. 템플릿의 버전이 오른다(D7).</li>
+          <li>끝나면 "승인했습니다." 를, 더한 템플릿이 있으면 "승인했습니다. BIOS 세팅 템플릿 N개에 호환 펌웨어로 추가했습니다." 를 알린다.</li>
+          <li>창을 거치지 않은 요청(<code>templateIds</code> 없음)은 승인만 한다. 모든 템플릿을 뺀 것과 같다.</li>
+        </ul>
+
+        <h3>D6. 승인 취소 창</h3>
+        <p>막지 않는다(Q73). 서버의 승인 취소는 종전 그대로다. 창은 해당하는 줄만 주의 수준의 판 하나에 목록으로 보인다.</p>
+        <p><b>표 5. 승인 취소 창의 줄</b></p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>줄</th><th>보이는 때</th><th>문장</th></tr></thead>
+          <tbody>
+            <tr><td>굽기 목표가 내려간다</td><td>이 펌웨어가 지금 굽기 목표이고 다음 목표가 있다</td><td>"'최신 버전' 을 고른 세팅 정의서가 굽는 BIOS 펌웨어가 이 펌웨어에서 (다음 목표) 버전으로 바뀝니다."</td></tr>
+            <tr><td>굽기 목표가 없어진다</td><td>이 펌웨어가 지금 굽기 목표이고 다음 목표가 없다</td><td>"굽을 수 있는 BIOS 펌웨어(승인되고 활성인 펌웨어)가 없어집니다. '최신 버전' 을 고른 세팅 정의서는 BIOS 를 굽지 않습니다. 'BIOS 설정' 단계가 있으면 개시가 막히고, 진행 중인 서버는 대기하거나 실패합니다."</td></tr>
+            <tr><td>새로 막히는 템플릿</td><td>굽기 목표가 내려가고, 이 펌웨어는 기준이나 호환으로 두었지만 다음 목표는 두지 않은 템플릿이 있다</td><td>"이 펌웨어는 기준이나 호환으로 두었지만 (다음 목표) 버전은 두지 않은 BIOS 세팅 템플릿이 N개 있습니다(그 템플릿을 쓰는 세팅 정의서 M개). '최신 버전' 과 'BIOS 설정' 을 함께 쓰는 세팅 정의서가 그 템플릿을 고르면 할당과 개시가 새로 막히고, 진행 중인 서버는 대기하거나 실패합니다."</td></tr>
+            <tr><td>이 펌웨어가 기준인 템플릿</td><td>하나 이상</td><td>"이 펌웨어가 기준인 BIOS 세팅 템플릿 N개는 수정할 수 없게 됩니다."</td></tr>
+            <tr><td>이 펌웨어를 호환으로 둔 템플릿</td><td>하나 이상</td><td>"이 펌웨어를 호환 펌웨어로 둔 BIOS 세팅 템플릿이 N개 있습니다. 그 템플릿의 호환 펌웨어 목록에는 남고, 다시 승인할 때까지 쓰이지 않습니다."</td></tr>
+            <tr><td>이 펌웨어를 직접 지정한 쓰임</td><td>사용 깊이가 '정의서 지정' 이상</td><td>가장 깊은 것 하나의 문장이다(아래)</td></tr>
+          </tbody>
+        </table></div>
+        <p>직접 지정한 쓰임의 문장(깊이마다 따로 완결된다)</p>
+        <ul>
+          <li>정의서 지정: "이 펌웨어를 지정한 세팅 정의서가 있습니다. 그 정의서는 BIOS 를 굽지 않고, 'BIOS 설정' 단계가 있으면 개시가 막힙니다. 펌웨어를 바꿔야 다시 저장할 수 있습니다."</li>
+          <li>서버 할당: "이 펌웨어를 지정한 할당이 있는 서버가 있습니다. 그 서버는 BIOS 를 굽지 않고, 'BIOS 설정' 단계가 있으면 개시가 막힙니다."</li>
+          <li>진행 중: "이 펌웨어를 지정한 할당으로 프로비저닝 중인 서버가 있습니다. 아직 BIOS 를 굽지 않은 서버는 BIOS 굽기를 건너뛰고, 'BIOS 설정' 단계가 있으면 대기하거나 실패합니다."</li>
+        </ul>
+        <ul>
+          <li>해당하는 줄이 하나도 없으면 "이 펌웨어에 기대는 BIOS 세팅 템플릿과 세팅 정의서가 없습니다." 를 보통 글자로 보인다.</li>
+          <li>사용 깊이는 이미 있는 조회(<code>ResourceUsageQuery</code>)가 낸다. 수는 내지 않는다. 그 조회는 살아 있는 정의서와 대체되지 않은 할당을 따로 읽어 가장 깊은 것을 낸다. 그래서 문장은 정의서가 아니라 할당을 주어로 쓴다.</li>
+          <li>'새로 막히는 템플릿' 은 선언만 본다. 다음 목표를 두었지만 값이 맞지 않는 템플릿은 세지 않는다(6 절).</li>
+        </ul>
+
+        <h3>D7. 템플릿의 버전(Q74)</h3>
+        <p>템플릿에 버전 칸을 둔다. 엔티티는 <code>Long</code>, DDL 은 <code>BIGINT NOT NULL DEFAULT 0</code> 이다(낙관적 잠금).</p>
+        <ul>
+          <li>수정 화면은 열 때의 버전을 들고 있다가 저장 요청에 함께 보낸다. 버전은 필수 값이다(없으면 400). 서버는 지금 버전과 다르면 409 로 거절한다. 문장은 "이 템플릿이 그 사이 바뀌었습니다. 화면을 다시 열어야 합니다." 다. 새 예외이고 409 의 하위다.</li>
+          <li>값이나 이름이나 호환 목록이 바뀌면 버전이 오른다. 승인 창의 호환 추가도 버전을 올린다. 그래서 수정 화면을 열어 둔 사람의 저장이 승인 창이 더한 호환 펌웨어를 지우지 못한다.</li>
+          <li>두 요청이 같은 순간에 같은 템플릿을 바꾸면 뒤에 커밋하는 쪽이 409 다(이미 있는 처리이고 그 처리의 문장이 나간다). 승인과 호환 추가가 그 뒤쪽이면 승인도 되돌려진다.</li>
+          <li>있던 행의 버전은 0 으로 시작한다.</li>
+        </ul>
+
+        <h3>D8. 권한</h3>
+        <p>창의 조각과 호환 추가는 승인과 같은 판정이다(최고 관리자). 다른 등급은 종전처럼 버튼이 비활성이고 사유가 보인다. 조각을 직접 요청하면 403 이다. 권한 원장에 행을 더한다.</p>
+
+        <h3>D9. 비용과 예외</h3>
+        <p>영향은 창을 열 때 그 펌웨어 한 건만 계산한다. 목록을 그릴 때는 계산하지 않는다.</p>
+        <ul>
+          <li>이 펌웨어의 자료는 한 번 열어 템플릿마다 대 본다. 자료는 없으면 빈 값을 돌려주는 길(<code>BiosRegistryResolver.materialsOf</code>)로 연다.</li>
+          <li>창의 조회는 예외를 내는 판정 메서드를 부르지 않는다. 트랜잭션 프록시를 지난 예외를 잡으면 바깥 트랜잭션이 커밋에서 깨진다(S25-4 에서 겪은 일이다).</li>
+          <li>그 메인보드의 템플릿은 호환 목록과 함께 한 번에 읽는다.</li>
+          <li>정의서 수는 템플릿 묶음에 대한 질의 하나로 센다.</li>
+          <li>Q72 의 표시는 템플릿의 호환 펌웨어마다 자료를 열어야 한다. 같은 펌웨어의 자료는 한 요청 안에서 한 번만 연다.</li>
+        </ul>
+
+        <h3>비채택 대안</h3>
+        <p><b>표 6. 고르지 않은 길과 까닭</b></p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>대안</th><th>까닭</th></tr></thead>
+          <tbody>
+            <tr><td>영향을 펌웨어 칸에 늘 보인다</td><td>목록을 그릴 때 펌웨어 수만큼 판정이 돈다(Q67 의 A)</td></tr>
+            <tr><td>승인 전용 화면을 따로 만든다</td><td>이동이 한 번 늘고 펌웨어 칸의 버튼과 역할이 겹친다(Q67 의 C)</td></tr>
+            <tr><td>수집 창의 스크립트를 넓혀 쓴다</td><td>그 스크립트는 하나를 고르는 창의 것이다. 확인과 제출을 맡는 장치는 지연 확인 창에 이미 있다</td></tr>
+            <tr><td>지연 확인 창의 장치를 넓혀 받지 못한 조각의 까닭을 보이게 한다</td><td>다른 확인 창이 모두 쓰는 공용 장치가 바뀐다. 막힌 상태를 조각으로 내리면 이 창만 고치면 된다</td></tr>
+            <tr><td>승인의 요청을 프로비저닝 쪽 서비스가 받아 승인과 추가를 엮는다</td><td>승인의 길이 둘이 된다(승인 취소는 펌웨어 관리, 승인은 프로비저닝). 펌웨어 관리가 창구를 두는 지금의 방식과 다르다</td></tr>
+            <tr><td>창구가 프로비저닝의 사용 깊이 타입을 그대로 넘긴다</td><td>펌웨어 관리가 프로비저닝의 타입을 알게 된다</td></tr>
+            <tr><td>템플릿마다 지금의 수정 저장을 부른다</td><td>이름과 값 전체를 다시 보내야 하고, 예전 호환 펌웨어의 불일치로 거절된다(Q72 의 A)</td></tr>
+            <tr><td>템플릿마다 따로 트랜잭션을 두어 일부만 성공시킨다</td><td>Q68 이 하나라도 실패하면 승인도 되지 않는다고 정했다</td></tr>
+            <tr><td>실패한 템플릿만 건너뛰고 승인한다</td><td>같은 까닭이다. 건너뛴 템플릿은 굽기 목표가 바뀐 뒤 말없이 막힌다</td></tr>
+            <tr><td>승인 취소를 진행 중인 프로비저닝이 있으면 막는다</td><td>Q73 이 막지 않는다고 정했다. S25-5-3 의 '확인 필요' 가 승인 취소를 출구로 쓴다</td></tr>
+            <tr><td>창이 막힐 서버의 수를 센다</td><td>활성 할당마다 가정의 굽기 목표로 판정을 다시 돌려야 한다. 창은 템플릿과 정의서의 수, 직접 지정한 쓰임의 깊이까지 보인다</td></tr>
+            <tr><td>수정 화면의 저장이 호환 목록을 통째로 보내지 않고 더하고 뺀 것만 보낸다</td><td>저장의 계약과 스크립트가 바뀐다. 버전 칸 하나로 같은 사고를 막는다</td></tr>
+            <tr><td>복제 링크가 이 펌웨어를 기준으로 한 작성 화면을 바로 연다</td><td>승인 전에는 그 화면이 404 다. 승인 뒤에 보일 결과 화면이 없다(목록으로 돌아간다)</td></tr>
+            <tr><td>맞지 않는 값을 창에 하나씩 보인다</td><td>창이 길어진다. 무엇이 맞지 않는지는 템플릿 수정 화면의 호환 펌웨어 표가 보인다</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- §4 바꾸는 것 -->
+    <details class="section" id="s4">
+      <summary>§4. 바꾸는 것</summary>
+      <div class="body">
+        <p><b>표 7. 바꾸는 파일</b></p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>파일</th><th>바꾸는 것</th></tr></thead>
+          <tbody>
+            <tr><td><code>management/bios/spi/</code> 의 창구 둘(새 파일)</td><td>영향 조회, 호환 추가</td></tr>
+            <tr><td><code>management/bios/dto/response/</code> 의 영향 응답과 <code>management/bios/enums/</code> 의 사용 깊이(새 파일)</td><td>승인 창과 승인 취소 창의 내용, 깊이마다의 문장</td></tr>
+            <tr><td><code>management/bios/BoardBiosCatalog</code></td><td>가정의 굽기 목표 판정 둘</td></tr>
+            <tr><td><code>management/bios/service/approval/BiosFirmwareApprovalService</code>, <code>BiosFirmwareApprovalQueryService</code></td><td>승인이 고른 템플릿을 받아 더한다. 창의 내용을 만든다</td></tr>
+            <tr><td><code>management/bios/controller/BiosApprovalController</code></td><td>창의 조각 둘, 승인의 폼 값, 결과의 알림</td></tr>
+            <tr><td><code>provisioning/usage/</code> 의 영향 조회 구현(새 파일)</td><td>템플릿의 줄, 정의서 수, 사용 깊이</td></tr>
+            <tr><td><code>provisioning/biossetting/service/</code> 의 호환 추가 구현(새 파일)</td><td>D5 의 판정</td></tr>
+            <tr><td><code>provisioning/biossetting/entity/BiosSettingTemplate</code></td><td>버전 칸, 호환 펌웨어 하나 더하기</td></tr>
+            <tr><td><code>provisioning/biossetting/service/BiosTemplateFirmwarePolicy</code>, <code>BiosSettingTemplateQueryService</code></td><td>열어 둔 자료로 대 보는 메서드, 맞지 않는 호환 펌웨어를 내는 메서드(상세와 승인 창이 함께 쓴다)</td></tr>
+            <tr><td><code>provisioning/biossetting/service/BiosSettingTemplateCommandService</code>, 수정 요청, 수정 화면의 응답</td><td>버전을 받고 견준다</td></tr>
+            <tr><td><code>provisioning/biossetting/exception/</code> 의 예외(새 파일 하나, 생성 메서드 하나)</td><td>그 사이 바뀐 템플릿의 저장(409), 승인 때 값이 바뀐 템플릿(409)</td></tr>
+            <tr><td><code>provisioning/biossetting/repository/BiosSettingTemplateRepository</code>, <code>provisioning/setting/repository/SettingDefinitionRepository</code></td><td>메인보드의 템플릿 읽기, id 순으로 읽기, 템플릿 묶음의 정의서 수</td></tr>
+            <tr><td><code>templates/fragments/management/bios/firmware-approval.html</code>, 창의 조각(새 파일), 확인 스크립트(새 파일), <code>templates/management/bios/list.html</code></td><td>폼의 표지, 승인 창과 승인 취소 창, 스크립트 싣기</td></tr>
+            <tr><td><code>templates/provisioning/bios-setting-editor.html</code>, <code>static/provisioning/bios-setting-editor.js</code></td><td>버전을 들고 있다가 저장에 싣는다</td></tr>
+            <tr><td><code>DESIGN.md</code></td><td>고르기 표에 줄 부품의 행(디자인 세션이 준 문장을 같은 커밋에 넣는다)</td></tr>
+            <tr><td><code>static/css/form-validation.css</code>, <code>static/global/style.css</code></td><td>고를 수 없는 줄의 꼴과 막힌 사유의 글자, 줄 안의 주의, 목록 안의 머리 줄, 알림 판 안의 목록(디자인 세션의 정의)</td></tr>
+            <tr><td><code>templates/fragments/management/bios/collection-server-picker.html</code>, <code>templates/provisioning/server-detail.html</code>, <code>templates/maintenance/reconciliation/settings.html</code></td><td>수집 고르기 창 둘의 막힌 사유를 새 글자 클래스로, 오류 요약의 목록을 알림 판의 목록으로(같은 정의가 닿는 자리)</td></tr>
+            <tr><td><code>ddl/S25-6_bios_template_version.sql</code>(새 파일)</td><td>버전 칸</td></tr>
+            <tr><td><code>docs/dev/permissions.md</code>, <code>docs/deploy/pending/S25.md</code></td><td>권한 원장의 행, DDL 과 배포 때 볼 것</td></tr>
+          </tbody>
+        </table></div>
+
+        <p><b>표 8. 테스트</b></p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>묶음</th><th>고정하는 것</th></tr></thead>
+          <tbody>
+            <tr><td>굽기 목표의 가정 판정</td><td>승인하면 목표가 되는 경우와 되지 않는 경우, 지금 목표가 없는 경우, 승인 취소로 내려가는 경우와 없어지는 경우, 승인됐지만 비활성인 펌웨어만 남는 경우, 휴지통</td></tr>
+            <tr><td>판정 자리의 새 메서드</td><td>열어 둔 자료로 대 보기(예외 없음), 맞지 않는 호환 펌웨어(쓸 수 있는 것만 대 본다)</td></tr>
+            <tr><td>영향 조회</td><td>표 3 의 네 줄과 순서, 기준과 이미 호환인 줄의 값 불일치, Q72 의 표시(휴지통, 미승인, 자료 없는 호환 펌웨어가 있어도 창이 열린다), 정의서 수(휴지통 제외), 템플릿이 없는 메인보드, 자료를 읽을 수 없는 펌웨어, 표 5 의 줄마다 보이는 때, 사용 깊이를 옮기는 것</td></tr>
+            <tr><td>영향 조회(실제 트랜잭션 프록시)</td><td>자료를 읽을 수 없는 펌웨어가 섞여도 조회가 커밋에서 깨지지 않는다</td></tr>
+            <tr><td>호환 추가</td><td>더하기, 기준과 이미 호환은 건너뜀, 다른 메인보드와 없는 템플릿 404, 맞지 않는 값 409 와 그 문장, 자료를 읽을 수 없으면 409, 예전 호환 펌웨어의 불일치가 있어도 더해지는 것(Q72), id 순으로 고치는 것</td></tr>
+            <tr><td>승인 서비스</td><td>승인과 추가가 함께 되는 것, 고른 것이 없으면 승인만</td></tr>
+            <tr><td>승인과 추가(실제 DB 와 트랜잭션)</td><td>추가가 404 나 409 면 승인 행이 바뀌지 않는다. 호환 하나를 더하면 템플릿의 버전이 1 오른다. 낡은 버전으로 저장하면 거절된다</td></tr>
+            <tr><td>템플릿 엔티티</td><td>호환 하나 더하기(값과 다른 호환을 건드리지 않음, 기준과 다른 메인보드 거절)</td></tr>
+            <tr><td>템플릿 수정(서비스)</td><td>버전이 다르면 409, 같으면 저장</td></tr>
+            <tr><td>템플릿 수정(REST 컨트롤러)</td><td>버전 불일치 409 와 그 문장, 버전이 없으면 400 과 필드 문장, 정상 200</td></tr>
+            <tr><td>승인 컨트롤러</td><td>조각 200(승인, 승인 취소, 막힌 사유를 담은 것), 403, 404. 승인 302 와 알림 둘, 템플릿 409 와 404, <code>templateIds</code> 의 꼴이 틀리면 400, 커밋 때의 버전 충돌 409</td></tr>
+            <tr><td>화면 렌더</td><td>폼의 표지와 창의 주소, 승인 창의 줄 넷과 체크 상자, 굽기 목표의 문장 둘, 승인 취소 창의 줄, 막힌 사유의 창, 수정 화면이 싣는 버전</td></tr>
+          </tbody>
+        </table></div>
+        <p>있던 테스트의 템플릿 픽스처와 수정 요청에 버전을 채운다.</p>
+      </div>
+    </details>
+
+    <!-- §5 검증 계획 -->
+    <details class="section" id="s5">
+      <summary>§5. 검증 계획</summary>
+      <div class="body">
+        <p>샌드박스 <code>sbx-s23-2-1</code> 을 다시 쓴다. DDL 한 칸을 그 DB 에 적용한다. 샌드박스의 지금 상태로는 만들 수 없는 경우가 있어 준비를 순서대로 한다.</p>
+        <ul>
+          <li>굽기 목표가 바뀌는 승인과 맞지 않는 줄: MS04-CE0 의 미검증 펌웨어(다른 메인보드의 속성 JSON 을 가졌다)를 승인한다. 그 메인보드의 템플릿은 그 펌웨어가 기준인 것 하나, 실기 자료의 펌웨어가 기준인 것 넷이다. 두 자료에 함께 있는 설정만 바꾼 템플릿을 하나 만들어 맞는 줄로 쓴다.</li>
+          <li>Q72 의 줄: 맞는 템플릿의 호환 표에 값이 맞지 않는 승인된 펌웨어 한 행을 SQL 로 넣는다(운영 전환 때의 꼴이다).</li>
+          <li>굽기 목표가 없던 메인보드: 승인된 펌웨어가 없는 MS03-CE0 의 펌웨어를 승인하고 다시 취소한다.</li>
+          <li>굽기 목표가 바뀌지 않는 승인: MS73-HB1 의 미검증 펌웨어를 승인한다(앞 순위에 승인된 펌웨어가 있다).</li>
+          <li>다시 승인하는 줄: 승인을 취소하고 다시 [승인] 을 눌러 '이미 호환' 과 '기준' 줄을 본다.</li>
+          <li>직접 지정한 쓰임: 펌웨어를 지정한 정의서를 만들고, 서버에 할당하고, 하네스로 개시해 깊이 셋을 차례로 만든다. 하네스로 만들 수 없는 깊이는 미수행과 사유로 적는다.</li>
+        </ul>
+        <p><b>표 9. 검증 항목</b></p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>식별자</th><th>확인하는 것</th></tr></thead>
+          <tbody>
+            <tr><td>A1</td><td>최고 관리자가 [승인] 을 누르면 창이 뜨고 템플릿의 줄이 표 3 대로 보인다. 맞는 템플릿이 미리 골라져 있다</td></tr>
+            <tr><td>A2</td><td>창의 [승인] 을 누르면 승인되고 고른 템플릿의 호환 목록에 이 펌웨어가 들어간다. 알림에 더한 수가 보인다</td></tr>
+            <tr><td>A3</td><td>템플릿 하나를 빼고 승인하면 그 템플릿에는 들어가지 않는다</td></tr>
+            <tr><td>A4</td><td>맞지 않는 템플릿의 줄에 값의 수, 정의서 수, 복제 링크가 보인다. 승인한 뒤 그 링크의 화면에서 이 펌웨어를 기준으로 복제할 수 있다</td></tr>
+            <tr><td>A5</td><td>예전에 잘못 든 호환 펌웨어가 있는 템플릿의 줄에 그 표시가 보이고, 고를 수 있고, 승인하면 새 펌웨어만 더해진다</td></tr>
+            <tr><td>A6</td><td>앞 순위에 승인된 펌웨어가 있을 때 창이 굽기 목표가 바뀌지 않는다고 알리고 맞는 템플릿은 미리 골라져 있다</td></tr>
+            <tr><td>A7</td><td>굽기 목표가 바뀌는 승인: 창이 지금 목표에서 이 펌웨어로 바뀐다고 알린다. 지금 목표가 없는 메인보드에서는 이 펌웨어가 목표가 된다고 알린다</td></tr>
+            <tr><td>A8</td><td>[승인 취소] 를 누르면 창이 뜨고 표 5 의 줄이 경우마다 보인다(목표가 내려감, 목표가 없어짐, 새로 막히는 템플릿, 기준과 호환, 기대는 것이 없음)</td></tr>
+            <tr><td>A9</td><td>직접 지정한 쓰임의 문장이 깊이마다 보인다(정의서 지정, 서버 할당, 진행 중)</td></tr>
+            <tr><td>A10</td><td>창의 [승인 취소] 를 누르면 종전처럼 승인이 취소된다. [취소] 를 누르면 아무것도 바뀌지 않는다</td></tr>
+            <tr><td>A11</td><td>승인을 취소했다가 다시 [승인] 을 누르면 '이미 호환' 과 '기준' 줄이 보인다. 그 사이 자료를 바꿔 값이 맞지 않게 하면 줄이 그것을 경고한다</td></tr>
+            <tr><td>A12</td><td>승인 창으로 호환을 더한 템플릿은 서버의 할당이 통과하고, 뺀 템플릿은 굽기 목표가 바뀐 뒤 할당이 막힌다</td></tr>
+            <tr><td>B1</td><td>창을 연 뒤 다른 창에서 그 템플릿의 값을 맞지 않게 바꾸고 승인한다. 409 와 문장이 보이고 승인되지 않는다. 다시 열어 그 템플릿을 빼고 승인하면 된다(앞에 고른 값이 남지 않는다)</td></tr>
+            <tr><td>B2</td><td>수정 화면을 열어 둔 채 승인 창으로 호환을 더한 뒤 수정 화면에서 저장한다. 409 와 문장이 보이고 더한 호환 펌웨어가 남아 있다</td></tr>
+            <tr><td>B3</td><td>관리자와 사용자 등급: 버튼이 비활성이고 사유가 보인다. 창의 조각과 승인을 직접 요청하면 403 이다</td></tr>
+            <tr><td>B4</td><td>다른 메인보드의 템플릿 id 와 없는 id 를 직접 요청으로 보낸다. 404 이고 승인되지 않는다</td></tr>
+            <tr><td>B5</td><td>수집이 진행 중인 펌웨어, 자료가 없는 펌웨어: 버튼이 비활성이고 창이 열리지 않는다</td></tr>
+            <tr><td>B6</td><td>화면을 연 채 다른 창에서 먼저 승인한 뒤 이 화면의 [승인] 을 누른다. 창이 막힌 사유를 보이고 확인 버튼이 비활성이다. 창을 연 채 다른 창에서 먼저 승인한 뒤 확인을 누르면 409 이고 까닭이 보인다</td></tr>
+            <tr><td>C1</td><td>창의 모양(1440, 360). 템플릿이 많을 때 목록만 스크롤되고 제목과 버튼이 보인다</td></tr>
+            <tr><td>C2</td><td>승인 취소 창의 경고가 주의 수준으로 보이고 문장이 읽힌다</td></tr>
+            <tr><td>C3</td><td>디자인 점검 도구 셋(1440, 1024, 360)</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- §6 질문과 남는 것 -->
+    <details class="section" id="s6">
+      <summary>§6. 질문과 남는 것</summary>
+      <div class="body">
+        <ul>
+          <li><b>Q1.</b> 창의 줄 꼴(체크 상자가 든 줄, 고를 수 없는 줄의 사유), 굽기 목표의 문장과 승인 취소 창의 문장은 구현 전에 디자인 세션의 판정을 받아 반영했다. 구현한 화면은 다시 검수받는다.</li>
+          <li><b>Q2.</b> 복제 링크는 그 템플릿의 복제 화면을 새 탭으로 연다. 승인 전에는 그 화면에서 이 펌웨어를 고를 수 없어 승인한 뒤에 쓴다. 승인 뒤에 맞지 않는 템플릿을 다시 보일 자리는 두지 않았다. 필요하면 사용자가 정한다.</li>
+          <li>창은 막힐 서버가 몇 대인지를 세지 않는다. 템플릿의 수와 그 템플릿을 쓰는 정의서 수, 직접 지정한 쓰임의 깊이까지 보인다.</li>
+          <li>승인 취소 창의 '새로 막히는 템플릿' 은 선언만 본다. 다음 목표를 두었지만 값이 맞지 않는 템플릿은 세지 않는다.</li>
+          <li>굽기 목표는 비활성 전환, 휴지통 이동, 순위 변경으로도 바뀐다. 그 자리에는 영향 표시가 없다. 이 단계의 범위가 아니다.</li>
+          <li>승인 창이 대 보는 것은 템플릿의 지금 값이다. 개시와 굽기 직전은 할당할 때 복사해 둔 값을 본다. 할당 뒤 템플릿의 값을 고쳤다면 호환을 더해도 그 서버의 개시가 "정의서를 다시 할당해야 합니다" 로 막힐 수 있다(S25-3 의 규칙).</li>
+          <li>승인과 호환 추가가 같은 순간의 다른 저장에 져서 409 가 되면 공용 처리의 문장이 나간다. 승인되지 않았다는 말은 그 문장에 없다. 버튼이 [승인] 으로 남아 있는 것으로 알 수 있다.</li>
+          <li>배포하는 순간 수정 화면을 열어 둔 사람의 저장은 버전이 없어 400 으로 거절된다. 화면을 다시 열면 된다. 배포 대기 문서에 적는다.</li>
+          <li>운영에 값이 맞지 않는 예전 호환 펌웨어가 실제로 있는지는 확인하지 못했다. 배포 전에 볼 수 있게 템플릿 상세의 '불일치' 표지를 확인하는 절차를 배포 대기 문서에 적는다.</li>
+          <li>이 단계는 S25-7 과 같은 작업 트리와 같은 샌드박스에서 만든다. 두 단계의 변경이 한 jar 에 든다.</li>
+          <li>로컬 개발 DB 와 운영 DB 의 DDL 적용은 사용자 지시가 있을 때 한다.</li>
+        </ul>
+      </div>
+    </details>
+
+  </main>
+</div>
+
+<script>
+  // 4 불가침 동작: ToC 클릭, 전부 펴기와 접기, filter, check-list localStorage
+  document.querySelectorAll('nav.toc a').forEach(a => {
+    a.addEventListener('click', e => {
+      const href = a.getAttribute('href');
+      if (!href || !href.startsWith('#')) return;
+      e.preventDefault();
+      const target = document.querySelector(href);
+      if (!target) return;
+      target.open = true;
+      window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - 108, behavior: 'smooth' });
+    });
+  });
+  document.getElementById('btn-expand').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = true));
+  document.getElementById('btn-collapse').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = false));
+  document.getElementById('filter').addEventListener('input', e => {
+    const q = e.target.value.trim().toLowerCase();
+    document.querySelectorAll('details.section').forEach(d => {
+      if (!q) { d.classList.remove('hidden'); return; }
+      if (d.textContent.toLowerCase().includes(q)) { d.classList.remove('hidden'); d.open = true; }
+      else d.classList.add('hidden');
+    });
+  });
+  document.querySelectorAll('ul.check-list').forEach(ul => {
+    const key = ul.dataset.storage;
+    let stored = {};
+    try { stored = JSON.parse(localStorage.getItem(key) || '{}'); } catch (err) { stored = {}; }
+    ul.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      cb.checked = !!stored[cb.dataset.key];
+      cb.closest('label').classList.toggle('done', cb.checked);
+      cb.addEventListener('change', () => {
+        stored[cb.dataset.key] = cb.checked;
+        try { localStorage.setItem(key, JSON.stringify(stored)); } catch (err) { /* 저장소가 막힌 환경 */ }
+        cb.closest('label').classList.toggle('done', cb.checked);
+      });
+    });
+  });
+
+  // 🎬 데모: 펌웨어 칸(순위 순), 그 메인보드의 템플릿, 승인 창과 승인 취소 창.
+  // 판정은 D4(굽기 목표), D3(표 3, 표 4), D5(승인과 호환 추가), D6(표 5) 를 옮겼다. 문장은 표 3, 표 4, 표 5 와 D3, D5 의 것이다.
+  // 펌웨어 버전(F44 ~ F47), 템플릿 이름('템플릿 n'), 메인보드 이름, 정의서 수와 맞지 않는 값의 수는 꾸민 값이다.
+  const BOARD_NAME = '메인보드 1';
+  const MSG = {
+    burnChange: cur => "승인하면 '최신 버전' 을 고른 세팅 정의서가 굽는 BIOS 펌웨어가 " + cur + ' 버전에서 이 펌웨어로 바뀝니다.',
+    burnChangeNoCurrent: "승인하면 '최신 버전' 을 고른 세팅 정의서가 굽는 BIOS 펌웨어가 이 펌웨어가 됩니다.",
+    burnChangeTail: "'최신 버전' 과 'BIOS 설정' 을 함께 쓰는 세팅 정의서는, 이 펌웨어를 기준이나 호환으로 두지 않은 템플릿을 고르면 할당과 개시가 막힙니다. 진행 중인 서버는 BIOS 를 굽기 전이면 대기하고, 풀리지 않으면 실패합니다.",
+    burnSame: cur => '승인해도 굽기 목표는 바뀌지 않습니다. 지금 굽기 목표는 ' + cur + ' 버전입니다.',
+    approveBlockedInactive: '비활성이거나 휴지통에 있는 펌웨어는 승인 전제에 걸려 버튼이 막혀 있다.',
+    defs: n => '이 템플릿을 쓰는 세팅 정의서 ' + n + '개',
+    mismatch: n => '값 ' + n + '건이 맞지 않습니다.',
+    already: '이미 호환 펌웨어입니다.',
+    base: '이 펌웨어가 기준입니다.',
+    caution: n => '값 ' + n + '건이 이 펌웨어와 맞지 않습니다.',
+    wrongCompat: vs => '맞지 않는 호환 펌웨어(' + vs.join(', ') + ')가 있습니다.',
+    cloneGuide: '맞지 않는 템플릿은 승인한 뒤 이 펌웨어를 기준으로 복제할 수 있습니다.',
+    noTemplates: '이 메인보드에는 BIOS 세팅 템플릿이 없습니다.',
+    approved: '승인했습니다.',
+    approvedAdded: n => '승인했습니다. BIOS 세팅 템플릿 ' + n + '개에 호환 펌웨어로 추가했습니다.',
+    conflict: name => 'BIOS 세팅 템플릿(' + name + ')의 값이 이 펌웨어와 맞지 않게 바뀌었습니다. 승인 창을 다시 열어야 합니다.',
+    revokeDown: next => "'최신 버전' 을 고른 세팅 정의서가 굽는 BIOS 펌웨어가 이 펌웨어에서 " + next + ' 버전으로 바뀝니다.',
+    revokeGone: "굽을 수 있는 BIOS 펌웨어(승인되고 활성인 펌웨어)가 없어집니다. '최신 버전' 을 고른 세팅 정의서는 BIOS 를 굽지 않습니다. 'BIOS 설정' 단계가 있으면 개시가 막히고, 진행 중인 서버는 대기하거나 실패합니다.",
+    revokeNewlyBlocked: (next, n, m) => '이 펌웨어는 기준이나 호환으로 두었지만 ' + next + ' 버전은 두지 않은 BIOS 세팅 템플릿이 ' + n + '개 있습니다(그 템플릿을 쓰는 세팅 정의서 ' + m + "개). '최신 버전' 과 'BIOS 설정' 을 함께 쓰는 세팅 정의서가 그 템플릿을 고르면 할당과 개시가 새로 막히고, 진행 중인 서버는 대기하거나 실패합니다.",
+    revokeBase: n => '이 펌웨어가 기준인 BIOS 세팅 템플릿 ' + n + '개는 수정할 수 없게 됩니다.',
+    revokeCompat: n => '이 펌웨어를 호환 펌웨어로 둔 BIOS 세팅 템플릿이 ' + n + '개 있습니다. 그 템플릿의 호환 펌웨어 목록에는 남고, 다시 승인할 때까지 쓰이지 않습니다.',
+    revokeNone: '이 펌웨어에 기대는 BIOS 세팅 템플릿과 세팅 정의서가 없습니다.',
+    cloneOpen: name => name + ' 의 복제 화면(기준 펌웨어 고르기)을 새 탭으로 연다. 승인 전에는 그 화면에서 이 펌웨어를 고를 수 없다.'
+  };
+  // 직접 지정한 쓰임의 깊이(D2 의 enum). 문장은 깊이마다 따로 완결된다(D6).
+  const DEPTHS = [
+    { key: 'NONE', label: '없음', text: null },
+    { key: 'DEFINITION', label: '정의서 지정', text: "이 펌웨어를 지정한 세팅 정의서가 있습니다. 그 정의서는 BIOS 를 굽지 않고, 'BIOS 설정' 단계가 있으면 개시가 막힙니다. 펌웨어를 바꿔야 다시 저장할 수 있습니다." },
+    { key: 'ASSIGNMENT', label: '서버 할당', text: "이 펌웨어를 지정한 할당이 있는 서버가 있습니다. 그 서버는 BIOS 를 굽지 않고, 'BIOS 설정' 단계가 있으면 개시가 막힙니다." },
+    { key: 'IN_PROGRESS', label: '진행 중', text: "이 펌웨어를 지정한 할당으로 프로비저닝 중인 서버가 있습니다. 아직 BIOS 를 굽지 않은 서버는 BIOS 굽기를 건너뛰고, 'BIOS 설정' 단계가 있으면 대기하거나 실패합니다." }
+  ];
+  const depthOf = key => DEPTHS.find(d => d.key === key) || DEPTHS[0];
+
+  // D4. 굽을 수 있는 펌웨어 = 휴지통이 아니고 활성이고 승인된 것(데모 상태에는 휴지통이 없다). 순위 순으로 첫 것이 굽기 목표다.
+  function burnable(f) { return f.enabled && f.approved; }
+  function targetOf(s) { return s.fws.find(burnable) || null; }
+  function targetIfApproved(s, id) { return s.fws.find(f => f.id === id ? f.enabled : burnable(f)) || null; }
+  function nextIfRevoked(s, id) { return s.fws.find(f => f.id !== id && burnable(f)) || null; }
+  function fwOf(s, id) { return s.fws.find(f => f.id === id); }
+  function tplOf(s, id) { return s.tpls.find(t => t.id === id); }
+  function declares(t, id) { return t.base === id || t.compat.indexOf(id) >= 0; }
+  function mismatchOf(t, id) { return t.mis[id] || 0; }
+  // Q72. 템플릿에 이미 든 다른 호환 펌웨어 가운데 쓸 수 있는 것(승인된 것)만 대 본다.
+  function wrongCompatOf(s, t, id) { return t.compat.filter(c => c !== id && fwOf(s, c).approved && mismatchOf(t, c) > 0); }
+
+  // D3. 승인 창: 대상, 굽기 목표의 문장(표 4), 템플릿의 줄(표 3).
+  function approveDialog(s, id) {
+    const cur = targetOf(s), after = targetIfApproved(s, id);
+    const changes = !!after && after.id === id;
+    const burn = changes
+      ? { level: 'warn', lines: [cur ? MSG.burnChange(cur.id) : MSG.burnChangeNoCurrent, MSG.burnChangeTail] }
+      : { level: 'info', lines: [MSG.burnSame(cur.id)] };   // 승인 전제가 비활성 펌웨어를 막으므로 바뀌지 않으면 앞 순위에 지금 목표가 있다
+    const rows = s.tpls.map(t => {
+      const m = mismatchOf(t, id), lines = [];
+      let group, selectable = false, clone = false;
+      if (t.base === id) { group = 4; lines.push({ text: MSG.base }); if (m > 0) lines.push({ text: MSG.caution(m), level: 'warn' }); }
+      else if (t.compat.indexOf(id) >= 0) { group = 3; lines.push({ text: MSG.already }); if (m > 0) lines.push({ text: MSG.caution(m), level: 'warn' }); }
+      else if (m === 0) { group = 1; selectable = true; lines.push({ text: MSG.defs(t.defs) }); }
+      else { group = 2; clone = true; lines.push({ text: MSG.mismatch(m), level: 'reason' }); lines.push({ text: MSG.defs(t.defs) }); }
+      const wrong = wrongCompatOf(s, t, id);
+      if (wrong.length) lines.push({ text: MSG.wrongCompat(wrong), level: 'warn' });
+      return { tpl: t.id, name: t.name, group: group, selectable: selectable, clone: clone, lines: lines };
+    }).sort((a, b) => a.group - b.group || a.name.localeCompare(b.name, 'ko', { numeric: true }));
+    return { kind: 'approve', fw: id, target: BOARD_NAME + ', ' + id, burn: burn, rows: rows, empty: rows.length ? null : MSG.noTemplates };
+  }
+  // D6. 승인 취소 창: 해당하는 줄만, 표 5 의 순서로.
+  function revokeDialog(s, id) {
+    const cur = targetOf(s), isTarget = !!cur && cur.id === id, next = nextIfRevoked(s, id), lines = [];
+    if (isTarget && next) lines.push(MSG.revokeDown(next.id));
+    if (isTarget && !next) lines.push(MSG.revokeGone);
+    if (isTarget && next) {
+      const newly = s.tpls.filter(t => declares(t, id) && !declares(t, next.id));   // 선언만 본다
+      if (newly.length) lines.push(MSG.revokeNewlyBlocked(next.id, newly.length, newly.reduce((a, t) => a + t.defs, 0)));
+    }
+    const base = s.tpls.filter(t => t.base === id).length;
+    if (base) lines.push(MSG.revokeBase(base));
+    const compat = s.tpls.filter(t => t.compat.indexOf(id) >= 0).length;
+    if (compat) lines.push(MSG.revokeCompat(compat));
+    const depth = depthOf(fwOf(s, id).depth);
+    if (depth.text) lines.push(depth.text);
+    return { kind: 'revoke', fw: id, target: BOARD_NAME + ', ' + id, lines: lines, none: lines.length ? null : MSG.revokeNone };
+  }
+  // 굽기 목표가 정해진 뒤 막히는 템플릿(S25-3: 선언을 먼저 보고, 그다음 값을 본다).
+  function blockedOf(cur, t) {
+    if (!cur) return '굽을 수 있는 펌웨어가 없다';
+    if (!declares(t, cur.id)) return '굽기 목표 ' + cur.id + ' 를 기준이나 호환으로 두지 않았다';
+    const m = mismatchOf(t, cur.id);
+    return m > 0 ? '굽기 목표 ' + cur.id + ' 와 값 ' + m + '건이 맞지 않는다' : null;
+  }
+
+  // D5. 승인과 호환 추가: 한 동작. 고른 템플릿을 id 순으로 고치고, 하나라도 거절되면 승인까지 되돌린다.
+  function confirmApprove(s, dlg) {
+    const next = JSON.parse(JSON.stringify(s));
+    fwOf(next, dlg.view.fw).approved = true;
+    const chosen = next.tpls.filter(t => dlg.checked[t.id]).sort((a, b) => a.id - b.id);
+    let added = 0;
+    for (const t of chosen) {
+      if (declares(t, dlg.view.fw)) continue;                                               // 기준이거나 이미 호환: 건너뛴다
+      if (mismatchOf(t, dlg.view.fw) > 0) return { state: s, line: MSG.conflict(t.name), kind: 'error' };   // 409: 되돌린다
+      t.compat.push(dlg.view.fw);
+      t.version += 1;                                                                        // D7: 호환 추가도 버전을 올린다
+      added += 1;
+    }
+    return { state: next, line: added ? MSG.approvedAdded(added) : MSG.approved, kind: 'success' };
+  }
+
+  // 꾸민 자료. 펌웨어는 순위 순(앞이 먼저)이다. mis 는 템플릿의 값과 펌웨어마다 맞지 않는 값의 수다.
+  const fw = (id, approved, enabled, depth) => ({ id: id, approved: approved, enabled: enabled !== false, depth: depth || 'NONE' });
+  const tpl = (id, base, compat, defs, mis) => ({ id: id, name: '템플릿 ' + id, base: base, compat: compat, defs: defs, version: 0, mis: mis });
+  const PRESETS = {
+    1: () => ({ fws: [fw('F47', false), fw('F46', true), fw('F45', true), fw('F44', false)],
+                tpls: [tpl(1, 'F46', [], 3, { F45: 1, F44: 2 }), tpl(2, 'F45', ['F46'], 2, { F44: 1 }), tpl(3, 'F46', [], 1, { F47: 2, F45: 2, F44: 3 })] }),
+    3: () => ({ fws: [fw('F47', false), fw('F46', true), fw('F45', true), fw('F44', true)],
+                tpls: [tpl(1, 'F46', ['F44'], 3, { F44: 1, F45: 1 }), tpl(2, 'F45', ['F46'], 2, { F44: 1 })] }),
+    4: () => ({ fws: [fw('F47', true), fw('F46', true), fw('F45', false), fw('F44', true)],
+                tpls: [tpl(1, 'F47', [], 2, { F44: 1 }), tpl(2, 'F46', ['F47'], 1, { F44: 2 }), tpl(3, 'F47', [], 1, { F45: 1, F46: 1 })] }),
+    5: () => ({ fws: [fw('F47', true), fw('F46', true), fw('F45', true), fw('F44', false)],
+                tpls: [tpl(1, 'F47', [], 3, { F46: 1 }), tpl(2, 'F46', ['F47'], 2, {}), tpl(3, 'F45', ['F47'], 4, { F46: 1 })] }),
+    6: () => ({ fws: [fw('F47', false), fw('F46', true), fw('F45', false), fw('F44', false)],
+                tpls: [tpl(1, 'F46', [], 2, { F47: 1 }), tpl(2, 'F45', ['F46'], 1, {})] }),
+    7: () => ({ fws: [fw('F47', true), fw('F46', true), fw('F45', true), fw('F44', false)],
+                tpls: [tpl(1, 'F46', ['F47'], 3, {}), tpl(2, 'F47', [], 2, { F46: 1 }), tpl(3, 'F45', [], 1, {})] })
+  };
+  PRESETS[2] = PRESETS[1];
+  function demoInitial(n) {
+    const s = PRESETS[n || 1]();
+    s.dialog = null; s.last = null;
+    return s;
+  }
+
+  // 조작 하나를 상태에 적용한다. 창은 열 때 계산한 조각 그대로 둔다(D9: 창을 열 때 그 펌웨어 한 건만 계산한다).
+  function demoJudge(prev, a) {
+    const s = JSON.parse(JSON.stringify(prev));
+    const dlg = s.dialog;
+    if (a.type === 'preset') return { state: demoInitial(a.value), line: a.value === 1 && a.reset ? '처음 상태로 놓는다.' : '시나리오 ' + a.value + ' 의 상태를 놓는다.', kind: '' };
+    if (a.type === 'open') {
+      if (dlg) return { state: prev, line: '창이 이미 열려 있다.', kind: '' };
+      const f = fwOf(s, a.fw);
+      if (a.kind === 'approve' && !f.approved && f.enabled) {   // 비활성 펌웨어는 승인 전제에 걸린다
+        const view = approveDialog(s, a.fw), checked = {};
+        view.rows.forEach(r => { if (r.selectable) checked[r.tpl] = true; });   // 맞는 템플릿은 미리 골라져 있다. 남은 숨은 값은 지운다
+        s.dialog = { view: view, checked: checked };
+        return { state: s, line: a.fw + ' 의 [승인] 을 눌러 승인 창을 연다.', kind: '' };
+      }
+      if (a.kind === 'revoke' && f.approved) {
+        s.dialog = { view: revokeDialog(s, a.fw), checked: {} };
+        return { state: s, line: a.fw + ' 의 [승인 취소] 를 눌러 승인 취소 창을 연다.', kind: '' };
+      }
+      return { state: prev, line: '', kind: '' };
+    }
+    if (a.type === 'check') {
+      if (!dlg || dlg.view.kind !== 'approve') return { state: prev, line: '', kind: '' };
+      const row = dlg.view.rows.find(r => r.tpl === a.tpl);
+      if (!row || !row.selectable) return { state: prev, line: '', kind: '' };
+      dlg.checked[a.tpl] = !!a.value;
+      return { state: s, line: '템플릿 ' + a.tpl + ' 의 체크 상자를 ' + (a.value ? '고른다.' : '뺀다.'), kind: '' };
+    }
+    if (a.type === 'cancel') {
+      if (!dlg) return { state: prev, line: '', kind: '' };
+      s.last = dlg; s.dialog = null;
+      return { state: s, line: '[취소] 를 눌러 창을 닫는다. 아무것도 바뀌지 않는다.', kind: '' };
+    }
+    if (a.type === 'confirm') {
+      if (!dlg) return { state: prev, line: '', kind: '' };
+      let r;
+      if (dlg.view.kind === 'approve') r = confirmApprove(s, dlg);
+      else { fwOf(s, dlg.view.fw).approved = false; r = { state: s, line: '창의 [승인 취소] 를 눌러 ' + dlg.view.fw + ' 의 승인을 취소한다.', kind: 'success' }; }
+      const out = JSON.parse(JSON.stringify(r.state));
+      out.dialog = null; out.last = dlg;
+      return { state: out, line: r.line, kind: r.kind };
+    }
+    if (a.type === 'clone') return { state: prev, line: MSG.cloneOpen('템플릿 ' + a.tpl), kind: '' };
+    if (a.type === 'active') {
+      const f = fwOf(s, a.fw); f.enabled = !f.enabled;
+      return { state: s, line: a.fw + ' 를 ' + (f.enabled ? '활성' : '비활성') + '으로 바꾼다.', kind: '' };
+    }
+    if (a.type === 'depth') {
+      fwOf(s, a.fw).depth = a.value;
+      return { state: s, line: a.fw + ' 를 직접 지정한 쓰임을 \'' + depthOf(a.value).label + '\' 로 바꾼다.', kind: '' };
+    }
+    if (a.type === 'data') {
+      tplOf(s, a.tpl).mis[a.fw] = a.value;
+      return { state: s, line: '템플릿 ' + a.tpl + ' 의 값과 ' + a.fw + ' 의 자료가 맞지 않는 수를 ' + a.value + '건으로 바꾼다.', kind: '' };
+    }
+    return { state: prev, line: '', kind: '' };
+  }
+
+  function dialogView(d) {
+    if (!d) return null;
+    const v = JSON.parse(JSON.stringify(d.view));
+    if (v.kind === 'approve') v.rows.forEach(r => { r.checked = r.group >= 3 ? true : !!d.checked[r.tpl]; });   // 이미 호환이거나 기준: 체크된 상자가 막혀 있다(제출에 실리지 않는다)
+    return v;
+  }
+  function demoView(s) {
+    const cur = targetOf(s);
+    return {
+      target: cur ? cur.id : null,
+      fws: s.fws.map((f, i) => ({ id: f.id, rank: i + 1, approved: f.approved, enabled: f.enabled, depth: f.depth, target: !!cur && cur.id === f.id })),
+      tpls: s.tpls.map(t => ({ id: t.id, name: t.name, base: t.base, compat: t.compat.slice(), defs: t.defs, version: t.version, mis: Object.assign({}, t.mis), blocked: blockedOf(cur, t) })),
+      dialog: dialogView(s.dialog),
+      last: dialogView(s.last)
+    };
+  }
+  function demoBlocks(s) { return demoView(s); }
+  function demoRunSteps(steps) { return steps.reduce((st, a) => demoJudge(st, a).state, demoInitial()); }
+
+  const preset = n => ({ type: 'preset', value: n });
+  const openDlg = (kind, id) => ({ type: 'open', kind: kind, fw: id });
+  const SCENARIOS = {
+    1: { steps: [preset(1), openDlg('approve', 'F47'), { type: 'confirm' }] },
+    2: { steps: [preset(2), openDlg('approve', 'F47'), { type: 'check', tpl: 2, value: false }, { type: 'confirm' }] },
+    3: { steps: [preset(3), openDlg('approve', 'F47'), { type: 'confirm' }] },
+    4: { steps: [preset(4), openDlg('approve', 'F45'), { type: 'confirm' }] },
+    5: { steps: [preset(5), openDlg('revoke', 'F47'), { type: 'confirm' }] },
+    6: { steps: [preset(6), openDlg('revoke', 'F46'), { type: 'confirm' }] },
+    7: { steps: [preset(7), openDlg('revoke', 'F47'), { type: 'confirm' }, { type: 'data', tpl: 1, fw: 'F47', value: 2 }, openDlg('approve', 'F47'), { type: 'confirm' }] }
+  };
+  // 시나리오의 설명은 데모 절의 목록 문장 그대로다.
+  document.querySelectorAll('#s2-preview .body > ul > li > ol > li').forEach((li, i) => { if (SCENARIOS[i + 1]) SCENARIOS[i + 1].line = li.textContent.trim(); });
+  window.DEMO = { demoJudge: demoJudge, demoView: demoView, demoInitial: demoInitial, demoRunSteps: demoRunSteps, approveDialog: approveDialog, revokeDialog: revokeDialog, SCENARIOS: SCENARIOS, MSG: MSG, DEPTHS: DEPTHS };
+
+  let demo = demoInitial();
+  let demoMessage = null, demoMessageKind = '', scenarioLine = null;
+  let playTimer = null;
+  const wrap = document.querySelector('#s2-preview .ux-wrap');
+  function q(role, root) { return (root || wrap).querySelector('[data-role="' + role + '"]'); }
+  function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function lineEl(text, level) { const e = el('span', null, text); e.dataset.line = '1'; if (level) e.dataset.level = level; return e; }
+
+  function renderDialog(host, v, live) {
+    host.innerHTML = '';
+    if (!v) return;
+    const box = el('div');
+    box.dataset.role = 'dialog';
+    box.dataset.kind = v.kind;
+    box.dataset.fw = v.fw;
+    box.appendChild(el('h4', null, v.kind === 'approve' ? '승인 창' : '승인 취소 창'));
+    const tr = el('div', 'ux-row');
+    tr.dataset.role = 'dlg-target';
+    tr.appendChild(el('strong', null, '대상'));
+    tr.appendChild(el('span', 'label', v.target));
+    box.appendChild(tr);
+    if (v.kind === 'approve') {
+      const burn = el('div', 'callout' + (v.burn.level === 'warn' ? ' warn' : ''));
+      burn.dataset.role = 'burn';
+      burn.dataset.level = v.burn.level;
+      v.burn.lines.forEach(t => burn.appendChild(el('p', null, t)));
+      box.appendChild(burn);
+      const rows = el('div');
+      rows.dataset.role = 'dlg-rows';
+      if (v.empty) rows.appendChild(el('p', null, v.empty));
+      let guided = false;
+      v.rows.forEach(r => {
+        if (r.group === 2 && !guided) { const g = el('p', null, MSG.cloneGuide); g.dataset.role = 'clone-guide'; rows.appendChild(g); guided = true; }
+        const d = el('div', 'ux-row');
+        d.dataset.tpl = r.tpl;
+        d.dataset.group = r.group;
+        {
+          const cb = el('input');
+          cb.type = 'checkbox';
+          cb.dataset.checkTpl = r.tpl;
+          cb.checked = !!r.checked;
+          cb.disabled = !live || !r.selectable;
+          cb.setAttribute('aria-label', r.name);
+          d.appendChild(cb);
+        }
+        const lab = el('span', 'label');
+        lab.appendChild(el('strong', null, r.name));
+        r.lines.forEach(x => lab.appendChild(lineEl(x.text, x.level)));
+        d.appendChild(lab);
+        if (r.clone) { const b = el('button', 'n-demo-btn', '복제 화면'); b.dataset.clone = r.tpl; b.disabled = !live; d.appendChild(b); }
+        rows.appendChild(d);
+      });
+      box.appendChild(rows);
+    } else {
+      if (v.none) { const p = el('p', null, v.none); p.dataset.role = 'revoke-none'; box.appendChild(p); }
+      else {
+        const panel = el('div', 'callout warn');
+        const ul = el('ul');
+        ul.dataset.role = 'revoke-lines';
+        v.lines.forEach(t => ul.appendChild(el('li', null, t)));
+        panel.appendChild(ul);
+        box.appendChild(panel);
+      }
+    }
+    if (live) {
+      const bar = el('div', 'ux-toolbar');
+      bar.dataset.role = 'dlg-actions';
+      const ok = el('button', 'n-demo-btn', v.kind === 'approve' ? '승인' : '승인 취소');
+      ok.dataset.confirm = '1';
+      const no = el('button', 'n-demo-btn', '취소');
+      no.dataset.cancel = '1';
+      bar.appendChild(ok); bar.appendChild(no);
+      box.appendChild(bar);
+    }
+    host.appendChild(box);
+  }
+
+  function demoRender() {
+    const v = demoView(demo);
+    const opened = !!v.dialog;
+    q('target').textContent = v.target || '-';
+    const fr = q('fw-rows');
+    fr.innerHTML = '';
+    v.fws.forEach(f => {
+      const d = el('div', 'ux-row' + (f.enabled ? '' : ' muted'));
+      d.dataset.fwRow = f.id;
+      d.dataset.approved = f.approved ? '1' : '0';
+      d.dataset.enabled = f.enabled ? '1' : '0';
+      d.dataset.target = f.target ? '1' : '0';
+      d.appendChild(el('span', 'label', f.rank + '. ' + f.id));
+      d.appendChild(el('span', 'badge ' + (f.approved ? 'on' : 'off'), f.approved ? '승인' : '미승인'));
+      d.appendChild(el('span', 'badge ' + (f.enabled ? 'on' : 'off'), f.enabled ? '활성' : '비활성'));
+      if (f.target) d.appendChild(el('span', 'badge dep', '굽기 목표'));
+      const act = el('button', 'n-demo-btn', f.approved ? '승인 취소' : '승인');
+      act.dataset.open = f.approved ? 'revoke' : 'approve';
+      act.dataset.fw = f.id;
+      const blockedApprove = !f.approved && !f.enabled;
+      act.disabled = opened || blockedApprove;
+      if (blockedApprove) { const tip = el('span', 'tip'); tip.dataset.tip = MSG.approveBlockedInactive; tip.appendChild(act); d.appendChild(tip); }
+      else d.appendChild(act);
+      const tg = el('button', 'n-demo-btn', f.enabled ? '비활성으로' : '활성으로');
+      tg.dataset.active = f.id;
+      d.appendChild(tg);
+      const dl = el('label', null);
+      dl.dataset.role = 'mis';
+      dl.appendChild(el('span', null, '직접 지정한 쓰임'));
+      const sel = el('select');
+      sel.dataset.depth = f.id;
+      sel.setAttribute('aria-label', f.id + ' 를 직접 지정한 쓰임');
+      DEPTHS.forEach(x => { const o = el('option', null, x.label); o.value = x.key; sel.appendChild(o); });
+      sel.value = f.depth;
+      dl.appendChild(sel);
+      d.appendChild(dl);
+      fr.appendChild(d);
+    });
+    const tr = q('tpl-rows');
+    tr.innerHTML = '';
+    v.tpls.forEach(t => {
+      const d = el('div', 'ux-row');
+      d.dataset.tplRow = t.id;
+      d.dataset.compat = t.compat.join(',');
+      d.dataset.version = t.version;
+      d.dataset.blocked = t.blocked ? '1' : '0';
+      const lab = el('span', 'label');
+      lab.appendChild(el('strong', null, t.name));
+      lab.appendChild(lineEl('기준 ' + t.base + ', 호환 ' + (t.compat.length ? t.compat.join(', ') : '-')));
+      lab.appendChild(lineEl(MSG.defs(t.defs) + ', 버전 ' + t.version));
+      if (t.blocked) lab.appendChild(lineEl(t.blocked, 'warn'));
+      d.appendChild(lab);
+      d.appendChild(el('span', 'badge ' + (t.blocked ? 'del' : 'on'), t.blocked ? '막힘' : '통과'));
+      const mis = el('div');
+      mis.dataset.role = 'mis';
+      mis.appendChild(el('span', null, '맞지 않는 값'));
+      v.fws.forEach(f => {
+        const lb = el('label');
+        lb.appendChild(el('span', null, f.id));
+        const sel = el('select');
+        sel.dataset.mis = t.id + '|' + f.id;
+        sel.setAttribute('aria-label', t.name + ' 과 ' + f.id + ' 의 맞지 않는 값');
+        [0, 1, 2, 3].forEach(n => { const o = el('option', null, n ? n + '건' : '맞음'); o.value = String(n); sel.appendChild(o); });
+        sel.value = String(t.mis[f.id] || 0);
+        lb.appendChild(sel);
+        mis.appendChild(lb);
+      });
+      d.appendChild(mis);
+      tr.appendChild(d);
+    });
+    const dlgCard = document.getElementById('demo-dialog');
+    dlgCard.classList.toggle('hidden', !opened);
+    renderDialog(q('dialog-host', dlgCard), v.dialog, true);
+    const lastCard = document.getElementById('demo-last');
+    lastCard.classList.toggle('hidden', !v.last);
+    renderDialog(q('dialog-host', lastCard), v.last, false);
+    const msg = q('message');
+    if (demoMessage) { msg.textContent = demoMessage; msg.className = 'ux-message' + (demoMessageKind ? ' ' + demoMessageKind : ''); }
+    const sl = q('scenario-line');
+    sl.classList.toggle('hidden', !scenarioLine);
+    sl.textContent = scenarioLine || '';
+  }
+  function demoStop() { if (playTimer) { clearTimeout(playTimer); playTimer = null; } wrap.dataset.playing = '0'; }
+  function demoApply(action) {
+    demoStop();
+    const r = demoJudge(demo, action);
+    demo = r.state;
+    if (r.line) { demoMessage = r.line; demoMessageKind = r.kind; }
+    demoRender();
+  }
+  // 시나리오: 상태를 미리 놓고, 창을 열고, 고르고, 닫는 순서를 하나씩 재생한다. 창이 열린 차례는 오래 머문다.
+  function demoPlay(n) {
+    demoStop();
+    const sc = SCENARIOS[n];
+    let i = 0;
+    demo = demoInitial();
+    scenarioLine = '시나리오 ' + n + '. ' + sc.line;
+    wrap.dataset.playing = '1';
+    const tick = () => {
+      const r = demoJudge(demo, sc.steps[i]);
+      demo = r.state; i += 1;
+      demoMessage = '(' + i + '/' + sc.steps.length + ') ' + r.line; demoMessageKind = r.kind;
+      demoRender();
+      if (i >= sc.steps.length) { playTimer = null; wrap.dataset.playing = '0'; return; }
+      playTimer = setTimeout(tick, demo.dialog ? 1800 : 700);
+    };
+    tick();
+  }
+  document.getElementById('demo-scenarios').addEventListener('click', e => {
+    const btn = e.target.closest('[data-scenario]');
+    if (btn) demoPlay(Number(btn.dataset.scenario));
+  });
+  wrap.addEventListener('change', e => {
+    const t = e.target;
+    if (t.matches('input[data-check-tpl]')) { demoApply({ type: 'check', tpl: Number(t.dataset.checkTpl), value: t.checked }); return; }
+    if (t.matches('select[data-depth]')) { demoApply({ type: 'depth', fw: t.dataset.depth, value: t.value }); return; }
+    if (t.matches('select[data-mis]')) { const p = t.dataset.mis.split('|'); demoApply({ type: 'data', tpl: Number(p[0]), fw: p[1], value: Number(t.value) }); }
+  });
+  wrap.addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b || b.disabled) return;
+    if (b.dataset.reset) { scenarioLine = null; demoApply({ type: 'preset', value: 1, reset: true }); return; }
+    if (b.dataset.open) { demoApply(openDlg(b.dataset.open, b.dataset.fw)); return; }
+    if (b.dataset.active) { demoApply({ type: 'active', fw: b.dataset.active }); return; }
+    if (b.dataset.confirm) { demoApply({ type: 'confirm' }); return; }
+    if (b.dataset.cancel) { demoApply({ type: 'cancel' }); return; }
+    if (b.dataset.clone) demoApply({ type: 'clone', tpl: Number(b.dataset.clone) });
+  });
+  demoRender();   // 불가침: 파일 끝에서 1회 호출
+</script>
+</body>
+</html>

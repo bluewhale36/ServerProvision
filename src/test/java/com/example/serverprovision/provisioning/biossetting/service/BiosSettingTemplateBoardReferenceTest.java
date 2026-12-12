@@ -26,5 +26,6 @@ class BiosSettingTemplateBoardReferenceTest {
 
         assertThat(reference.remainingReference(3L)).isEqualTo("BIOS 세팅 템플릿 1 개");
         assertThat(reference.remainingReference(4L)).isNull();
+        assertThat(reference.guards()).isEqualTo(com.example.serverprovision.global.marker.ResourceType.BOARD_MODEL);
     }
 }

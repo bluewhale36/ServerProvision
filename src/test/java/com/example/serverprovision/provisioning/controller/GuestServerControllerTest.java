@@ -18,6 +18,8 @@ import com.example.serverprovision.provisioning.assignment.dto.response.Definiti
 import com.example.serverprovision.provisioning.assignment.service.AssignmentCommandService;
 import com.example.serverprovision.provisioning.assignment.service.AssignmentQueryService;
 import com.example.serverprovision.provisioning.assignment.service.AssignmentStartService;
+import com.example.serverprovision.provisioning.assignment.service.ProvisioningStartBlocks;
+import com.example.serverprovision.provisioning.assignment.service.StartBlockVerdict;
 import com.example.serverprovision.provisioning.setting.dto.response.SettingSummaryResponse;
 import com.example.serverprovision.provisioning.setting.enums.SettingProcessType;
 import com.example.serverprovision.provisioning.setting.service.SettingQueryService;
@@ -69,6 +71,22 @@ class GuestServerControllerTest {
     @MockitoBean AssignmentCommandService assignmentCommandService;
     @MockitoBean AssignmentQueryService assignmentQueryService;
     @MockitoBean AssignmentStartService assignmentStartService;
+    @MockitoBean ProvisioningStartBlocks provisioningStartBlocks;   // S23-2-3
+    @MockitoBean com.example.serverprovision.execution.collection.service.BiosCollectionQueryService biosCollectionQueryService;
+    /** BIOS 자료 수집의 판 기본값: 버튼 없음, 수집 기록 없음. 수집 화면을 검사하는 테스트가 따로 덮는다. */
+    @org.junit.jupiter.api.BeforeEach
+    void noBiosCollectionByDefault() {
+        org.mockito.BDDMockito.given(biosCollectionQueryService.panelOf(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
+                .willReturn(new com.example.serverprovision.execution.collection.dto.response.BiosCollectionPanelResponse(
+                        false, java.util.List.of(), java.util.List.of(), false, null));
+    }
+
+    /** S23-2-3 — 개시 사유 판정 기본값: 막는 사유 없음. 개시 화면을 검사하는 테스트가 따로 덮는다. */
+    @org.junit.jupiter.api.BeforeEach
+    void openStartBlocksByDefault() {
+        org.mockito.BDDMockito.given(provisioningStartBlocks.of(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
+                .willReturn(new StartBlockVerdict(java.util.List.of(), false));
+    }
     @MockitoBean SettingQueryService settingQueryService;
     // U3-4 — 목록이 소속 그룹 배지를 합성하므로 컨트롤러가 이 빈을 요구한다.
     @MockitoBean GuestServerGroupQueryService groupQueryService;
@@ -496,6 +514,46 @@ class GuestServerControllerTest {
     }
 
     @Test
+    @DisplayName("상세: 시스템이 이 서버의 처리를 연달아 끝내지 못하면 경보 띠가 단계 이름, 처음 멈춘 때, 다음 행동을 알린다")
+    void detail_stalled_showsTheStallAlert() throws Exception {
+        UUID id = UUID.randomUUID();
+        LocalDateTime startedAt = LocalDateTime.of(2026, 12, 4, 16, 10, 0);
+        LocalDateTime since = LocalDateTime.of(2026, 12, 4, 16, 20, 31);
+        given(queryService.findDetail(id)).willReturn(new GuestServerDetailResponse(
+                id, "web-01", "RE2108", "RE2108X", UUID.randomUUID(), "464331aabbcc", null, "memo",
+                GuestServerStatus.PROVISIONING, null, LocalDateTime.now(), LocalDateTime.now(),
+                null,
+                new GuestServerDetailResponse.Inventory(Vendor.GIGABYTE, 3L, "MS73-HB1-000", "GB-001",
+                        DiscoveryStage.DIAGNOSTIC_ENRICHED, null, null, null, null, null, null),
+                List.of(),
+                new GuestServerDetailResponse.Progress(ProvisioningPhase.FIRMWARE_UPDATING, startedAt, startedAt,
+                        null, null, null, false, false, false, false, true),
+                null, null, null, null, null, List.of(), List.of(),
+                new GuestServerDetailResponse.Stall(since)));
+
+        String html = normalized(mvc.perform(get("/provisioning/server/{id}", id))
+                .andExpect(status().isOk())
+                .andReturn());
+        org.assertj.core.api.Assertions.assertThat(html)
+                .contains("<strong>펌웨어 업데이트 진행 불가</strong>")
+                .contains("2026-12-04 16:20:31 부터 시스템 오류로 이 단계를 진행하지 못하고 있습니다. 관리자가 시스템 로그를 확인해야 합니다.")
+                .contains("<a href=\"#provisioning\">멈춘 단계 보기</a>")
+                .doesNotContain("실패한 단계 보기");   // 실패 상태가 아니다
+    }
+
+    @Test
+    @DisplayName("상세: 진행이 멈추지 않은 서버에는 그 경보가 없다")
+    void detail_notStalled_hasNoStallAlert() throws Exception {
+        UUID id = UUID.randomUUID();
+        given(queryService.findDetail(id)).willReturn(detail(id));
+
+        mvc.perform(get("/provisioning/server/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(content().string(not(containsString("진행 불가"))))
+                .andExpect(content().string(not(containsString("멈춘 단계 보기"))));
+    }
+
+    @Test
     @DisplayName("HF24 · 상세 — 실패 + BMC 있음: [재시도 후 전원 켜기] 가 보이고 옛 '네트워크 부팅' 문구는 없다")
     void detail_failedWithBmc_showsRetryPowerOnButton() throws Exception {
         UUID id = UUID.randomUUID();
@@ -660,6 +718,68 @@ class GuestServerControllerTest {
      * 잠긴 사유는 정의서마다 다르고(보드 불일치 · 레지스트리 드리프트) picker 의 잠김 행이 정확한 문장을
      * 들고 있으므로, 상세가 "모두 다른 메인보드를 요구" 라고 단정하면 거짓이 된다.
      */
+    // ==== HF44 — 펌웨어 단계 실패의 재시도 표시 ==================================
+
+    /** 펌웨어 업데이트 단계에서 실패한 서버. 막는 사유가 없으면 재시도할 수 있다. */
+    private GuestServerDetailResponse detailFailedInFirmware(UUID id, com.example.serverprovision.execution.enums.RetryBlock block) {
+        LocalDateTime at = LocalDateTime.now();
+        return new GuestServerDetailResponse(
+                id, "web-01", "RE2108", "RE2108X", UUID.randomUUID(), "464331aabbcc", null, "memo",
+                GuestServerStatus.REGISTERED, null, at, at,
+                null,
+                new GuestServerDetailResponse.Inventory(Vendor.GIGABYTE, 3L, "MS73-HB1-000", "GB-001",
+                        DiscoveryStage.DIAGNOSTIC_ENRICHED, null, null, null, null, null, List.of()),
+                List.of(),
+                new GuestServerDetailResponse.Progress(
+                        ProvisioningPhase.FIRMWARE_UPDATING, at, at, at,
+                        com.example.serverprovision.execution.enums.ProvisioningPhaseStep.BIOS_UPDATING, null,
+                        false, false, block == null, block, false),
+                null, null, null, null, null, List.of(), List.of());
+    }
+
+    @Test
+    @DisplayName("HF44 상세 렌더: 굽지 못한 실패는 경보 띠와 안내 줄이 굽지 못했다고 말하고 재시도 버튼이 막혀 있다")
+    void detail_firmwareNotFlashed_showsItsOwnSentences() throws Exception {
+        UUID id = UUID.randomUUID();
+        given(queryService.findDetail(id)).willReturn(
+                detailFailedInFirmware(id, com.example.serverprovision.execution.enums.RetryBlock.FIRMWARE_NOT_FLASHED));
+
+        mvc.perform(get("/provisioning/server/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString(
+                        "펌웨어를 굽지 못한 채 실패한 서버는 다시 시도해도 그 펌웨어를 굽지 않습니다. 서버를 회수한 뒤 다시 투입해야 합니다.")))
+                // R21-2 OQ1 — 막힌 사실은 경보 띠 한 번만 말한다. 동작 줄 아래 곁 안내 줄은 두지 않는다
+                .andExpect(content().string(not(containsString("펌웨어를 굽지 못한 실패는 재시도할 수 없습니다."))))
+                .andExpect(content().string(not(containsString("펌웨어를 쓰는 도중 실패한 서버는"))))
+                .andExpect(content().string(not(containsString("/retry\""))));
+    }
+
+    @Test
+    @DisplayName("HF44 상세 렌더: 굽다가 난 실패의 문장은 종전 그대로다")
+    void detail_firmwareFlashUncertain_keepsItsSentence() throws Exception {
+        UUID id = UUID.randomUUID();
+        given(queryService.findDetail(id)).willReturn(
+                detailFailedInFirmware(id, com.example.serverprovision.execution.enums.RetryBlock.FIRMWARE_FLASH));
+
+        mvc.perform(get("/provisioning/server/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("펌웨어를 쓰는 도중 실패한 서버는 원인을 확인하기 전에 다시 시도할 수 없습니다.")))
+                .andExpect(content().string(not(containsString("펌웨어를 굽지 못한"))));
+    }
+
+    @Test
+    @DisplayName("HF44 상세 렌더: 이어 갈 수 있는 펌웨어 실패에는 재시도 폼이 열리고 차단 문장이 없다")
+    void detail_firmwareResumable_offersRetry() throws Exception {
+        UUID id = UUID.randomUUID();
+        given(queryService.findDetail(id)).willReturn(detailFailedInFirmware(id, null));
+
+        mvc.perform(get("/provisioning/server/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("/provisioning/server/" + id + "/retry\"")))
+                .andExpect(content().string(not(containsString("다시 시도할 수 없습니다"))))
+                .andExpect(content().string(not(containsString("재시도할 수 없습니다."))));
+    }
+
     @Test
     @DisplayName("GET /provisioning/server/{id} — 선택 가능 정의서 0 이어도 중립 문구 + 여는 버튼 (E3-3 F-2)")
     void detail_noSelectable_stillOpensPickerWithNeutralCopy() throws Exception {
@@ -680,5 +800,80 @@ class GuestServerControllerTest {
                 .andExpect(content().string(containsString("id=\"openAssignPicker\"")))
                 .andExpect(content().string(containsString("잠긴 사유는 정의서 목록에서 확인할 수 있습니다")))
                 .andExpect(content().string(not(containsString("모두 다른 메인보드를 요구합니다"))));
+    }
+
+    // ==== S25-4 — 펌웨어 갱신 계획의 BIOS 설정 사유와, 끝난 단계에는 계획을 그리지 않는 것 ====
+
+    private static final String BIOS_SETTING_BLOCK =
+            "BIOS 세팅 템플릿(표준 BIOS)이 구울 BIOS 펌웨어(F47)를 기준이나 호환으로 두지 않습니다. 템플릿에 호환 펌웨어로 추가해야 합니다.";
+
+    /** 펌웨어 업데이트와 펌웨어 설정이 계획에 든 서버. 커서 단계, 개시 여부, 대기 여부를 정한다. */
+    private GuestServerDetailResponse detailWithBlockedFirmwarePlan(UUID id, ProvisioningPhase cursor, boolean started,
+                                                                   boolean holding) {
+        given(assignmentQueryService.plannedPhasesOf(id)).willReturn(new AssignmentPlanResponse(true, "표준 정의서",
+                started ? com.example.serverprovision.provisioning.assignment.enums.AssignmentState.ACTIVE_CONSUMED
+                        : com.example.serverprovision.provisioning.assignment.enums.AssignmentState.ACTIVE_UNCONSUMED,
+                null, null,
+                List.of(ProvisioningPhase.DIAGNOSE_LINUX, ProvisioningPhase.FIRMWARE_UPDATING, ProvisioningPhase.FIRMWARE_SETTING)));
+        var plan = new GuestServerDetailResponse.FirmwarePlan(
+                com.example.serverprovision.execution.engine.phase.ReadinessGrade.BLOCKED,
+                new GuestServerDetailResponse.FirmwarePlan.Axis(false, null, "BIOS: " + BIOS_SETTING_BLOCK),
+                new GuestServerDetailResponse.FirmwarePlan.Axis(true, "13.06.27", "BMC 13.06.27 적용 예정"),
+                holding, holding ? 2879L : 0L);
+        return new GuestServerDetailResponse(
+                id, "web-01", "RE2108", "RE2108X", UUID.randomUUID(), "464331aabbcc", null, "memo",
+                GuestServerStatus.REGISTERED, null, LocalDateTime.now(), LocalDateTime.now(),
+                null,
+                new GuestServerDetailResponse.Inventory(Vendor.GIGABYTE, 3L, "MS73-HB1-000", "GB-001",
+                        DiscoveryStage.DIAGNOSTIC_ENRICHED, null, null, null, null, null, List.of()),
+                List.of(),
+                new GuestServerDetailResponse.Progress(cursor, LocalDateTime.now(), started ? LocalDateTime.now() : null,
+                        null, null, null, !started, started, false, false, false),
+                plan, null, null, null,
+                null,
+                List.of(),
+                List.of());
+    }
+
+    @Test
+    @DisplayName("S25-4 — 대기 중인 서버의 상세는 경보 띠와 함께 갱신 계획의 BIOS 줄에 사유 문장을 보인다")
+    void detail_holdingServerShowsBiosSettingBlockOnPlan() throws Exception {
+        UUID id = UUID.randomUUID();
+        GuestServerDetailResponse detail = detailWithBlockedFirmwarePlan(id, ProvisioningPhase.FIRMWARE_UPDATING, true, true);
+        given(queryService.findDetail(id)).willReturn(detail);
+
+        mvc.perform(get("/provisioning/server/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("펌웨어 자원 대기")))
+                .andExpect(content().string(containsString("대기 잔여 2879분")))
+                .andExpect(content().string(containsString("펌웨어 갱신 계획")))
+                .andExpect(content().string(containsString("BIOS: " + BIOS_SETTING_BLOCK)))
+                .andExpect(content().string(containsString("BMC 13.06.27 적용 예정")));
+    }
+
+    @Test
+    @DisplayName("S25-4 — 개시 전 서버의 갱신 계획도 같은 사유 문장을 보인다(개시 버튼의 사유와 같은 판정이다)")
+    void detail_unstartedServerShowsBiosSettingBlockOnPlan() throws Exception {
+        UUID id = UUID.randomUUID();
+        GuestServerDetailResponse detail = detailWithBlockedFirmwarePlan(id, ProvisioningPhase.DIAGNOSE_LINUX, false, false);
+        given(queryService.findDetail(id)).willReturn(detail);
+
+        mvc.perform(get("/provisioning/server/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("BIOS: " + BIOS_SETTING_BLOCK)))
+                .andExpect(content().string(not(containsString("펌웨어 자원 대기"))));
+    }
+
+    @Test
+    @DisplayName("S25-4 — 펌웨어 업데이트 단계를 마친 서버의 상세에는 갱신 계획을 그리지 않는다")
+    void detail_firmwarePlanHiddenAfterPhaseDone() throws Exception {
+        UUID id = UUID.randomUUID();
+        GuestServerDetailResponse detail = detailWithBlockedFirmwarePlan(id, ProvisioningPhase.FIRMWARE_SETTING, true, false);
+        given(queryService.findDetail(id)).willReturn(detail);
+
+        mvc.perform(get("/provisioning/server/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(content().string(not(containsString("펌웨어 갱신 계획"))))
+                .andExpect(content().string(not(containsString(BIOS_SETTING_BLOCK))));
     }
 }

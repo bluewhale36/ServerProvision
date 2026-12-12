@@ -1,5 +1,6 @@
 package com.example.serverprovision.provisioning.assignment.service;
 
+import com.example.serverprovision.provisioning.setting.vo.RequiredBoardModels;
 import com.example.serverprovision.execution.dto.response.GuestServerSummaryResponse;
 import com.example.serverprovision.execution.entity.GuestServer;
 import com.example.serverprovision.execution.entity.GuestServerDetail;
@@ -46,7 +47,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 @ExtendWith(MockitoExtension.class)
 class AssignmentQueryServiceStandardBannerTest {
 
-    @Mock com.example.serverprovision.provisioning.biossetting.service.BiosTemplateStaleInspector staleInspector;   // E3-3 — 기본 mock = 정합(null)
+    @Mock com.example.serverprovision.execution.collection.service.BiosCollectionGuard biosCollectionGuard;   // 기본 mock 은 빈 값이라 BIOS 자료 수집의 잠금이 없다
+
+    @Mock BiosSettingApplicability biosSettingApplicability;   // 기본 mock 은 빈 값이라 BIOS 설정 사유가 없다
     @Mock RaidCardRequirementReader raidCardReader;   // R20 — 기본 mock = RAID 단계 없음 · 인벤토리 미수집
 
     @Mock SettingAssignmentSnapshotRepository assignmentRepository;
@@ -63,12 +66,12 @@ class AssignmentQueryServiceStandardBannerTest {
     /** 보드 무관(AUTO) 정의서 — 회수만 아니면 붙는다. */
     private static final SettingSummaryResponse AUTO = new SettingSummaryResponse(
             1L, "web-standard", List.of(SettingProcessType.OS_INSTALLATION),
-            false, true, false, LocalDateTime.now(), null, null);
+            false, true, false, LocalDateTime.now(), null);
 
     /** 1 번 보드 전용 정의서. */
     private static final SettingSummaryResponse MS03_ONLY = new SettingSummaryResponse(
             2L, "bios-ms03", List.of(SettingProcessType.BASIC_SETTING),
-            false, true, false, LocalDateTime.now(), 1L, "MS03-CE0");
+            false, true, false, LocalDateTime.now(), new RequiredBoardModels(List.of(new RequiredBoardModels.Board(1L, "MS03-CE0"))));
 
     private static GuestServerSummaryResponse summary(UUID id, String name, String boardName) {
         return new GuestServerSummaryResponse(id, name, UUID.randomUUID(), null, boardName,
@@ -198,7 +201,7 @@ class AssignmentQueryServiceStandardBannerTest {
     @DisplayName("단계가 하나도 없는 정의서 — 진단 리눅스만 남고 예외가 아니다")
     void plannedPhasesOfEmptyDefinition() {
         SettingSummaryResponse empty = new SettingSummaryResponse(
-                9L, "empty-definition", List.of(), false, true, false, LocalDateTime.now(), null, null);
+                9L, "empty-definition", List.of(), false, true, false, LocalDateTime.now(), null);
 
         assertThat(service.phasesOfDefinition(empty)).containsExactly(ProvisioningPhase.DIAGNOSE_LINUX);
     }

@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<!--
+  BIOS 펌웨어 목록 셋째 칸의 BIOS 자료 필드(속성 JSON, 메뉴 XML, 자료 대조).
+  materials     : BiosMaterialsResponse (registry, setupData: 없으면 null. coverageNote: 두 자료가 다 있을 때만)
+  boardId       : 지우기 요청의 주소 조각
+  firmwareLabel : 지우기 확인 창에 보일 펌웨어 이름("BIOS F31")
+  [삭제] 는 지울 수 있는 자료에만 그린다. 막힌 사유(등급, 승인 잠금)는 동작 줄의 [자료 올리기] 에 한 번만 둔다.
+-->
+<body>
+<th:block th:fragment="fields(materials, boardId, firmwareLabel)">
+    <div class="n-accordion-field">
+        <dt>속성 JSON</dt>
+        <dd th:replace="~{:: value(cell=${materials.registry}, label=|${firmwareLabel} 속성 JSON|, boardId=${boardId}, biosId=${materials.boardBiosId})}"></dd>
+    </div>
+    <div class="n-accordion-field">
+        <dt>메뉴 XML</dt>
+        <dd th:replace="~{:: value(cell=${materials.setupData}, label=|${firmwareLabel} 메뉴 XML|, boardId=${boardId}, biosId=${materials.boardBiosId})}"></dd>
+    </div>
+    <div class="n-accordion-field" th:if="${materials.coverageNote != null}">
+        <dt>자료 대조</dt>
+        <dd th:text="${materials.coverageNote}">메뉴 XML 에 놓인 속성 4100개, 편집 화면에 덧붙이는 속성 221개</dd>
+    </div>
+</th:block>
+
+<dd th:fragment="value(cell, label, boardId, biosId)">
+    <th:block th:if="${cell == null}">미등록</th:block>
+    <th:block th:unless="${cell == null}">
+        <!--/* 읽는 순서는 출처, 항목 수, 올린 사람이나 받았던 BMC 주소, 조작이다. 값 칸이 한 줄로 서므로 조작을 끝에 둔다. */-->
+        <div class="n-actions">
+            <span class="n-badge n-badge-gray" th:text="${cell.badge}">2026-11-30 업로드</span>
+            <span th:text="${cell.countLabel}">속성 4321개</span>
+            <span class="n-note" th:if="${cell.source != null}" th:classappend="${cell.sourceIsAddress} ? 'n-mono' : ''"
+                  th:text="${cell.source}">sbxadmin</span>
+            <form th:if="${cell.deletable}"
+                  th:action="@{/management/bios/{b}/bios/{i}/materials/{k}/delete(b=${boardId},i=${biosId},k=${cell.kindPath})}"
+                  method="post" data-confirm-material-delete th:data-resource-label="${label}">
+                <button type="submit" class="n-btn n-btn-sm n-btn-danger">삭제</button>
+            </form>
+        </div>
+    </th:block>
+</dd>
+</body>
+</html>

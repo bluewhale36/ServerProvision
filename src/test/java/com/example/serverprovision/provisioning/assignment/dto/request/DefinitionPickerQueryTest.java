@@ -1,5 +1,6 @@
 package com.example.serverprovision.provisioning.assignment.dto.request;
 
+import com.example.serverprovision.provisioning.setting.vo.RequiredBoardModels;
 import com.example.serverprovision.provisioning.setting.dto.request.SettingListQuery;
 import com.example.serverprovision.provisioning.setting.dto.response.SettingSummaryResponse;
 import com.example.serverprovision.provisioning.setting.enums.SettingProcessType;
@@ -21,9 +22,16 @@ class DefinitionPickerQueryTest {
 
     private static final LocalDate TODAY = LocalDate.of(2026, 11, 16);
 
+    /** 보드 id 가 null 이면 보드 무관 정의서다. */
     private static SettingSummaryResponse definition(Long boardId) {
+        return boardId == null ? definitionOn(List.of()) : definitionOn(List.of(boardId));
+    }
+
+    private static SettingSummaryResponse definitionOn(List<Long> boardIds) {
+        RequiredBoardModels required = boardIds.isEmpty() ? null
+                : new RequiredBoardModels(boardIds.stream().map(id -> new RequiredBoardModels.Board(id, "#" + id)).toList());
         return new SettingSummaryResponse(1L, "def", List.of(SettingProcessType.BASIC_UPDATE), false, true, false,
-                LocalDateTime.of(2026, 9, 1, 9, 0), boardId, boardId == null ? null : "MS74-HB0");
+                LocalDateTime.of(2026, 9, 1, 9, 0), required);
     }
 
     @Test
@@ -75,5 +83,15 @@ class DefinitionPickerQueryTest {
         assertThat(onlyAssignable.matchesContext(definition(7L), true)).isTrue();
         assertThat(onlyAssignable.matchesContext(definition(7L), false)).isFalse();
         assertThat(DefinitionPickerQuery.none().matchesContext(definition(7L), false)).isTrue();
+    }
+
+    @Test
+    @DisplayName("대상 보드(U10) — 정의서의 보드 집합과 고른 칩이 하나라도 겹치면 보인다")
+    void boardAxis_multiBoardDefinition() {
+        DefinitionPickerQuery chip8 = new DefinitionPickerQuery(null, Set.of(), null, null, Set.of(8L), false, false);
+        DefinitionPickerQuery chip9 = new DefinitionPickerQuery(null, Set.of(), null, null, Set.of(9L), false, false);
+
+        assertThat(chip8.matchesContext(definitionOn(List.of(7L, 8L)), true)).isTrue();
+        assertThat(chip9.matchesContext(definitionOn(List.of(7L, 8L)), true)).isFalse();
     }
 }

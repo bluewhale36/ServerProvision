@@ -51,6 +51,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 @ExtendWith(MockitoExtension.class)
 class GuestServerQueryServiceTest {
 
+    @Mock com.example.serverprovision.execution.collection.service.BiosCollectionGuard biosCollectionGuard;   // 기본 mock 은 빈 값이라 BIOS 자료 수집의 잠금이 없다
+
     @Mock GuestServerRepository guestServerRepository;
     @Mock GuestServerDetailRepository detailRepository;
     @Mock HostNicBindingRepository nicRepository;
@@ -65,9 +67,11 @@ class GuestServerQueryServiceTest {
     @Mock RetryPolicy retryPolicy;
     // E4-1-a-3 — 상세 조회가 Windows 설치 카드를 한 번 조립한다. 이 파일의 시나리오는 그 단계와 무관하므로
     // 창 밖(empty)을 돌려주는 mock 으로 두고, 카드 조립 자체는 GuestServerQueryServiceWindowsInstallTest 가 검증한다.
-    @Mock com.example.serverprovision.execution.engine.windows.WindowsInstallReadinessResolver windowsInstallReadinessResolver;
-    @Mock com.example.serverprovision.execution.engine.windows.WindowsInstallLedger windowsInstallLedger;
-    @Mock com.example.serverprovision.execution.engine.windows.WindowsInstallTimeoutPolicy windowsInstallTimeoutPolicy;
+    @Mock com.example.serverprovision.execution.engine.osinstall.OsInstallingExecutor osInstallingExecutor;
+    @Mock com.example.serverprovision.execution.engine.osinstall.OsFamilyNameProvider osFamilyNames;
+    @Mock OsInstallCardAssemblers osInstallCardAssemblers;
+    // 진행 정지는 이 파일의 시나리오와 무관하다. 적어 둔 실패가 없는 게시판(빈 값)으로 둔다.
+    @Mock com.example.serverprovision.execution.engine.WorkerStallBoard workerStallBoard;
 
     @org.mockito.Spy tools.jackson.databind.ObjectMapper objectMapper = new tools.jackson.databind.ObjectMapper();
 

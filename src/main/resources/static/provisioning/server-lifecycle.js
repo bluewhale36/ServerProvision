@@ -49,6 +49,19 @@
             });
         });
 
+        // ── 검증 개시 — 미검증 보드를 최고 관리자가 개시할 때 한 번 묻는다(S23-2-3 D4) ──
+        ConfirmModal.bindFormSubmit('data-confirm-verification-start', function (form) {
+            const board = form.getAttribute('data-board-label');
+            ConfirmModal.open('serverVerificationStart', {
+                title: '검증 개시',
+                message: (board ? '이 서버의 메인보드(' + board + ')는' : '이 서버의 메인보드는')
+                    + ' 아직 지원으로 승인되지 않았습니다. 검증 개시로 진행하시겠습니까?',
+                confirmLabel: '검증 개시',
+                confirmClass: 'n-btn-primary',
+                onConfirm: function () { ConfirmModal.approveAndSubmit(form); }
+            });
+        });
+
         // ── 영구 삭제 — typed 입력(suffix) 대조 후 서버 재검증용 hidden 으로 전달(U6 D-5) ──
         ConfirmModal.bindFormSubmit('data-confirm-server-purge', function (form) {
             const expected = form.getAttribute('data-typed-suffix') || '';

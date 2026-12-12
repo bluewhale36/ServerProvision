@@ -44,7 +44,7 @@ class BasicUpdateReferenceInspectorTest {
 
     private static BasicUpdateRequest specified(Long boardId, Long biosId) {
         return new BasicUpdateRequest(
-                new BoardModelSelectionRequest(BoardModelSelectionMode.SPECIFIED, boardId),
+                BoardModelSelectionRequest.specified(boardId),
                 biosId == null ? new FirmwareSelectionRequest(FirmwareSelectionMode.LATEST, null)
                         : new FirmwareSelectionRequest(FirmwareSelectionMode.SPECIFIED, biosId),
                 new FirmwareSelectionRequest(FirmwareSelectionMode.LATEST, null));
@@ -99,6 +99,35 @@ class BasicUpdateReferenceInspectorTest {
         assertThatThrownBy(() -> inspector.validateReferences(specified(6L, 4L), CTX))
                 .isInstanceOf(DisabledResourceReferenceException.class)
                 .hasFieldOrPropertyWithValue("fieldName", "bios");
+    }
+
+    @Test
+    @DisplayName("BIOS 펌웨어 — 버전으로 지정한 펌웨어가 미검증이면 409(field=bios)다. 승인된 펌웨어는 통과한다")
+    void firmware_unapprovedRejected() {
+        BoardModel board = Mockito.mock(BoardModel.class);
+        given(board.isEnabled()).willReturn(true);
+        given(boardModelRepository.findByIdAndIsDeletedFalse(6L)).willReturn(Optional.of(board));
+        BoardBIOS unverified = BoardBIOS.builder().id(5L).name("b5").version("F29").isEnabled(true).isDeleted(false).build();
+        given(biosRepository.findByIdAndBoardModel_Id(5L, 6L)).willReturn(Optional.of(unverified));
+
+        assertThatThrownBy(() -> inspector.validateReferences(specified(6L, 5L), CTX))
+                .isInstanceOf(com.example.serverprovision.provisioning.setting.exception.UnapprovedFirmwareReferenceException.class)
+                .hasMessage("승인되지 않은 펌웨어는 정의서에 사용할 수 없습니다: BIOS F29")
+                .hasFieldOrPropertyWithValue("fieldName", "bios");
+
+        unverified.approve("root", java.time.LocalDateTime.of(2026, 11, 30, 10, 0));
+        assertThatCode(() -> inspector.validateReferences(specified(6L, 5L), CTX)).doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("BIOS 펌웨어 — '최신 버전' 을 고른 정의서는 승인을 묻지 않는다(실행 때 승인된 것 가운데 고른다)")
+    void firmware_latestIsNotChecked() {
+        BoardModel board = Mockito.mock(BoardModel.class);
+        given(board.isEnabled()).willReturn(true);
+        given(boardModelRepository.findByIdAndIsDeletedFalse(6L)).willReturn(Optional.of(board));
+
+        assertThatCode(() -> inspector.validateReferences(specified(6L, null), CTX)).doesNotThrowAnyException();
+        Mockito.verifyNoInteractions(biosRepository);
     }
 
     @Test

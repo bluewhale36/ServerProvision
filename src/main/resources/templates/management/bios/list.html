@@ -13,6 +13,12 @@
                       · biosList         : List<BiosResponse> (C3 상세 포함)
     selectId      : Long (nullable)    BIOS id — 토글/편집 후 초기 선택 복원
     includeDeleted: boolean            휴지통 모드 여부
+    biosApprovals : Map<Long, BiosFirmwareApprovalResponse>  C3 '승인' 필드와 C2 '미검증' 표지
+    biosMaterials : Map<Long, BiosMaterialsResponse>         C3 BIOS 자료 필드(휴지통 펌웨어는 없음)
+    biosCollections : Map<Long, BiosFirmwareCollectionStatusResponse>  C3 'BIOS 자료 수집' 필드와 수집 중의 버튼 사유
+    collectBlockReason : String (nullable) BIOS 자료 수집을 시작할 수 없는 등급이면 그 사유
+    editBlockReason: String (nullable) 등록, 수정, 순위, 상태 전환을 할 수 없는 등급이면 그 사유
+    flashMessage  : 승인, 승인 취소, 자료 올리기와 지우기 뒤 PRG flash
 
   CSS: miller.css + accordion.css(상세 dl-grid) 재사용. 신규 CSS 없음.
        C1 "group" 은 BoardModel, C2 "item" 은 BIOS version.
@@ -31,10 +37,20 @@
         <h1 class="n-page-title">BIOS 파일 관리</h1>
         <div class="n-header-actions">
             <!-- S5-5 — 외부 우상단 + 신규 BIOS 등록. boardId 없는 진입점이라 폼에서 board 선택 단계. -->
-            <a th:href="@{/management/bios/new}"
+            <a th:if="${editBlockReason == null}" th:href="@{/management/bios/new}"
                class="n-btn n-btn-primary">+ BIOS 등록</a>
+            <span th:unless="${editBlockReason == null}" class="n-btn-tooltip-wrap" data-tooltip-align="right"
+                  th:data-tooltip="${editBlockReason}" data-tooltip-touch="off">
+                <button type="button" class="n-btn n-btn-primary" disabled>+ BIOS 등록</button>
+            </span>
         </div>
     </div>
+
+    <!--/* 등급이 모자라면 이 화면의 등록, 수정, 순위, 상태 전환이 모두 같은 사유로 막힌다. 사유는 여기서 말하고
+           그 사유로 막힌 버튼은 감싸 마우스 기기에서 올렸을 때 같은 사유가 보이게 한다. 터치 기기의 아래 글자는 끈다(DESIGN.md 4절 버튼). 자료 올리기와 승인은 사유가 달라 버튼 곁에 둔다. */-->
+    <div th:if="${editBlockReason != null}" class="n-alert n-alert-info n-alert-arrive" role="status" th:text="${editBlockReason}">BIOS 펌웨어는 관리자만 등록하거나 바꿀 수 있습니다.</div>
+
+    <div th:if="${flashMessage}" class="n-alert n-alert-success" role="status" th:text="${flashMessage}"></div>
 
     <!-- S8-3 — 조회 띠(검색 · 활성 · 사용 중단 · 삭제 포함). 조건은 C2 항목에 걸고 맞는 항목이 없는 묶음은 숨긴다. -->
     <form th:replace="~{fragments/ui/resource-filter :: bar(@{/management/bios}, ${query}, ${boards.isEmpty() ? 0 : #aggregates.sum(boards.![biosList.size()])}, 'selectBoardId selectId', ${links.without('q','enabled','deprecated')})}"></form>
@@ -58,7 +74,7 @@
     <div th:unless="${#lists.isEmpty(boards)}"
          class="n-miller"
          data-board-aware="true"
-         th:data-rank-enabled="${!includeDeleted and !query.filtered}"
+         th:data-rank-enabled="${!includeDeleted and !query.filtered and editBlockReason == null}"
          th:data-rank-error="#{management.firmware.rank.save-failed}"
          th:data-initial-select-id="${selectId}"
          th:data-initial-select-board-id="${selectBoardId}">
@@ -90,7 +106,7 @@
         <div class="n-miller-col n-miller-col-versions">
             <div class="n-miller-col-header">BIOS 버전</div>
             <!-- E2-1-a — 순서 SSOT 안내. 휴지통 겸용 보기에선 드래그가 꺼지므로 함께 숨긴다. -->
-            <div class="n-section-hint" id="fwRankHint" th:unless="${includeDeleted or query.filtered}"
+            <div class="n-section-hint" id="fwRankHint" th:unless="${includeDeleted or query.filtered or editBlockReason != null}"
                  th:text="#{management.firmware.rank.hint}">드래그하여 버전 순서 조정</div>
             <div th:each="board : ${boards}"
                  class="n-miller-version-panel"
@@ -107,12 +123,16 @@
                         type="button"
                         class="n-miller-item n-miller-item-split"
                         th:classappend="${bios.isDeleted} ? 'n-miller-item-disabled' : ''"
-                        th:data-os-id="${bios.id}">
+                        th:data-os-id="${bios.id}"
+                        th:data-latest-candidate="${bios.usable}">
                     <span class="n-miller-version-label">
-                        <span class="n-rank-handle n-tooltip n-tooltip-float" th:unless="${includeDeleted or query.filtered or bios.isDeleted}"
+                        <span class="n-rank-handle n-tooltip n-tooltip-float" th:unless="${includeDeleted or query.filtered or bios.isDeleted or editBlockReason != null}"
                               data-tooltip="끌어서 순서 변경" aria-label="끌어서 순서 변경">☰</span>
-                        <!-- S8-3 — 조건이 걸리면 보이지 않는 항목과의 상대 순서가 모호해 드래그를 끈다(plan D8). 같은 자리에 꺼진 핸들 + 이유는 프로젝트 툴팁. -->
-                        <span class="n-rank-handle n-rank-handle-disabled n-tooltip n-tooltip-float" th:if="${query.filtered and !includeDeleted and !bios.isDeleted}"
+                        <!-- 조건이 걸렸거나 등급이 모자라면 드래그를 끈다. 같은 자리에 꺼진 핸들을 둔다. 조건 때문이면 이유를 툴팁으로 알리고,
+                             등급 때문이면 화면 위 안내 띠가 이미 말하므로 툴팁을 달지 않는다. -->
+                        <span class="n-rank-handle n-rank-handle-disabled" th:if="${editBlockReason != null and !includeDeleted and !bios.isDeleted}"
+                              aria-disabled="true" th:aria-label="${editBlockReason}">☰</span>
+                        <span class="n-rank-handle n-rank-handle-disabled n-tooltip n-tooltip-float" th:if="${query.filtered and editBlockReason == null and !includeDeleted and !bios.isDeleted}"
                               aria-disabled="true"
                               th:attr="data-tooltip=#{management.firmware.rank.disabled-filtered},aria-label=#{management.firmware.rank.disabled-filtered}">☰</span>
                         <span th:text="${bios.version}">2.03</span>
@@ -121,6 +141,7 @@
                         <span th:if="${bios.isDeprecated and !bios.isDeleted}"
                               class="n-deprecated-dot"
                               title="사용 중단"></span>
+                        <span class="n-note" th:if="${!bios.isDeleted and biosApprovals[bios.id] != null and !biosApprovals[bios.id].approved}">미검증</span>
                         <span class="n-note" th:if="${bios.isDeleted}">(삭제)</span>
                     </span>
                     <span th:unless="${bios.isDeleted}"
@@ -131,8 +152,11 @@
 
                 <!-- 보드별 "+ 신규 BIOS 등록" 액션 : 삭제된 보드에는 노출 안 함 -->
                 <div class="n-miller-col-foot" th:unless="${board.isDeleted}">
-                    <a th:href="@{/management/bios/{boardId}/new(boardId=${board.id})}"
+                    <a th:if="${editBlockReason == null}" th:href="@{/management/bios/{boardId}/new(boardId=${board.id})}"
                        class="n-btn n-btn-sm n-btn-secondary n-btn-block">+ BIOS 등록</a>
+                    <span th:unless="${editBlockReason == null}" class="n-btn-tooltip-wrap" th:data-tooltip="${editBlockReason}" data-tooltip-touch="off">
+                        <button type="button" class="n-btn n-btn-sm n-btn-secondary n-btn-block" disabled>+ BIOS 등록</button>
+                    </span>
                 </div>
             </div>
         </div>
@@ -217,7 +241,7 @@
                         </div>
                         <div class="n-accordion-field">
                             <dt>상태</dt>
-                            <dd>
+                            <dd th:with="lifecycleDenied=${editBlockReason != null}, lifecycleDeniedReason=${editBlockReason}">
                                     <div th:replace="~{fragments/ui/lifecycle-actions :: statusActions(deleted=${bios.isDeleted}, enabled=${bios.isEnabled}, toggleUrl=@{/management/bios/{boardId}/bios/{biosId}/toggle(boardId=${board.id},biosId=${bios.id})}, blockEnable=${bios.parentBlocksEnable}, blockTip='메인보드가 비활성 또는 삭제 상태입니다. 메인보드를 먼저 활성화하거나 복구해야 합니다.', toggleTitle=null, selectKey=null, includeDeleted=null)}"></div>
                                 </dd>
                         </div>
@@ -225,18 +249,70 @@
                                조작을 액션 줄에 두면 무엇이 바뀌는지 화면에서 보이지 않아 상태 옆으로 옮겼다. */-->
                         <div class="n-accordion-field" th:unless="${bios.isDeleted}">
                             <dt>사용 중단 권고</dt>
-                            <dd>
+                            <dd th:with="lifecycleDenied=${editBlockReason != null}, lifecycleDeniedReason=${editBlockReason}">
                                 <div th:replace="~{fragments/ui/lifecycle-actions :: deprecateActions(deprecated=${bios.isDeprecated}, deprecateUrl=@{/management/bios/{boardId}/bios/{biosId}/deprecate(boardId=${board.id},biosId=${bios.id})}, undeprecateUrl=@{/management/bios/{boardId}/bios/{biosId}/undeprecate(boardId=${board.id},biosId=${bios.id})}, deprecateConfirm=true, label=|BIOS '${bios.name}'|, extra=null, blockUndeprecate=${bios.parentBlocksUndeprecate}, blockTip='메인보드가 사용 중단 또는 삭제 상태입니다. 메인보드의 사용 중단 권고를 먼저 해제하거나 메인보드를 복구해야 합니다.', undeprecateConfirm=true, resourceType='BIOS_BUNDLE', resourceId=${bios.id}, selectKey=null, includeDeleted=null, badgeOn='사용 중단', btnOn='사용 중단 권고', btnOff='사용 중단 권고 해제')}"></div>
                             </dd>
                         </div>
+                        <!--/* BIOS 자료와 승인. 승인하는 사람이 자료 두 가지와 대조 결과를 본 뒤 승인하도록 자료를 먼저 둔다. 휴지통 펌웨어는 자료를 다루지 않는다. */-->
+                        <th:block th:if="${biosMaterials[bios.id] != null}">
+                            <th:block th:replace="~{fragments/management/bios/firmware-materials :: fields(materials=${biosMaterials[bios.id]}, boardId=${board.id}, firmwareLabel=|BIOS ${bios.version}|)}"></th:block>
+                        </th:block>
+                        <th:block th:if="${biosApprovals[bios.id] != null}">
+                            <div th:replace="~{fragments/management/bios/firmware-approval :: field(approval=${biosApprovals[bios.id]}, boardId=${board.id}, biosId=${bios.id})}"></div>
+                        </th:block>
+                        <!--/* 이 펌웨어의 BIOS 자료 수집. 진행 중인 것이 먼저고 없으면 가장 최근 한 건이다. 휴지통 펌웨어는 수집하지 않는다. */-->
+                        <th:block th:if="${!bios.isDeleted and biosCollections[bios.id] != null}">
+                            <div th:replace="~{fragments/management/bios/firmware-collection :: field(status=${biosCollections[bios.id]})}"></div>
+                        </th:block>
                     </dl>
 
-                    <!-- 수정 / 삭제 / 복구 / Deprecate / 영구 삭제 -->
-                    <div class="n-form-actions">
-                        <th:block th:unless="${bios.isDeleted}">
+                    <!--/* BIOS 자료 수집, 자료 올리기, 수정, 삭제, 복구, 영구 삭제. 등급이 모자라면 숨기지 않고 비활성으로 둔다. 그 사유는 화면 위 안내 판과 버튼의 말풍선이 말한다.
+                           안내 띠가 말하지 않는 등급 사유(BIOS 자료 수집, 자료 올리기)는 버튼 곁에 둔다.
+                           수집이 진행 중인 펌웨어는 수집, 자료 올리기, 삭제를 사유와 함께 막는다. 사유는 서버의 가드와 같은 문장이다. */-->
+                    <div class="n-form-actions" th:with="collection=${biosCollections[bios.id]}">
+                        <th:block th:if="${!bios.isDeleted and collection != null}">
+                            <span th:if="${collectBlockReason != null}" class="n-btn-tooltip-wrap" data-tooltip-align="right"
+                                  th:data-tooltip="${collectBlockReason}">
+                                <button type="button" class="n-btn n-btn-secondary" disabled>BIOS 자료 수집</button>
+                            </span>
+                            <button th:if="${collectBlockReason == null and collection.canStart()}" type="button" class="n-btn n-btn-outline"
+                                    data-server-picker-opener
+                                    th:data-fetch-url="@{/management/bios/{boardId}/bios/{biosId}/collection/servers(boardId=${board.id},biosId=${bios.id})}"
+                                    th:data-action-url="@{/management/bios/{boardId}/bios/{biosId}/collection(boardId=${board.id},biosId=${bios.id})}"
+                                    th:data-subject="|${bios.name} ${bios.version}|">BIOS 자료 수집</button>
+                            <span th:if="${collectBlockReason == null and !collection.canStart()}" class="n-btn-tooltip-wrap" data-tooltip-align="right"
+                                  th:data-tooltip="${collection.startBlockReason}">
+                                <button type="button" class="n-btn n-btn-secondary" disabled>BIOS 자료 수집</button>
+                            </span>
+                        </th:block>
+                        <th:block th:if="${biosMaterials[bios.id] != null}" th:with="materials=${biosMaterials[bios.id]}">
+                            <a th:if="${materials.canUpload()}"
+                               th:href="@{/management/bios/{boardId}/bios/{biosId}/materials/new(boardId=${board.id},biosId=${bios.id})}"
+                               class="n-btn n-btn-secondary">자료 올리기</a>
+                            <span th:unless="${materials.canUpload()}" class="n-btn-tooltip-wrap" data-tooltip-align="right"
+                                  th:data-tooltip="${materials.uploadBlockReason}">
+                                <button type="button" class="n-btn n-btn-secondary" disabled>자료 올리기</button>
+                            </span>
+                        </th:block>
+                        <th:block th:if="${editBlockReason != null}">
+                            <span class="n-btn-tooltip-wrap" data-tooltip-align="right" th:data-tooltip="${editBlockReason}" data-tooltip-touch="off">
+                                <button type="button" class="n-btn" th:classappend="${bios.isDeleted} ? 'n-btn-outline-info' : 'n-btn-secondary'"
+                                        disabled th:text="${bios.isDeleted} ? '복구' : '수정'">수정</button>
+                            </span>
+                            <span class="n-btn-tooltip-wrap" data-tooltip-align="right" th:data-tooltip="${editBlockReason}" data-tooltip-touch="off">
+                                <button type="button" class="n-btn" th:classappend="${bios.isDeleted} ? 'n-btn-danger' : 'n-btn-outline-danger'"
+                                        disabled th:text="${bios.isDeleted} ? '영구 삭제' : '삭제'">삭제</button>
+                            </span>
+                        </th:block>
+                        <th:block th:if="${editBlockReason == null and !bios.isDeleted}">
                             <a th:href="@{/management/bios/{boardId}/bios/{biosId}/edit(boardId=${board.id},biosId=${bios.id})}"
                                class="n-btn n-btn-secondary">수정</a>
-                            <form th:action="@{/management/bios/{boardId}/bios/{biosId}/delete(boardId=${board.id},biosId=${bios.id})}"
+                            <span th:if="${collection != null and collection.inUse()}" class="n-btn-tooltip-wrap" data-tooltip-align="right"
+                                  th:data-tooltip="${collection.inUseReason}">
+                                <button type="button" class="n-btn n-btn-outline-danger" disabled>삭제</button>
+                            </span>
+                            <form th:unless="${collection != null and collection.inUse()}"
+                                  th:action="@{/management/bios/{boardId}/bios/{biosId}/delete(boardId=${board.id},biosId=${bios.id})}"
                                   method="post"
                                   class="mk3-2-delete-form"
                                   data-confirm-soft-delete=""
@@ -244,7 +320,7 @@
                                 <button type="submit" class="n-btn n-btn-outline-danger">삭제</button>
                             </form>
                         </th:block>
-                        <th:block th:if="${bios.isDeleted}">
+                        <th:block th:if="${editBlockReason == null and bios.isDeleted}">
                             <!-- R2-2 — 부모 메인보드가 삭제면 restore 차단 -->
                             <span th:if="${bios.parentBlocksRestore}" class="n-btn-tooltip-wrap"
                                   data-tooltip="메인보드가 삭제 상태입니다. 메인보드부터 복구해야 합니다.">
@@ -265,7 +341,13 @@
                                   th:data-resource-id="${bios.id}"
                                   th:data-resource-label="|BIOS '${bios.name}'|"
                                   data-resource-extra="디스크의 펌웨어 파일도 함께 제거됩니다.">
-                                <button type="submit" class="n-btn n-btn-danger">영구 삭제</button>
+                                <!--/* BIOS 세팅 템플릿이 기준이나 호환으로 쓰는 펌웨어는 영구 삭제를 먼저 막는다. 사유는 서버 가드와 같은 문장이다(BiosPurgeGuard). */-->
+                                <span class="n-btn-tooltip-wrap"
+                                      data-tooltip-align="right"
+                                      th:attr="data-tooltip=${bios.purgeBlocked()} ? ${bios.purgeBlockReason} : null">
+                                <button type="submit" class="n-btn n-btn-danger"
+                                        th:disabled="${bios.purgeBlocked()}">영구 삭제</button>
+                                </span>
                             </form>
                         </th:block>
                     </div>
@@ -288,6 +370,41 @@
 <!-- S5-2 — 4 종 자원 상태 변경 modal 묶음 + 공통 script 통합. -->
 <!-- S5-6-1 — confirm-purge 만 lazy-load. -->
 <div th:replace="~{fragments/management/confirm-modals :: lazyShell}"></div>
+
+<!--/* BIOS 자료 [삭제] 확인 창. 조각이 prefix 로 매개변수화돼 있어 새 조각 없이 재사용한다(세팅 그룹 삭제 선례). */-->
+<div th:replace="~{fragments/management/confirm-soft-delete :: confirmSoftDeleteModal('confirmMaterialDelete')}"></div>
+<!--/* 펌웨어 칸에서 여는 서버 고르기 창. 조회 창이다(검색칸, 조회 조건 창, 조회 표). 조각은 창을 열 때 받아 넣는다
+       (펌웨어마다 서버 판정을 미리 하지 않는다). 검색칸과 조건 창과 표는 폼 밖에 둔다. 폼에는 고른 서버와 버튼만 있어
+       검색칸의 Enter 와 조건 값이 제출에 섞이지 않는다. 바깥의 어두운 자리를 눌러도 닫히지 않는다. */-->
+<div id="firmwareCollectionPicker" class="cm-overlay" hidden data-server-picker>
+    <div class="cm-backdrop"></div>
+    <div class="n-card cm-card cm-card-wide cm-card-picker" role="dialog" aria-modal="true" aria-labelledby="firmwareCollectionTitle">
+        <div class="n-card-body">
+            <h2 id="firmwareCollectionTitle" class="cm-title">BIOS 자료 수집</h2>
+            <p class="cm-message"><strong data-server-picker-subject>MS73-HB1 BIOS F47</strong></p>
+            <p class="cm-message">고른 서버에 이 펌웨어를 굽습니다. 서버 전원이 꺼졌다 켜지고, 끝날 때까지 그 서버의 할당, 개시, 전원, 회수가 잠깁니다.</p>
+            <div class="n-picker-body n-picker-body-lookup" data-server-picker-body
+                 data-load-failed="서버 목록을 불러오지 못했습니다. 다시 시도해야 합니다."
+                 data-search-failed="검색하지 못했습니다. 다시 시도해야 합니다."></div>
+            <form th:action="@{/management/bios}" method="post" data-server-picker-form>
+                <input type="hidden" name="guestServerId" data-server-picker-choice>
+                <div class="n-picker-footer">
+                    <span class="n-picker-count" data-server-picker-status
+                          data-prompt="수집할 서버를 골라야 합니다." data-chosen="고른 서버: "></span>
+                    <span>
+                        <button type="button" class="n-btn n-btn-secondary" data-server-picker-close>취소</button>
+                        <button type="submit" class="n-btn n-btn-primary" data-server-picker-submit disabled>수집 시작</button>
+                    </span>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<script th:src="@{/global/picker-search.js}"></script>
+<script th:src="@{/global/picker-multi.js}"></script>
+<script th:src="@{/management/bios/bios-collection-server-picker.js}"></script>
+<script th:src="@{/management/bios/bios-material-delete.js}"></script>
+<script th:src="@{/management/bios/bios-approval-confirm.js}"></script>
 
 <!-- S5-4 — '삭제된 항목 포함' 토글 시 selectBoardId / selectId 등 querystring 보존. -->
 <script th:src="@{/global/list-query.js}"></script>

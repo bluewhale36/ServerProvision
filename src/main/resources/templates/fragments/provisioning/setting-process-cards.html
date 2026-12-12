@@ -62,16 +62,18 @@
                     <table class="n-detail-table">
                         <tbody>
 <!--
-                        selector 계약 : AUTO/LATEST 는 실행 시점 해석 의도이므로 배지로,
-                        SPECIFIED 는 대상 id(#) 로 표시한다 (명칭 해석은 U2-2 의 책임).
+                        selector 계약 : AUTO(U10 전 데이터)/LATEST 는 실행 시점 해석 의도이므로 배지로,
+                        SPECIFIED 는 대상 이름(없으면 #id)으로 표시한다. 보드는 여럿일 수 있다(U10).
                         -->
                         <tr>
                             <th>메인보드 모델</th>
                             <td th:switch="${process.boardModel.mode.name()}">
                                 <span th:case="'AUTO'" class="n-badge n-badge-blue"
                                       th:text="${process.boardModel.mode.displayName}">자동 감지</span>
-                                <code th:case="'SPECIFIED'" class="n-mono"
-                                      th:text="${setting.references.boards.get(process.boardModel.boardModelId)} ?: ('#' + ${process.boardModel.boardModelId})">MS73-HB1</code>
+                                <th:block th:case="'SPECIFIED'">
+                                    <th:block th:each="boardId, stat : ${process.boardModel.boardModelIds}"><code class="n-mono"
+                                          th:text="${setting.references.boards.get(boardId)} ?: ('#' + ${boardId})">MS73-HB1</code><span th:unless="${stat.last}">, </span></th:block>
+                                </th:block>
                             </td>
                         </tr>
                         <tr>
@@ -105,8 +107,10 @@
                             <td th:switch="${process.boardModel != null} ? ${process.boardModel.mode.name()} : 'LEGACY'">
                                 <span th:case="'AUTO'" class="n-badge n-badge-blue"
                                       th:text="${process.boardModel.mode.displayName}">자동 감지</span>
-                                <code th:case="'SPECIFIED'" class="n-mono"
-                                      th:text="${setting.references.boards.get(process.boardModel.boardModelId)} ?: ('#' + ${process.boardModel.boardModelId})">MS73-HB1</code>
+                                <th:block th:case="'SPECIFIED'">
+                                    <th:block th:each="boardId, stat : ${process.boardModel.boardModelIds}"><code class="n-mono"
+                                          th:text="${setting.references.boards.get(boardId)} ?: ('#' + ${boardId})">MS73-HB1</code><span th:unless="${stat.last}">, </span></th:block>
+                                </th:block>
                                 <span th:case="'LEGACY'" class="n-muted">미지정 (구 형식 저장본)</span>
                             </td>
                         </tr>
@@ -370,15 +374,16 @@
 
                 <!-- ==================== OS_SETTING ==================== -->
                 <th:block th:case="'OS_SETTING'">
-                    <th:block th:switch="${process.osFamily().name()}">
-                        <th:block th:case="'RHEL_BASED'">
+                    <!-- OS 설정을 쓰는 계열(RHEL · Ubuntu E4-1-c-6)이 같은 표를 쓰고 SELinux 행은 그 모드를 정하는 계열만 보인다(판정은 OSFamily). -->
+                    <th:block th:with="family=${process.osFamily()}">
+                        <th:block th:if="${family.osSettingSupported}">
                             <table class="n-detail-table">
                                 <tbody>
                                 <tr>
                                     <th>대상 OS</th>
                                     <td><code class="n-mono" th:text="${setting.references.osNames.get(process.osMetadataId)} ?: ('#' + ${process.osMetadataId})">Rocky Linux 9.4</code></td>
                                 </tr>
-                                <tr>
+                                <tr th:if="${family.selinuxManaged}">
                                     <th>SELinux 모드</th>
                                     <td><code class="n-mono" th:text="${process.selinuxMode}">enforcing</code></td>
                                 </tr>
@@ -404,11 +409,23 @@
                                               th:text="${#strings.listJoin(process.additionalPackages, ', ')}">vim, curl</span>
                                     </td>
                                 </tr>
+                                <!-- E4-1-b-7 — 설치 중 차례로 실행할 사용자 스크립트. 행마다 펼쳐 줄 번호와 함께 원문을 본다.
+                                     칸이 원문 폭만큼 늘어 판 밖으로 나가지 않게 n-cell-code 가 칸을 남는 폭에 묶고, 원문은 칸 안에서 가로로 민다(CP5 F-3). -->
+                                <tr>
+                                    <th>추가 스크립트</th>
+                                    <td class="n-cell-code">
+                                        <span th:if="${#lists.isEmpty(process.scripts)}" class="n-muted">-</span>
+                                        <details th:each="script, it : ${process.scripts}">
+                                            <summary th:text="|${it.count}. ${script.fileName}|">1. init-ntp.sh</summary>
+                                            <pre class="n-code-block n-code-lines"><span th:each="line : ${script.contentLines()}" th:text="${line}">#!/bin/bash</span></pre>
+                                        </details>
+                                    </td>
+                                </tr>
                                 </tbody>
                             </table>
                         </th:block>
-                        <th:block th:case="*">
-                            <p class="n-detail-empty">이 OS 계열의 후처리 설정 표시는 아직 지원되지 않습니다.</p>
+                        <th:block th:unless="${family.osSettingSupported}">
+                            <p class="n-detail-empty">이 OS 계열의 OS 설정 표시는 아직 지원되지 않습니다.</p>
                         </th:block>
                     </th:block>
                 </th:block>

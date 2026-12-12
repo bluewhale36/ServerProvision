@@ -101,6 +101,45 @@ class RedfishClientTest {
     }
 
     @Test
+    @DisplayName("요청의 운명: 4xx 로 답한 요청은 적용되지 않은 것이 확실하다. 400, 401, 404, 412 모두 같다")
+    void fate_clientErrorIsNotApplied() {
+        server.expect(requestTo("https://10.0.0.9/400")).andRespond(withStatus(HttpStatus.BAD_REQUEST));
+        server.expect(requestTo("https://10.0.0.9/401")).andRespond(withStatus(HttpStatus.UNAUTHORIZED));
+        server.expect(requestTo("https://10.0.0.9/404")).andRespond(withStatus(HttpStatus.NOT_FOUND));
+        server.expect(requestTo("https://10.0.0.9/412")).andRespond(withStatus(HttpStatus.PRECONDITION_FAILED));
+
+        for (String path : new String[]{"/400", "/401", "/404", "/412"}) {
+            assertThatThrownBy(() -> client.postForTask("10.0.0.9", CREDS, path, Map.of()))
+                    .as(path)
+                    .isInstanceOfSatisfying(RedfishRequestException.class, e -> {
+                        assertThat(e.getFate()).isEqualTo(RedfishRequestFate.NOT_APPLIED);
+                        assertThat(e.notApplied()).isTrue();
+                    });
+        }
+        server.verify();
+    }
+
+    @Test
+    @DisplayName("요청의 운명: 5xx, 연결 실패, 해석하지 못한 2xx 본문은 적용됐는지 알 수 없다. BMC 가 요청을 받아 처리했을 수 있다")
+    void fate_everythingElseIsUnknown() {
+        server.expect(requestTo("https://10.0.0.9/500")).andRespond(withStatus(HttpStatus.INTERNAL_SERVER_ERROR));
+        server.expect(requestTo("https://10.0.0.9/503")).andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+        server.expect(requestTo("https://10.0.0.9/io")).andRespond(withException(new IOException("read timed out")));
+        server.expect(requestTo("https://10.0.0.9/garbled")).andRespond(withStatus(HttpStatus.ACCEPTED)
+                .body("<html>not json").contentType(MediaType.APPLICATION_JSON));
+
+        for (String path : new String[]{"/500", "/503", "/io", "/garbled"}) {
+            assertThatThrownBy(() -> client.postForTask("10.0.0.9", CREDS, path, Map.of()))
+                    .as(path)
+                    .isInstanceOfSatisfying(RedfishRequestException.class, e -> {
+                        assertThat(e.getFate()).isEqualTo(RedfishRequestFate.UNKNOWN);
+                        assertThat(e.notApplied()).isFalse();
+                    });
+        }
+        server.verify();
+    }
+
+    @Test
     @DisplayName("getForResource — 본문과 ETag 헤더를 한 벌로 돌려준다 (PATCH 의 If-Match 재료)")
     void getForResource_capturesEtag() {
         org.springframework.http.HttpHeaders withEtag = new org.springframework.http.HttpHeaders();

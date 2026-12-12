@@ -10,6 +10,7 @@ import com.example.serverprovision.provisioning.setting.dto.request.ProcessReque
 import com.example.serverprovision.provisioning.setting.dto.request.RHELInstallationRequest;
 import com.example.serverprovision.provisioning.setting.dto.request.RHELOSSettingRequest;
 import com.example.serverprovision.provisioning.setting.dto.request.TimezoneRequest;
+import com.example.serverprovision.provisioning.setting.dto.request.UbuntuInstallationRequest;
 import com.example.serverprovision.provisioning.setting.enums.BoardModelSelectionMode;
 import com.example.serverprovision.provisioning.setting.enums.FileSystem;
 import com.example.serverprovision.provisioning.setting.enums.FirmwareSelectionMode;
@@ -41,7 +42,7 @@ class ProcessPayloadConverterTest {
     @DisplayName("왕복 — BASIC_UPDATE selector 구조(판별자·mode·id) 보존")
     void roundTrip_basicUpdateSelectors() {
         ProcessPayload payload = new ProcessPayload(new BasicUpdateRequest(
-                new BoardModelSelectionRequest(BoardModelSelectionMode.SPECIFIED, 6L),
+                BoardModelSelectionRequest.specified(6L),
                 new FirmwareSelectionRequest(FirmwareSelectionMode.LATEST, null),
                 new FirmwareSelectionRequest(FirmwareSelectionMode.SPECIFIED, 3L)));
 
@@ -50,7 +51,7 @@ class ProcessPayloadConverterTest {
 
         ProcessPayload restored = converter.convertToEntityAttribute(json);
         BasicUpdateRequest request = (BasicUpdateRequest) restored.request();
-        assertThat(request.getBoardModel().boardModelId()).isEqualTo(6L);
+        assertThat(request.getBoardModel().boardModelIds()).containsExactly(6L);
         assertThat(request.getBios().isLatest()).isTrue();
         assertThat(request.getBmc().firmwareId()).isEqualTo(3L);
     }
@@ -63,7 +64,7 @@ class ProcessPayloadConverterTest {
                 List.of(new PartitionRequest("/", FileSystem.XFS, 0L, SizeUnit.GB, true)),
                 null, List.of(), 1L, List.of(2L), true, null));
         ProcessPayload setting = new ProcessPayload(new RHELOSSettingRequest(
-                1L, "enforcing", List.of(), List.of("vim")));
+                1L, "enforcing", List.of(), List.of("vim"), List.of()));
         ProcessPayload stub = new ProcessPayload(new BasicSettingRequest(List.of()));
 
         RHELInstallationRequest restoredInstall =
@@ -137,5 +138,22 @@ class ProcessPayloadConverterTest {
         assertThat(install.getPartitions()).hasSize(1);
         assertThat(install.getPartitions().get(0).isGrow()).isTrue();
         assertThat(converter.convertToDatabaseColumn(restored)).doesNotContain("diskName");
+    }
+
+    @Test
+    @DisplayName("구 Ubuntu 저장본의 packages 는 미지 속성으로 무시되고, 없던 OpenSSH 두 항목은 켬으로 읽힌다 (E4-1-c-2 — 필드 제거)")
+    void restore_ignoresLegacyUbuntuPackages() {
+        String legacy = "{\"type\":\"OS_INSTALLATION\",\"osFamily\":\"DEBIAN_BASED\",\"osMetadataId\":2,\"isoId\":200,"
+                + "\"timezone\":{\"timezone\":\"Asia/Seoul\",\"isUTC\":true},"
+                + "\"partitions\":[{\"mountPoint\":\"/\",\"fileSystem\":\"EXT4\",\"size\":0,\"sizeUnit\":\"GB\",\"isGrow\":true}],"
+                + "\"users\":[],\"hostname\":\"node-01\",\"packages\":[\"vim\",\"curl\"]}";
+        ProcessPayload restored = converter.convertToEntityAttribute(legacy);
+        UbuntuInstallationRequest install = (UbuntuInstallationRequest) restored.request();
+        assertThat(install.getHostname()).isEqualTo("node-01");
+        assertThat(install.isInstallSshServer()).isTrue();
+        assertThat(install.isAllowSshPassword()).isTrue();
+        String json = converter.convertToDatabaseColumn(restored);
+        assertThat(json).doesNotContain("packages").contains("\"installSshServer\":true").contains("\"allowSshPassword\":true");
+        assertThat(json).doesNotContain("sshPasswordLoginOpen");
     }
 }

@@ -1,5 +1,12 @@
 package com.example.serverprovision.execution.service;
 
+import com.example.serverprovision.execution.collection.service.BiosCollectionGuard;
+import com.example.serverprovision.execution.engine.osinstall.OsFamilyInstaller;
+import com.example.serverprovision.execution.engine.osinstall.OsFamilyNameProvider;
+import com.example.serverprovision.execution.engine.osinstall.OsInstallLedger;
+import com.example.serverprovision.execution.engine.osinstall.OsInstallTimeoutPolicy;
+import com.example.serverprovision.execution.engine.osinstall.OsInstallingExecutor;
+import com.example.serverprovision.execution.engine.phase.PhaseReadiness;
 import com.example.serverprovision.execution.dto.request.ServerListQuery;
 import com.example.serverprovision.execution.repository.GuestServerSpecifications;
 import com.example.serverprovision.execution.vo.ServerScope;
@@ -17,6 +24,8 @@ import com.example.serverprovision.execution.engine.raid.RaidPlanRejection;
 import java.util.Optional;
 
 import com.example.serverprovision.execution.dto.response.GuestServerDetailResponse;
+import com.example.serverprovision.execution.dto.response.OsSettingOutcomeResponse;
+import com.example.serverprovision.execution.engine.osinstall.ossetting.OsSettingLedger;
 import com.example.serverprovision.execution.dto.response.GuestServerListResponse;
 import com.example.serverprovision.execution.dto.response.GuestServerSummaryResponse;
 import com.example.serverprovision.execution.engine.firmware.FlashTimeoutPolicy;
@@ -25,6 +34,7 @@ import com.example.serverprovision.execution.engine.firmware.FirmwareAxis;
 import com.example.serverprovision.execution.engine.firmware.FlashLedger;
 import com.example.serverprovision.execution.engine.firmware.AxisResolution;
 import com.example.serverprovision.execution.engine.phase.HoldTtlPolicy;
+import com.example.serverprovision.execution.engine.firmware.FirmwareResolution;
 import com.example.serverprovision.execution.engine.firmware.FirmwareResolutionProvider;
 import com.example.serverprovision.execution.entity.GuestServer;
 import com.example.serverprovision.execution.entity.GuestServerDetail;
@@ -40,7 +50,6 @@ import com.example.serverprovision.execution.exception.GuestServerNotFoundExcept
 import com.example.serverprovision.execution.repository.GuestServerDetailRepository;
 import com.example.serverprovision.execution.repository.GuestServerRepository;
 import com.example.serverprovision.execution.repository.HostNicBindingRepository;
-import com.example.serverprovision.execution.vo.StartNetworkBlock;
 import com.example.serverprovision.execution.repository.ProvisioningProgressRepository;
 import com.example.serverprovision.execution.repository.ProvisioningHistoryRepository;
 import com.example.serverprovision.execution.vo.HardwareSpec;
@@ -51,10 +60,6 @@ import com.example.serverprovision.execution.engine.firmware.step.FlashContext;
 import com.example.serverprovision.execution.engine.setting.SettingAxis;
 import com.example.serverprovision.execution.engine.setting.SettingLedger;
 import com.example.serverprovision.execution.engine.setting.BmcSettingItem;
-import com.example.serverprovision.execution.engine.windows.WindowsInstallLedger;
-import com.example.serverprovision.execution.engine.windows.WindowsInstallReadinessResolver;
-import com.example.serverprovision.execution.engine.windows.WindowsInstallTimeoutPolicy;
-import com.example.serverprovision.execution.wininstall.catalog.WindowsImage;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -64,7 +69,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.Optional;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -91,7 +95,6 @@ public class GuestServerQueryService {
     private final com.example.serverprovision.execution.repository.RaidVolumeRepository raidVolumeRepository;
     private final GuestServerDetailRepository detailRepository;
     private final HostNicBindingRepository nicRepository;
-    private final StartNetworkPolicy startNetworkPolicy;
     private final ProvisioningProgressRepository progressRepository;
     private final ProvisioningHistoryRepository provisioningHistoryRepository;
     private final FirmwareResolutionProvider firmwareResolutionProvider;   // E2-1-b — 조회 시 해석 1회
@@ -101,16 +104,25 @@ public class GuestServerQueryService {
     private final SettingLedger settingLedger;             // E2-4 — 설정 원장 meta 판독(작성과 같은 SSOT)
     private final WorkerObservations workerObservations;
     private final ObjectMapper objectMapper;
-    private final WindowsInstallReadinessResolver windowsInstallReadinessResolver;   // E4-1-a-3 — 카드 준비도(실행기와 같은 조립)
-    private final WindowsInstallLedger windowsInstallLedger;                         // E4-1-a-3 — 서빙 · 재진입 · 실패 사유 판독
-    private final WindowsInstallTimeoutPolicy windowsInstallTimeoutPolicy;           // E4-1-a-3 — 잔여 분 · 상한(화면 = 실행기 값)
+    private final OsInstallingExecutor osInstallingExecutor;                         // E4-1-b-4-2 — 카드 계열 · 준비도(게이트와 같은 판정)
+    private final OsFamilyNameProvider osFamilyNames;                                // E4-1-b-4-2 — 정의서 OS 계열 화면 이름
+    private final OsInstallCardAssemblers osInstallCardAssemblers;                   // E4-1-b-4-2 — 카드의 계열 내용(계열마다 조립기 하나)
+    private final OsSettingLedger osSettingLedger;                                   // E4-1-b-7 — OS 설정 패널(첫 부팅 판정)
     private final Clock clock;   // HF13 — 이 클래스의 모든 "지금" 은 이 시계 하나(그룹 눈금 · 잔여 분 · 접촉 판정)
     private final com.example.serverprovision.execution.engine.firmware.FlashProgressBoard flashProgressBoard;   // 굽기 진행률(2026-09-17)
+    private final com.example.serverprovision.execution.engine.WorkerStallBoard workerStallBoard;
+    private final BiosCollectionGuard biosCollectionGuard;
 
     private static final DateTimeFormatter OBSERVATION_TIME = DateTimeFormatter.ofPattern("HH:mm:ss");
 
     /** "접촉 중" 판정 임계 — 게스트 폴링 주기(30초) 3회 이내(E1-2, DEC-32 표시 규칙). */
     private static final long CONTACT_ACTIVE_SECONDS = 90;
+
+    /** 결손 대기 중인 서버의 굽기 구간 문구. 경고판의 첫 문장과 같은 말이다. 사유와 남은 시간은 경고판과 갱신 계획이 보인다. */
+    private static final String RESOURCE_WAITING = "자원이 갖춰지기를 기다리는 중입니다.";
+
+    /** 구울 것을 다 마쳤거나 남은 것이 모두 건너뛸 것일 때의 굽기 구간 문구. 다음 일이 전원 투입이다. */
+    private static final String POWER_ON_SOON = "전원을 곧 켭니다";
 
     @Transactional(readOnly = true)
     public List<GuestServerSummaryResponse> findAll() {
@@ -414,13 +426,8 @@ public class GuestServerQueryService {
                 progress.isStartableWith(server.getDecommissionedAt()),
                 progress.isManualFailable(server.getDecommissionedAt()),
                 retryPolicy.isRetryable(progress, steps),
-                retryPolicy.isBlocked(progress, steps),
-                progress.isDisruptionBlocked(),
-                // U7 — 개시 409 가드와 같은 판정. 미개시일 때만 의미가 있어 그때만 계산한다.
-                progress.isStartableWith(server.getDecommissionedAt())
-                        ? startNetworkPolicy.blocksOf(detail == null ? null : detail.getBmcIp(), nics).stream()
-                                .map(StartNetworkBlock::message).toList()
-                        : List.of());
+                retryPolicy.blockOf(progress, steps).orElse(null),
+                progress.isDisruptionBlocked());
 
         List<GuestServerDetailResponse.Step> stepResponses = steps.stream()
                 .map(s -> new GuestServerDetailResponse.Step(
@@ -432,6 +439,9 @@ public class GuestServerQueryService {
                         ScreenNote.of(s.displayNote())))           // E2-4 R5 — detail 우선 · origin 폴백 · S22-3 화면용 다듬기
                 .toList();
 
+        // 굽기 계획은 한 번만 푼다. 갱신 계획과 굽기 구간 문구가 같은 판정을 본다.
+        Optional<FirmwareResolution> firmware = firmwareResolutionProvider.resolveFor(server.getId());
+
         return new GuestServerDetailResponse(
                 server.getId(),
                 server.getName(),
@@ -439,7 +449,7 @@ public class GuestServerQueryService {
                 server.getSerialNumber(),
                 server.getSystemUUID(),
                 server.systemUUIDSuffix(),
-                server.powerControlBlockReason(progress),
+                powerBlockReasonOf(server, progress),
                 server.getMemo(),
                 deriveStatus(server, progress),                    // 도출
                 server.getDecommissionedAt(),
@@ -449,14 +459,30 @@ public class GuestServerQueryService {
                 inventory,
                 nicResponses,
                 progressResponse,
-                firmwarePlanOf(server, progress),
-                firmwareFlashOf(server, detail, progress, steps),
+                firmwarePlanOf(firmware, progress),
+                firmwareFlashOf(server, detail, progress, steps, firmware.orElse(null)),
                 firmwareSettingOf(server, detail, progress, steps),
-                windowsInstallOf(server, progress, steps),
+                osInstallOf(server, progress, steps),
                 raidPlan,
                 raidVolumes,
-                stepResponses
+                stepResponses,
+                stallOf(server, progress)
         );
+    }
+
+    /**
+     * 워커가 이 서버를 연달아 처리하지 못하고 있으면 그 사실을 싣는다. 알릴 만큼 이어졌고 운영 상태가 프로비저닝 중일 때만이다.
+     * 마지막 전이 앞에 쌓인 실패는 싣지 않는다. 재시도로 다시 시작한 서버에 그 전의 실패가 남아 있을 수 있다.
+     */
+    private GuestServerDetailResponse.Stall stallOf(GuestServer server, ProvisioningProgress progress) {
+        if (deriveStatus(server, progress) != GuestServerStatus.PROVISIONING) {
+            return null;
+        }
+        return workerStallBoard.of(server.getId())
+                .filter(com.example.serverprovision.execution.engine.WorkerStallBoard.Stall::persistent)
+                .filter(stall -> stall.sinceLastTransitionOf(progress))
+                .map(stall -> new GuestServerDetailResponse.Stall(stall.since()))
+                .orElse(null);
     }
 
     /**
@@ -629,7 +655,7 @@ public class GuestServerQueryService {
      */
     private GuestServerDetailResponse.FirmwareFlash firmwareFlashOf(
             GuestServer server, GuestServerDetail detail, ProvisioningProgress progress,
-            List<ProvisioningHistory> steps) {
+            List<ProvisioningHistory> steps, FirmwareResolution resolution) {
         if (progress == null) {
             return null;
         }
@@ -641,16 +667,53 @@ public class GuestServerQueryService {
             // 게스트가 카드 · 하트비트 · 사유 없이 통째로 어두워진다. 설정 phase 의 침묵 배너와 동형.
             return flashWaitingCard(server, detail, progress);
         }
+        // 화면이 엔진과 같은 사실로 판정하게, 굽기 행이 쓰는 것과 같은 묶음을 만든다(BMC 는 부르지 않는다).
+        FlashContext context = new FlashContext(server, progress, detail, steps, resolution, null, LocalDateTime.now(clock));
         List<GuestServerDetailResponse.AxisFlash> axes = Arrays.stream(FirmwareAxis.values())
-                .map(axis -> axisFlashOf(axis, flashRows, server.getId()))
+                .map(axis -> axisFlashOf(axis, flashRows, context))
                 .toList();
-        boolean running = !progress.isFailed() && !progress.isCompleted();
-        // 전원을 켠 뒤의 실패(복귀 시한 만료)만 켜져 있다 — 그 밖의 실패는 굽다 멈춘 것이라 꺼진 채다(D-10).
-        boolean poweredOff = progress.isFailed() && flashRows.stream()
-                .noneMatch(row -> FlashLedger.RETURN_TIMEOUT.equals(row.flashFailureReason()));
-        StageView stage = flashStageOf(server, progress, steps, flashRows);
+        // 카드는 프로비저닝 전체가 아니라 이 단계의 상태를 묻는다. 뒤 단계의 진행과 실패를 이 단계의 것으로 읽으면
+        // 굽기를 마친 서버에 꺼짐 안내가 뜨고, 개요의 국면 한 줄이 뒤 단계의 문구 대신 이 카드의 문구를 쓴다.
+        boolean running = progress.isFirmwarePhaseInProgress();
+        // 꺼져 있다고 안내하는 것은 전원 기록이 그렇게 말할 때뿐이다. 실패의 사유로 미루어 짐작하면 켜져 있는 서버에도 안내가 뜬다.
+        // 복귀 시한 만료는 뺀다. 전원을 켜려 한 뒤의 실패라 기록만으로 전원 상태를 말할 수 없다.
+        boolean poweredOff = progress.isFirmwarePhaseFailure()
+                && !failedBy(progress, flashRows, FlashLedger.RETURN_TIMEOUT)
+                && powerLeftOff(server, flashRows);
+        StageView stage = flashStageOf(context, flashRows);
         return new GuestServerDetailResponse.FirmwareFlash(running, axes,
                 stage.text(), stage.remainingMinutes(), observationTextOf(server.getId()), poweredOff);
+    }
+
+    /** 이번 실패의 사유가 이것인가. 실패 시각에 닫힌 기록만 본다. 재시도한 서버의 앞 시도 기록과 가른다. */
+    private static boolean failedBy(ProvisioningProgress progress, List<ProvisioningHistory> rows, String reason) {
+        return rows.stream().anyMatch(row -> reason.equals(row.flashFailureReason())
+                && progress.getFailedAt().equals(row.getFinishedAt()));
+    }
+
+    /**
+     * 전원을 끈 채로 남았는가. 굽기 단계의 전원 기록 가운데 마지막이 전원 차단이고, 그 뒤로 서버가 부팅해 온 적이 없을 때다.
+     * 복귀의 증거는 부팅 요청의 도착이다. 진단 환경의 주기 접촉은 전원을 끄기 직전에도 오므로 증거가 못 된다.
+     * 부팅 도착은 기록을 넣은 시각과 견준다. 기록의 시작 시각은 워커 주기가 시작한 때라 실제로 끈 때보다 이르다.
+     */
+    private static boolean powerLeftOff(GuestServer server, List<ProvisioningHistory> flashRows) {
+        return lastPowerRecord(flashRows)
+                .filter(row -> FlashLedger.POWER_OFF.equals(row.flashFailureReason()))
+                .filter(off -> server.getLastBootAt() == null || !server.getLastBootAt().isAfter(writtenAt(off)))
+                .isPresent();
+    }
+
+    /** 굽기 단계의 마지막 전원 기록. 전원 차단이나 전원 투입이다. 재시도한 서버는 이번 시도의 것이 마지막이다. */
+    private static Optional<ProvisioningHistory> lastPowerRecord(List<ProvisioningHistory> flashRows) {
+        return flashRows.stream()
+                .filter(row -> FlashLedger.POWER_OFF.equals(row.flashFailureReason())
+                        || FlashLedger.POWER_ON.equals(row.flashFailureReason()))
+                .reduce((earlier, later) -> later);
+    }
+
+    /** 기록을 넣은 시각. 비어 있으면 시작 시각으로 본다. */
+    private static LocalDateTime writtenAt(ProvisioningHistory row) {
+        return row.getCreatedAt() != null ? row.getCreatedAt() : row.getStartedAt();
     }
 
     /** 구간 표시 한 벌 — 문구와 잔여 분(시한 있는 구간만). */
@@ -660,17 +723,24 @@ public class GuestServerQueryService {
     /** 착수 전 침묵(CP5 F-2) — 축 전부 대기 + 침묵 사유를 구간 문구 자리에 싣는다. */
     private GuestServerDetailResponse.FirmwareFlash flashWaitingCard(
             GuestServer server, GuestServerDetail detail, ProvisioningProgress progress) {
-        FirmwareAxis cursorAxis = FirmwareAxis.of(progress.getCurrentStep());
-        if (cursorAxis == null || !progress.isStarted() || progress.isFailed() || progress.isCompleted()) {
-            return null;   // 펌웨어 phase 밖 — 종전대로 카드 없음.
+        if (!progress.isFirmwarePhaseInProgress()) {
+            return null;   // 이 단계가 진행 중이 아니면 종전대로 카드가 없다.
         }
         List<GuestServerDetailResponse.AxisFlash> axes = Arrays.stream(FirmwareAxis.values())
                 .map(a -> new GuestServerDetailResponse.AxisFlash(a.label(), AxisFlashState.PENDING, null, null))
                 .toList();
-        String waiting = identityWaitingReason(detail, progress.getLastTransitionAt(),
-                flashTimeoutPolicy.limitFor(cursorAxis));
-        return new GuestServerDetailResponse.FirmwareFlash(true, axes, waiting, null,
+        return new GuestServerDetailResponse.FirmwareFlash(true, axes, beforeStartText(detail, progress), null,
                 observationTextOf(server.getId()), false);
+    }
+
+    /**
+     * 착수 전의 구간 문구. 자원 대기 중이면 대기를 말하고, 아니면 워커가 전원을 끄기 전에 하는 신원 확인을 말한다.
+     * 자원 대기 중에는 워커가 BMC 를 부르지 않고 굽기 시한도 흐르지 않는다. 신원 확인 문구를 내면 곧 실패한다고 잘못 알린다.
+     */
+    private String beforeStartText(GuestServerDetail detail, ProvisioningProgress progress) {
+        FirmwareAxis cursorAxis = FirmwareAxis.of(progress.getCurrentStep());
+        return progress.isHolding() ? RESOURCE_WAITING
+                : identityWaitingReason(detail, progress.getLastTransitionAt(), flashTimeoutPolicy.limitFor(cursorAxis));
     }
 
     /**
@@ -687,37 +757,47 @@ public class GuestServerQueryService {
     }
 
     /**
-     * 집행 구간 파생(E2-4 §3 진리표) — 판정 재료는 전부 원장 · progress 이고, 복귀 대기의 기점 · 시한은
-     * 엔진({@code FlashContext.returnWaitSince} · {@code PowerOnStep})과 같은 식이다(D-3 — 표시와 판정이 같은 시계).
+     * 굽기 구간의 문구. 판정 재료는 원장, 진행 상태, 굽기 계획이고 엔진과 같은 묶음({@code FlashContext})으로 읽는다.
+     * 복귀 대기의 기점과 시한도 엔진({@code FlashContext.returnWaitSince}, {@code PowerOnStep})과 같은 식이다.
      */
-    private StageView flashStageOf(GuestServer server, ProvisioningProgress progress,
-                                   List<ProvisioningHistory> steps, List<ProvisioningHistory> flashRows) {
-        LocalDateTime now = LocalDateTime.now(clock);
-        if (progress.isFailed()) {
-            return new StageView(null, null);   // 6행 — 기존 실패 표시(배지 · 사유 행)가 맡는다.
+    private StageView flashStageOf(FlashContext context, List<ProvisioningHistory> flashRows) {
+        ProvisioningProgress progress = context.progress();
+        LocalDateTime now = context.now();
+        if (progress.isFirmwarePhaseFailure()) {
+            return new StageView(null, null);   // 6행. 이 단계의 실패는 기존 실패 표시(배지와 사유 행)가 맡는다.
         }
-        FirmwareAxis cursorAxis = FirmwareAxis.of(progress.getCurrentStep());
-        if (cursorAxis == null) {
+        if (!progress.isFirmwarePhaseInProgress()) {
+            // 5행. 이 단계를 지났다. 커서가 뒤 단계에 있거나(그 단계의 실패도 여기 든다), 이 단계가 마지막이라 커서가 굽기 step 에 머문 채 완료됐다.
             // S22-3 — 다음 단계가 무엇인지는 레일과 패널 머리가 말하므로 이 줄은 사실만 남긴다(SD-213 · 215 · 216).
-            return new StageView("반영 확인 완료", null);   // 5행
+            return new StageView("반영 확인 완료", null);
+        }
+        if (context.holding() || context.beforeStart()) {
+            // 착수 전이다. 재시도한 서버는 앞 시도의 기록이 남아 있지만 워커가 다음에 하는 일은 기록이 없는 서버와 같다.
+            return new StageView(beforeStartText(context.detail(), progress), null);
         }
         Optional<ProvisioningHistory> openRow = flashRows.stream()
                 .filter(r -> r.getStatus() == ProvisioningStatus.RUNNING && r.getFinishedAt() == null)
                 .reduce((a, b) -> b);
         if (openRow.isPresent()) {                 // 1행 — 기점은 엔진(PollFlashTaskStep)과 같은 행 startedAt
             FirmwareAxis axis = FirmwareAxis.of(openRow.get().getStepCode());
-            return new StageView(axis.label() + " 굽는 중", flashTimeoutPolicy.remainingMinutes(
+            // 작업 경로가 없으면 굽기 요청의 결과를 아직 모른다. BMC 가 굽는지 확인되기 전에는 굽는 중이라고 말하지 않는다.
+            String taskPath = openRow.get().flashTaskPath();
+            // 문구는 펌웨어 이름으로 시작한다. 개요의 국면 한 줄이 그렇지 않은 문구 앞에 '굽는 중' 을 붙이기 때문이다.
+            String text = axis.label() + (taskPath == null || taskPath.isBlank() ? " 굽기 시작을 확인하는 중" : " 굽는 중");
+            return new StageView(text, flashTimeoutPolicy.remainingMinutes(
                     openRow.get().getStartedAt(), flashTimeoutPolicy.limitFor(axis), now));
         }
-        FlashContext context = new FlashContext(server, progress, null, steps, null, null, now);
         if (context.nextUntouchedAxis().isPresent()) {
-            return new StageView("BMC 굽기를 곧 시작합니다", null);   // 1b행 — 축 사이 간극
+            // 1b행. 굽기 사이의 간극이다. 다음에 실제로 구울 펌웨어의 이름을 쓴다. 남은 것이 모두 건너뛸 것이면 다음 일은 전원 투입이다.
+            return new StageView(context.nextAxisToFlash().map(axis -> axis.label() + " 굽기를 곧 시작합니다")
+                    .orElse(POWER_ON_SOON), null);
         }
         if (!context.guestReturned()) {
-            boolean powerOnIssued = flashRows.stream()
-                    .anyMatch(r -> FlashLedger.POWER_ON.equals(r.flashFailureReason()));
+            // 마지막 전원 기록으로 본다. 재시도한 서버는 앞 시도의 전원 투입 기록이 남아 있다.
+            boolean powerOnIssued = lastPowerRecord(flashRows)
+                    .filter(row -> FlashLedger.POWER_ON.equals(row.flashFailureReason())).isPresent();
             if (!powerOnIssued) {
-                return new StageView("전원을 곧 켭니다", null);   // 2행
+                return new StageView(POWER_ON_SOON, null);   // 2행
             }
             return new StageView("전원을 켰습니다. 서버 복귀를 기다리는 중", flashTimeoutPolicy.remainingMinutes(
                     context.returnWaitSince(), flashTimeoutPolicy.returnLimit(), now));   // 3행
@@ -735,12 +815,12 @@ public class GuestServerQueryService {
     /**
      * 한 축의 진행 — 그 축의 마지막 원장 행이 곧 상태다(D-4, 저장된 진행 상태를 따로 두지 않는다).
      *
-     * <p>단 <b>phase 수준 사건</b>(복귀 시한 만료 · 신원 불일치 · BMC 도달 불가 · 전원 사건)의 행은 제외한다.
+     * <p>단 <b>phase 수준 사건</b>(복귀 시한 만료 · 신원 불일치 · BMC 도달 불가 · 전원 사건 · 자원 대기 시한 만료)의 행은 제외한다.
      * 그 기록은 "실패 지점 = 커서" 규약에 따라 커서 step 자리에 남을 뿐 그 축의 결과가 아니라서,
      * 함께 세면 이미 성공한 축이 실패로 뒤집혀 보인다(CP5 F-2).</p>
      */
     private GuestServerDetailResponse.AxisFlash axisFlashOf(FirmwareAxis axis, List<ProvisioningHistory> flashRows,
-                                                            UUID guestId) {
+                                                            FlashContext context) {
         ProvisioningHistory last = flashRows.stream()
                 .filter(row -> row.getStepCode() == axis.getStep())
                 .filter(row -> !FlashLedger.isPhaseLevel(row.flashFailureReason()))
@@ -749,13 +829,15 @@ public class GuestServerQueryService {
         if (last == null) {
             return new GuestServerDetailResponse.AxisFlash(axis.label(), AxisFlashState.PENDING, null, null);
         }
-        String version = last.flashTargetVersion();
-        String name = last.flashResourceName();
+        // 이름과 버전은 굽기 기록에서 읽는다. 반영 확인 실패처럼 그 뒤에 붙는 기록에는 무엇을 구웠는지가 없다.
+        ProvisioningHistory flashed = context.flashRowOf(axis).orElse(last);
+        String version = flashed.flashTargetVersion();
+        String name = flashed.flashResourceName();
         String display = (name == null || version == null) ? version : name + " (" + version + ")";   // E2-4 R7
         AxisFlashState state = AxisFlashState.of(last.getStatus());
         // 굽는 중인 축에만 BMC 진행률(인메모리 게시판 · 2026-09-17)을 얹는다 — 축은 한 번에 하나만 굽는다.
         Integer percent = state == AxisFlashState.RUNNING
-                ? flashProgressBoard.latestOf(guestId).map(p -> p.percent()).orElse(null) : null;
+                ? flashProgressBoard.latestOf(context.server().getId()).map(p -> p.percent()).orElse(null) : null;
         return new GuestServerDetailResponse.AxisFlash(axis.label(), state, display, ScreenNote.of(last.flashDetail()), percent);
     }
 
@@ -849,8 +931,9 @@ public class GuestServerQueryService {
      * 조회 시점의 재계산이므로 자원이 되살아나면 새로고침만으로 카드가 바뀐다. 대기 중이면 시한까지
      * 남은 시간을 함께 준다(기점 = 대기 진입이 찍은 lastTransitionAt).
      */
-    private GuestServerDetailResponse.FirmwarePlan firmwarePlanOf(GuestServer server, ProvisioningProgress progress) {
-        return firmwareResolutionProvider.resolveFor(server.getId())
+    private GuestServerDetailResponse.FirmwarePlan firmwarePlanOf(Optional<FirmwareResolution> firmware,
+                                                                   ProvisioningProgress progress) {
+        return firmware
                 .map(resolution -> new GuestServerDetailResponse.FirmwarePlan(
                         resolution.grade(),
                         axisOf(resolution.bios(), "BIOS"),
@@ -860,115 +943,84 @@ public class GuestServerQueryService {
                 .orElse(null);
     }
 
+    /** 서버 상세의 OS 설정 패널. 첫 부팅 판정을 아직 받지 않았으면 비어 있다(E4-1-b-7). */
+    @Transactional(readOnly = true)
+    public Optional<OsSettingOutcomeResponse> findOsSettingOutcome(UUID guestServerId) {
+        return osSettingLedger.latestOf(guestServerId).map(OsSettingOutcomeResponse::of);
+    }
+
     /**
-     * Windows 설치 카드(E4-1-a-3 R5) — 준비도는 실행기와 같은 조립({@link WindowsInstallReadinessResolver})으로 재계산하고,
-     * 진행(서빙 시각 · 재진입 · 잔여 분 · 실패 사유)은 상세가 이미 로드한 원장 목록에서 읽는다(추가 쿼리 0).
-     * 활성 할당에 OS 설치 단계가 없고 OS_INSTALLING 행도 없으면 null — 화면은 카드를 그리지 않는다.
+     * OS 설치 카드(E4-1-a-3 R5, E4-1-b-4-2 에서 계열 공통). 카드의 계열은 마지막 OS 설치 행을 적은 설치기, 없으면 정의서를 맡는
+     * 설치기다. 준비도는 게이트와 같은 판정(맡을 설치기가 없으면 "지원하지 않습니다")이고, 진행은 상세가 이미 로드한 원장 목록에서
+     * 읽는다(추가 쿼리 0). 완료 행은 뒤 단계(OS 설정)의 실패와 무관하게 완료로 보이고, 실패 행은 이번 실패(회수된 서버는 회수)와 같은
+     * 시각에 닫힌 행만 집는다(재시도 뒤 지난 시도의 사유를 보이지 않는다). 정의서에 OS 설치 단계가 없고 OS 설치 행도 없으면 null — 화면은 카드를 그리지 않는다.
      */
-    private GuestServerDetailResponse.WindowsInstall windowsInstallOf(GuestServer server, ProvisioningProgress progress,
-                                                                      List<ProvisioningHistory> steps) {
-        Optional<WindowsInstallReadinessResolver.Resolved> resolved = windowsInstallReadinessResolver.resolve(server.getId());
+    private GuestServerDetailResponse.OsInstall osInstallOf(GuestServer server, ProvisioningProgress progress,
+                                                            List<ProvisioningHistory> steps) {
+        UUID id = server.getId();
         Optional<ProvisioningHistory> latest = steps.stream()
                 .filter(s -> s.getStepCode() == ProvisioningPhaseStep.OS_INSTALLING)
-                .filter(windowsInstallLedger::isWindowsInstallRow)
+                .filter(s -> osInstallingExecutor.ownerOf(s).isPresent())
                 .reduce((first, second) -> second);
-        if (resolved.isEmpty() && latest.isEmpty()) {
+        Optional<OsFamilyInstaller> installer = osInstallingExecutor.installerOf(id, latest);
+        Optional<String> familyLabel = osFamilyNames.familyLabelOf(id);
+        if (installer.isEmpty() && familyLabel.isEmpty()) {
             return null;
         }
         boolean failed = progress != null && progress.isFailed();
+        Optional<OsInstallLedger> ledger = installer.map(OsFamilyInstaller::ledger);
         Optional<ProvisioningHistory> running = failed ? Optional.empty()   // 실패 전환 뒤 남은 열린 행(구 데이터)은 진행이 아니다
                 : latest.filter(h -> h.getStatus() == ProvisioningStatus.RUNNING);
-        Optional<ProvisioningHistory> completed = failed ? Optional.empty()  // E4-1-a-4 — 완료 보고로 닫힌 행
-                : latest.filter(windowsInstallLedger::isCompletedRow);
+        Optional<ProvisioningHistory> completed = latest   // E4-1-a-4 — 완료 보고로 닫힌 행. 뒤 단계가 실패해도 설치는 끝났다
+                .filter(h -> ledger.map(l -> l.isCompletedRow(h)).orElse(false));
+        Optional<ProvisioningHistory> served = running.or(() -> completed);
+        // 실패 전환(또는 회수)과 같은 now 로 닫힌 행 = 이번 실패(수동 전환 판독과 같은 짝). 회수는 진행 신호를 바꾸지 않고 행만 닫는다.
+        LocalDateTime stoppedAt = failed ? progress.getFailedAt() : server.getDecommissionedAt();
+        Optional<ProvisioningHistory> failedRow = stoppedAt == null ? Optional.empty()
+                : latest.filter(h -> h.getStatus() == ProvisioningStatus.FAILED && stoppedAt.equals(h.getFinishedAt()));
+        // 정의서에 OS 설치 단계가 없으면(할당 교체 등) 준비도를 보이지 않는다 — "다음 부팅에서 시작" 은 사실이 아니다.
+        // 서빙 뒤 · 완료 뒤 · 실패 뒤에는 화면이 준비도를 그리지 않으므로 계산하지 않는다.
+        PhaseReadiness readiness = progress == null || familyLabel.isEmpty() || served.isPresent() || failedRow.isPresent()
+                ? null : osInstallingExecutor.readiness(server, progress);
         LocalDateTime now = LocalDateTime.now(clock);
-        LocalDateTime servedAt = running.or(() -> completed).map(windowsInstallLedger::servedAtOf).orElse(null);
-        boolean failedHere = failed && latest.filter(h -> h.getStatus() == ProvisioningStatus.FAILED).isPresent();
+        LocalDateTime servedAt = served.flatMap(row -> ledger.map(l -> l.servedAtOf(row))).orElse(null);
+        Optional<OsInstallTimeoutPolicy> policy = installer.map(OsFamilyInstaller::timeoutPolicy);
         boolean holding = progress != null && progress.isHolding() && progress.currentPhase() == ProvisioningPhase.OS_INSTALLING;
-        boolean provisioningCompleted = progress != null && progress.isCompleted();
-        ProvisioningPhase nextPhase = completed.isPresent() && !provisioningCompleted && progress != null
-                && progress.currentPhase() != ProvisioningPhase.OS_INSTALLING ? progress.currentPhase() : null;
-        // R15-2 — 서빙 뒤에는 원장 meta 의 선택(그때 고른 것)만 보인다. 옛 행(키 없음)은 비운다 — 지금 판정을 덧대면 실제 설치와 어긋난다.
-        Optional<com.example.serverprovision.execution.engine.windows.WindowsDriverSelection.Selection> driverSelection =
-                running.or(() -> completed).isPresent()
-                        ? running.or(() -> completed).flatMap(windowsInstallLedger::driverSelectionOf)
-                        : resolved.map(WindowsInstallReadinessResolver.Resolved::driverSelection);
-        return new GuestServerDetailResponse.WindowsInstall(
-                resolved.map(r -> r.target().imageName()).map(name -> name == null ? null : name.value())
-                        .orElseGet(() -> latest.map(windowsInstallLedger::imageOf).orElse(null)),
-                resolved.flatMap(WindowsInstallReadinessResolver.Resolved::image).map(WindowsImage::displayName).orElse(null),
-                resolved.map(r -> r.readiness().grade()).orElse(null),
-                resolved.map(r -> r.readiness().notes()).orElse(List.of()),
+        ProvisioningPhase nextPhase = completed.flatMap(row -> phaseAfter(row, steps, progress)).orElse(null);
+        boolean terminal = completed.isPresent() && nextPhase == null && progress != null && progress.isCompleted();
+        return new GuestServerDetailResponse.OsInstall(
+                familyLabel.orElse(null),
+                readiness == null ? null : readiness.grade(),
+                readiness == null ? List.of() : readiness.notes(),
                 servedAt,
-                running.or(() -> completed).map(windowsInstallLedger::reentriesOf).orElse(0),
-                windowsInstallTimeoutPolicy.maxReentries(),
-                running.isEmpty() ? null : windowsInstallTimeoutPolicy.remainingMinutes(servedAt, now),
-                failedHere ? latest.map(windowsInstallLedger::reasonOf).orElse(null) : null,
+                served.flatMap(row -> ledger.map(l -> l.reentriesOf(row))).orElse(0),
+                policy.map(OsInstallTimeoutPolicy::maxReentries).orElse(0),
+                running.isEmpty() ? null : policy.map(p -> p.remainingMinutes(servedAt, now)).orElse(null),
+                failedRow.flatMap(row -> ledger.map(l -> l.reasonOf(row))).orElse(null),
+                failedRow.flatMap(row -> ledger.flatMap(l -> l.failureMessageOf(row))).orElse(null),
                 holding,
                 holding ? holdRemainingMinutes(progress) : 0L,
-                completed.map(windowsInstallLedger::completedAtOf).orElse(null),
-                completed.map(windowsInstallLedger::computerNameOf).orElse(null),
-                completed.map(windowsInstallLedger::osVersionOf).orElse(null),
-                completed.map(windowsInstallLedger::driversAddedOf).orElse(0),
-                completed.map(windowsInstallLedger::problemDeviceCountOf).orElse(0),
-                completed.map(windowsInstallLedger::problemDevicesOf).orElse(List.of()),
-                completed.isPresent() && provisioningCompleted,
+                completed.flatMap(row -> ledger.map(l -> l.completedAtOf(row))).orElse(null),
+                terminal,
                 nextPhase,
-                running.or(() -> completed).map(windowsInstallLedger::targetDiskIdOf).orElse(null),   // E4-1-a-6
-                // HF15-5 — 서빙 전 안내만 둔다. 번호의 근거 규칙 표기는 화면에서 뺐다(S22-3 SD-327, 원장 meta 에는 남는다).
-                running.or(() -> completed).isPresent() ? null
-                        : resolved.map(WindowsInstallReadinessResolver.Resolved::diskSelection)
-                                .map(this::diskSelectionNoteOf).orElse(null),
-                completed.map(windowsInstallLedger::diskConfirmationOf).orElse(null),
-                driverSelection.map(com.example.serverprovision.execution.engine.windows.WindowsDriverSelection.Selection::summary).orElse(null),
-                driverSelection.map(sel -> sel.entries().stream()
-                        .map(com.example.serverprovision.execution.engine.windows.WindowsDriverSelection.Entry::label).toList()).orElse(List.of()),
-                driverSelection.map(sel -> sel.skipped().stream()
-                        .map(com.example.serverprovision.execution.engine.windows.WindowsDriverSelection.Skipped::label).toList()).orElse(List.of()),
-                completed.map(windowsInstallLedger::installsOf).orElse(List.of()).stream().map(GuestServerQueryService::installLabelOf).toList(),
-                completed.map(windowsInstallLedger::failedInfsOf).orElse(List.of()).stream().map(GuestServerQueryService::failedInfLabelOf).toList());
+                osInstallCardAssemblers.detailOf(ledger.map(OsInstallLedger::origin),
+                        new OsInstallCardAssembler.Context(id, latest, served, completed)));
     }
 
-    /** R15-2 — 완료 보고의 항목별 설치 결과 한 줄. LEGACY(목록 없이 옛 전체 INF 루프) 는 폴더 없이 모드만. */
-    private static String installLabelOf(java.util.Map<String, Object> m) {
-        Object folder = m.get("folder");
-        Object mode = m.get("mode");
-        Object entry = m.get("entrypoint");
-        Object exit = m.get("exitCode");
-        String head = folder == null || "-".equals(folder) ? String.valueOf(mode) : folder + ", " + mode;
-        if (entry != null && !entry.toString().isBlank() && !"-".equals(entry)) {
-            head = head + " " + entry;   // HF23 — 한 패키지에 행이 여럿이면 진입점으로 가른다
-        }
-        return head + ", 종료 코드 " + exitCodeLabelOf(exit);
-    }
-
-    /** HF23 — 실패한 INF 한 줄 "폴더 · 상대경로 · 종료 코드 0xE000024B". */
-    private static String failedInfLabelOf(java.util.Map<String, Object> m) {
-        return m.get("folder") + ", " + m.get("path") + ", 종료 코드 " + exitCodeLabelOf(m.get("exitCode"));
-    }
-
-    /** 음수(32비트 부호 있는 표기)인 Windows 오류는 16진으로 — 0xE000024B 처럼 문서 표기와 대조할 수 있게. 그 밖은 10진. */
-    static String exitCodeLabelOf(Object exit) {
-        if (exit == null) {
-            return "?";
-        }
-        try {
-            int code = Integer.parseInt(exit.toString());
-            return code < 0 ? String.format("0x%08X", code) : Integer.toString(code);
-        } catch (NumberFormatException e) {
-            return exit.toString();
-        }
-    }
-
-    /** 서빙 전 디스크 선택 안내(HF15-5) — BLOCKED 사유는 준비도 notes 가 이미 보이므로 여기서는 비운다. */
-    private String diskSelectionNoteOf(com.example.serverprovision.execution.engine.windows.WindowsDiskSelection.DiskSelection sel) {
-        if (sel == null) {
-            return null;
-        }
-        return switch (sel.confidence()) {
-            case DEFERRED -> sel.note();
-            case CONFIDENT -> "디스크 " + sel.diskId();
-            case BLOCKED -> null;
-        };
+    /**
+     * OS 설치 완료 뒤 실제로 이어진 phase — 완료 행 뒤에 적힌 첫 뒤 단계 행(같은 보고로 OS 설정까지 끝나 종단했어도 OS 설정이다).
+     * 아직 행이 없으면 커서가 이미 옮겨 간 phase, 그것도 아니면 empty(종단이면 마지막 단계였다).
+     */
+    private static Optional<ProvisioningPhase> phaseAfter(ProvisioningHistory completedRow, List<ProvisioningHistory> steps,
+                                                          ProvisioningProgress progress) {
+        int at = steps.indexOf(completedRow);
+        Optional<ProvisioningPhase> recorded = steps.subList(at + 1, steps.size()).stream()
+                .map(s -> s.getStepCode().getPhaseType())
+                .filter(phase -> phase.ordinal() > ProvisioningPhase.OS_INSTALLING.ordinal())
+                .findFirst();
+        return recorded.or(() -> progress == null || progress.isCompleted()
+                || progress.currentPhase() == ProvisioningPhase.OS_INSTALLING
+                ? Optional.empty() : Optional.of(progress.currentPhase()));
     }
 
     private static GuestServerDetailResponse.FirmwarePlan.Axis axisOf(AxisResolution axis, String label) {
@@ -1038,5 +1090,10 @@ public class GuestServerQueryService {
         } catch (RuntimeException e) {
             return null;
         }
+    }
+    /** 전원 조작을 막는 사유. 서버 자신의 사유가 먼저이고 그다음이 진행 중인 BIOS 자료 수집이다. */
+    private String powerBlockReasonOf(GuestServer server, ProvisioningProgress progress) {
+        String own = server.powerControlBlockReason(progress);
+        return own != null ? own : biosCollectionGuard.powerAndRecallBlockReason(server.getId()).orElse(null);
     }
 }

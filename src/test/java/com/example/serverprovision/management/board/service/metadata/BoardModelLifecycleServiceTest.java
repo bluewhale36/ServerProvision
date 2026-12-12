@@ -1,5 +1,8 @@
 package com.example.serverprovision.management.board.service.metadata;
 
+import com.example.serverprovision.global.lifecycle.PurgeBlocker;
+import com.example.serverprovision.global.lifecycle.PurgeBlockers;
+import com.example.serverprovision.global.marker.ResourceType;
 import com.example.serverprovision.global.exception.TypedNameMismatchException;
 import com.example.serverprovision.management.board.entity.BoardModel;
 import com.example.serverprovision.management.board.enums.Vendor;
@@ -47,6 +50,7 @@ class BoardModelLifecycleServiceTest {
     @Mock BoardScopedChildLifecycle biosChild;
     @Mock BoardScopedChildLifecycle bmcChild;
     @Mock BoardScopedChildLifecycle subprogramChild;
+    @Mock com.example.serverprovision.management.bios.spi.BiosFirmwareUseProbe firmwareUseProbe;
 
     BoardModelLifecycleService boardModelService;
 
@@ -58,14 +62,15 @@ class BoardModelLifecycleServiceTest {
         // HF26 — 영구 삭제 판정은 BoardModelPurgeGuard(자식 + 참조 SPI). 여기서는 참조 SPI 없이 자식 순회만 재현한다.
         List<BoardScopedChildLifecycle> children = List.of(biosChild, bmcChild, subprogramChild);
         boardModelService = new BoardModelLifecycleService(
-                boardModelRepository, children, new BoardModelPurgeGuard(children, List.of()));
+                boardModelRepository, children, new BoardModelPurgeGuard(children, new PurgeBlockers(List.of())),
+                firmwareUseProbe);
     }
 
     // ==== helper =====================================================
 
     private BoardModel activeParent() {
         BoardModel p = BoardModel.builder()
-                .id(7L).vendor(Vendor.ASUS).modelName("P13R-E")
+                .id(7L).vendor(Vendor.GIGABYTE).modelName("P13R-E")
                 .ownEnabled(true).ownDeprecated(false).isDeleted(false)
                 .build();
         p.recomputeEffective();
@@ -73,7 +78,7 @@ class BoardModelLifecycleServiceTest {
     }
 
     private BoardModel deletedParent() {
-        return BoardModel.builder().id(7L).vendor(Vendor.ASUS).modelName("P13R-E")
+        return BoardModel.builder().id(7L).vendor(Vendor.GIGABYTE).modelName("P13R-E")
                 .ownEnabled(true).ownDeprecated(false).isDeleted(true).build();
     }
 
@@ -160,6 +165,21 @@ class BoardModelLifecycleServiceTest {
     }
 
     @Test
+    @DisplayName("S25-5-3 softDelete : 하위 펌웨어가 다른 작업에 쓰이는 중이면 자식을 건드리기 전에 거절한다. 화면의 사유와 같은 문장이다")
+    void softDelete_blockedWhileFirmwareInUse() {
+        BoardModel board = activeParent();
+        given(boardModelRepository.findByIdAndIsDeletedFalse(7L)).willReturn(Optional.of(board));
+        given(firmwareUseProbe.boardInUseReason(7L)).willReturn(Optional.of("수집이 진행 중입니다."));
+
+        assertThat(boardModelService.softDeleteBlockReason(7L)).contains("수집이 진행 중입니다.");
+        assertThatThrownBy(() -> boardModelService.softDelete(7L))
+                .isInstanceOf(com.example.serverprovision.management.bios.exception.BiosFirmwareInUseException.class)
+                .hasMessage("수집이 진행 중입니다.");
+        verify(biosChild, never()).softDeleteActive(7L);
+        assertThat(board.isDeleted()).isFalse();
+    }
+
+    @Test
     @DisplayName("softDelete : 활성 보드 없음 → BoardModelNotFoundException, 자식 어댑터 미호출")
     void softDelete_whenBoardMissing_throws404() {
         given(boardModelRepository.findByIdAndIsDeletedFalse(7L)).willReturn(Optional.empty());
@@ -176,7 +196,7 @@ class BoardModelLifecycleServiceTest {
     void restore_noCascade_returnsNoneAndSkipsChildren() {
         BoardModel p = deletedParent();
         given(boardModelRepository.findByIdAndIsDeletedTrue(7L)).willReturn(Optional.of(p));
-        given(boardModelRepository.existsByVendorAndModelNameAndIsDeletedFalse(Vendor.ASUS, "P13R-E"))
+        given(boardModelRepository.existsByVendorAndModelNameAndIsDeletedFalse(Vendor.GIGABYTE, "P13R-E"))
                 .willReturn(false);
 
         RestoreResponse response = boardModelService.restore(7L, false);
@@ -193,7 +213,7 @@ class BoardModelLifecycleServiceTest {
     void restore_singleArgOverload_behavesAsNoCascade() {
         BoardModel p = deletedParent();
         given(boardModelRepository.findByIdAndIsDeletedTrue(7L)).willReturn(Optional.of(p));
-        given(boardModelRepository.existsByVendorAndModelNameAndIsDeletedFalse(Vendor.ASUS, "P13R-E"))
+        given(boardModelRepository.existsByVendorAndModelNameAndIsDeletedFalse(Vendor.GIGABYTE, "P13R-E"))
                 .willReturn(false);
 
         boardModelService.restore(7L);
@@ -207,7 +227,7 @@ class BoardModelLifecycleServiceTest {
     void restore_cascadeTrue_sumsChildRestores() {
         BoardModel p = deletedParent();
         given(boardModelRepository.findByIdAndIsDeletedTrue(7L)).willReturn(Optional.of(p));
-        given(boardModelRepository.existsByVendorAndModelNameAndIsDeletedFalse(Vendor.ASUS, "P13R-E"))
+        given(boardModelRepository.existsByVendorAndModelNameAndIsDeletedFalse(Vendor.GIGABYTE, "P13R-E"))
                 .willReturn(false);
         given(biosChild.restoreDeleted(7L)).willReturn(2);
         given(bmcChild.restoreDeleted(7L)).willReturn(1);
@@ -227,7 +247,7 @@ class BoardModelLifecycleServiceTest {
     void restore_whenActiveKeyExists_throwsDuplicate() {
         BoardModel p = deletedParent();
         given(boardModelRepository.findByIdAndIsDeletedTrue(7L)).willReturn(Optional.of(p));
-        given(boardModelRepository.existsByVendorAndModelNameAndIsDeletedFalse(Vendor.ASUS, "P13R-E"))
+        given(boardModelRepository.existsByVendorAndModelNameAndIsDeletedFalse(Vendor.GIGABYTE, "P13R-E"))
                 .willReturn(true);
 
         assertThatThrownBy(() -> boardModelService.restore(7L, true))
@@ -249,10 +269,10 @@ class BoardModelLifecycleServiceTest {
     void restore_cascade_childConflict_propagates() {
         BoardModel p = deletedParent();
         given(boardModelRepository.findByIdAndIsDeletedTrue(7L)).willReturn(Optional.of(p));
-        given(boardModelRepository.existsByVendorAndModelNameAndIsDeletedFalse(Vendor.ASUS, "P13R-E"))
+        given(boardModelRepository.existsByVendorAndModelNameAndIsDeletedFalse(Vendor.GIGABYTE, "P13R-E"))
                 .willReturn(false);
         given(biosChild.restoreDeleted(7L))
-                .willThrow(new DuplicateBoardModelException(Vendor.ASUS, "P13R-E"));
+                .willThrow(new DuplicateBoardModelException(Vendor.GIGABYTE, "P13R-E"));
 
         assertThatThrownBy(() -> boardModelService.restore(7L, true))
                 .isInstanceOf(DuplicateBoardModelException.class);
@@ -333,11 +353,26 @@ class BoardModelLifecycleServiceTest {
         org.mockito.BDDMockito.given(boardModelRepository.findByIdAndIsDeletedTrue(7L)).willReturn(java.util.Optional.of(deleted));
         List<BoardScopedChildLifecycle> children = List.of(biosChild, bmcChild, subprogramChild);
         BoardModelLifecycleService service = new BoardModelLifecycleService(boardModelRepository, children,
-                new BoardModelPurgeGuard(children, List.of(id -> "등록된 서버 3 대")));
+                new BoardModelPurgeGuard(children, new PurgeBlockers(List.of(serverRecords("등록된 서버 3 대")))),
+                firmwareUseProbe);
 
         assertThatThrownBy(() -> service.purge(7L))
                 .isInstanceOf(IllegalBoardModelStateException.class)
                 .hasMessageContaining("등록된 서버 3 대");
         org.mockito.Mockito.verify(boardModelRepository, org.mockito.Mockito.never()).delete(org.mockito.ArgumentMatchers.any());
+    }
+
+    private static PurgeBlocker serverRecords(String phrase) {
+        return new PurgeBlocker() {
+            @Override
+            public ResourceType guards() {
+                return ResourceType.BOARD_MODEL;
+            }
+
+            @Override
+            public String remainingReference(Long resourceId) {
+                return phrase;
+            }
+        };
     }
 }

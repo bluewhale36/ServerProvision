@@ -26,7 +26,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import com.example.serverprovision.execution.vo.StartNetworkBlock;
 
+import com.example.serverprovision.execution.engine.phase.PhaseHaltCause;
+
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -46,6 +49,7 @@ public class GuestServerCommandService {
     private final PhaseCursorAdvancer phaseCursorAdvancer;   // R13 — 개시 시 유보된 완주 판정의 소급 집행
     private final ApplicationEventPublisher eventPublisher;
     private final com.example.serverprovision.execution.engine.WorkerObservations workerObservations;   // E2-4 O-3
+    private final com.example.serverprovision.execution.collection.service.BiosCollectionGuard biosCollectionGuard;
     private final com.example.serverprovision.execution.engine.phase.PhaseExecutorRegistry phaseExecutorRegistry;   // E4-1-a-3 — 수동 실패의 phase 뒷정리 훅
 
     @Transactional(readOnly = true)
@@ -74,19 +78,25 @@ public class GuestServerCommandService {
     }
 
     /**
-     * 서버 회수 — decommissioned_at 기록(멱등). 운영 상태는 이 마커에서 도출(§D4).
+     * 서버 회수 — decommissioned_at 기록(멱등). 운영 상태는 이 마커에서 도출(§D4)하므로 진행 신호는 바꾸지 않는다.
      * 펌웨어를 굽는 중에는 거절한다(R13 후속) — 가드는 뷰 차단과 같은 SSOT.
+     * 회수한 행은 다시 /boot 를 받지 않으므로(같은 기계의 새 부팅은 새 서버 행으로 등록), 열린 원장 행 · 발급 토큰 · 설치 트리 보유를 phase 실행기가 지금 거둔다.
      */
     @Transactional
     public void decommission(UUID id) {
         GuestServer server = guestServerRepository.findById(id)
                 .orElseThrow(() -> new GuestServerNotFoundException(id));
-        provisioningProgressRepository.findByGuestServer_Id(id)
-                .filter(ProvisioningProgress::isDisruptionBlocked)
+        Optional<ProvisioningProgress> progress = provisioningProgressRepository.findByGuestServer_Id(id);
+        progress.filter(ProvisioningProgress::isDisruptionBlocked)
                 .ifPresent(p -> { throw new DisruptiveActionRejectedException(id); });
+        biosCollectionGuard.powerAndRecallBlockReason(id)
+                .ifPresent(reason -> { throw new DisruptiveActionRejectedException(id, reason); });
         // 회수 직전 인메모리 관측 파괴(E2-4 O-3 확정) — 재투입 화면이 지난 집행의 관측으로 거짓을 말하지 않게.
         workerObservations.clear(id);
         server.decommission(LocalDateTime.now());
+        // 회수 시각과 같은 now 로 닫아야 상세 카드가 그 행을 이번 회수의 결과로 집는다.
+        progress.ifPresent(p -> phaseExecutorRegistry.notifyHalted(server, p, PhaseHaltCause.DECOMMISSIONED,
+                server.getDecommissionedAt()));
         publishChanged(id);
     }
 
@@ -176,15 +186,14 @@ public class GuestServerCommandService {
         provisioningHistoryRecorder.recordInstant(server, progress.getCurrentStep(),
                 ProvisioningStatus.FAILED, ProvisioningHistory.OPERATOR_ORIGIN_META, now);
         // phase 뒷정리(E4-1-a-3 CP5 F-1) — 게스트가 보고하지 않는 phase 는 열린 원장 행 · 토큰을 실행기가 닫는다(분기 대신 훅).
-        phaseExecutorRegistry.find(progress.currentPhase())
-                .ifPresent(executor -> executor.onOperatorFailed(server, progress, now));
+        phaseExecutorRegistry.notifyHalted(server, progress, PhaseHaltCause.OPERATOR_FAILED, now);
         publishChanged(id);
     }
 
     /**
      * 운영자 재시도(E1-2, DEC-4) — 실패 신호 해제(전진 가드의 유일한 명시 예외). 커서는 유지되어
-     * 다음 /boot 폴링이 실패 phase 의 스크립트를 재발급한다. 펌웨어 flash 실패는 차단
-     * (판정 SSOT = {@link RetryPolicy} — UI disabled + tooltip 과 공유. 굽다가 난 실패만 막고,
+     * 다음 /boot 폴링이 실패 phase 의 스크립트를 재발급한다. 펌웨어 flash 실패와 OS 설정 실패는 차단
+     * (판정 SSOT = {@link RetryPolicy} — UI disabled + 사유와 공유. 굽다가 난 실패만 막고,
      * 자원 결손 시한 만료는 자원을 되살린 뒤 다시 시도할 수 있다).
      */
     @Transactional
@@ -193,9 +202,9 @@ public class GuestServerCommandService {
         if (!progress.isFailed()) {
             throw ProvisioningRetryRejectedException.notFailed(id);
         }
-        if (retryPolicy.isBlocked(progress)) {
-            throw ProvisioningRetryRejectedException.firmwareBlocked(id, progress.getCurrentStep());
-        }
+        retryPolicy.blockOf(progress).ifPresent(block -> {
+            throw ProvisioningRetryRejectedException.blocked(id, block);
+        });
         // 되감기 지점은 phase 실행기가 정한다(HF15-2 · F-8) — RAID 는 인벤토리 재채집부터, 그 외는 실패 지점 그대로.
         ProvisioningPhaseStep entry = phaseExecutorRegistry.find(progress.currentPhase())
                 .map(executor -> executor.retryEntryStep(progress))

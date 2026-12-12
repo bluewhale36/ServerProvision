@@ -39,7 +39,8 @@ public class ProcessRequestDeserializer extends ValueDeserializer<AbstractProces
                     OSFamily.DEBIAN_BASED, UbuntuInstallationRequest.class,
                     OSFamily.WINDOWS, WindowsInstallationRequest.class),
             SettingProcessType.OS_SETTING, Map.of(
-                    OSFamily.RHEL_BASED, RHELOSSettingRequest.class));
+                    OSFamily.RHEL_BASED, RHELOSSettingRequest.class,
+                    OSFamily.DEBIAN_BASED, UbuntuOSSettingRequest.class));
 
     @Override
     public AbstractProcessRequest deserialize(JsonParser parser, DeserializationContext ctxt) throws JacksonException {

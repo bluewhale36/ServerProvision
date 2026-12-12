@@ -16,6 +16,8 @@ import com.example.serverprovision.provisioning.assignment.dto.response.Definiti
 import com.example.serverprovision.provisioning.assignment.service.AssignmentCommandService;
 import com.example.serverprovision.provisioning.assignment.service.AssignmentQueryService;
 import com.example.serverprovision.provisioning.assignment.service.AssignmentStartService;
+import com.example.serverprovision.provisioning.assignment.service.ProvisioningStartBlocks;
+import com.example.serverprovision.provisioning.assignment.service.StartBlockVerdict;
 import com.example.serverprovision.provisioning.group.service.GuestServerGroupQueryService;
 import com.example.serverprovision.provisioning.setting.dto.response.SettingSummaryResponse;
 import com.example.serverprovision.provisioning.setting.service.SettingQueryService;
@@ -59,6 +61,22 @@ class GuestServerControllerWindowsInstallViewTest {
     @MockitoBean AssignmentCommandService assignmentCommandService;
     @MockitoBean AssignmentQueryService assignmentQueryService;
     @MockitoBean AssignmentStartService assignmentStartService;
+    @MockitoBean ProvisioningStartBlocks provisioningStartBlocks;   // S23-2-3
+    @MockitoBean com.example.serverprovision.execution.collection.service.BiosCollectionQueryService biosCollectionQueryService;
+    /** BIOS 자료 수집의 판 기본값: 버튼 없음, 수집 기록 없음. 수집 화면을 검사하는 테스트가 따로 덮는다. */
+    @org.junit.jupiter.api.BeforeEach
+    void noBiosCollectionByDefault() {
+        org.mockito.BDDMockito.given(biosCollectionQueryService.panelOf(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
+                .willReturn(new com.example.serverprovision.execution.collection.dto.response.BiosCollectionPanelResponse(
+                        false, java.util.List.of(), java.util.List.of(), false, null));
+    }
+
+    /** S23-2-3 — 개시 사유 판정 기본값: 막는 사유 없음. 개시 화면을 검사하는 테스트가 따로 덮는다. */
+    @org.junit.jupiter.api.BeforeEach
+    void openStartBlocksByDefault() {
+        org.mockito.BDDMockito.given(provisioningStartBlocks.of(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
+                .willReturn(new StartBlockVerdict(java.util.List.of(), false));
+    }
     @MockitoBean SettingQueryService settingQueryService;
     @MockitoBean GuestServerGroupQueryService groupQueryService;
     @MockitoBean com.example.serverprovision.execution.service.GuestServerLookupService lookupService;
@@ -74,7 +92,7 @@ class GuestServerControllerWindowsInstallViewTest {
                                 .toList()));
     }
 
-    private UUID detailWith(GuestServerDetailResponse.WindowsInstall card) {
+    private UUID detailWith(GuestServerDetailResponse.OsInstall card) {
         UUID id = UUID.randomUUID();
         given(queryService.findDetail(id)).willReturn(new GuestServerDetailResponse(
                 id, "web-01", "RE2108", "RE2108X", UUID.randomUUID(), "464331aabbcc", null, "memo",
@@ -91,12 +109,11 @@ class GuestServerControllerWindowsInstallViewTest {
         return id;
     }
 
-    private static GuestServerDetailResponse.WindowsInstall card(ReadinessGrade grade, List<String> notes, LocalDateTime servedAt,
+    private static GuestServerDetailResponse.OsInstall card(ReadinessGrade grade, List<String> notes, LocalDateTime servedAt,
                                                                  int reentries, Long remaining, String failedReason,
                                                                  boolean holding, long holdRemaining) {
-        return new GuestServerDetailResponse.WindowsInstall(IMAGE, DISPLAY, grade, notes, servedAt, reentries, 5,
-                remaining, failedReason, holding, holdRemaining, null, null, null, 0, 0, List.of(), false, null, null, null, null,
-                null, java.util.List.of(), java.util.List.of(), java.util.List.of(), List.of());
+        return new GuestServerDetailResponse.OsInstall("Windows 계열", grade, notes, servedAt, reentries, 5, remaining, failedReason, null, holding, holdRemaining, null, false, null,
+                new GuestServerDetailResponse.WindowsInstall(IMAGE, DISPLAY, null, null, 0, 0, List.of(), null, null, null, null, java.util.List.of(), java.util.List.of(), java.util.List.of(), List.of()));
     }
 
     @Test
@@ -179,19 +196,27 @@ class GuestServerControllerWindowsInstallViewTest {
                 .andExpect(content().string(not(containsString("다음 부팅에서 설치를 시작할 수 있습니다"))));
     }
 
-    private static GuestServerDetailResponse.WindowsInstall completedCard(int problems, List<String> devices,
+    @Test
+    @DisplayName("교차 검증 CV-2 (라) — 문구가 정해지지 않은 사유(SUPERSEDED)는 일반 문구이고 운영자 전환 문구로 떨어지지 않는다")
+    void failedWithoutDedicatedCopy_genericMessage() throws Exception {
+        UUID id = detailWith(card(ReadinessGrade.READY, List.of(), null, 0, null, "SUPERSEDED", false, 0));
+        mvc.perform(get("/provisioning/server/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("원인을 확인한 뒤 재시도해야 합니다.")))
+                .andExpect(content().string(not(containsString("운영자가 수동으로 실패 전환했습니다"))))
+                .andExpect(content().string(not(containsString("SUPERSEDED"))));
+    }
+
+    private static GuestServerDetailResponse.OsInstall completedCard(int problems, List<String> devices,
                                                                           boolean terminal, ProvisioningPhase next) {
         return completedCard(problems, devices, terminal, next, List.of());
     }
 
-    private static GuestServerDetailResponse.WindowsInstall completedCard(int problems, List<String> devices,
+    private static GuestServerDetailResponse.OsInstall completedCard(int problems, List<String> devices,
                                                                           boolean terminal, ProvisioningPhase next,
                                                                           List<String> failedInfs) {
-        return new GuestServerDetailResponse.WindowsInstall(IMAGE, DISPLAY, ReadinessGrade.READY, List.of(),
-                LocalDateTime.of(2026, 9, 3, 13, 5, 9), 1, 5, null, null, false, 0,
-                LocalDateTime.of(2026, 9, 3, 13, 21, 40), "SPV-14174000", "Windows Server 2025 10.0.26100",
-                47, problems, devices, terminal, next, null, null, null,
-                null, java.util.List.of(), java.util.List.of(), java.util.List.of(), failedInfs);
+        return new GuestServerDetailResponse.OsInstall("Windows 계열", ReadinessGrade.READY, List.of(), LocalDateTime.of(2026, 9, 3, 13, 5, 9), 1, 5, null, null, null, false, 0, LocalDateTime.of(2026, 9, 3, 13, 21, 40), terminal, next,
+                new GuestServerDetailResponse.WindowsInstall(IMAGE, DISPLAY, "SPV-14174000", "Windows Server 2025 10.0.26100", 47, problems, devices, null, null, null, null, java.util.List.of(), java.util.List.of(), java.util.List.of(), failedInfs));
     }
 
     @Test

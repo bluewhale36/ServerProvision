@@ -192,6 +192,20 @@ class GuestAgentRestControllerFlowTest {
     }
 
     @Test
+    @DisplayName("open — 결손 대기 중인 서버의 step 보고 — 409 AgentReportRejected(holding)")
+    void openStep_holding_returns409() throws Exception {
+        willThrow(AgentReportRejectedException.holding(UUID.randomUUID(), ProvisioningPhaseStep.BMC_UPDATING))
+                .given(agentReportService).openStep(GUEST, ProvisioningPhaseStep.BMC_UPDATING);
+
+        mvc.perform(post("/api/pxe/v1/agent/steps").header("X-Guest-Token", TOKEN)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"stepCode\":\"BMC_UPDATING\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value(
+                        org.hamcrest.Matchers.containsString("자원 결손 대기 중인 서버")));
+    }
+
+    @Test
     @DisplayName("잘못된 stepId(타 게스트 forging 포함) — 404 ProvisioningHistoryNotFound")
     void unknownStepId_returns404() throws Exception {
         UUID stepId = UUID.randomUUID();

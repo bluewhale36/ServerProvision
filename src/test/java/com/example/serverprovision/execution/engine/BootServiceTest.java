@@ -1,6 +1,7 @@
 package com.example.serverprovision.execution.engine;
 
 import com.example.serverprovision.execution.engine.boot.BootScriptDispatcher;
+import com.example.serverprovision.execution.service.GuestRegistration;
 import com.example.serverprovision.execution.engine.boot.BootService;
 import com.example.serverprovision.execution.dto.BootIPXEInfoRequest;
 import com.example.serverprovision.execution.engine.phase.PhaseReadiness;
@@ -55,7 +56,7 @@ class BootServiceTest {
         ProvisioningProgress progress = ProvisioningProgress.builder()
                 .currentStep(com.example.serverprovision.execution.enums.ProvisioningPhaseStep.DIAGNOSTIC_BOOTING)
                 .lastTransitionAt(LocalDateTime.now()).build();
-        given(registrationService.initialRegistry(REQUEST)).willReturn(server);
+        given(registrationService.initialRegistry(REQUEST)).willReturn(GuestRegistration.of(server));
         given(provisioningProgressRepository.findByGuestServer_Id(id)).willReturn(Optional.of(progress));
         given(phaseEntryGate.evaluate(org.mockito.ArgumentMatchers.eq(server),
                 org.mockito.ArgumentMatchers.eq(progress), org.mockito.ArgumentMatchers.any()))
@@ -77,7 +78,7 @@ class BootServiceTest {
     void boot_missingProgress_failsWithoutSignal() {
         UUID id = UUID.randomUUID();
         GuestServer server = GuestServer.builder().id(id).systemUUID(UUID.randomUUID()).build();
-        given(registrationService.initialRegistry(REQUEST)).willReturn(server);
+        given(registrationService.initialRegistry(REQUEST)).willReturn(GuestRegistration.of(server));
         given(provisioningProgressRepository.findByGuestServer_Id(id)).willReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.boot(REQUEST, null))
@@ -94,7 +95,7 @@ class BootServiceTest {
                 .currentStep(com.example.serverprovision.execution.enums.ProvisioningPhaseStep.OS_INSTALLING)
                 .lastTransitionAt(LocalDateTime.now()).build();
         var executor = org.mockito.Mockito.mock(com.example.serverprovision.execution.engine.phase.ProvisioningPhaseExecutor.class);
-        given(registrationService.initialRegistry(REQUEST)).willReturn(server);
+        given(registrationService.initialRegistry(REQUEST)).willReturn(GuestRegistration.of(server));
         given(provisioningProgressRepository.findByGuestServer_Id(id)).willReturn(Optional.of(progress));
         given(phaseEntryGate.evaluate(any(), any(), any())).willReturn(PhaseReadiness.ready());
         given(bootScriptDispatcher.dispatch(any(), any(), any(), any())).willReturn(

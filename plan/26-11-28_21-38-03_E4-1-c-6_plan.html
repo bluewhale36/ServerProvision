@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>E4-1-c-6 Plan : Ubuntu OS 설정</title>
+<style>
+  :root {
+    --bg:#f6f8fa; --card:#fff; --text:#1f2328; --text-muted:#57606a;
+    --border:#d0d7de; --border-soft:#eaecef;
+    --blue:#0075de; --blue-bg:#e6f0ff; --orange:#dd5b00; --orange-bg:rgba(221,91,0,0.10);
+    --yellow:#C29343; --yellow-bg:#FAF3DD; --green:#1aae39; --green-bg:rgba(26,174,57,0.10);
+    --red:#bf2626; --red-bg:rgba(191,38,38,0.10); --purple:#6f4cdd; --purple-bg:rgba(111,76,221,0.10);
+    --code-kw:#cf222e; --code-str:#0a3069; --code-com:#6e7781; --code-ann:#8250df; --code-type:#953800; --code-key:#0550ae;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  }
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif;
+    margin:0; background:var(--bg); color:var(--text); line-height:1.65; font-size:14px; }
+
+  header.page-header { background:linear-gradient(180deg,var(--card) 0%,var(--bg) 100%);
+    border-bottom:1px solid var(--border); padding:18px 24px; position:sticky; top:0; z-index:100; }
+  header h1 { margin:0 0 6px; font-size:20px; font-weight:700; letter-spacing:-0.2px; }
+  .meta { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--text-muted); }
+  .meta strong { color:var(--text); font-weight:600; }
+  .meta a { color:var(--blue); }
+  .v2-badge { background:var(--blue-bg); color:var(--blue); font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; }
+
+  .layout { display:grid; grid-template-columns:220px 1fr; gap:24px; max-width:1680px; margin:0 auto; padding:24px; }
+  main { min-width:0; }
+  nav.toc { position:sticky; top:108px; align-self:start; background:var(--card); border:1px solid var(--border); border-radius:8px; padding:14px 16px; font-size:12px; max-height:calc(100vh - 130px); overflow-y:auto; }
+  nav.toc strong { display:block; margin-bottom:6px; font-size:11px; text-transform:uppercase; color:var(--text-muted); letter-spacing:0.5px; }
+  nav.toc ol { list-style:none; padding:0; margin:0 0 12px; }
+  nav.toc li { padding:3px 0; }
+  nav.toc a { color:var(--text-muted); text-decoration:none; display:block; padding:3px 6px; border-radius:4px; }
+  nav.toc a:hover { background:var(--bg); color:var(--blue); }
+  nav.toc a.preview { color:var(--orange); font-weight:600; }
+  nav.toc .toc-actions { display:flex; gap:6px; flex-wrap:wrap; }
+  nav.toc button { border:1px solid var(--border); background:var(--card); padding:4px 8px; font-size:11px; border-radius:4px; cursor:pointer; flex:1; }
+
+  .filter-box { width:100%; padding:9px 12px; font-size:13px; border:1px solid var(--border); border-radius:6px; margin-bottom:14px; background:var(--card); }
+  .filter-box:focus { outline:2px solid var(--blue); outline-offset:-1px; border-color:var(--blue); }
+
+  details.section { background:var(--card); border:1px solid var(--border); border-radius:8px; margin-bottom:14px; overflow:hidden; }
+  details.section > summary { cursor:pointer; padding:14px 18px; font-size:15px; font-weight:600; list-style:none; user-select:none; display:flex; align-items:center; gap:10px; }
+  details.section > summary::-webkit-details-marker { display:none; }
+  details.section > summary::before { content:'›'; color:var(--text-muted); font-size:18px; transition:transform 0.15s; display:inline-block; width:14px; }
+  details.section[open] > summary::before { transform:rotate(90deg); color:var(--blue); }
+  details.section .body { padding:0 18px 18px; border-top:1px solid var(--border-soft); padding-top:14px; }
+  details.section.preview > summary { background:linear-gradient(90deg,var(--orange-bg) 0%,transparent 60%); }
+
+  h4 { margin:16px 0 6px; font-size:13.5px; color:var(--blue); }
+  h4:first-child { margin-top:0; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; font-size:13px; }
+  .table-scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  th,td { border-bottom:1px solid var(--border-soft); padding:7px 9px; text-align:left; vertical-align:middle; word-break:keep-all; overflow-wrap:break-word; min-width:10em; }
+  th:first-child, td:first-child { min-width:7em; }
+  th { background:var(--bg); font-weight:600; font-size:12px; color:var(--text-muted); }
+  tr:last-child td { border-bottom:none; }
+  code { background:var(--bg); padding:1px 5px; border-radius:3px; font-size:0.92em; font-family:var(--mono); }
+  pre { background:var(--bg); padding:12px 14px; border-radius:6px; overflow-x:auto; font-size:12px; font-family:var(--mono); line-height:1.5; }
+  pre code { background:none; padding:0; }
+  .tok-kw{color:var(--code-kw);font-weight:600;} .tok-str{color:var(--code-str);} .tok-com{color:var(--code-com);font-style:italic;} .tok-ann{color:var(--code-ann);} .tok-type{color:var(--code-type);} .tok-key{color:var(--code-key);}
+  ul,ol { padding-left:22px; } li { padding:2px 0; }
+
+  .chip { display:inline-block; white-space:nowrap; padding:1px 7px; border-radius:9px; font-size:11px; font-weight:600; letter-spacing:0.3px; }
+  .chip.cp1{background:var(--blue-bg);color:var(--blue);}  .chip.cp2{background:var(--green-bg);color:var(--green);}
+  .chip.cp3{background:var(--yellow-bg);color:var(--yellow);} .chip.cp4{background:var(--orange-bg);color:var(--orange);}
+  .chip.cp5{background:var(--red-bg);color:var(--red);} .chip.cp6{background:var(--purple-bg);color:var(--purple);}
+  .chip.cp7{background:var(--bg);color:var(--text-muted);}
+  .chip.new,.chip.add{background:var(--green-bg);color:var(--green);} .chip.mod{background:var(--yellow-bg);color:var(--yellow);} .chip.fact{background:var(--green-bg);color:var(--green);} .chip.guess{background:var(--yellow-bg);color:var(--yellow);}
+  .chip.move{background:var(--blue-bg);color:var(--blue);} .chip.del{background:var(--red-bg);color:var(--red);}
+  .chip.keep{background:var(--bg);color:var(--text-muted);} .chip.force{background:var(--red-bg);color:var(--red);}
+  .chip.opt{background:var(--blue-bg);color:var(--blue);}
+
+  .callout { border-left:3px solid var(--blue); background:var(--blue-bg); padding:10px 14px; border-radius:0 6px 6px 0; margin:10px 0; font-size:13px; }
+  .callout.warn { border-color:var(--yellow); background:var(--yellow-bg); }
+  .callout.success { border-color:var(--green); background:var(--green-bg); }
+  .callout.danger { border-color:var(--red); background:var(--red-bg); }
+
+  ul.check-list { list-style:none; padding:0; }
+  ul.check-list li { padding:4px 0; }
+  ul.check-list label { cursor:pointer; display:inline-flex; align-items:flex-start; gap:8px; }
+  ul.check-list input[type="checkbox"] { margin-top:4px; cursor:pointer; }
+  ul.check-list label.done span { color:var(--text-muted); text-decoration:line-through; }
+  .hidden { display:none !important; }
+
+  .split-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:12px; margin:12px 0; }
+  .split-card { background:var(--card); border:1px solid var(--border-soft); border-radius:6px; padding:14px; min-width:0; overflow:hidden; }
+  .split-card h4 { margin:0 0 8px; font-size:13px; font-family:var(--mono); }
+
+  .ux-wrap { border:1px solid var(--border); border-radius:8px; background:var(--bg); padding:16px; margin:12px 0; }
+  .ux-toolbar { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px; align-items:center; }
+  .ux-toolbar .group-label { font-size:11px; color:var(--text-muted); margin-right:4px; min-width:118px; }
+  .ux-toolbar .seg { padding:5px 12px; font-size:12px; font-weight:600; border:1px solid var(--border); background:var(--card); border-radius:6px; cursor:pointer; font-family:var(--mono); }
+  .ux-toolbar .seg:hover { background:var(--blue-bg); }
+  .ux-toolbar .seg.active { background:var(--blue); color:var(--card); border-color:var(--blue); }
+  .n-demo-btn { padding:4px 11px; font-size:12px; border:1px solid var(--blue); color:var(--blue); background:var(--card); border-radius:5px; cursor:pointer; font-weight:600; }
+  .n-demo-btn:hover:not(:disabled) { background:var(--blue-bg); }
+  .n-demo-btn:disabled { opacity:1; cursor:not-allowed; background:var(--border-soft); border-color:transparent; color:var(--text-muted); }
+  .tip { position:relative; display:inline-block; }
+  .tip[data-tip]:hover::after { content:attr(data-tip); position:absolute; bottom:calc(100% + 7px); left:50%; transform:translateX(-50%);
+    background:var(--text); color:var(--card); font-size:11px; line-height:1.4; padding:7px 10px; border-radius:6px; width:240px; z-index:5; }
+  .tip[data-tip]:hover::before { content:''; position:absolute; bottom:calc(100% + 1px); left:50%; transform:translateX(-50%); border:6px solid transparent; border-top-color:var(--text); z-index:5; }
+  .ux-caps { font-family:var(--mono); font-size:11.5px; background:var(--card); border:1px solid var(--border-soft); border-radius:6px; padding:10px 12px; margin-top:10px; white-space:pre; overflow-x:auto; }
+  .ux-caps .t { color:var(--red); font-weight:700; } .ux-caps .f { color:var(--green); font-weight:700; }
+  .ux-message { padding:10px 12px; border-radius:6px; font-size:12.5px; min-height:20px; border:1px solid var(--border-soft); background:var(--card); margin-top:10px; }
+  .ux-message.error { background:var(--red-bg); border-color:var(--red); color:var(--red); }
+  .ux-message.success { background:var(--green-bg); border-color:var(--green); color:var(--green); }
+
+  /* .seq : 레인 5 개(정의서 화면 · 서버(렌더) · subiquity · 첫 부팅 보고 · 판정) */
+  .seq { display:grid; grid-template-columns:repeat(5,1fr); gap:0; background:var(--bg); border:1px solid var(--border-soft); border-radius:6px; margin:10px 0; overflow:hidden; }
+  .seq .actor { padding:8px 10px; font-family:var(--mono); font-size:11px; font-weight:700; text-align:center; color:var(--text-muted); background:var(--card); border-bottom:1px solid var(--border-soft); }
+  .seq .actor.a1 { color:var(--blue); } .seq .actor.a2 { color:var(--green); } .seq .actor.a3 { color:var(--orange); } .seq .actor.a4 { color:var(--purple); }
+  .seq .step { padding:6px 12px; font-size:12px; line-height:1.55; border-bottom:1px solid var(--border-soft); }
+  .seq .step:nth-last-child(-n+5) { border-bottom:none; }
+  .seq .step.a1 { background:var(--blue-bg); } .seq .step.a2 { background:var(--green-bg); } .seq .step.a3 { background:var(--orange-bg); } .seq .step.a4 { background:var(--purple-bg); }
+
+  html { -webkit-text-size-adjust:100%; -moz-text-size-adjust:100%; text-size-adjust:100%; }
+  @media (max-width:1024px){
+    .layout { grid-template-columns:1fr; gap:16px; padding:16px; }
+    header.page-header { position:static; }
+    nav.toc { position:static; max-height:none; top:auto; }
+    .split-grid { grid-template-columns:1fr; }
+    code { overflow-wrap:break-word; }
+    .seq { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  }
+  @media (max-width:600px){
+    body { font-size:13.5px; line-height:1.6; }
+    header.page-header { padding:14px 16px; }
+    header h1 { font-size:17px; line-height:1.35; }
+    .meta { gap:6px 12px; font-size:11px; }
+    .layout { padding:12px; gap:12px; }
+    details.section > summary { padding:12px 14px; font-size:14px; }
+    pre { font-size:11.5px; }
+    .ux-toolbar .group-label { min-width:0; width:100%; margin:0 0 2px; }
+    table { display:block; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    th, td { padding:9px 13px; }
+    th:first-child, td:first-child { white-space:nowrap; }
+    th:not(:first-child), td:not(:first-child) { min-width:15em; }
+    table code { font-size:11px; padding:1px 4px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="page-header">
+  <h1>E4-1-c-6 : Ubuntu OS 설정 <span class="v2-badge">E4-1-c</span></h1>
+  <div class="meta">
+    <span><strong>슬라이스</strong> E4-1-c-6 (feature)</span>
+    <span><strong>Notion</strong> <a href="https://app.notion.com/p/420ef0e868f98133a2ccc66cac498515">단계 페이지</a></span>
+    <span><strong>상위</strong> <a href="https://app.notion.com/p/420ef0e868f981478340ed7315583851">E4-1-c</a></span>
+    <span><strong>앞 단계 plan</strong> <a href="26-11-28_21-25-35_E4-1-c-5_plan.html">E4-1-c-5</a></span>
+    <span><strong>RHEL 선례</strong> <a href="26-11-21_15-56-36_E4-1-b-7_plan.html">E4-1-b-7</a></span>
+    <span><strong>scope</strong> Ubuntu 정의서의 OS 설정(서비스 · 추가 패키지 · 사용자 스크립트)을 autoinstall 로 적용하고 첫 부팅 관측으로 판정한다</span>
+    <span><strong>생성</strong> 2026-11-28 21:38 KST</span>
+    <span><strong>CP1</strong> 사용자 승인 대기 (무중단 지시로 질문은 권장안 채택)</span>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc">
+    <strong>목차</strong>
+    <ol id="toc-list">
+      <li><a href="#s1">§1 현재 상태</a></li>
+      <li><a href="#s2">§2 요구사항 + 비목표</a></li>
+      <li><a href="#s2-preview" class="preview">🎬 미리보기 (라이브 데모)</a></li>
+      <li><a href="#s3">§3 데이터 흐름</a></li>
+      <li><a href="#s4">§4 모델 (J1 ~ J4)</a></li>
+      <li><a href="#s5">§5 12단계 + CP</a></li>
+      <li><a href="#s6">§6 테스트</a></li>
+      <li><a href="#s8">§8 결정 · 주의 · 질문</a></li>
+      <li><a href="#s9">§9 Verification (CP5)</a></li>
+      <li><a href="#s10">§10 Critical Files</a></li>
+      <li><a href="#s11">§11 다음 마일스톤</a></li>
+    </ol>
+    <div class="toc-actions">
+      <button id="btn-expand">전부 펴기</button>
+      <button id="btn-collapse">전부 접기</button>
+    </div>
+  </nav>
+
+  <main>
+    <input type="text" class="filter-box" placeholder="섹션 / 단어 검색 …" id="filter">
+
+    <!-- §1 현재 상태 -->
+    <details class="section" id="s1" open>
+      <summary>§1. 현재 상태 (실측)</summary>
+      <div class="body">
+        <p>자리마다 지금 코드가 하는 일과 이 단계에서 바뀌는 것이다.</p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>자리</th><th>지금</th><th>이 단계</th></tr></thead>
+          <tbody>
+            <tr><td>계약</td><td><code>RHELOSSettingRequest</code>(selinuxMode · services · additionalPackages · scripts 최대 10). 판별자 해석기 <code>ProcessRequestDeserializer</code> 는 OS_SETTING 에 RHEL_BASED 만</td><td>공통부를 <code>LinuxOSSettingRequest</code> 로 올리고 <code>UbuntuOSSettingRequest</code>(DEBIAN_BASED, SELinux 없음)</td></tr>
+            <tr><td>잠금</td><td><code>OSFamily.DEBIAN_BASED.osSettingSupported = false</code>, 저장 거절 · 폼 잠금 문장 "OS 설정은 RHEL 계열 OS 를 설치할 때만 쓸 수 있습니다."</td><td>DEBIAN 도 허용, 문장을 "OS 설정은 RHEL 계열과 Ubuntu 를 설치할 때만 쓸 수 있습니다."</td></tr>
+            <tr><td>실행 재료</td><td><code>rhel.ossetting</code> 의 <code>RhelOsSettingPlan</code>(selinux 필수) · <code>OsSettingObservation</code> · <code>OsSettingVerdict</code> · <code>OsSettingLedger</code> · <code>RhelOsSettingCloser</code>. 계열 무관한 것이 RHEL 패키지에 있다</td><td><code>osinstall.ossetting</code> 로 옮기고 계획의 SELinux 를 '있을 때만'</td></tr>
+            <tr><td>관측</td><td>첫 부팅 보고 스크립트 <code>spv-report.sh</code> 가 env <code>SPV_CHECK_*</code> 로 SELinux(<code>getenforce</code>) · 서비스(<code>systemctl is-enabled</code>) · 패키지(<code>rpm -q</code>) · 스크립트 종료 코드를 읽는다</td><td>패키지는 <code>/etc/debian_version</code> 이 있으면 <code>dpkg-query</code>. 종전에는 <code>SPV_CHECK_SELINUX</code> 가 없으면 관측 전체를 건너뛰었으므로, OS 설정 단계 표지를 늘 쓰는 <code>SPV_SCRIPT_COUNT</code> 로 바꾸고 SELinux 는 그 키가 있을 때만 읽는다</td></tr>
+            <tr><td>적용</td><td>RHEL: kickstart 명령 절(selinux · services) · <code>%packages --ignoremissing</code> · 사용자 스크립트 <code>%post</code>(종료 코드 파일)</td><td>Ubuntu: autoinstall <code>packages</code> 키 · late-commands(서비스 · 스크립트)</td></tr>
+            <tr><td>화면</td><td>정의서 OS 설정 카드에 SELinux 선택 칸, 상세 · 서버 상세 OS 설정 패널이 SELinux 행을 보인다</td><td>Debian 계열이면 SELinux 칸 · 행을 숨긴다</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- §2 요구사항 + 비목표 -->
+    <details class="section" id="s2" open>
+      <summary>§2. 요구사항 (확정) + 비목표</summary>
+      <div class="body">
+        <p>토론 Q6 · Q13 에서 정한 요구다.</p>
+        <ol>
+          <li><b>R1</b> Ubuntu 정의서에 OS 설정 단계(서비스 지시 · 추가 패키지 · 사용자 스크립트)를 둘 수 있다. SELinux · AppArmor 항목은 없다.</li>
+          <li><b>R2</b> 추가 패키지는 autoinstall <code>packages</code> 키로 설치 중 외부 미러에서 받는다. 서비스 · 스크립트는 late-commands 의 <code>curtin in-target</code> 으로 설치된 시스템 안에서 실행하고 스크립트마다 종료 코드 파일을 남긴다.</li>
+          <li><b>R3</b> 판정은 첫 부팅 보고의 관측으로 RHEL 의 <code>OsSettingVerdict</code> 를 그대로 쓴다(패키지는 <code>dpkg-query</code>).</li>
+          <li><b>R4</b> 정의서 단계 이름은 c-2 에서 바꾼 'OS 설정'.</li>
+        </ol>
+        <div class="callout warn"><b>비 목표</b> :
+          <ul>
+            <li>AppArmor 켜기 · 끄기(Q13 비채택)</li>
+            <li>Ubuntu Pro</li>
+            <li>설치 뒤 원격 재적용</li>
+          </ul>
+        </div>
+      </div>
+    </details>
+
+    <!-- 🎬 미리보기 -->
+    <details class="section preview" id="s2-preview" open>
+      <summary>🎬 미리보기 : 정의서 입력 → 렌더 → 관측 → 판정</summary>
+      <div class="body">
+        <p>왼쪽에서 OS 설치 계열과 OS 설정을 고르면 오른쪽에 서빙 때 렌더되는 줄이 바뀐다. 아래에서 첫 부팅 관측을 바꾸면 판정 표가 다시 계산된다. 판정 규칙은 §4 J2 의 <code>OsSettingVerdict.judge</code> 와 같고, Ubuntu 에서 없는 패키지는 설치가 멈춰 관측까지 가지 않는다(D4).</p>
+
+        <div class="ux-wrap" id="demo">
+          <div class="ux-toolbar" id="demo-presets"></div>
+          <div class="split-grid">
+            <div class="split-card">
+              <h4>정의서 OS 설정 입력</h4>
+              <div id="demo-input"></div>
+            </div>
+            <div class="split-card">
+              <h4 id="demo-render-title">렌더 미리보기</h4>
+              <div class="ux-caps" id="demo-render"></div>
+            </div>
+          </div>
+          <h4>관측 입력 (첫 부팅 보고)</h4>
+          <div id="demo-obs"></div>
+          <div class="ux-caps" id="demo-caps"></div>
+          <div class="table-scroll"><table>
+            <thead><tr><th>항목</th><th>기대</th><th>관측</th><th>결과</th></tr></thead>
+            <tbody id="demo-verdict"></tbody>
+          </table></div>
+          <div class="ux-message" id="demo-message">프리셋을 누르거나 입력을 바꿔 본다.</div>
+        </div>
+      </div>
+    </details>
+
+    <!-- §3 데이터 흐름 -->
+    <details class="section" id="s3">
+      <summary>§3. 데이터 흐름</summary>
+      <div class="body">
+        <p>정의서 저장부터 OS 설정 판정까지 한 서버의 흐름이다. 판정 레인은 서버가 맡으므로 서버 레인과 같은 색이다.</p>
+        <div class="seq">
+          <div class="actor a1">정의서 화면</div><div class="actor a2">서버(렌더)</div><div class="actor a3">subiquity</div><div class="actor a4">첫 부팅 보고</div><div class="actor a2">판정</div>
+          <div class="step a1">OS 설치 Ubuntu 24.04 + OS 설정(SELinux 칸 없음) 저장</div><div class="step a2"></div><div class="step a3"></div><div class="step a4"></div><div class="step a2"></div>
+          <div class="step a1"></div><div class="step a2">서빙 때 렌더: <code>packages: [vim, tmux]</code>, late-commands 에 서비스 · 스크립트 줄, report.env 에 <code>SPV_CHECK_SERVICES</code> · <code>SPV_CHECK_PACKAGES</code> · <code>SPV_SCRIPT_COUNT</code>(SELinux 줄 없음)</div><div class="step a3"></div><div class="step a4"></div><div class="step a2"></div>
+          <div class="step a1"></div><div class="step a2"></div><div class="step a3">패키지 설치(없는 패키지면 apt 가 실패해 설치가 멈추고 c-5 오류 보고가 간다), late-commands 실행</div><div class="step a4"></div><div class="step a2"></div>
+          <div class="step a1"></div><div class="step a2"></div><div class="step a3"></div><div class="step a4">osSetting 관측(services · packages · scriptExitCodes)</div><div class="step a2">OS 설치를 닫고, 커서가 OS 설정이면 같은 보고로 판정해 OS 설정도 닫는다(RHEL b-7 과 같은 자리)</div>
+        </div>
+        <p>컨트롤러 변경은 없다(§5 Step 3).</p>
+      </div>
+    </details>
+
+    <!-- §4 모델 -->
+    <details class="section" id="s4">
+      <summary>§4. 모델 (계약 · 실행 재료 · 렌더 · 관측)</summary>
+      <div class="body">
+        <h4>J1 계약</h4>
+        <p>설치 계약의 <code>LinuxInstallationRequest</code> 와 같은 모양으로 공통 추상 아래 계열 하위를 둔다(D1).</p>
+<pre data-lang="java"><span class="tok-kw">public</span> <span class="tok-kw">abstract</span> <span class="tok-kw">class</span> <span class="tok-type">LinuxOSSettingRequest</span> <span class="tok-kw">extends</span> OSSettingRequest {
+    <span class="tok-com">// RHELOSSettingRequest 에서 올림: services · additionalPackages · scripts(최대 10) 와 검증</span>
+}
+<span class="tok-kw">public</span> <span class="tok-kw">class</span> RHELOSSettingRequest <span class="tok-kw">extends</span> <span class="tok-type">LinuxOSSettingRequest</span> { <span class="tok-kw">private</span> <span class="tok-kw">final</span> <span class="tok-type">String</span> selinuxMode; <span class="tok-com">/* RHEL_BASED */</span> }
+<span class="tok-kw">public</span> <span class="tok-kw">class</span> <span class="tok-type">UbuntuOSSettingRequest</span> <span class="tok-kw">extends</span> <span class="tok-type">LinuxOSSettingRequest</span> { <span class="tok-com">/* DEBIAN_BASED, 더하는 필드 없음 */</span> }
+<span class="tok-com">// ProcessRequestDeserializer: OS_SETTING → {RHEL_BASED: RHELOSSettingRequest, DEBIAN_BASED: UbuntuOSSettingRequest}</span></pre>
+
+        <h4>J2 실행 재료 (옮김 + SELinux 선택)</h4>
+<pre data-lang="java"><span class="tok-com">// execution.engine.osinstall.ossetting (rhel.ossetting 에서 옮김)</span>
+<span class="tok-kw">public</span> <span class="tok-kw">record</span> <span class="tok-type">OsSettingPlan</span>(<span class="tok-type">Optional</span>&lt;<span class="tok-type">SelinuxMode</span>&gt; selinux, <span class="tok-type">List</span>&lt;<span class="tok-type">ServiceDirective</span>&gt; services, <span class="tok-type">List</span>&lt;<span class="tok-type">String</span>&gt; packages,
+                            <span class="tok-type">List</span>&lt;<span class="tok-type">UserScript</span>&gt; scripts) {
+    <span class="tok-com">/** 첫 부팅 보고가 관측할 목록(report.env 뒤에 붙는다). SELinux 줄은 있을 때만. KickstartRenderer 에서 옮김. */</span>
+    <span class="tok-kw">public</span> <span class="tok-type">String</span> reportChecks() { … }
+}
+<span class="tok-com">// OsSettingVerdict.judge: SELinux 항목은 plan.selinux() 가 있을 때만 만든다</span>
+<span class="tok-com">// OsSettingCloser(RhelOsSettingCloser 를 일반화): closeIfReached(server, progress, Supplier&lt;Optional&lt;OsSettingPlan&gt;&gt; plan, observation, now)</span>
+<span class="tok-com">// LinuxInstallCompletionService.afterAdvanced 가 계열의 osSettingFor 로 부른다(RHEL · Ubuntu 같은 자리)</span></pre>
+
+        <h4>J3 autoinstall (c-3 렌더러에 더함)</h4>
+<pre data-lang="yaml">packages: [vim, tmux]          # 정의서 추가 패키지, 없으면 키를 내지 않는다
+late-commands:
+  # … 사용자 · adjtime 뒤, 보고 유닛 앞
+  - curtin in-target -- sh -c 'systemctl enable chronyd || true'
+  - curtin in-target -- sh -c 'systemctl disable ufw || true'
+  - sh -c 'mkdir -p /target/etc/spv/scripts &amp;&amp; chmod 0700 /target/etc/spv /target/etc/spv/scripts'
+  - sh -c 'echo &lt;base64 스크립트 1&gt; | base64 -d &gt; /target/etc/spv/scripts/1.sh'
+  - curtin in-target -- sh -c 'cd /root &amp;&amp; /bin/bash /etc/spv/scripts/1.sh &gt; /root/spv-script-1.log 2&gt;&amp;1; echo $? &gt; /etc/spv/scripts/1.rc'</pre>
+        <p>서비스 줄은 <code>|| true</code> 로 없는 서비스가 설치를 멈추지 않게 하고 첫 부팅 관측에서 실패로 잡는다(RHEL 이 없는 패키지를 <code>--ignoremissing</code> 으로 넘기고 관측으로 잡는 것과 같은 방식). 스크립트도 실패해도 설치를 세우지 않는다(종료 코드는 rc 파일).</p>
+
+        <h4>J4 관측 스크립트 (공통 <code>spv-report.sh</code> 한 곳)</h4>
+<pre># 패키지 설치 여부: Debian 계열 표지(/etc/debian_version)가 있으면 dpkg-query, 없으면 rpm
+if [ -f "$R/etc/debian_version" ]; then dpkg-query -W -f='${Status}' "$p" 2&gt;/dev/null | grep -q 'install ok installed' …
+elif rpm -q --whatprovides --quiet "$p" …
+fi</pre>
+        <p>이 스크립트는 kickstart 에도 실리므로 RHEL 골든 3 개가 바뀐다(동작은 rpm 경로 그대로).</p>
+      </div>
+    </details>
+
+    <!-- §5 12단계 + CP -->
+    <details class="section" id="s5">
+      <summary>§5. 수직 슬라이스 12 단계 + CP 묶음</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>Step</th><th>이 단계에서</th><th>CP</th><th>경계</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td>plan html (본 문서)</td><td><span class="chip cp1">CP1</span></td><td>승인</td></tr>
+            <tr><td>2</td><td>뷰: OS 설정 카드 SELinux 칸 계열 표시 · 상세 행</td><td><span class="chip cp2">CP2</span></td><td>보고</td></tr>
+            <tr><td>3</td><td>컨트롤러 없음</td><td><span class="chip cp2">CP2</span></td><td>보고</td></tr>
+            <tr><td>4</td><td>DTO (J1)</td><td><span class="chip cp2">CP2</span></td><td>보고</td></tr>
+            <tr><td>5</td><td>서비스 (닫기 일반화)</td><td><span class="chip cp2">CP2</span></td><td>보고</td></tr>
+            <tr><td>6 · 7</td><td>없음</td><td><span class="chip cp3">CP3</span></td><td>보고</td></tr>
+            <tr><td>8</td><td>렌더러 · 판정 · 테스트</td><td><span class="chip cp4">CP4</span></td><td>승인 (main + 테스트 코드 검수)</td></tr>
+            <tr><td>9</td><td>DDL 없음 (저장 payload 는 JSON)</td><td><span class="chip cp4">CP4</span></td><td>승인</td></tr>
+            <tr><td>10</td><td>CP5: 정의서 화면 + 하네스 complete 에 OS_SETTING_JSON</td><td><span class="chip cp5">CP5</span></td><td>보고 (검수는 CP6)</td></tr>
+            <tr><td>11</td><td>report html</td><td><span class="chip cp6">CP6</span></td><td>승인</td></tr>
+            <tr><td>12</td><td>CP7 실기</td><td><span class="chip cp7">CP7</span></td><td>승인</td></tr>
+          </tbody>
+        </table></div>
+        <div class="callout">승인 게이트는 <b>CP1 · CP4(테스트까지 끝낸 코드 검수) · CP6 · CP7</b> 넷이다. 무중단 구간은 CP1 승인에서 CP4 게이트 지점까지(규약 검사 포함 전체 테스트 green), CP4 승인에서 CP6 제출까지 둘이다.</div>
+      </div>
+    </details>
+
+    <!-- §6 테스트 -->
+    <details class="section" id="s6">
+      <summary>§6. Step 8 테스트</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>#</th><th>대상</th><th>확인</th></tr></thead>
+          <tbody>
+            <tr><td>T1</td><td>계약</td><td>Ubuntu OS 설정 저장 201(SELinux 없이), RHEL 저장 그대로, 판별자 왕복(<code>ProcessPayloadConverter</code>)</td></tr>
+            <tr><td>T2</td><td>잠금</td><td>Ubuntu 설치 + OS 설정 저장 통과, Windows + OS 설정 거절(새 문장)</td></tr>
+            <tr><td>T3</td><td>렌더러</td><td>packages 키 · 서비스 줄 · 스크립트 줄 · report.env 체크 줄(SELinux 없음), 패키지 없으면 키 없음</td></tr>
+            <tr><td>T4</td><td>판정</td><td>SELinux 없는 계획에서 항목이 서비스 · 패키지 · 스크립트만</td></tr>
+            <tr><td>T5</td><td>닫기</td><td>Ubuntu 완료 보고에 osSetting 이 실리면 OS 설정도 닫힘(성공 · 실패)</td></tr>
+            <tr><td>T6</td><td>관측 스크립트</td><td>dpkg-query 분기(<code>/etc/debian_version</code> 을 둔 가짜 루트, rpm 이 있어도 dpkg-query 를 쓰는지, <code>SpvReportScriptTest</code> 방식)</td></tr>
+            <tr><td>T7</td><td>RHEL 회귀</td><td>kickstart 골든 갱신, RHEL OS 설정 · 완료 테스트</td></tr>
+            <tr><td>T8</td><td>화면 렌더 (MockMvc)</td><td>Debian 계열 OS 설정 상세에 SELinux 행 없음. CH11 · <code>DesignConventionTest</code> green</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- §8 결정 · 주의 · 질문 -->
+    <details class="section" id="s8">
+      <summary>§8. 결정 · 잔존 · 열린 질문</summary>
+      <div class="body">
+        <h4>설계 결정 D1 ~ D9</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>#</th><th>채택</th><th>비채택</th><th>탈락 사유</th></tr></thead>
+          <tbody>
+            <tr><td>D1</td><td>계약 = 공통 추상 <code>LinuxOSSettingRequest</code> + 계열 하위(설치 계약의 <code>LinuxInstallationRequest</code> 와 같은 모양)</td><td>① Ubuntu 계약 복제<br>② RHEL 계약의 SELinux 를 선택으로 바꿔 Ubuntu 도 같은 클래스</td><td>① 중복<br>② 판별자 계열과 클래스가 어긋나 해석기 규칙이 깨진다</td></tr>
+            <tr><td>D2</td><td>잠금 해제 = <code>DEBIAN_BASED.osSettingSupported = true</code>. 저장 거절 · 폼 잠금이 같은 값을 읽으므로 한 곳만 바꾼다(SSOT, Single Source of Truth). Windows 는 계속 잠금</td><td>-</td><td>-</td></tr>
+            <tr><td>D3</td><td>실행 재료를 <code>osinstall.ossetting</code> 로 옮기고 SELinux 를 <code>Optional</code> 로. 판정 · 원장 · 닫기 규칙은 그대로</td><td>Ubuntu 쪽 판정 복제</td><td>중복</td></tr>
+            <tr><td>D4</td><td>추가 패키지 = autoinstall <code>packages</code> 키(토론 Q13 채택안). 없는 패키지면 설치가 멈추고 c-5 오류 보고(INSTALLER_ERROR)로 바로 알려진다</td><td>late-commands 에서 패키지마다 <code>apt-get install || true</code></td><td>RHEL 의 ignoremissing 과 같은 결과지만 토론 채택안과 다르고 설치 중 갱신 흐름을 따로 만든다</td></tr>
+            <tr><td>D5</td><td>서비스 = late-commands 의 <code>systemctl enable|disable &lt;이름&gt; || true</code>, 판정은 관측. RHEL 은 kickstart <code>services</code> 명령</td><td>-</td><td>-</td></tr>
+            <tr><td>D6</td><td>스크립트 = RHEL 과 같은 순서 · 상한 · 종료 코드 파일 · 로그 경로(<code>/root/spv-script-N.log</code>). base64 로 실어 내용과 무관하게 YAML 이 깨지지 않는다</td><td>-</td><td>-</td></tr>
+            <tr><td>D7</td><td>관측 = 공통 스크립트 하나에서 패키지 도구만 가른다(<code>/etc/debian_version</code> 이 있으면 dpkg-query, 없으면 rpm. 구현 중 개정: rpm 유무로 가르면 rpm 꾸러미가 깔린 Ubuntu 에서 빈 rpm DB 를 조회한다)</td><td>Ubuntu 전용 보고 스크립트</td><td>두 벌 관리</td></tr>
+            <tr><td>D8</td><td>화면 = OS 설치에서 고른 OS 의 계열이 Debian 이면 SELinux 칸을 숨기고 보내지 않는다. 상세 · 서버 상세 패널은 계획에 SELinux 가 없으면 그 행을 내지 않는다. 문구 변경은 잠금 문장 하나</td><td>-</td><td>-</td></tr>
+            <tr><td>D9</td><td>RHEL 회귀 기준 = kickstart 골든(스크립트 원문 변경분만 다름), RHEL OS 설정 테스트 전부</td><td>-</td><td>-</td></tr>
+          </tbody>
+        </table></div>
+
+        <h4>잔존 · 주의</h4>
+        <div class="callout warn">
+          <ul>
+            <li>없는 패키지가 설치 전체를 멈추는 점이 RHEL(넘기고 관측으로 실패)과 다르다. 화면에서는 c-5 오류 보고 문구로 보인다.</li>
+            <li><span class="chip guess">추정</span> T3(실기) 확인 항목: autoinstall <code>packages</code> 가 외부 미러에서 받는지, late-commands 의 서비스 · 스크립트 줄이 설치된 시스템에 적용되는지, 첫 부팅 관측의 dpkg-query 결과. <code>docs/T3-checklist.md</code> 에서 확인한다.</li>
+          </ul>
+        </div>
+
+        <h4>열린 질문 Q29 ~ Q30</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>#</th><th>질문</th><th>권장</th><th>대안</th><th>결정</th></tr></thead>
+          <tbody>
+            <tr><td>Q29</td><td>없는 서비스 이름을 저장 때 막는가</td><td>막지 않는다(서버마다 패키지가 달라 저장 시점에 알 수 없음, RHEL 과 같음)</td><td>알려진 이름 목록으로 검사</td><td><span class="chip new">권장안 채택</span></td></tr>
+            <tr><td>Q30</td><td>Ubuntu 추가 패키지 실패를 RHEL 처럼 '넘기고 관측' 으로 맞추는가</td><td>토론 채택안대로 <code>packages</code> 키(실패 = 설치 중지 · 오류 보고)</td><td>late-commands 패키지별 <code>|| true</code></td><td><span class="chip new">권장안 채택</span></td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- §9 Verification -->
+    <details class="section" id="s9">
+      <summary>§9. Verification (CP5 계획)</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>#</th><th>조작과 확인</th></tr></thead>
+          <tbody>
+            <tr><td>A1</td><td>정의서 화면: Ubuntu 24.04 설치 + OS 설정 추가 → SELinux 칸 숨김, 서비스 · 패키지 · 스크립트 입력, 저장 201, 상세에 SELinux 행 없음</td></tr>
+            <tr><td>A2</td><td>그 정의서로 c-4 하네스 serve → user-data 의 packages · late-commands 서비스 · 스크립트 줄 · report.env 체크 줄(디코드)</td></tr>
+            <tr><td>A3</td><td><code>complete</code> 에 OS_SETTING_JSON(전부 일치) → OS 설치 · OS 설정 모두 SUCCEEDED, 서버 상세 OS 설정 패널(SELinux 행 없음)</td></tr>
+            <tr><td>A4</td><td>RHEL 정의서 OS 설정 화면 회귀(SELinux 칸 그대로)</td></tr>
+            <tr><td>B1</td><td>OS_SETTING_JSON 의 서비스 하나 불일치 → OS 설정 FAILED, 패널 실패 항목</td></tr>
+            <tr><td>B2</td><td>Windows 설치 + OS 설정 저장 시도 → 새 잠금 문장</td></tr>
+            <tr><td>B3</td><td>Ubuntu OS 설정에 selinuxMode 를 direct POST 로 실어도 무시되는가(알 수 없는 속성) 또는 400</td></tr>
+            <tr><td>C1</td><td>design-audit(정의서 폼 · 상세 · 서버 상세) 1440 · 1024 · 360</td></tr>
+            <tr><td>C2</td><td>잠금 문장이 다음 할 일을 알려 주는가</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- §10 Critical Files -->
+    <details class="section" id="s10">
+      <summary>§10. Critical Files</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>분류</th><th>파일</th></tr></thead>
+          <tbody>
+            <tr><td><span class="chip new">신규</span></td><td><code>LinuxOSSettingRequest</code> · <code>UbuntuOSSettingRequest</code> · <code>UbuntuOSSettingFamilyInspector</code></td></tr>
+            <tr><td><span class="chip move">이동</span></td><td><code>osinstall/ossetting/*</code>(<code>rhel.ossetting</code> 에서 옮김)</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>RHELOSSettingRequest</code> · <code>ProcessRequestDeserializer</code> · <code>OSFamily</code></td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>KickstartRenderer</code> · <code>UbuntuAutoinstallRenderer</code> · <code>UbuntuInstallTarget</code>(osSetting)</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>UbuntuInstallationResolutionProviderImpl</code>(osSettingFor) · <code>RhelInstallationResolutionProviderImpl</code> · <code>LinuxInstallCompletionService</code> · <code>RhelInstallCompletionService</code> · <code>UbuntuInstallCompletionService</code></td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>spv-report.sh</code> · kickstart 골든 3</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>setting-new.html</code> · <code>setting-form.js</code> · OS 설정 상세 조각 · 서버 상세 OS 설정 패널</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td>테스트</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- §11 다음 마일스톤 -->
+    <details class="section" id="s11">
+      <summary>§11. 다음 마일스톤</summary>
+      <div class="body">
+        <ul class="check-list" data-storage="E4-1-c-6-milestone">
+          <li><label><input type="checkbox" data-key="cp4"> <span>CP4 (main + 테스트, 규약 검사 포함 전체 테스트 green)</span></label></li>
+          <li><label><input type="checkbox" data-key="cp5"> <span>CP5 (§9 A1 ~ C2)</span></label></li>
+          <li><label><input type="checkbox" data-key="cp6"> <span>CP6 report 제출 (무중단 지시 끝)</span></label></li>
+          <li><label><input type="checkbox" data-key="cp7"> <span>뒤: CP7 실기 일괄(E4-1-b 와 함께)</span></label></li>
+          <li><label><input type="checkbox" data-key="onerror"> <span>뒤: RHEL %onerror 새 단계</span></label></li>
+          <li><label><input type="checkbox" data-key="2604"> <span>뒤: 26.04</span></label></li>
+        </ul>
+      </div>
+    </details>
+
+  </main>
+</div>
+
+<script>
+  // ① ToC 클릭 → 해당 섹션 펼치고 부드럽게 스크롤
+  document.querySelectorAll('nav.toc a').forEach(a => {
+    a.addEventListener('click', e => {
+      const href = a.getAttribute('href');
+      if (!href || !href.startsWith('#')) return;
+      e.preventDefault();
+      const target = document.querySelector(href);
+      if (!target) return;
+      target.open = true;
+      window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - 108, behavior: 'smooth' });
+    });
+  });
+  // ② 전부 펴기 / 접기
+  document.getElementById('btn-expand').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = true));
+  document.getElementById('btn-collapse').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = false));
+  // ③ filter
+  document.getElementById('filter').addEventListener('input', e => {
+    const q = e.target.value.trim().toLowerCase();
+    document.querySelectorAll('details.section').forEach(d => {
+      if (!q) { d.classList.remove('hidden'); return; }
+      if (d.textContent.toLowerCase().includes(q)) { d.classList.remove('hidden'); d.open = true; }
+      else d.classList.add('hidden');
+    });
+  });
+  // ④ check-list localStorage
+  document.querySelectorAll('ul.check-list').forEach(ul => {
+    const key = ul.dataset.storage;
+    let stored = {};
+    try { stored = JSON.parse(localStorage.getItem(key) || '{}'); } catch (err) { stored = {}; }
+    ul.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      cb.checked = !!stored[cb.dataset.key];
+      cb.closest('label').classList.toggle('done', cb.checked);
+      cb.addEventListener('change', () => {
+        stored[cb.dataset.key] = cb.checked;
+        try { localStorage.setItem(key, JSON.stringify(stored)); } catch (err) { /* 저장 불가 환경 */ }
+        cb.closest('label').classList.toggle('done', cb.checked);
+      });
+    });
+  });
+
+  // 🎬 데모: 판정은 OsSettingVerdict.judge(J2) 와 같은 규칙, 렌더는 J3 · KickstartRenderer 의 줄 모양
+  const DEMO_SERVICES = ['chronyd', 'ufw', 'foo'];
+  const DEMO_PACKAGES = ['vim', 'tmux', 'nosuchpkg'];
+  const DEMO_PKG_EXISTS = { vim: true, tmux: true, nosuchpkg: false };
+  const DEMO_SELINUX = ['enforcing', 'permissive', 'disabled'];
+  const DEMO_SVC_STATES = ['enabled', 'disabled', 'masked', 'not-found'];
+  const DEMO_CONFIRM = '스크립트 실행은 끝났지만 적용 여부는 서버에서 직접 확인해야 합니다.';
+
+  function demoBase() {
+    return {
+      family: 'UBUNTU', selinux: 'enforcing', services: { chronyd: 'enable' }, packages: ['vim'], scripts: 1,
+      obs: { selinux: 'enforcing', services: { chronyd: 'enabled', ufw: 'disabled', foo: 'not-found' },
+             packages: { vim: true, tmux: true }, exit: [0, 0, 0] }
+    };
+  }
+  const DEMO_PRESETS = {
+    ubuntu: { label: '1. Ubuntu 기본', make: () => demoBase() },
+    rhel:   { label: '2. RHEL 대조', make: () => { const s = demoBase(); s.family = 'RHEL'; return s; } },
+    nosvc:  { label: '3. 없는 서비스', make: () => { const s = demoBase(); s.services = { foo: 'enable' }; s.obs.services.foo = 'not-found'; return s; } },
+    script: { label: '4. 스크립트 실패', make: () => { const s = demoBase(); s.scripts = 2; s.obs.exit = [0, 1, 0]; return s; } },
+    nopkg:  { label: '5. 없는 패키지', make: () => { const s = demoBase(); s.packages = ['nosuchpkg']; return s; } }
+  };
+  let demoState = demoBase();
+  let demoPreset = 'ubuntu';
+
+  function esc(t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+
+  // 할당 스냅숏 → OsSettingPlan (계열의 osSettingFor). Debian 계열이면 SELinux 를 보내지 않는다(D8).
+  function demoPlan(s) {
+    return {
+      selinux: s.family === 'RHEL' ? s.selinux : null,
+      services: DEMO_SERVICES.filter(n => s.services[n]).map(n => ({ name: n, intent: s.services[n] })),
+      packages: DEMO_PACKAGES.filter(p => s.packages.includes(p)),
+      scripts: s.scripts
+    };
+  }
+
+  // 서버 판정 재현: Ubuntu 의 없는 패키지는 설치 중지(D4), 그 밖은 OsSettingVerdict.judge
+  function demoBlocks(s) {
+    const plan = demoPlan(s);
+    const missing = plan.packages.filter(p => !DEMO_PKG_EXISTS[p]);
+    if (s.family === 'UBUNTU' && missing.length) return { plan, halted: true, missing, items: [] };
+    const o = s.obs, items = [];
+    if (plan.selinux) {
+      const ok = o.selinux === plan.selinux;
+      items.push({ label: 'SELinux', expected: plan.selinux, observed: o.selinux, ok,
+        failure: 'SELinux 모드가 다릅니다(정의서 ' + plan.selinux + ', 관측 ' + o.selinux + ').' });
+    }
+    plan.services.forEach(sv => {
+      const seen = o.services[sv.name];
+      const expected = sv.intent === 'enable' ? 'enabled' : 'disabled';
+      const ok = sv.intent === 'enable' ? seen === 'enabled' : (seen === 'disabled' || seen === 'masked');
+      items.push({ label: sv.name, expected, observed: seen, ok,
+        failure: '서비스 ' + sv.name + ' 의 상태가 ' + (sv.intent === 'enable' ? '활성화' : '비활성화') + '가 아닙니다(관측 ' + seen + ').' });
+    });
+    plan.packages.forEach(p => {
+      const installed = DEMO_PKG_EXISTS[p] && !!o.packages[p];
+      items.push({ label: p, expected: 'installed', observed: installed ? 'installed' : 'missing', ok: installed,
+        failure: '패키지 ' + p + ' 의 설치를 확인하지 못했습니다.' });
+    });
+    for (let no = 1; no <= plan.scripts; no++) {
+      const code = o.exit[no - 1], file = 'run-' + no + '.sh';
+      if (code === null) {
+        items.push({ label: no + '. ' + file, expected: '-', observed: '-', ok: false,
+          failure: '스크립트 ' + no + '번(' + file + ')의 실행 기록이 없습니다.' });
+      } else {
+        items.push({ label: no + '. ' + file, expected: '-', observed: String(code), ok: code === 0,
+          failure: '스크립트 ' + no + '번(' + file + ')의 종료 코드가 ' + code + ' 입니다.' });
+      }
+    }
+    const failures = items.filter(i => !i.ok).map(i => i.failure);
+    return { plan, halted: false, items, passed: failures.length === 0, failures,
+      notice: failures.length === 0 && plan.scripts > 0 ? DEMO_CONFIRM : null };
+  }
+
+  function demoRenderLines(s, b) {
+    const p = b.plan, L = [];
+    if (s.family === 'RHEL') {
+      L.push('# kickstart 명령 절');
+      L.push('selinux --' + p.selinux);
+      const en = p.services.filter(x => x.intent === 'enable').map(x => x.name);
+      const dis = p.services.filter(x => x.intent === 'disable').map(x => x.name);
+      if (en.length || dis.length) L.push('services' + (en.length ? ' --enabled=' + en.join(',') : '') + (dis.length ? ' --disabled=' + dis.join(',') : ''));
+      L.push(p.packages.length ? '%packages --ignoremissing' : '%packages');
+      L.push('@… (환경 · 그룹 줄)');
+      p.packages.forEach(x => L.push(x));
+      L.push('%end');
+      for (let no = 1; no <= p.scripts; no++) {
+        L.push('%post --log=/root/spv-script-' + no + '.log');
+        L.push('… base64 -d > /etc/spv/scripts/' + no + '.sh');
+        L.push('/bin/bash /etc/spv/scripts/' + no + '.sh');
+        L.push('echo $? > /etc/spv/scripts/' + no + '.rc');
+        L.push('%end');
+      }
+    } else {
+      L.push(p.packages.length ? 'packages: [' + p.packages.join(', ') + ']' : '# packages 키 없음 (추가 패키지 없음)');
+      L.push('late-commands:');
+      L.push('  # … 사용자 · adjtime 뒤, 보고 유닛 앞');
+      p.services.forEach(x => L.push("  - curtin in-target -- sh -c 'systemctl " + x.intent + ' ' + x.name + " || true'"));
+      if (p.scripts > 0) L.push("  - sh -c 'mkdir -p /target/etc/spv/scripts && chmod 0700 /target/etc/spv /target/etc/spv/scripts'");
+      for (let no = 1; no <= p.scripts; no++) {
+        L.push("  - sh -c 'echo <base64 스크립트 " + no + "> | base64 -d > /target/etc/spv/scripts/" + no + ".sh'");
+        L.push("  - curtin in-target -- sh -c 'cd /root && /bin/bash /etc/spv/scripts/" + no + '.sh > /root/spv-script-' + no + '.log 2>&1; echo $? > /etc/spv/scripts/' + no + ".rc'");
+      }
+    }
+    L.push('# report.env 뒤에 붙는 관측 목록 (reportChecks)');
+    if (p.selinux) L.push("SPV_CHECK_SELINUX='1'");
+    L.push("SPV_CHECK_SERVICES='" + p.services.map(x => x.name).join(' ') + "'");
+    L.push("SPV_CHECK_PACKAGES='" + p.packages.join(' ') + "'");
+    L.push("SPV_SCRIPT_COUNT='" + p.scripts + "'");
+    let html = L.map(esc).join('\n');
+    if (b.halted) html += '\n<span class="t"># ' + esc(b.missing.join(', ')) + ': apt 가 실패해 설치가 멈추고 오류 보고(INSTALLER_ERROR)가 간다</span>';
+    return html;
+  }
+
+  function seg(act, val, label, active) {
+    return '<button class="seg' + (active ? ' active' : '') + '" data-act="' + act + '" data-val="' + esc(val) + '">' + esc(label) + '</button>';
+  }
+  function row(label, inner, extraClass) {
+    return '<div class="ux-toolbar' + (extraClass ? ' ' + extraClass : '') + '"><span class="group-label">' + esc(label) + '</span>' + inner + '</div>';
+  }
+  function demoBtn(act, val, label, blocked, tip) {
+    const t = blocked ? ' data-tip="' + esc(tip) + '"' : '';
+    return '<span class="tip"' + t + '><button class="n-demo-btn" data-act="' + act + '" data-val="' + esc(val) + '"' + (blocked ? ' disabled' : '') + '>' + esc(label) + '</button></span>';
+  }
+
+  function demoRender() {
+    const s = demoState, b = demoBlocks(s), ubuntu = s.family === 'UBUNTU';
+    document.getElementById('demo-presets').innerHTML = '<span class="group-label">프리셋</span>' +
+      Object.keys(DEMO_PRESETS).map(k => demoBtn('preset', k, DEMO_PRESETS[k].label, false, '')).join('');
+
+    let inp = row('OS 설치', seg('family', 'RHEL', 'RHEL 9', !ubuntu) + seg('family', 'UBUNTU', 'Ubuntu 24.04', ubuntu));
+    inp += row('SELinux', DEMO_SELINUX.map(m => seg('selinux', m, m, s.selinux === m)).join(''), ubuntu ? 'hidden' : '');
+    DEMO_SERVICES.forEach(n => {
+      const cur = s.services[n] || '';
+      inp += row('서비스 ' + n, seg('svc:' + n, '', '지시 없음', !cur) + seg('svc:' + n, 'enable', 'enable', cur === 'enable') + seg('svc:' + n, 'disable', 'disable', cur === 'disable'));
+    });
+    inp += row('추가 패키지', DEMO_PACKAGES.map(p => seg('pkg', p, p, s.packages.includes(p))).join(''));
+    inp += row('스크립트 수', [0, 1, 2, 3].map(n => seg('scripts', String(n), String(n), s.scripts === n)).join(''));
+    document.getElementById('demo-input').innerHTML = inp;
+
+    document.getElementById('demo-render-title').textContent = ubuntu ? '렌더 미리보기 : autoinstall user-data' : '렌더 미리보기 : kickstart';
+    document.getElementById('demo-render').innerHTML = demoRenderLines(s, b);
+
+    const p = b.plan;
+    let obs = '';
+    if (b.halted) {
+      obs = row('관측', '<span>설치가 멈춰 첫 부팅 보고가 오지 않는다.</span>');
+    } else {
+      if (p.selinux) obs += row('SELinux (getenforce)', DEMO_SELINUX.map(m => seg('o-selinux', m, m, s.obs.selinux === m)).join(''));
+      p.services.forEach(sv => {
+        obs += row(sv.name + ' (is-enabled)', DEMO_SVC_STATES.map(st => seg('o-svc:' + sv.name, st, st, s.obs.services[sv.name] === st)).join(''));
+      });
+      p.packages.forEach(pk => {
+        if (!DEMO_PKG_EXISTS[pk]) {
+          obs += row(pk + ' (' + (ubuntu ? 'dpkg-query' : 'rpm -q') + ')',
+            demoBtn('none', '', '설치됨', true, '저장소에 없는 패키지라 설치되지 않는다. RHEL 은 --ignoremissing 으로 넘기고 관측에서 잡는다.') + seg('none', '', '없음', true));
+        } else {
+          obs += row(pk + ' (' + (ubuntu ? 'dpkg-query' : 'rpm -q') + ')', seg('o-pkg:' + pk, '1', '설치됨', !!s.obs.packages[pk]) + seg('o-pkg:' + pk, '0', '없음', !s.obs.packages[pk]));
+        }
+      });
+      for (let no = 1; no <= p.scripts; no++) {
+        const c = s.obs.exit[no - 1];
+        obs += row('스크립트 ' + no + ' 종료 코드', seg('o-exit:' + no, '0', '0', c === 0) + seg('o-exit:' + no, '1', '1', c === 1) + seg('o-exit:' + no, 'null', '기록 없음', c === null));
+      }
+      if (!obs) obs = row('관측', '<span>관측할 항목이 없다.</span>');
+    }
+    document.getElementById('demo-obs').innerHTML = obs;
+
+    const flag = (v, yes, no) => v ? '<span class="f">' + yes + '</span>' : '<span class="t">' + no + '</span>';
+    document.getElementById('demo-caps').innerHTML =
+      'OsSettingPlan.selinux() = ' + (p.selinux ? 'Optional[' + p.selinux + ']  → SELinux 항목 있음' : 'Optional.empty  → SELinux 항목 없음') + '\n' +
+      '설치 진행              = ' + flag(!b.halted, '계속', '중지 (INSTALLER_ERROR)') + '\n' +
+      '판정                   = ' + (b.halted ? '<span class="t">관측 없음 (판정 단계까지 가지 않음)</span>' : flag(b.passed, '성공', '실패'));
+
+    document.getElementById('demo-verdict').innerHTML = b.halted
+      ? '<tr><td>-</td><td>-</td><td>-</td><td>-</td></tr>'
+      : b.items.map(i => '<tr><td>' + esc(i.label) + '</td><td>' + esc(i.expected) + '</td><td>' + esc(i.observed) + '</td><td>' +
+          (i.ok ? '<span class="chip add">성공</span>' : '<span class="chip del">실패</span>') + '</td></tr>').join('')
+        || '<tr><td>-</td><td>-</td><td>-</td><td>-</td></tr>';
+
+    const msg = document.getElementById('demo-message');
+    if (b.halted) {
+      msg.className = 'ux-message error';
+      msg.textContent = '없는 패키지(' + b.missing.join(', ') + ') 때문에 설치가 멈추고 오류 보고(INSTALLER_ERROR)가 간다. 관측 단계까지 가지 않는다.';
+    } else if (b.passed) {
+      msg.className = 'ux-message success';
+      msg.textContent = '판정 성공. OS 설치 · OS 설정 모두 닫힌다.' + (b.notice ? ' ' + b.notice : '');
+    } else {
+      msg.className = 'ux-message error';
+      msg.textContent = '판정 실패(OS 설정 FAILED). ' + b.failures.join(' ');
+    }
+  }
+
+  document.getElementById('demo').addEventListener('click', e => {
+    const btn = e.target.closest('button[data-act]');
+    if (!btn || btn.disabled) return;
+    const act = btn.dataset.act, val = btn.dataset.val, s = demoState;
+    if (act === 'none') return;
+    if (act === 'preset') { demoPreset = val; demoState = DEMO_PRESETS[val].make(); }
+    else if (act === 'family') s.family = val;
+    else if (act === 'selinux') s.selinux = val;
+    else if (act.startsWith('svc:')) { const n = act.slice(4); if (val) s.services[n] = val; else delete s.services[n]; }
+    else if (act === 'pkg') s.packages = s.packages.includes(val) ? s.packages.filter(x => x !== val) : s.packages.concat(val);
+    else if (act === 'scripts') s.scripts = Number(val);
+    else if (act === 'o-selinux') s.obs.selinux = val;
+    else if (act.startsWith('o-svc:')) s.obs.services[act.slice(6)] = val;
+    else if (act.startsWith('o-pkg:')) s.obs.packages[act.slice(6)] = val === '1';
+    else if (act.startsWith('o-exit:')) s.obs.exit[Number(act.slice(7)) - 1] = val === 'null' ? null : Number(val);
+    demoRender();
+  });
+
+  demoRender();   // 불가침: 파일 끝에서 1회 호출
+</script>
+</body>
+</html>

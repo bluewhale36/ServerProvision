@@ -2,11 +2,14 @@ package com.example.serverprovision.execution.engine.firmware.provider;
 
 import com.example.serverprovision.execution.engine.firmware.BmcIdentity;
 import com.example.serverprovision.execution.engine.firmware.FirmwareAxis;
+import com.example.serverprovision.execution.engine.firmware.FlashRequestOutcome;
+import com.example.serverprovision.execution.engine.firmware.FlashTaskLookup;
 import com.example.serverprovision.execution.engine.firmware.FlashTaskState;
 import com.example.serverprovision.execution.entity.GuestServerDetail;
 import com.example.serverprovision.execution.vo.IpAddressVO;
 import com.example.serverprovision.global.redfish.RedfishError;
 import com.example.serverprovision.global.redfish.RedfishRequestException;
+import com.example.serverprovision.global.redfish.RedfishRequestFate;
 import com.example.serverprovision.global.redfish.RedfishTarget;
 import com.example.serverprovision.global.redfish.RedfishUpdateService;
 import org.junit.jupiter.api.DisplayName;
@@ -18,6 +21,10 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import tools.jackson.databind.ObjectMapper;
+
+import java.util.Optional;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -159,6 +166,213 @@ class RedfishSimpleUpdateProviderTest {
                 "{\"Name\":\"Update Service Task\",\"TaskState\":\"Completed\",\"TaskStatus\":\"OK\"}"));
 
         assertThat(provider.pollTask(TARGET, monitor)).isEqualTo(FlashTaskState.COMPLETED);
+    }
+
+    @Test
+    @DisplayName("Task 판독: 조회로 찾아 적은 Task 경로가 사라져도(404) 컬렉션의 최신 갱신 Task 로 마지막 상태를 읽는다")
+    void pollTask_taskPathGone_fallsBackToLatestCollectionTask() {
+        String gone = COLLECTION + "/7";
+        willThrow(notFound()).given(updateService).task(TARGET, gone);
+        given(updateService.task(TARGET, COLLECTION)).willReturn(members(8));
+        given(updateService.task(TARGET, COLLECTION + "/8")).willReturn(task(8, "Update Service Task", "Completed"));
+
+        assertThat(provider.pollTask(TARGET, gone)).isEqualTo(FlashTaskState.COMPLETED);
+    }
+
+    @Test
+    @DisplayName("Task 판독: 사라진 Task 경로 뒤의 최신 Task 가 펌웨어 갱신이 아니면 판정에 쓰지 않는다")
+    void pollTask_taskPathGone_foreignLatestIsUnreachable() {
+        String gone = COLLECTION + "/7";
+        willThrow(notFound()).given(updateService).task(TARGET, gone);
+        given(updateService.task(TARGET, COLLECTION)).willReturn(members(8));
+        given(updateService.task(TARGET, COLLECTION + "/8")).willReturn(task(8, "Power Reset Task", "Completed"));
+
+        assertThat(provider.pollTask(TARGET, gone)).isEqualTo(FlashTaskState.UNREACHABLE);
+    }
+
+    @Test
+    @DisplayName("Task 판독: 사라진 Task 경로보다 번호가 작은 갱신 Task 만 남았으면 판정에 쓰지 않는다. 앞선 굽기의 Task 다")
+    void pollTask_taskPathGone_olderUpdateTaskIsNotUsed() {
+        String gone = COLLECTION + "/12";
+        willThrow(notFound()).given(updateService).task(TARGET, gone);
+        given(updateService.task(TARGET, COLLECTION)).willReturn(members(10, 11));
+        given(updateService.task(TARGET, COLLECTION + "/11")).willReturn(task(11, "Update Service Task", "Killed"));
+
+        // 앞선 굽기가 실패했다고 이번 굽기를 실패로 닫으면 굽는 중일 수 있는 서버의 잠금이 풀린다.
+        assertThat(provider.pollTask(TARGET, gone)).isEqualTo(FlashTaskState.UNREACHABLE);
+
+        given(updateService.task(TARGET, COLLECTION + "/11")).willReturn(task(11, "Update Service Task", "Completed"));
+        assertThat(provider.pollTask(TARGET, gone)).isEqualTo(FlashTaskState.UNREACHABLE);
+    }
+
+    // ---- 굽기 요청의 결과 셋 --------------------------------------------------
+
+    @Test
+    @DisplayName("굽기 요청: 2xx 와 작업 경로를 받으면 접수다")
+    void startFlash_acceptedWithTaskPath() {
+        given(updateService.simpleUpdate(any(), any(), any())).willReturn(Optional.of(COLLECTION + "/3"));
+
+        assertThat(provider.startFlash(TARGET, FirmwareAxis.BIOS, "http://server/image.RBU"))
+                .isEqualTo(new FlashRequestOutcome.Accepted(COLLECTION + "/3"));
+    }
+
+    @Test
+    @DisplayName("굽기 요청: 2xx 인데 작업 경로가 없으면 미수신이다. BMC 는 굽기를 시작했을 수 있다")
+    void startFlash_noTaskPathIsUnanswered() {
+        given(updateService.simpleUpdate(any(), any(), any())).willReturn(Optional.empty());
+
+        assertThat(provider.startFlash(TARGET, FirmwareAxis.BIOS, "http://server/image.RBU"))
+                .isInstanceOf(FlashRequestOutcome.Unanswered.class);
+    }
+
+    @Test
+    @DisplayName("굽기 요청: 요청이 적용되지 않은 것이 확실한 실패만 거절이다")
+    void startFlash_notAppliedIsRefused() {
+        willThrow(new RedfishRequestException(RedfishError.PROTOCOL, "POST 거절(400)", null, RedfishRequestFate.NOT_APPLIED))
+                .given(updateService).simpleUpdate(any(), any(), any());
+
+        assertThat(provider.startFlash(TARGET, FirmwareAxis.BIOS, "http://server/image.RBU"))
+                .isInstanceOf(FlashRequestOutcome.Refused.class);
+    }
+
+    @Test
+    @DisplayName("굽기 요청: 연결 실패, 읽기 시한 초과, 5xx 처럼 적용됐는지 모르는 실패는 미수신이다")
+    void startFlash_unknownFateIsUnanswered() {
+        willThrow(new RedfishRequestException(RedfishError.CONNECT_FAILED, "읽기 시한 초과", null))
+                .given(updateService).simpleUpdate(any(), any(), any());
+        assertThat(provider.startFlash(TARGET, FirmwareAxis.BIOS, "http://server/image.RBU"))
+                .isInstanceOf(FlashRequestOutcome.Unanswered.class);
+
+        willThrow(new RedfishRequestException(RedfishError.PROTOCOL, "POST 거절(500)", null))
+                .given(updateService).simpleUpdate(any(), any(), any());
+        assertThat(provider.startFlash(TARGET, FirmwareAxis.BIOS, "http://server/image.RBU"))
+                .isInstanceOf(FlashRequestOutcome.Unanswered.class);
+    }
+
+    // ---- 진행 중인 갱신 Task 조회 ---------------------------------------------
+
+    @Test
+    @DisplayName("조회: 진행 중이고 이름이 갱신인 Task 를 번호가 큰 것부터 찾아 그 경로를 준다")
+    void lookup_findsTheNewestActiveUpdateTask() {
+        given(updateService.task(TARGET, COLLECTION)).willReturn(members(5, 6, 7));
+        given(updateService.task(TARGET, COLLECTION + "/7")).willReturn(task(7, "Power Reset Task", "Completed"));
+        given(updateService.task(TARGET, COLLECTION + "/6")).willReturn(task(6, "Update Service Task", "Running"));
+
+        assertThat(provider.findActiveFlashTask(TARGET)).isEqualTo(FlashTaskLookup.found(COLLECTION + "/6"));
+        // 찾았으면 더 오래된 Task 는 읽지 않는다.
+        verify(updateService, never()).task(TARGET, COLLECTION + "/5");
+    }
+
+    @Test
+    @DisplayName("조회: New, Starting, Pending 도 진행 중이다")
+    void lookup_everyActiveStateCounts() {
+        for (String state : new String[]{"New", "Starting", "Pending"}) {
+            given(updateService.task(TARGET, COLLECTION)).willReturn(members(3));
+            given(updateService.task(TARGET, COLLECTION + "/3")).willReturn(task(3, "Update Service Task", state));
+
+            assertThat(provider.findActiveFlashTask(TARGET)).as(state).isEqualTo(FlashTaskLookup.found(COLLECTION + "/3"));
+        }
+    }
+
+    @Test
+    @DisplayName("조회: 목록을 모두 읽었고 전부 끝난 Task 면 진행 중인 Task 없음이다. Task 가 하나도 없어도 같다")
+    void lookup_allFinishedIsNoneActive() {
+        given(updateService.task(TARGET, COLLECTION)).willReturn(members(1, 2, 3, 4));
+        given(updateService.task(TARGET, COLLECTION + "/1")).willReturn(task(1, "Update Service Task", "Completed"));
+        given(updateService.task(TARGET, COLLECTION + "/2")).willReturn(task(2, "Update Service Task", "Exception"));
+        given(updateService.task(TARGET, COLLECTION + "/3")).willReturn(task(3, "Power Reset Task", "Killed"));
+        given(updateService.task(TARGET, COLLECTION + "/4")).willReturn(task(4, "Power Reset Task", "Cancelled"));
+        assertThat(provider.findActiveFlashTask(TARGET)).isEqualTo(FlashTaskLookup.noneActive());
+
+        given(updateService.task(TARGET, COLLECTION)).willReturn(members());
+        assertThat(provider.findActiveFlashTask(TARGET)).isEqualTo(FlashTaskLookup.noneActive());
+    }
+
+    @Test
+    @DisplayName("조회: 이름이 갱신이 아닌 진행 중 Task 가 있으면 판정 불가다. 이름이 다른 굽기일 수 있다")
+    void lookup_foreignActiveTaskIsUndetermined() {
+        given(updateService.task(TARGET, COLLECTION)).willReturn(members(1, 2));
+        given(updateService.task(TARGET, COLLECTION + "/2")).willReturn(task(2, "Some Vendor Job", "Running"));
+        given(updateService.task(TARGET, COLLECTION + "/1")).willReturn(task(1, "Update Service Task", "Completed"));
+
+        assertThat(provider.findActiveFlashTask(TARGET)).isEqualTo(FlashTaskLookup.undetermined());
+    }
+
+    @Test
+    @DisplayName("조회: 모르는 상태 값의 Task 가 있으면 판정 불가다. 상태 값이 없는 것도 같다")
+    void lookup_unknownStateIsUndetermined() {
+        given(updateService.task(TARGET, COLLECTION)).willReturn(members(1));
+        given(updateService.task(TARGET, COLLECTION + "/1")).willReturn(task(1, "Update Service Task", "Suspended"));
+        assertThat(provider.findActiveFlashTask(TARGET)).isEqualTo(FlashTaskLookup.undetermined());
+
+        given(updateService.task(TARGET, COLLECTION + "/1")).willReturn(JSON.readTree("{\"Name\":\"Update Service Task\"}"));
+        assertThat(provider.findActiveFlashTask(TARGET)).isEqualTo(FlashTaskLookup.undetermined());
+    }
+
+    @Test
+    @DisplayName("조회: 목록을 읽지 못하면 판정 불가다. Members 가 없는 응답도 같다")
+    void lookup_unreadableCollectionIsUndetermined() {
+        willThrow(new RedfishRequestException(RedfishError.CONNECT_FAILED, "연결 실패", null))
+                .given(updateService).task(TARGET, COLLECTION);
+        assertThat(provider.findActiveFlashTask(TARGET)).isEqualTo(FlashTaskLookup.undetermined());
+
+        org.mockito.Mockito.reset(updateService);
+        given(updateService.task(TARGET, COLLECTION)).willReturn(JSON.readTree("{}"));
+        assertThat(provider.findActiveFlashTask(TARGET)).isEqualTo(FlashTaskLookup.undetermined());
+    }
+
+    @Test
+    @DisplayName("조회: 멤버 하나를 읽지 못하면 그 자리에서 판정 불가로 끝낸다. 나머지를 읽느라 워커를 붙잡지 않는다")
+    void lookup_unreadableMemberStopsAtOnce() {
+        given(updateService.task(TARGET, COLLECTION)).willReturn(members(1, 2, 3));
+        given(updateService.task(TARGET, COLLECTION + "/3")).willReturn(task(3, "Update Service Task", "Completed"));
+        willThrow(new RedfishRequestException(RedfishError.CONNECT_FAILED, "읽기 시한 초과", null))
+                .given(updateService).task(TARGET, COLLECTION + "/2");
+
+        assertThat(provider.findActiveFlashTask(TARGET)).isEqualTo(FlashTaskLookup.undetermined());
+        verify(updateService, never()).task(TARGET, COLLECTION + "/1");
+    }
+
+    @Test
+    @DisplayName("조회: 멤버가 상한 32 개보다 많으면 '없음' 을 내지 않는다. 읽은 32 개 안에 진행 중인 갱신 Task 가 있으면 찾음이다")
+    void lookup_overTheLimitNeverProvesIdle() {
+        int[] numbers = IntStream.rangeClosed(1, 33).toArray();
+        given(updateService.task(TARGET, COLLECTION)).willReturn(members(numbers));
+        given(updateService.task(any(), org.mockito.ArgumentMatchers.startsWith(COLLECTION + "/")))
+                .willReturn(task(0, "Update Service Task", "Completed"));
+        assertThat(provider.findActiveFlashTask(TARGET)).isEqualTo(FlashTaskLookup.undetermined());
+        // 가장 오래된 하나는 읽지 않았다.
+        verify(updateService, never()).task(TARGET, COLLECTION + "/1");
+
+        given(updateService.task(TARGET, COLLECTION + "/33")).willReturn(task(33, "Update Service Task", "Running"));
+        assertThat(provider.findActiveFlashTask(TARGET)).isEqualTo(FlashTaskLookup.found(COLLECTION + "/33"));
+    }
+
+    @Test
+    @DisplayName("조회: 목록이 여러 쪽으로 나뉘어 오면 '없음' 을 내지 않는다. 다음 쪽의 Task 는 읽지 않았다")
+    void lookup_pagedCollectionNeverProvesIdle() {
+        given(updateService.task(TARGET, COLLECTION)).willReturn(JSON.readTree(
+                "{\"Members\":[{\"@odata.id\":\"" + COLLECTION + "/1\"}],\"Members@odata.nextLink\":\"" + COLLECTION + "?$skip=1\"}"));
+        given(updateService.task(TARGET, COLLECTION + "/1")).willReturn(task(1, "Update Service Task", "Completed"));
+
+        assertThat(provider.findActiveFlashTask(TARGET)).isEqualTo(FlashTaskLookup.undetermined());
+    }
+
+    private static final String COLLECTION = "/redfish/v1/TaskService/Tasks";
+
+    private static RedfishRequestException notFound() {
+        return new RedfishRequestException(RedfishError.NOT_FOUND, "리소스 부재(404)", null, RedfishRequestFate.NOT_APPLIED);
+    }
+
+    private static tools.jackson.databind.JsonNode members(int... numbers) {
+        return JSON.readTree("{\"Members\":[" + IntStream.of(numbers)
+                .mapToObj(number -> "{\"@odata.id\":\"" + COLLECTION + "/" + number + "\"}")
+                .collect(Collectors.joining(",")) + "]}");
+    }
+
+    private static tools.jackson.databind.JsonNode task(int number, String name, String state) {
+        return JSON.readTree("{\"@odata.id\":\"" + COLLECTION + "/" + number + "\",\"Name\":\"" + name
+                + "\",\"TaskState\":\"" + state + "\",\"TaskStatus\":\"OK\"}");
     }
 
     @Test

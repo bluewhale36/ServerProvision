@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<!--
+  S23-2-3. 메인보드 목록 셋째 칸 기본 정보 표의 '지원 상태' 행.
+  support : BoardSupportResponse (statusLabel, supported, changedAt, changedBy, actionBlockReason)
+  boardId : 보드 id
+  상태를 바꾸는 조작은 그 상태가 보이는 행에 둔다(상태 · 사용 중단 권고 행과 같은 방식). 막힌 사유는 감싸개가 버튼 아래 글자로 그린다.
+-->
+<body>
+<tr th:fragment="row(support, boardId)">
+    <th>지원 상태</th>
+    <td>
+        <div class="n-actions">
+            <span class="n-badge" th:classappend="${support.supported} ? 'n-badge-green' : 'n-badge-gray'"
+                  th:text="${support.statusLabel}">미검증</span>
+            <th:block th:with="actionUrl=${support.supported} ? @{/management/board/{id}/support/revoke(id=${boardId})} : @{/management/board/{id}/support/approve(id=${boardId})},
+                               actionLabel=${support.supported} ? '미검증으로 되돌리기' : '지원으로 승인',
+                               actionClass=${support.supported} ? 'n-btn-outline' : 'n-btn-outline-success'">
+                <form th:if="${support.canAct()}" th:action="${actionUrl}" method="post">
+                    <button type="submit" class="n-btn n-btn-sm" th:classappend="${actionClass}" th:text="${actionLabel}">지원으로 승인</button>
+                </form>
+                <span th:unless="${support.canAct()}" class="n-btn-tooltip-wrap" th:data-tooltip="${support.actionBlockReason}">
+                    <button type="button" class="n-btn n-btn-sm" th:classappend="${actionClass}" disabled th:text="${actionLabel}">지원으로 승인</button>
+                </span>
+            </th:block>
+        </div>
+        <div class="n-note" th:if="${support.changedAt != null}" th:text="|${support.changedAt} ${support.changedBy}|">2026-11-21 14:00 sbxadmin</div>
+    </td>
+</tr>
+</body>
+</html>

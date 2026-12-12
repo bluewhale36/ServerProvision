@@ -39,6 +39,16 @@ public class AgentReportRejectedException extends ConflictException {
     }
 
     /**
+     * 자원 결손 대기 중인 서버의 step 시작 보고. 대기 중인 게스트는 대기 스크립트만 받으므로 여기 걸리는 것은
+     * direct POST 와 지연 보고뿐이다. 받아 주면 대기가 진입 게이트를 거치지 않고 풀린다.
+     */
+    public static AgentReportRejectedException holding(UUID guestServerId, Object reportedStep) {
+        return new AgentReportRejectedException(
+                "자원 결손 대기 중인 서버는 step 시작 보고를 보낼 수 없습니다. guestServerId=" + guestServerId
+                        + ", 보고 step=" + reportedStep);
+    }
+
+    /**
      * 열린 step 행이 없는데 종결 보고가 왔다(E4-1-a-4) — Windows 완료 보고는 행 식별자 없이 "지금 열린 서빙 행" 을 닫으므로,
      * 서빙 전 · 실패로 이미 닫힌 뒤 · 재시도 직후의 보고는 닫을 행이 없다. 진짜 게스트는 서빙 뒤에만 보고하므로 direct POST · 지연 보고다.
      */

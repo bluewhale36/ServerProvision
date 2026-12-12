@@ -35,6 +35,7 @@ class BiosServiceTest {
 
     @Mock BiosRepository biosRepository;
     @Mock BoardModelRepository boardModelRepository;
+    @Mock BiosPurgeGuard purgeGuard;
     @InjectMocks BiosService biosService;
 
     private BoardModel activeBoard() {
@@ -63,6 +64,32 @@ class BiosServiceTest {
 
         assertThatThrownBy(() -> biosService.findBios(10L, 99L))
                 .isInstanceOf(BiosNotFoundException.class);
+    }
+
+    @Test
+    @DisplayName("findAllGrouped : 휴지통 펌웨어에만 영구 삭제 사유를 묻고, 살아 있는 펌웨어에는 묻지 않는다")
+    void findAllGrouped_purgeBlockReasonOnlyForDeleted() {
+        BoardModel b = activeBoard();
+        BoardBIOS live = buildActiveBios();
+        BoardBIOS trashed = BoardBIOS.builder()
+                .id(2L).boardModel(b).name("y").version("0.9")
+                .treeRootPath("/tmp/y").entrypointRelativePath("f.nsh")
+                .manifestHash("h").markerSignature("s")
+                .fileCount(2).totalBytes(100L).versionRank(2)
+                .isEnabled(true).isDeleted(true).build();
+        String reason = "이 BIOS 펌웨어를 참조하는 다음 항목이 남아 있어 영구 삭제할 수 없습니다: BIOS 세팅 템플릿 1 개.";
+        given(boardModelRepository.findAllByOrderByVendorAscCreatedAtDesc()).willReturn(List.of(b));
+        given(biosRepository.findAllByBoardModel_IdIn(List.of(10L))).willReturn(List.of(live, trashed));
+        given(purgeGuard.reasonFor(2L)).willReturn(reason);
+
+        var rows = biosService.findAllGrouped(ResourceListQuery.unfiltered(true)).get(0).biosList();
+
+        assertThat(rows).extracting("id").containsExactly(1L, 2L);
+        assertThat(rows.get(0).purgeBlockReason()).isNull();
+        assertThat(rows.get(0).purgeBlocked()).isFalse();
+        assertThat(rows.get(1).purgeBlockReason()).isEqualTo(reason);
+        assertThat(rows.get(1).purgeBlocked()).isTrue();
+        org.mockito.Mockito.verify(purgeGuard, org.mockito.Mockito.never()).reasonFor(1L);
     }
 
     @Test
@@ -125,7 +152,14 @@ class BiosServiceTest {
 
     // ==== E2-1-a — 버전 순위 (순서 SSOT) ================================
 
+    /** 승인된 펌웨어. '최신' 표시는 승인된 것에만 붙으므로 기본을 승인으로 둔다. */
     private BoardBIOS rankedBios(long id, BoardModel board, int rank, boolean enabled, boolean deleted) {
+        BoardBIOS bios = unverifiedBios(id, board, rank, enabled, deleted);
+        bios.approve("root", java.time.LocalDateTime.of(2026, 11, 30, 10, 0));
+        return bios;
+    }
+
+    private BoardBIOS unverifiedBios(long id, BoardModel board, int rank, boolean enabled, boolean deleted) {
         return BoardBIOS.builder()
                 .id(id).boardModel(board)
                 .name("b" + id).version("V" + id)
@@ -166,6 +200,51 @@ class BiosServiceTest {
         var groups = biosService.findAllGrouped(ResourceListQuery.unfiltered(false));
 
         assertThat(groups.get(0).latestBiosId()).isEqualTo(2L);
+    }
+
+    @Test
+    @DisplayName("findAllGrouped : 새로 등록한 미검증 펌웨어가 순위 1 위여도 '최신' 은 승인된 다음 펌웨어에 붙는다")
+    void findAllGrouped_latestSkipsUnverifiedTop() {
+        BoardModel board = activeBoard();
+        given(boardModelRepository.findAllByIsDeletedFalseOrderByVendorAscCreatedAtDesc())
+                .willReturn(List.of(board));
+        BoardBIOS unverifiedTop = unverifiedBios(1L, board, 1, true, false);
+        BoardBIOS approvedSecond = rankedBios(2L, board, 2, true, false);
+        given(biosRepository.findAllByBoardModel_IdIn(List.of(10L))).willReturn(List.of(unverifiedTop, approvedSecond));
+
+        var groups = biosService.findAllGrouped(ResourceListQuery.unfiltered(false));
+
+        assertThat(groups.get(0).biosList()).extracting(r -> r.id()).containsExactly(1L, 2L);
+        assertThat(groups.get(0).latestBiosId()).isEqualTo(2L);
+    }
+
+    @Test
+    @DisplayName("findAllGrouped : 승인된 펌웨어가 없는 보드에는 '최신' 표시가 없다")
+    void findAllGrouped_noLatestWithoutApproved() {
+        BoardModel board = activeBoard();
+        given(boardModelRepository.findAllByIsDeletedFalseOrderByVendorAscCreatedAtDesc())
+                .willReturn(List.of(board));
+        given(biosRepository.findAllByBoardModel_IdIn(List.of(10L)))
+                .willReturn(List.of(unverifiedBios(1L, board, 1, true, false)));
+
+        assertThat(biosService.findAllGrouped(ResourceListQuery.unfiltered(false)).get(0).latestBiosId()).isNull();
+    }
+
+    @Test
+    @DisplayName("update : 승인된 펌웨어의 버전을 바꾸려 하면 409 다. 이름과 설명만 바꾸는 수정은 된다")
+    void update_approvedVersionLocked() {
+        BoardModel board = activeBoard();
+        BoardBIOS approved = rankedBios(1L, board, 1, true, false);
+        given(boardModelRepository.findByIdAndIsDeletedFalse(10L)).willReturn(java.util.Optional.of(board));
+        given(biosRepository.findByIdAndBoardModel_Id(1L, 10L)).willReturn(java.util.Optional.of(approved));
+
+        assertThatThrownBy(() -> biosService.update(10L, 1L, new BiosUpdateRequest("x", "V1a", "")))
+                .isInstanceOf(com.example.serverprovision.management.bios.exception.ApprovedBiosLockedException.class)
+                .hasMessage("승인된 펌웨어는 승인을 취소한 뒤에 바꿀 수 있습니다.");
+        assertThat(approved.getVersion()).isEqualTo("V1");
+
+        biosService.update(10L, 1L, new BiosUpdateRequest("새 이름", "V1", "설명"));
+        assertThat(approved.getName()).isEqualTo("새 이름");
     }
 
     @Test
@@ -226,7 +305,7 @@ class BiosServiceTest {
     @DisplayName("findAllGrouped(S8-3) : 항목 0 개 보드는 평소에는 남고(첫 등록 진입점) 조건 중에는 빠진다(F-3) · 순위 순서 유지")
     void findAllGrouped_emptyBoardHiddenOnlyWhenFiltered() {
         BoardModel withBios = activeBoard();
-        BoardModel empty = BoardModel.builder().id(20L).vendor(Vendor.ASUS).modelName("P13R")
+        BoardModel empty = BoardModel.builder().id(20L).vendor(Vendor.GIGABYTE).modelName("P13R")
                 .isEnabled(true).isDeleted(false).build();
         given(boardModelRepository.findAllByIsDeletedFalseOrderByVendorAscCreatedAtDesc()).willReturn(List.of(withBios, empty));
         BoardBIOS third = rankedBios(3L, withBios, 3, false, false);

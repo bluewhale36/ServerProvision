@@ -69,6 +69,10 @@ class GuestServerQueryServiceWindowsInstallTest {
     @Mock RetryPolicy retryPolicy;
     @Mock ProvisioningHistoryRecorder recorder;
     @Mock WindowsInstallReadinessResolver resolver;
+    @Mock com.example.serverprovision.execution.engine.osinstall.OsInstallingExecutor executor;
+    @Mock com.example.serverprovision.execution.engine.osinstall.OsFamilyInstaller windowsInstaller;
+    @Mock com.example.serverprovision.execution.engine.osinstall.OsFamilyNameProvider familyNames;
+    @Mock com.example.serverprovision.execution.engine.rhel.RhelInstallReadinessResolver rhelResolver;
 
     private final LocalDateTime now = LocalDateTime.now();
     private final GuestServer server = GuestServer.builder().id(UUID.randomUUID()).systemUUID(UUID.randomUUID()).build();
@@ -80,17 +84,43 @@ class GuestServerQueryServiceWindowsInstallTest {
         org.mockito.Mockito.lenient().when(recorder.openRunning(any(), any(), any(), any())).thenAnswer(inv -> ProvisioningHistory.openRunning(
                 inv.getArgument(0), inv.getArgument(1), inv.getArgument(2), inv.getArgument(3)));
         ledger = new WindowsInstallLedger(recorder, historyRepository, new ObjectMapper());
+        stubWindowsFamily();
         service = new GuestServerQueryService(guestServerRepository, raidConfigurationResolutionProvider,
-                raidVolumeRepository, detailRepository, nicRepository, org.mockito.Mockito.mock(com.example.serverprovision.execution.service.StartNetworkPolicy.class), progressRepository, historyRepository,
+                raidVolumeRepository, detailRepository, nicRepository, progressRepository, historyRepository,
                 firmwareResolutionProvider, holdTtlPolicy, retryPolicy, new FlashTimeoutPolicy(new MockEnvironment()),
                 new SettingLedger(recorder, new ObjectMapper()), new WorkerObservations(), new ObjectMapper(),
-                resolver, ledger, new WindowsInstallTimeoutPolicy(Duration.ofMinutes(60), 5, Duration.ofMinutes(30)),
+                executor, familyNames,
+                new OsInstallCardAssemblers(List.of(new WindowsInstallCardAssembler(resolver, ledger))),
+                org.mockito.Mockito.mock(com.example.serverprovision.execution.engine.osinstall.ossetting.OsSettingLedger.class),
                 java.time.Clock.systemDefaultZone(),
-                new com.example.serverprovision.execution.engine.firmware.FlashProgressBoard());
+                new com.example.serverprovision.execution.engine.firmware.FlashProgressBoard(),
+                new com.example.serverprovision.execution.engine.WorkerStallBoard(event -> { }),
+                org.mockito.Mockito.mock(com.example.serverprovision.execution.collection.service.BiosCollectionGuard.class));
         given(guestServerRepository.findById(server.getId())).willReturn(Optional.of(server));
         given(detailRepository.findByServerIdWithBoardModel(server.getId())).willReturn(Optional.empty());
         given(nicRepository.findAllByServerIdOrderByPrimary(server.getId())).willReturn(List.of());
         given(firmwareResolutionProvider.resolveFor(any())).willReturn(Optional.empty());
+    }
+
+    /**
+     * 실행기를 Windows 계열 하나만 아는 모습으로 세운다 — 행의 주인은 Windows 원장이 판정하고, 정의서를 맡는지 · 준비도는
+     * Windows 조립기(mock)가 정한다. 카드가 실행기와 같은 값을 보는지가 요점이라 판정은 실제 원장 · 시한을 쓴다.
+     */
+    private void stubWindowsFamily() {
+        org.mockito.Mockito.lenient().when(windowsInstaller.ledger()).thenReturn(ledger);
+        org.mockito.Mockito.lenient().when(windowsInstaller.timeoutPolicy())
+                .thenReturn(new WindowsInstallTimeoutPolicy(Duration.ofMinutes(60), 5, Duration.ofMinutes(30)));
+        org.mockito.Mockito.lenient().when(executor.ownerOf(any())).thenAnswer(inv ->
+                ledger.owns(inv.getArgument(0)) ? Optional.of(windowsInstaller) : Optional.empty());
+        org.mockito.Mockito.lenient().when(executor.installerOf(any(), any())).thenAnswer(inv -> {
+            Optional<ProvisioningHistory> latest = inv.getArgument(1);
+            return latest.isPresent() || resolver.resolve(server.getId()).isPresent()
+                    ? Optional.of(windowsInstaller) : Optional.empty();
+        });
+        org.mockito.Mockito.lenient().when(executor.readiness(any(), any())).thenAnswer(inv ->
+                resolver.resolve(server.getId()).map(WindowsInstallReadinessResolver.Resolved::readiness).orElseGet(PhaseReadiness::ready));
+        org.mockito.Mockito.lenient().when(familyNames.familyLabelOf(any())).thenAnswer(inv ->
+                resolver.resolve(server.getId()).map(r -> "Windows 계열"));
     }
 
     private static WindowsImage image() {
@@ -109,10 +139,10 @@ class GuestServerQueryServiceWindowsInstallTest {
         return p;
     }
 
-    private GuestServerDetailResponse.WindowsInstall cardWith(ProvisioningProgress progress, List<ProvisioningHistory> rows) {
+    private GuestServerDetailResponse.OsInstall cardWith(ProvisioningProgress progress, List<ProvisioningHistory> rows) {
         given(progressRepository.findByGuestServer_Id(server.getId())).willReturn(Optional.of(progress));
         given(historyRepository.findAllByServerIdOrderByStartedAt(server.getId())).willReturn(rows);
-        return service.findDetail(server.getId()).windowsInstall();
+        return service.findDetail(server.getId()).osInstall();
     }
 
     @Test
@@ -129,8 +159,8 @@ class GuestServerQueryServiceWindowsInstallTest {
 
         var card = cardWith(progressAt(ProvisioningPhaseStep.OS_INSTALLING), List.of());
 
-        assertThat(card.imageName()).isEqualTo(STANDARD.value());
-        assertThat(card.imageDisplayName()).isEqualTo("Windows Server 2025 Standard (데스크톱 환경)");
+        assertThat(((GuestServerDetailResponse.WindowsInstall) card.detail()).imageName()).isEqualTo(STANDARD.value());
+        assertThat(((GuestServerDetailResponse.WindowsInstall) card.detail()).imageDisplayName()).isEqualTo("Windows Server 2025 Standard (데스크톱 환경)");
         assertThat(card.readinessGrade()).isEqualTo(ReadinessGrade.READY);
         assertThat(card.served()).isFalse();
         assertThat(card.remainingMinutes()).isNull();
@@ -166,7 +196,7 @@ class GuestServerQueryServiceWindowsInstallTest {
         ProvisioningHistory row = ledger.openServed(server, STANDARD, com.example.serverprovision.execution.engine.windows.WindowsDiskSelection.DiskSelection.confident(0, "wwn-os", 480103981056L, com.example.serverprovision.execution.engine.windows.WindowsDiskSelection.Basis.INVENTORY_ORDER), now.minusMinutes(30));
         ProvisioningProgress progress = progressAt(ProvisioningPhaseStep.OS_INSTALLING);
         progress.positionAt(ProvisioningPhaseStep.OS_INSTALLING, now.minusMinutes(30));
-        ledger.failRunning(server, progress, row, WindowsInstallLedger.REPXE_LOOP, "재진입 6회", now);
+        ledger.failRunning(server, progress, row, com.example.serverprovision.execution.engine.osinstall.OsInstallFailure.REPXE_LOOP, "재진입 6회", now);
 
         var card = cardWith(progress, List.of(row));
 
@@ -203,7 +233,7 @@ class GuestServerQueryServiceWindowsInstallTest {
         var card = cardWith(progress, List.of(row));
 
         assertThat(card).isNotNull();
-        assertThat(card.imageName()).isEqualTo(STANDARD.value());
+        assertThat(((GuestServerDetailResponse.WindowsInstall) card.detail()).imageName()).isEqualTo(STANDARD.value());
         assertThat(card.readinessGrade()).isNull();
         assertThat(card.served()).isTrue();
     }
@@ -216,7 +246,7 @@ class GuestServerQueryServiceWindowsInstallTest {
         ProvisioningProgress progress = progressAt(ProvisioningPhaseStep.OS_INSTALLING);
         progress.positionAt(ProvisioningPhaseStep.OS_INSTALLING, now.minusMinutes(10));
         progress.markFailedManually(now);
-        ledger.abortRunning(row, WindowsInstallLedger.OPERATOR, "운영자 수동 실패 전환", now);
+        ledger.abortRunning(row, com.example.serverprovision.execution.engine.osinstall.OsInstallFailure.OPERATOR, "운영자 수동 실패 전환", now);
 
         var card = cardWith(progress, List.of(row));
         assertThat(card.failedReason()).isEqualTo("OPERATOR");
@@ -229,6 +259,26 @@ class GuestServerQueryServiceWindowsInstallTest {
         var staleCard = cardWith(failedProgress, List.of(stale));
         assertThat(staleCard.served()).isFalse();
         assertThat(staleCard.failedReason()).isNull();
+    }
+
+    @Test
+    @DisplayName("CV-11 — 회수가 닫은 행은 진행 신호가 그대로여도 DECOMMISSIONED 사유로 보이고, 설치 중 · 준비도로 보이지 않는다")
+    void decommissioned_showsReason_notRunningNorReadiness() {
+        given(resolver.resolve(server.getId())).willReturn(Optional.of(resolved(PhaseReadiness.ready())));
+        ProvisioningHistory row = ledger.openServed(server, STANDARD, com.example.serverprovision.execution.engine.windows.WindowsDiskSelection.DiskSelection.confident(0, "wwn-os", 480103981056L, com.example.serverprovision.execution.engine.windows.WindowsDiskSelection.Basis.INVENTORY_ORDER), now.minusMinutes(10));
+        ProvisioningProgress progress = progressAt(ProvisioningPhaseStep.OS_INSTALLING);
+        progress.positionAt(ProvisioningPhaseStep.OS_INSTALLING, now.minusMinutes(10));
+        server.decommission(now);
+        ledger.abortRunning(row, com.example.serverprovision.execution.engine.osinstall.OsInstallFailure.DECOMMISSIONED, "서버 회수", now);
+
+        var card = cardWith(progress, List.of(row));
+
+        assertThat(progress.isFailed()).isFalse();
+        assertThat(card.failedReason()).isEqualTo("DECOMMISSIONED");
+        assertThat(card.failedMessageKey()).isEqualTo("provisioning.os.install.progress.failed.decommissioned");
+        assertThat(card.served()).isFalse();
+        assertThat(card.remainingMinutes()).isNull();
+        assertThat(card.readinessGrade()).isNull();
     }
 
     @Test
@@ -248,11 +298,11 @@ class GuestServerQueryServiceWindowsInstallTest {
         assertThat(card.completed()).isTrue();
         assertThat(card.servedAt()).isEqualTo(now.minusMinutes(30));
         assertThat(card.completedAt()).isEqualTo(now.minusMinutes(2));
-        assertThat(card.computerName()).isEqualTo("SPV-14174000");
-        assertThat(card.osVersion()).isEqualTo("Windows Server 2025 10.0.26100");
-        assertThat(card.driversAdded()).isEqualTo(47);
-        assertThat(card.problemDeviceCount()).isEqualTo(2);
-        assertThat(card.problemDevices()).hasSize(2);
+        assertThat(((GuestServerDetailResponse.WindowsInstall) card.detail()).computerName()).isEqualTo("SPV-14174000");
+        assertThat(((GuestServerDetailResponse.WindowsInstall) card.detail()).osVersion()).isEqualTo("Windows Server 2025 10.0.26100");
+        assertThat(((GuestServerDetailResponse.WindowsInstall) card.detail()).driversAdded()).isEqualTo(47);
+        assertThat(((GuestServerDetailResponse.WindowsInstall) card.detail()).problemDeviceCount()).isEqualTo(2);
+        assertThat(((GuestServerDetailResponse.WindowsInstall) card.detail()).problemDevices()).hasSize(2);
         assertThat(card.remainingMinutes()).isNull();
         assertThat(card.failedReason()).isNull();
         assertThat(card.provisioningCompleted()).isTrue();
@@ -274,5 +324,70 @@ class GuestServerQueryServiceWindowsInstallTest {
         assertThat(card.completed()).isTrue();
         assertThat(card.provisioningCompleted()).isFalse();
         assertThat(card.nextPhase()).isEqualTo(ProvisioningPhase.TESTING);
+    }
+
+    private ProvisioningHistory completedRow(ProvisioningProgress progress, LocalDateTime completedAt) {
+        progress.positionAt(ProvisioningPhaseStep.OS_INSTALLING, now.minusMinutes(30));
+        ProvisioningHistory row = ledger.openServed(server, STANDARD, com.example.serverprovision.execution.engine.windows.WindowsDiskSelection.DiskSelection.confident(0, "wwn-os", 480103981056L, com.example.serverprovision.execution.engine.windows.WindowsDiskSelection.Basis.INVENTORY_ORDER), now.minusMinutes(30));
+        ledger.closeSucceeded(row, new WindowsInstallLedger.Completion("SPV-1", null, 0, 0, List.of(), null, null, null), completedAt);
+        progress.advanceToEntry(ProvisioningPhaseStep.OS_SETTING, completedAt);
+        return row;
+    }
+
+    @Test
+    @DisplayName("교차 검증 CV-2 (가) — 완료 뒤 같은 보고의 OS 설정이 실패해도 설치 카드는 완료와 결과를 유지하고, 다음 = OS 설정, 준비도는 계산하지 않는다")
+    void completedThenOsSettingFailed_staysCompleted() {
+        given(resolver.resolve(server.getId())).willReturn(Optional.of(resolved(PhaseReadiness.ready())));
+        ProvisioningProgress progress = progressAt(ProvisioningPhaseStep.OS_INSTALLING);
+        LocalDateTime reportedAt = now.minusMinutes(2);
+        ProvisioningHistory row = completedRow(progress, reportedAt);
+        ProvisioningHistory setting = ProvisioningHistory.instant(server, ProvisioningPhaseStep.OS_SETTING,
+                com.example.serverprovision.execution.enums.ProvisioningStatus.FAILED, "{}", reportedAt);
+        progress.markFailed(reportedAt);
+
+        var card = cardWith(progress, List.of(row, setting));
+
+        assertThat(card.completed()).isTrue();
+        assertThat(card.completedAt()).isEqualTo(reportedAt);
+        assertThat(card.failedReason()).isNull();
+        assertThat(card.readinessGrade()).isNull();
+        assertThat(card.provisioningCompleted()).isFalse();
+        assertThat(card.nextPhase()).isEqualTo(ProvisioningPhase.OS_SETTING);
+        assertThat(((GuestServerDetailResponse.WindowsInstall) card.detail()).computerName()).isEqualTo("SPV-1");
+        org.mockito.Mockito.verify(executor, org.mockito.Mockito.never()).readiness(any(), any());
+    }
+
+    @Test
+    @DisplayName("교차 검증 CV-2 (나) — 같은 보고로 OS 설정까지 성공해 종단해도 '다음' 은 OS 설정이고 '마지막 단계였습니다' 가 아니다")
+    void completedThenOsSettingSucceeded_nextIsOsSetting() {
+        given(resolver.resolve(server.getId())).willReturn(Optional.of(resolved(PhaseReadiness.ready())));
+        ProvisioningProgress progress = progressAt(ProvisioningPhaseStep.OS_INSTALLING);
+        LocalDateTime reportedAt = now.minusMinutes(2);
+        ProvisioningHistory row = completedRow(progress, reportedAt);
+        ProvisioningHistory setting = ProvisioningHistory.instant(server, ProvisioningPhaseStep.OS_SETTING,
+                com.example.serverprovision.execution.enums.ProvisioningStatus.SUCCEEDED, "{}", reportedAt);
+        progress.markCompleted(reportedAt);
+
+        var card = cardWith(progress, List.of(row, setting));
+
+        assertThat(card.provisioningCompleted()).isFalse();
+        assertThat(card.nextPhase()).isEqualTo(ProvisioningPhase.OS_SETTING);
+    }
+
+    @Test
+    @DisplayName("교차 검증 CV-2 (다) — 재시도 뒤 새 설치 행이 열리기 전에 실패하면 지난 시도의 실패 사유를 보이지 않는다")
+    void retriedThenFailedBeforeNewRow_hidesPreviousReason() {
+        given(resolver.resolve(server.getId())).willReturn(Optional.of(resolved(PhaseReadiness.ready())));
+        ProvisioningHistory row = ledger.openServed(server, STANDARD, com.example.serverprovision.execution.engine.windows.WindowsDiskSelection.DiskSelection.confident(0, "wwn-os", 480103981056L, com.example.serverprovision.execution.engine.windows.WindowsDiskSelection.Basis.INVENTORY_ORDER), now.minusMinutes(40));
+        ProvisioningProgress progress = progressAt(ProvisioningPhaseStep.OS_INSTALLING);
+        progress.positionAt(ProvisioningPhaseStep.OS_INSTALLING, now.minusMinutes(40));
+        ledger.failRunning(server, progress, row, com.example.serverprovision.execution.engine.osinstall.OsInstallFailure.REPXE_LOOP, "재진입 6회", now.minusMinutes(20));
+        progress.clearFailed(now.minusMinutes(10));
+        progress.markFailedManually(now);
+
+        var card = cardWith(progress, List.of(row));
+
+        assertThat(card.failedReason()).isNull();
+        assertThat(card.failedMessage()).isNull();
     }
 }

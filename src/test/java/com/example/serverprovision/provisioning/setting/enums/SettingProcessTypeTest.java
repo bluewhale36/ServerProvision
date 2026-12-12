@@ -16,11 +16,23 @@ class SettingProcessTypeTest {
     }
 
     @Test
-    @DisplayName("OS 설치 말고는 선행 단계가 없다(OS 후처리 설정 포함)")
+    @DisplayName("OS 설정은 OS 설치를 선행으로 둔다(E4-1-b-7) — 연쇄로 RAID 구성까지 이어진다")
+    void osSettingRequiresOsInstallation() {
+        assertThat(SettingProcessType.OS_SETTING.requiredStep()).contains(SettingProcessType.OS_INSTALLATION);
+        assertThat(SettingProcessType.OS_SETTING.isPaletteExposed()).isTrue();
+    }
+
+    @Test
+    @DisplayName("BIOS 설정의 선행 단계는 펌웨어 업데이트다. 템플릿의 값을 대 볼 펌웨어가 굽기 목표 하나로 정해진다")
+    void biosSettingRequiresFirmwareUpdate() {
+        assertThat(SettingProcessType.BASIC_SETTING.requiredStep()).contains(SettingProcessType.BASIC_UPDATE);
+    }
+
+    @Test
+    @DisplayName("펌웨어 업데이트와 RAID 구성에는 선행 단계가 없다")
     void othersRequireNothing() {
         assertThat(Arrays.stream(SettingProcessType.values())
-                .filter(type -> type != SettingProcessType.OS_INSTALLATION)
-                .filter(type -> type.requiredStep().isPresent()))
-                .isEmpty();
+                .filter(type -> type.requiredStep().isEmpty()))
+                .containsExactly(SettingProcessType.BASIC_UPDATE, SettingProcessType.RAID_CONFIGURATION);
     }
 }

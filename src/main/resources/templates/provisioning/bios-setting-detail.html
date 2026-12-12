@@ -1,34 +1,28 @@
 <!DOCTYPE html>
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <!--
-  BIOS 세팅 템플릿 상세 페이지 (U2-2-2)
+  BIOS 세팅 템플릿 상세 화면
   ─────────────────────────────────────────────────────────
   Model:
     template : BiosSettingTemplateDetailResponse
-      · id / name / description / boardModelId / boardModelName / createdAt / updatedAt
-      · inUse : 세팅 정의서 BASIC_SETTING 단계에서 참조 중 (U2-2-3) — true 면 삭제 버튼
-          disabled + tooltip 으로 1차 차단. 서버 DELETE 409(BiosSettingTemplateInUseException)와
-          동일 판정(BiosSettingTemplateUsageChecker) 단일 SSOT — 409 는 direct DELETE 안전망.
-      · catalogMissing : 이 보드의 BIOS 카탈로그(registry/SetupData)가 등록되어 있지 않은 degraded 판정
-          (보드는 FK 라 항상 존재 — 소실이 아니라 카탈로그 미보유 의미).
-          degraded 배너 + '수정' 버튼 disabled 를 함께 구동하며, 서버 editorViewFor 의
-          카탈로그 로드 404(BiosBoardNotFoundException) 안전망과 같은 단일 SSOT
-          (BiosSettingTemplateQueryService 의 카탈로그 로드 판정) — UI 1차 차단이 정상
-          흐름을 막으므로 404 는 direct GET 에서만 발동한다.
-      · groups : registry MenuPath 그룹(첫 등장 순서). entry 라벨은 DisplayName(주) +
-          AttributeName(mono 보조), 값은 defaultDisplay → storedDisplay 대비
-          (ENUMERATION 표시명은 서버가 이미 적용).
-      · stale  : 카탈로그에 없는 저장 속성(BIOS 개정 or 카탈로그 미보유) — raw 표시, 재저장 시 탈락.
-      · redfish : 실행 시 전송될 Redfish 계획(method/target/bodyJson + reset 액션) — 조회 시점 조립.
+      · id / name / description / boardModelName / createdAt / updatedAt
+      · baseFirmware, baseOrigin : 기준 펌웨어와 그 자료의 출처. 이 화면의 묶음과 대조가 이 펌웨어의 자료를 쓴다.
+      · compatibleFirmwares[] : 호환으로 둔 펌웨어(firmware, mismatched). 순위 순이다.
+      · inUse : 세팅 정의서가 쓰는 템플릿인가. true 면 [삭제] 를 비활성으로 둔다. 서버 DELETE 409 와 같은 판정이다.
+      · editBlockReason : 기준 펌웨어를 쓸 수 없어 수정이 막힌 사유(휴지통, 승인 취소). 서버의 수정 가드(404)와 같은 판정이다.
+          그때는 groups 가 비고 저장한 값이 모두 stale 로 내려와 원래 값 그대로 보인다. [복제] 는 그대로 된다.
+      · groups : 메뉴 경로별 묶음(처음 나온 순서). 항목은 화면 이름과 속성 이름, 기본값과 저장한 값이다.
+      · stale  : 묶음에 넣지 못한 값. 기준 펌웨어의 속성 JSON 과 어긋난 값(detail 에 사유)이거나 대 보지 못한 값(detail 없음)이다.
+      · redfish : 실행 때 보낼 Redfish 요청. 조회할 때 조립한다.
 
-  삭제는 confirm-modal 자산 재사용 + XHR DELETE (204 → 목록 이동, 실패 → 상단 배너) — bios-setting-detail.js.
-  setting.css 는 상세 골격 클래스(n-detail-section / n-section-title / n-page-title-stacked / n-mono) 재사용 목적.
+  삭제는 확인 창을 거쳐 XHR DELETE 로 보낸다(204 면 목록으로, 실패면 위 배너). bios-setting-detail.js.
+  setting.css 는 상세 골격 클래스(n-detail-section, n-section-title, n-page-title-stacked, n-mono)를 함께 쓴다.
 -->
 <head>
     <th:block th:replace="~{fragments/layout :: commonHead('BIOS 세팅 템플릿 상세')}"></th:block>
     <link rel="stylesheet" th:href="@{/provisioning/setting.css}">
     <!-- v 쿼리 = 캐시버스터 (스타일 변경 시 증가) -->
-    <link rel="stylesheet" th:href="@{/provisioning/bios-setting.css(v=4)}">
+    <link rel="stylesheet" th:href="@{/provisioning/bios-setting.css(v=5)}">
 </head>
 <body>
 <nav th:replace="~{fragments/layout :: navbar('bios-setting')}"></nav>
@@ -42,19 +36,13 @@
             <a th:href="@{/provisioning/bios-setting}" class="n-back-link"><svg th:replace="~{fragments/icon :: icon('arrow-left')}"></svg>목록으로</a>
             <h1 class="n-page-title n-page-title-stacked" th:text="${template.name}">템플릿 명칭</h1>
             <span class="n-badge n-badge-blue" th:text="${template.boardModelName}">MS74-HB0</span>
-            <!-- 레지스트리 출처(E3-3 R3) — 채집본이면 초록, 자료 파일이면 회색(어느 BIOS 버전의 것인지 모른다는 신호) -->
-            <span th:if="${template.registryLabel != null}" class="n-badge"
-                  th:classappend="${template.registryFromSnapshot} ? 'n-badge-green' : 'n-badge-gray'"
-                  th:text="'레지스트리 ' + ${template.registryLabel}">레지스트리 파일(버전 미상)</span>
         </div>
         <div class="n-header-actions">
-            <!-- 수정 UI 차단 판정 = template.catalogMissing — 서버 editorViewFor 의 카탈로그 로드
-                 404 안전망과 같은 SSOT. 두 곳에 별도 조건을 복붙하지 않고 이 단일 판정만 소비한다. -->
-            <span th:if="${template.catalogMissing}" class="n-btn-tooltip-wrap"
-                  data-tooltip="보드 카탈로그가 없어 수정할 수 없습니다.">
-                <a class="n-btn n-btn-secondary n-btn-disabled" aria-disabled="true">수정</a>
-            </span>
-            <a th:unless="${template.catalogMissing}"
+            <!-- 복제는 기준 펌웨어를 쓸 수 없게 된 템플릿에서도 된다. 다른 펌웨어를 기준으로 새 템플릿을 만드는 길이다. -->
+            <a th:href="@{/provisioning/bios-setting/{id}/copy(id=${template.id})}" class="n-btn n-btn-secondary">복제</a>
+            <!-- 수정이 막힌 사유는 아래 안내 띠가 말한다. 같은 사유를 버튼에 한 번 더 달지 않는다. 서버의 수정 가드와 같은 판정이다. -->
+            <a th:if="${template.editBlocked()}" class="n-btn n-btn-secondary n-btn-disabled" aria-disabled="true">수정</a>
+            <a th:unless="${template.editBlocked()}"
                th:href="@{/provisioning/bios-setting/{id}/edit(id=${template.id})}"
                class="n-btn n-btn-secondary">수정</a>
             <!-- 삭제 UI 차단 판정 = template.inUse — 서버 DELETE 409 안전망과 같은 SSOT.
@@ -72,9 +60,9 @@
         </div>
     </div>
 
-    <!-- degraded 배너 — 카탈로그 미보유 시 groups 는 비고 모든 저장 속성이 아래 stale(원시 값)로 내려간다 -->
-    <div th:if="${template.catalogMissing}" class="n-alert n-alert-warning" role="status">
-        이 보드의 BIOS 카탈로그가 없어 저장된 속성을 원래 값 그대로 표시합니다.
+    <!-- 기준 펌웨어를 쓸 수 없는 템플릿. 수정이 막히고 저장한 값은 아래에 원래 값 그대로 보인다. -->
+    <div th:if="${template.editBlocked()}" class="n-alert n-alert-warning" role="status" th:text="${template.editBlockReason}">
+        기준 펌웨어가 승인되지 않은 상태라 수정할 수 없습니다.
     </div>
 
     <!-- 기본 정보 -->
@@ -93,6 +81,23 @@
                         <td th:text="${template.description != null and !#strings.isEmpty(template.description)} ? ${template.description} : '-'">-</td>
                     </tr>
                     <tr>
+                        <th>기준 펌웨어</th>
+                        <td>
+                            <th:block th:replace="~{fragments/provisioning/bios-firmware :: label(${template.baseFirmware})}"></th:block>
+                            <span class="n-note" th:if="${template.baseOrigin != null}" th:text="${template.baseOrigin}">2026-11-30 업로드</span>
+                        </td>
+                    </tr>
+                    <tr>
+                        <th>호환 펌웨어</th>
+                        <td>
+                            <span th:if="${#lists.isEmpty(template.compatibleFirmwares)}">-</span>
+                            <div th:each="compatible : ${template.compatibleFirmwares}">
+                                <th:block th:replace="~{fragments/provisioning/bios-firmware :: label(${compatible.firmware})}"></th:block>
+                                <span th:if="${compatible.mismatched}" class="n-badge n-badge-orange">불일치</span>
+                            </div>
+                        </td>
+                    </tr>
+                    <tr>
                         <th>생성일시</th>
                         <td th:text="${template.createdAt != null} ? ${#temporals.format(template.createdAt, 'yyyy-MM-dd HH:mm:ss')} : '-'">-</td>
                     </tr>
@@ -106,49 +111,55 @@
         </div>
     </div>
 
-    <!-- 변경 속성 — menuPath 그룹별 기본값 → 저장값 대비 -->
+    <!-- 변경 속성: 메뉴 경로별로 기본값과 저장한 값을 견준다. 기준 펌웨어를 쓸 수 없으면 저장한 값을 원래 값 그대로 보인다. -->
     <div class="n-detail-section">
         <div class="n-section-title">변경 속성</div>
         <div class="n-card">
             <div class="n-card-body">
-                <p th:if="${#lists.isEmpty(template.groups)}" class="n-detail-empty">
-                    변경 속성이 없습니다.</p>
-                <div class="bsd-group" th:each="group : ${template.groups}">
-                    <div class="bsd-group-title" th:text="${group.menuPath}">Advanced › CPU Configuration</div>
-                    <ul class="bsd-rows">
-                        <li class="bsd-row" th:each="entry : ${group.entries}">
-                            <span class="bsd-row-label" th:text="${entry.displayName}">속성 라벨</span>
-                            <span th:if="${entry.resetRequired}" class="n-badge n-badge-orange">⟳ 재부팅 필요</span>
-                            <code class="bsd-attr-name" th:text="${entry.attributeName}">AttributeName</code>
-                            <span class="bsd-values">
-                                <span class="bsd-value-default"
-                                      th:text="${entry.defaultDisplay != null ? entry.defaultDisplay : '-'}">기본값</span>
-                                <span class="bsd-value-arrow">→</span>
-                                <span class="bsd-value-stored" th:text="${entry.storedDisplay}">저장값</span>
-                            </span>
-                        </li>
-                    </ul>
-                </div>
+                <th:block th:unless="${template.editBlocked()}">
+                    <p th:if="${#lists.isEmpty(template.groups)}" class="n-detail-empty">
+                        변경 속성이 없습니다.</p>
+                    <div class="bsd-group" th:each="group : ${template.groups}">
+                        <div class="bsd-group-title" th:text="${group.menuPath}">Advanced › CPU Configuration</div>
+                        <ul class="bsd-rows">
+                            <li class="bsd-row" th:each="entry : ${group.entries}">
+                                <span class="bsd-row-label" th:text="${entry.displayName}">속성 라벨</span>
+                                <span th:if="${entry.resetRequired}" class="n-badge n-badge-orange">⟳ 재부팅 필요</span>
+                                <code class="bsd-attr-name" th:text="${entry.attributeName}">AttributeName</code>
+                                <span class="bsd-values">
+                                    <span class="bsd-value-default"
+                                          th:text="${entry.defaultDisplay != null ? entry.defaultDisplay : '-'}">기본값</span>
+                                    <span class="bsd-value-arrow">→</span>
+                                    <span class="bsd-value-stored" th:text="${entry.storedDisplay}">저장값</span>
+                                </span>
+                            </li>
+                        </ul>
+                    </div>
+                </th:block>
+                <ul class="bsd-rows" th:if="${template.editBlocked()}">
+                    <li class="bsd-row" th:each="staleEntry : ${template.stale}">
+                        <code class="bsd-attr-name" th:text="${staleEntry.attributeName}">AttributeName</code>
+                        <span class="bsd-values">
+                            <span class="bsd-value-stored" th:text="${staleEntry.storedRaw}">raw 값</span>
+                        </span>
+                    </li>
+                </ul>
             </div>
         </div>
     </div>
 
-    <!-- stale — 카탈로그에 없는 저장 속성 (경고) -->
-    <div class="n-detail-section" th:if="${!#lists.isEmpty(template.stale)}">
-        <div class="n-section-title">레지스트리와 어긋난 저장 속성</div>
+    <!-- 기준 펌웨어의 속성 JSON 과 어긋난 값(경고) -->
+    <div class="n-detail-section" th:if="${!template.editBlocked() and !#lists.isEmpty(template.stale)}">
+        <div class="n-section-title">기준 펌웨어와 어긋난 값</div>
         <div class="n-card">
             <div class="n-card-body">
                 <p class="bsd-stale-note">
-                    현재 레지스트리에 없는 속성이거나 허용값 밖의 값입니다. 이대로 할당하면 BIOS 설정이 거절되므로
-                    수정 화면에서 다시 선택해 저장해야 합니다.</p>
+                    이대로 할당하면 BIOS 설정이 거절됩니다. 수정 화면에서 다시 선택해 저장해야 합니다.</p>
                 <ul class="bsd-rows">
                     <li class="bsd-row bsd-row-stale" th:each="staleEntry : ${template.stale}">
                         <code class="bsd-attr-name" th:text="${staleEntry.attributeName}">AttributeName</code>
                         <span class="bsd-values">
-                            <span class="bsd-value-stored" th:text="${staleEntry.storedRaw}">raw 값</span>
-                            <span class="n-muted" th:if="${!#lists.isEmpty(staleEntry.allowed)}"
-                                  th:text="'허용 값: ' + ${#strings.listJoin(staleEntry.allowed, ', ')}">허용 값: …</span>
-                            <span class="n-muted" th:if="${#lists.isEmpty(staleEntry.allowed)}">레지스트리에 없는 속성</span>
+                            <span class="n-muted" th:text="${staleEntry.detail}">Disabled(허용 값: Enable, Disable)</span>
                         </span>
                     </li>
                 </ul>

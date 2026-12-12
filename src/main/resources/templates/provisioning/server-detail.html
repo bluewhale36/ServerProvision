@@ -35,8 +35,7 @@
     <link rel="stylesheet" th:href="@{/provisioning/setting.css}">
     <link rel="stylesheet" th:href="@{/css/miller.css}">
     <link rel="stylesheet" th:href="@{/provisioning/server.css}">
-    <!--/* confirm-modal.css 는 여기서 싣지 않는다 — commonHead 가 이미 싣는다. 한 번 더 걸면 .cm-card{max-width:480px} 가
-           server.css 의 .cm-card-wide{1080px} 뒤로 밀려 모달이 480px 로 접힌다(명시도가 같아 순서가 이긴다). */-->
+    <!--/* confirm-modal.css 는 여기서 싣지 않는다. commonHead 가 이미 싣는다. 넓은 판(.cm-card-wide)도 그 시트에 있다(S25-8). */-->
 </head>
 <body>
 <nav th:replace="~{fragments/layout :: navbar('server')}"></nav>
@@ -84,15 +83,27 @@
              class="n-alert n-alert-danger" role="alert">
             <strong th:text="${server.progress.currentPhase != null} ? |${server.progress.currentPhase.description} 실패| : '프로비저닝 실패'">OS 설치 실패</strong>
             <div class="n-block-gap-sm" th:text="${server.failedStepNote() != null} ? ${server.failedStepNote()} : '운영자가 실패 처리했습니다.'">재부팅이 상한을 넘겨 반복됐습니다.</div>
-            <div class="n-block-gap-sm" th:if="${server.progress.retryBlocked}" th:text="#{provisioning.retry.blocked.tooltip}">재시도 차단 안내</div>
+            <div class="n-block-gap-sm" th:if="${server.progress.retryBlock != null}" th:text="#{${server.progress.retryBlock.alertKey}}">재시도 차단 안내</div>
             <div class="n-block-gap-sm"><a href="#provisioning">실패한 단계 보기</a></div>
+        </div>
+        <!--/* 진행 정지: 시스템이 이 서버의 처리를 연달아 끝내지 못하고 있다. 실패 상태가 아닌 채 멈춰 있어 따로 알린다. */-->
+        <div th:if="${server.stall != null}" class="n-alert n-alert-danger" role="alert">
+            <strong th:text="${server.progress != null and server.progress.currentPhase != null} ? |${server.progress.currentPhase.description} #{provisioning.stall.title}| : |프로비저닝 #{provisioning.stall.title}|">펌웨어 업데이트 진행 불가</strong>
+            <div class="n-block-gap-sm" th:text="#{provisioning.stall(${#temporals.format(server.stall.since, 'yyyy-MM-dd HH:mm:ss')})}">시스템 오류로 이 단계를 진행하지 못하고 있습니다.</div>
+            <div class="n-block-gap-sm"><a href="#provisioning">멈춘 단계 보기</a></div>
+        </div>
+        <!--/* BIOS 자료 수집이 굽는 도중 실패했다. BIOS 의 상태를 알 수 없어 사람이 확인해야 한다. */-->
+        <div th:if="${server.decommissionedAt == null and biosCollection.lockedByFailure}" class="n-alert n-alert-danger" role="alert">
+            <strong>BIOS 자료 수집 실패</strong>
+            <div class="n-block-gap-sm" th:text="${biosCollection.current.closedSentence}">BIOS 굽기가 실패했습니다.</div>
+            <div class="n-block-gap-sm" th:text="${biosCollection.lockedReason()}">서버를 회수한 뒤 다시 등록해야 합니다.</div>
         </div>
         <!-- 자원 결손 대기 — 사람이 자원을 되살려야 풀리고 시한이 지나면 실패한다(S22-3 SD-198 ~ 200 · 356). -->
         <div th:with="fwHold=${server.firmwarePlan != null and server.firmwarePlan.holding},
-                      winHold=${server.windowsInstall != null and server.windowsInstall.holding}">
-            <div th:if="${fwHold or winHold}" th:with="remain=${fwHold ? server.firmwarePlan.holdRemainingMinutes : server.windowsInstall.holdRemainingMinutes}"
+                      osHold=${server.osInstall != null and server.osInstall.holding}">
+            <div th:if="${fwHold or osHold}" th:with="remain=${fwHold ? server.firmwarePlan.holdRemainingMinutes : server.osInstall.holdRemainingMinutes}"
                  class="n-alert n-alert-warning" role="status">
-                <strong th:text="${fwHold} ? '펌웨어 자원 대기' : 'Windows 설치 자원 대기'">자원 대기</strong>
+                <strong th:text="${fwHold} ? #{provisioning.firmware.plan.holding.title} : #{provisioning.os.install.holding.title}">자원 대기</strong>
                 <div class="n-block-gap-sm" th:if="${remain > 0}"
                      th:text="|#{provisioning.firmware.plan.holding} #{provisioning.firmware.plan.remaining} ${remain}분|">자원이 갖춰지기를 기다리는 중입니다.</div>
                 <div class="n-block-gap-sm" th:unless="${remain > 0}" th:text="#{provisioning.firmware.plan.expired}">대기 시한이 지났습니다.</div>
@@ -141,6 +152,27 @@
                             <td>
                                 <span th:replace="~{fragments/provisioning/server-badges :: contactBadge(${server}, false)}"></span>
                                 <span th:if="${server.contact == null}" class="n-muted">미접촉</span>
+                            </td>
+                        </tr>
+                        <!--/* BIOS 자료 수집. 서버의 운영 상태와 따로다. 수집한 적이 있을 때만 가장 최근 한 건을 보인다. */-->
+                        <tr th:if="${biosCollection.current != null}" th:with="bc=${biosCollection.current}">
+                            <th>BIOS 자료 수집</th>
+                            <td>
+                                <span th:if="${bc.running}" class="n-badge n-badge-blue" th:text="${bc.stageLabel}">굽는 중</span>
+                                <span th:if="${bc.succeeded}" class="n-badge n-badge-teal" th:text="${bc.stageLabel}">버전 확인 완료</span>
+                                <span th:if="${bc.failed}" class="n-badge n-badge-red">실패</span>
+                                <span th:if="${bc.needsReview}" class="n-badge n-badge-orange">확인 필요</span>
+                                <!--/* 펌웨어 이름은 BIOS 파일 관리의 그 펌웨어 칸으로 간다. 수집을 마친 뒤 자료를 보고 승인하러 가는 길이다. */-->
+                                <a th:if="${bc.firmwareLink != null}"
+                                   th:href="@{/management/bios(selectBoardId=${bc.firmwareLink.boardId},selectId=${bc.firmwareLink.biosId})}"
+                                   th:text="|${bc.firmwareName} ${bc.targetVersion}|">MS73-HB1 BIOS F47</a>
+                                <span th:unless="${bc.firmwareLink != null}" th:text="|${bc.firmwareName} ${bc.targetVersion}|">MS73-HB1 BIOS F47</span>
+                                <span class="n-meta n-muted"
+                                      th:text="${#temporals.format(bc.finishedAt != null ? bc.finishedAt : bc.startedAt, 'yyyy-MM-dd HH:mm:ss')}">-</span>
+                                <div class="n-block-gap-sm" th:if="${bc.closedSentence != null}"
+                                     th:text="${bc.closedSentence}">BMC 가 굽기 요청을 받아들이지 않았습니다.</div>
+                                <div class="n-block-gap-sm" th:if="${bc.nextStep != null}"
+                                     th:text="${bc.nextStep}">자료를 바꾸려면 최고 관리자가 승인을 취소한 뒤 재시도해야 합니다.</div>
                             </td>
                         </tr>
                         <!-- 현재 단계 — 회수 · 미시작 · 실패 · 종단 · 진행 중 가운데 하나. 회수가 맨 앞이다(CP5 F-1 — 회수된 서버는 진행 중일 수 없다) -->
@@ -209,10 +241,11 @@
                                             or (server.progress != null and (server.progress.startable or server.progress.failedAt != null
                                                                             or server.progress.disruptionBlocked or server.progress.completedAt != null))
                                             or (!phaseRail.assigned and !assignmentForm.blocked and !#lists.isEmpty(assignmentForm.options))
-                                            or (phaseRail.assigned and phaseRail.reassignBlockReason == null and assignmentForm.hasSelectable)}">
+                                            or (phaseRail.assigned and phaseRail.reassignBlockReason == null and assignmentForm.hasSelectable)
+                                            or biosCollection.offered or biosCollection.running or biosCollection.retryOffered}">
                         <th:block th:if="${hasNext}">
                         <div class="n-next-title"
-                             th:text="${server.progress != null and server.progress.disruptionBlocked} ? '집행 중' : (${server.progress != null and server.progress.completedAt != null} ? '작업 완료' : '다음 행동')">다음 행동</div>
+                             th:text="${biosCollection.running} ? 'BIOS 자료 수집 중' : (${server.progress != null and server.progress.disruptionBlocked} ? '집행 중' : (${server.progress != null and server.progress.completedAt != null} ? '작업 완료' : '다음 행동'))">다음 행동</div>
                         <div class="n-next-actions">
                             <!-- 회수됨 → 영구 삭제는 관리 탭 -->
                             <a th:if="${server.decommissionedAt != null}" class="n-btn n-btn-outline" href="#manage">관리 탭에서 영구 삭제</a>
@@ -226,14 +259,20 @@
                                 정의서 할당
                             </button>
 
-                            <!-- 개시(DEC-26) — startable SSOT. 막는 이유(U3-6 미할당 · U7 네트워크)가 하나라도 있으면 disabled + tooltip -->
+                            <!-- 개시(DEC-26) — startable SSOT. 막는 이유(U3-6 미할당 · S23-2-3 보드 · U7 네트워크)가 하나라도 있으면 disabled + 감싸개 사유 -->
+                            <!--/* S23-2-3 — 최고 관리자가 미검증 보드를 검증 개시로 넘길 때는 확인 창을 거친다(startVerificationStart). */-->
                             <form th:if="${server.progress != null and server.progress.startable and #lists.isEmpty(startBlockReasons)}"
-                                  th:action="@{/provisioning/server/{id}/start(id=${server.id})}" method="post">
+                                  th:action="@{/provisioning/server/{id}/start(id=${server.id})}" method="post"
+                                  th:attr="data-confirm-verification-start=${startVerificationStart} ? 'true' : null,
+                                           data-board-label=${startVerificationStart and server.inventory != null} ? ${server.inventory.boardModelName} : null">
                                 <button type="submit" class="n-btn n-btn-primary">프로비저닝 개시</button>
                             </form>
-                            <!--/* 막힌 사유는 아래 안내 줄(n-next-hint)이 이유마다 한 줄로 말한다. 감싸개를 달면 R21-1 에서 같은 사유가 버튼 아래에 한 번 더 그려진다(7절 표기 3). */-->
-                            <button th:if="${server.progress != null and server.progress.startable and !#lists.isEmpty(startBlockReasons)}"
-                                    type="button" class="n-btn n-btn-secondary" disabled>프로비저닝 개시</button>
+                            <!--/* 막힌 사유(미할당 · 보드 · 네트워크)는 비활성 버튼의 감싸개가 말한다. PC 는 tooltip, 터치 기기는 버튼 아래 글자(사용자 결정 11-22).
+                                   종전에는 아래 안내 줄(n-next-hint)로 이유마다 한 줄을 그렸다. 검증 개시 경고만 안내 줄에 노란 글자로 남긴다. */-->
+                            <span th:if="${server.progress != null and server.progress.startable and !#lists.isEmpty(startBlockReasons)}"
+                                  class="n-btn-tooltip-wrap" th:data-tooltip="${#strings.listJoin(startBlockReasons, ' ')}">
+                                <button type="button" class="n-btn n-btn-secondary" disabled>프로비저닝 개시</button>
+                            </span>
 
                             <!-- 재할당(U3-2-a) — 미개시 활성일 때만 -->
                             <button th:if="${phaseRail.assigned and phaseRail.reassignBlockReason == null and assignmentForm.hasSelectable}"
@@ -244,6 +283,20 @@
                                 다른 정의서로 재할당
                             </button>
 
+                            <!--/* BIOS 자료 수집. 버튼을 둘지와 막힌 사유는 BiosCollectionEligibility 하나에서 온다(시작 가드와 같다).
+                                   고르는 창은 문서 위임으로 열리므로 교체 영역 안에 둘 수 있다. */-->
+                            <button th:if="${biosCollection.offered and biosCollection.startable}"
+                                    type="button" class="n-btn n-btn-outline" data-collection-opener>BIOS 자료 수집</button>
+                            <span th:if="${biosCollection.offered and !biosCollection.startable}"
+                                  class="n-btn-tooltip-wrap" th:data-tooltip="${biosCollection.blockSentence()}">
+                                <button type="button" class="n-btn n-btn-secondary" disabled>BIOS 자료 수집</button>
+                            </span>
+                            <!--/* 구운 뒤에 멈춘 수집은 다시 굽지 않고 전원 확인부터 다시 한다. */-->
+                            <form th:if="${biosCollection.retryOffered}"
+                                  th:action="@{/provisioning/server/{id}/bios-collection/{cid}/retry(id=${server.id},cid=${biosCollection.current.id})}"
+                                  method="post">
+                                <button type="submit" class="n-btn n-btn-outline-info">BIOS 자료 수집 재시도</button>
+                            </form>
                             <!-- 실패 뒤 재시도(E1-2 DEC-4) — retryable · retryBlocked SSOT -->
                             <th:block th:if="${server.progress != null and server.progress.failedAt != null}">
                                 <form th:if="${server.progress.retryable}"
@@ -273,14 +326,17 @@
                             이 서버가 속한 <a th:href="@{/provisioning/server-group/{gid}(gid=${groupBadge.id})}" th:text="${groupBadge.name}">8월 2차</a>
                             그룹의 표준 정의서는 <b th:text="${groupStandard.name}">web-standard</b> 입니다.
                             <span th:unless="${groupStandard.usable}" class="n-badge n-badge-yellow">사용 불가</span></p>
-                        <!-- U7 — 막는 이유마다 한 줄. -->
-                        <p class="n-next-hint" th:if="${server.progress != null and server.progress.startable}"
-                           th:each="reason : ${startBlockReasons}" th:text="${reason}">막는 이유</p>
+                        <!--/* S23-2-3 — 미검증 보드의 검증 개시(최고 관리자). 다른 사유가 남아 있어도 보드가 미검증이라는 사실을 알린다(CP5 O-1).
+                               막는 사유는 버튼 감싸개로 옮겼고 이 경고만 버튼 아래 노란 글자로 둔다(사용자 결정 11-22). */-->
+                        <p class="n-next-hint n-hint-warn" th:if="${server.progress != null and server.progress.startable and startVerificationStart}">
+                            이 서버의 메인보드는 아직 지원으로 승인되지 않았습니다. 최고 관리자는 검증 개시로 진행할 수 있습니다.</p>
                         <!-- E2-4 Q3 — 펌웨어 단계 재시도의 전원 사이클은 의도다. 미리 알린다. -->
                         <!-- S22-3 — 막힘과, 재시도가 전원을 움직인다는 사실만 남긴다(동작 설명은 문서 몫). -->
                         <p class="n-next-hint" th:if="${server.progress != null and server.progress.failedAt != null and !server.progress.retryBlocked
                                                       and server.progress.failedStepCode != null and server.progress.failedStepCode.phaseType.name() == 'FIRMWARE_UPDATING'}">
                             재시도하면 서버 전원을 껐다 켭니다.</p>
+                        <p class="n-next-hint" th:if="${biosCollection.running}">
+                            BIOS 자료를 수집하는 중입니다. 끝날 때까지 할당, 개시, 전원, 회수가 잠깁니다.</p>
                         <p class="n-next-hint" th:if="${server.progress != null and server.progress.disruptionBlocked}">
                             펌웨어를 굽는 중입니다. 끝날 때까지 전원, 회수, 실패 처리가 잠깁니다.</p>
                         <p class="n-next-hint" th:if="${server.progress != null and server.progress.completedAt != null and server.decommissionedAt == null}">
@@ -751,7 +807,7 @@
                                사유 문자열은 GuestServer.assignBlockReason() 이 만든 것으로, direct POST 를 409 로 거절하는 서버 가드의 메시지와 같다. */-->
                         <div th:if="${assignmentForm.blocked}" class="n-alert n-alert-warning" role="alert">
                             <b th:text="${assignmentForm.serverBlockReason}">회수된 서버에는 세팅 정의서를 할당할 수 없습니다.</b>
-                            <div class="n-section-hint n-block-gap-sm">
+                            <div class="n-section-hint n-block-gap-sm" th:if="${server.decommissionedAt != null}">
                                 이 서버를 다시 프로비저닝하려면 물리 서버를 PXE 로 재등록해야 합니다.
                             </div>
                         </div>
@@ -789,10 +845,11 @@
                      th:open="${entry.expanded()}"
                      th:with="phaseName=${entry.phase.name()},
                               hasBody=${(phaseName == 'DIAGNOSE_LINUX' and server.inventory != null)
-                                        or (phaseName == 'FIRMWARE_UPDATING' and (server.firmwarePlan != null or server.firmwareFlash != null))
+                                        or (phaseName == 'FIRMWARE_UPDATING' and ((server.firmwarePlan != null and entry.runState.name() != 'DONE') or server.firmwareFlash != null))
                                         or (phaseName == 'FIRMWARE_SETTING' and server.firmwareSetting != null)
                                         or (phaseName == 'RAID_CONFIGURATION' and (server.raidPlan != null or !#lists.isEmpty(server.raidVolumes)))
-                                        or (phaseName == 'OS_INSTALLING' and server.windowsInstall != null)}">
+                                        or (phaseName == 'OS_INSTALLING' and server.osInstall != null)
+                                        or (phaseName == 'OS_SETTING' and osSetting != null)}">
                 <summary class="n-card-head n-phase-head">
                     <div class="n-card-head-group">
                         <span class="n-phase-chevron" aria-hidden="true"></span>
@@ -822,20 +879,20 @@
                 </summary>
                 <div class="n-card-body">
                     <!-- S22-3 패널 상단 경보 — 실패한 단계 패널의 맨 위에 사유와 다음 행동을 한 판으로. -->
-                    <!-- OS 설치 패널은 Windows 설치 원장이 실패를 적었으면(패널 상태와 별개로) 그 안내를 띄운다. -->
+                    <!-- OS 설치 패널은 OS 설치 원장이 실패를 적었으면(패널 상태와 별개로) 그 안내를 띄운다. -->
                     <!-- th:if 가 th:with 보다 먼저 평가되므로 변수는 바깥 블록에서 정한다. -->
-                    <th:block th:with="winFailed=${phaseName == 'OS_INSTALLING' and server.windowsInstall != null and server.windowsInstall.failedReason != null},
+                    <th:block th:with="osFailed=${phaseName == 'OS_INSTALLING' and server.osInstall != null and server.osInstall.failedReason != null},
                                        panelFailed=${entry.runState.name() == 'FAILED'}">
-                    <div th:if="${panelFailed or winFailed}" class="n-alert n-alert-danger" role="alert">
+                    <div th:if="${panelFailed or osFailed}" class="n-alert n-alert-danger" role="alert">
                         <strong th:text="${server.progress != null and server.progress.failedStepCode != null}
                                          ? |${server.progress.failedStepCode.description} 실패|
                                          : (${panelFailed} ? '운영자가 실패 처리했습니다' : |${entry.description} 실패|)">OS 설치 실패</strong>
-                        <div class="n-block-gap-sm" th:if="${panelFailed and server.failedStepNote() != null}" th:text="${server.failedStepNote()}">사유</div>
-                        <div class="n-block-gap-sm" th:if="${winFailed}"
-                              th:with="wr=${server.windowsInstall.failedReason}"
-                              th:text="${wr == 'INSTALL_TIMEOUT'} ? #{provisioning.windows.install.progress.failed.timeout}
-                                       : (${wr == 'REPXE_LOOP'} ? #{provisioning.windows.install.progress.failed.loop}
-                                       : #{provisioning.windows.install.progress.failed.operator})">원인을 확인한 뒤 재시도해야 합니다.</div>
+                        <!-- 계열이 화면 문구를 남긴 실패는 원장 사유와 같은 문장이라 아래 한 줄만 둔다(b-4-2 CP5 F-1). -->
+                        <div class="n-block-gap-sm" th:if="${panelFailed and server.failedStepNote() != null and !(osFailed and server.osInstall.failedMessage != null)}" th:text="${server.failedStepNote()}">사유</div>
+                        <!-- 사유가 원장에 문구를 남긴 실패면 그 문구, 아니면 사유 상수가 준 메시지 키의 문구. -->
+                        <div class="n-block-gap-sm" th:if="${osFailed}"
+                              th:text="${server.osInstall.failedMessage != null} ? ${server.osInstall.failedMessage}
+                                       : #{${server.osInstall.failedMessageKey()}}">원인을 확인한 뒤 재시도해야 합니다.</div>
                     </div>
                     </th:block>
                     <th:block th:switch="${phaseName}">
@@ -854,7 +911,8 @@
                         <!-- 펌웨어 업데이트 — 계획(E2-1-b) · 집행(E2-2 · E2-4) -->
                         <th:block th:case="'FIRMWARE_UPDATING'">
                             <!-- 저장된 값이 아니라 조회 시점의 판정이라, 자원이 되살아나면 새로고침만으로 내용이 바뀐다. -->
-                            <th:block th:if="${server.firmwarePlan != null}">
+                            <!-- 단계를 마친 뒤에는 그리지 않는다. 계획은 앞으로 구울 것이고, 구운 것은 아래 집행 줄이 말한다. -->
+                            <th:block th:if="${server.firmwarePlan != null and entry.runState.name() != 'DONE'}">
                                 <div class="n-section" th:text="#{provisioning.firmware.plan.title}">펌웨어 갱신 계획</div>
                                 <ul class="n-firmware-axes">
                                     <li th:classappend="${server.firmwarePlan.bios.selected} ? 'is-selected' : 'is-blocked-or-skipped'"
@@ -890,7 +948,7 @@
                                           th:text="|(잔여 ${server.firmwareFlash.stageRemainingMinutes}분)|">(잔여 12분)</span>
                                 </p>
                                 <div th:if="${server.firmwareFlash.poweredOff}" class="n-alert n-alert-warning"
-                                     th:text="#{provisioning.firmware.flash.powered-off}">이 서버는 지금 꺼져 있습니다.</div>
+                                     th:text="#{provisioning.firmware.flash.powered-off}">펌웨어 업데이트가 끝나지 않은 채 서버가 꺼져 있고, 자동으로 켜지지 않습니다.</div>
                             </th:block>
                         </th:block>
 
@@ -1072,177 +1130,18 @@
                         <!-- OS 설치 — Windows 설치(E4-1-a-3 · E4-1-a-4 · E4-1-a-6 · R15-2). 준비도는 조회 시점 재판정, 진행은 원장 행의 투영.
                              축 목록(글자 나열) 대신 2 열 표로 — 라벨 · 상태 배지 · 부연이 한 행에 서서 훑어 읽힌다(S21-1 검수). 문구는 종전 키 그대로. -->
                         <th:block th:case="'OS_INSTALLING'">
-                            <th:block th:if="${server.windowsInstall != null}" th:with="wi=${server.windowsInstall}">
-                                <div class="n-section" th:text="#{provisioning.windows.install.title}">Windows 설치</div>
-                                <table class="n-detail-table">
-                                    <tbody>
-                                    <tr>
-                                        <th th:text="#{provisioning.windows.install.image}">대상 이미지</th>
-                                        <td>
-                                            <span th:if="${wi.imageName != null}"
-                                                  th:text="${wi.imageDisplayName != null} ? |${wi.imageDisplayName} (${wi.imageName})| : ${wi.imageName}">Windows Server 2025 SERVERSTANDARD</span>
-                                            <span th:unless="${wi.imageName != null}" class="n-muted"
-                                                  th:text="#{provisioning.windows.install.image.none}">미지정</span>
-                                        </td>
-                                    </tr>
-                                    <tr th:if="${wi.readinessGrade != null and !wi.served() and !wi.completed() and wi.failedReason == null}">
-                                        <th th:text="#{provisioning.windows.install.readiness}">준비도</th>
-                                        <td>
-                                            <!-- 서빙 뒤 · 완료 뒤 · 실패 뒤에는 "다음 부팅에서 시작" 이 시제에 맞지 않는다(E4-1-a-3 CP5 O-2 · E4-1-a-4 CP5 F-2) -->
-                                            <th:block th:if="${wi.readinessGrade.name() == 'READY'}">
-                                                <span class="n-badge n-badge-teal" th:text="${wi.readinessGrade.description}">준비됨</span>
-                                                <span class="n-meta n-muted"
-                                                      th:text="${wi.served() or wi.completed() or wi.failedReason != null} ? #{provisioning.windows.install.readiness.ready.short} : #{provisioning.windows.install.readiness.ready}">정상</span>
-                                            </th:block>
-                                            <th:block th:unless="${wi.readinessGrade.name() == 'READY'}">
-                                                <span class="n-badge n-badge-red" th:text="${wi.readinessGrade.description}">자원 결손</span>
-                                                <!-- S22-3 — 설치를 막는 결손이라 판으로, 사유는 한 줄에 하나씩. -->
-                                                <div class="n-alert n-alert-warning">
-                                                    <div th:each="note : ${wi.readinessNotes}" th:text="${note}">install.wim 미배치</div>
-                                                </div>
-                                            </th:block>
-                                        </td>
-                                    </tr>
-                                    <tr th:if="${wi.targetDiskId != null or wi.diskSelectionNote != null}">
-                                        <th th:text="#{provisioning.windows.install.disk}">설치 대상 디스크</th>
-                                        <td>
-                                            <strong th:if="${wi.targetDiskId != null}"
-                                                    th:text="|#{provisioning.windows.install.disk.number} ${wi.targetDiskId}|">디스크 0</strong>
-                                            <!-- 서빙 뒤에도 번호의 근거를 남긴다(HF15-5 CP5 O-1) — 원장 meta diskBasis. 서빙 전엔 안내(DEFERRED · CONFIDENT)만 -->
-                                            <span th:if="${wi.diskSelectionNote != null}" th:classappend="${wi.targetDiskId != null} ? 'n-meta'"
-                                                  class="n-muted" th:text="${wi.diskSelectionNote}">RAID 구성 뒤 정해집니다</span>
-                                        </td>
-                                    </tr>
-                                    <!-- R15-2 — 서빙 시점 드라이버 선택(보드 · 대상 OS · 버전). 서빙 뒤에는 원장 meta 의 그때 목록 -->
-                                    <tr th:if="${wi.driverSummary != null}">
-                                        <th th:text="#{provisioning.windows.install.drivers}">드라이버</th>
-                                        <td>
-                                            <span th:text="${wi.driverSummary}">드라이버 2개, 제외 1개</span>
-                                            <div class="n-hint" th:if="${#lists.isEmpty(wi.driverEntries) and #lists.isEmpty(wi.driversSkipped)}"
-                                                 th:text="#{provisioning.windows.install.drivers.none}">선택된 드라이버가 없습니다.</div>
-                                            <details th:if="${not #lists.isEmpty(wi.driverEntries)}">
-                                                <summary th:text="|#{provisioning.windows.install.drivers.list} (${#lists.size(wi.driverEntries)})|">선택 목록 (2)</summary>
-                                                <ul>
-                                                    <li th:each="d : ${wi.driverEntries}" th:text="${d}">ASPEED Graphics</li>
-                                                </ul>
-                                            </details>
-                                            <details th:if="${not #lists.isEmpty(wi.driversSkipped)}">
-                                                <summary th:text="|#{provisioning.windows.install.drivers.skipped} (${#lists.size(wi.driversSkipped)})|">제외 (1)</summary>
-                                                <ul>
-                                                    <li th:each="d : ${wi.driversSkipped}" th:text="${d}">Intel LAN</li>
-                                                </ul>
-                                            </details>
-                                        </td>
-                                    </tr>
-                                    <tr>
-                                        <th th:text="#{provisioning.windows.install.progress}">진행</th>
-                                        <td>
-                                            <!-- E4-1-a-4 — 완료 보고로 닫힌 행: 완료 시각 · ComputerName · 드라이버 · 문제 장치 -->
-                                            <th:block th:if="${wi.completed()}">
-                                                <span class="n-badge n-badge-teal" th:text="#{provisioning.windows.install.progress.completed}">완료</span>
-                                                <span class="n-meta n-muted"
-                                                      th:text="|#{provisioning.windows.install.progress.completed.at} ${#temporals.format(wi.completedAt, 'yyyy-MM-dd HH:mm:ss')}, #{provisioning.windows.install.progress.completed.computer} ${wi.computerName}, #{provisioning.windows.install.progress.completed.drivers} ${wi.driversAdded}, #{provisioning.windows.install.progress.completed.problems} ${wi.problemDeviceCount}|">완료 2026-09-03, ComputerName SPV-14174000, 드라이버 47, 문제 장치 0</span>
-                                            </th:block>
-                                            <th:block th:if="${wi.failedReason != null}">
-                                                <span class="n-badge n-badge-red" th:text="#{provisioning.windows.install.progress.failed}">실패</span>
-                                            </th:block>
-                                            <th:block th:if="${wi.served()}">
-                                                <span class="n-badge n-badge-blue" th:text="#{provisioning.windows.install.progress.running}">설치 중</span>
-                                                <span class="n-meta n-muted"
-                                                      th:text="|#{provisioning.windows.install.progress.served} ${#temporals.format(wi.servedAt, 'yyyy-MM-dd HH:mm:ss')}, #{provisioning.windows.install.progress.reentries} ${wi.reentries}/${wi.maxReentries}회, #{provisioning.windows.install.progress.remaining} ${wi.remainingMinutes}분|">설치 파일 전달, 재부팅 0/5회, 남은 시간 60분</span>
-                                            </th:block>
-                                            <th:block th:if="${wi.failedReason == null and !wi.served() and !wi.completed()}">
-                                                <span class="n-badge n-badge-gray">예정</span>
-                                                <span class="n-meta n-muted" th:text="#{provisioning.windows.install.progress.before}">서빙 전</span>
-                                            </th:block>
-                                        </td>
-                                    </tr>
-                                    </tbody>
-                                </table>
-                                <p th:if="${wi.served() and wi.remainingMinutes != null and wi.remainingMinutes == 0}"
-                                   class="n-hint n-hint-warn" th:text="#{provisioning.windows.install.progress.expired}">설치 시한이 지났습니다.</p>
-                                <!-- 자원 결손 대기 안내는 경보 띠로 옮겼다(S22-3 SD-356). -->
-
-                                <!-- E4-1-a-4 · E4-1-a-6 · R15-2 — 완료 뒤 결과: 다음 단계 · 문제 장치 · 설치 디스크 확증 · 항목별 설치 결과 -->
-                                <th:block th:if="${wi.completed()}">
-                                    <div class="n-section">설치 결과</div>
-                                    <table class="n-detail-table">
-                                        <tbody>
-                                        <tr th:if="${wi.provisioningCompleted or wi.nextPhase != null}">
-                                            <th>다음</th>
-                                            <td>
-                                                <span th:if="${wi.provisioningCompleted}"
-                                                      th:text="#{provisioning.windows.install.progress.completed.terminal}">프로비저닝이 종단됐습니다.</span>
-                                                <span th:if="${!wi.provisioningCompleted and wi.nextPhase != null}"
-                                                      th:text="|#{provisioning.windows.install.progress.completed.next}: ${wi.nextPhase.description}|">다음 단계로 넘어갔습니다</span>
-                                            </td>
-                                        </tr>
-                                        <tr>
-                                            <th>문제 장치</th>
-                                            <td>
-                                                <th:block th:if="${wi.problemDeviceCount == 0}">
-                                                    <span class="n-badge n-badge-teal">0</span>
-                                                    <span class="n-meta n-muted" th:text="#{provisioning.windows.install.progress.completed.problems.none}">문제 장치 0개</span>
-                                                </th:block>
-                                                <th:block th:if="${wi.problemDeviceCount > 0}">
-                                                    <span class="n-badge n-badge-orange" th:text="${wi.problemDeviceCount}">2</span>
-                                                    <details>
-                                                        <summary th:text="|#{provisioning.windows.install.progress.completed.problems.list} (${wi.problemDeviceCount})|">문제 장치 목록 (2)</summary>
-                                                        <div class="n-hint" th:text="#{provisioning.windows.install.progress.completed.problems.hint}">드라이버가 잡히지 않은 장치입니다.</div>
-                                                        <ul>
-                                                            <li th:each="d : ${wi.problemDevices}" th:text="${d}">PCI Simple Communications Controller</li>
-                                                        </ul>
-                                                    </details>
-                                                </th:block>
-                                            </td>
-                                        </tr>
-                                        <!-- E4-1-a-6 — 설치 디스크 사후 확증: 의도한 OS 볼륨에 들어갔는지 -->
-                                        <tr th:if="${wi.diskConfirmation != null}">
-                                            <th>설치 디스크</th>
-                                            <td>
-                                                <th:block th:if="${wi.diskConfirmation == 'CONFIRMED'}">
-                                                    <span class="n-badge n-badge-teal">일치</span>
-                                                </th:block>
-                                                <th:block th:if="${wi.diskConfirmation == 'MISMATCH'}">
-                                                    <span class="n-badge n-badge-red">불일치</span>
-                                                    <div class="n-alert n-alert-warning" th:text="#{provisioning.windows.install.disk.mismatch}">계획한 OS 볼륨과 다른 디스크에 설치됐습니다.</div>
-                                                </th:block>
-                                                <th:block th:if="${wi.diskConfirmation == 'UNREPORTED'}">
-                                                    <span class="n-badge n-badge-gray">미보고</span>
-                                                    <span class="n-meta n-muted" th:text="#{provisioning.windows.install.disk.unreported}">설치 디스크 확증 정보가 없습니다.</span>
-                                                </th:block>
-                                            </td>
-                                        </tr>
-                                        <!-- R15-2 — 항목별 설치 결과(SetupComplete [SPV-INSTALL] 줄) -->
-                                        <tr th:if="${not #lists.isEmpty(wi.driverInstalls)}">
-                                            <th th:text="#{provisioning.windows.install.drivers.installs}">설치 결과</th>
-                                            <td>
-                                                <details>
-                                                    <summary th:text="|#{provisioning.windows.install.drivers.installs} (${#lists.size(wi.driverInstalls)})|">설치 결과 (2)</summary>
-                                                    <ul>
-                                                        <li th:each="d : ${wi.driverInstalls}" th:text="${d}">4_aspeed-driver: 종료 코드 0</li>
-                                                    </ul>
-                                                </details>
-                                            </td>
-                                        </tr>
-                                        <!-- HF23 — INF 단위 설치에서 실패한 INF(서명 거절 등). 펼쳐 둔다 — 조용히 넘어가면 안 되는 정보다. -->
-                                        <tr th:if="${not #lists.isEmpty(wi.failedInfs)}" data-failed-infs>
-                                            <th th:text="#{provisioning.windows.install.drivers.failed-infs}">실패한 INF</th>
-                                            <td>
-                                                <details open>
-                                                    <summary th:text="|#{provisioning.windows.install.drivers.failed-infs} (${#lists.size(wi.failedInfs)})|">실패한 INF (3)</summary>
-                                                    <ul>
-                                                        <li th:each="f : ${wi.failedInfs}" th:text="${f}">7_intel-lan: 종료 코드 0xE000024B</li>
-                                                    </ul>
-                                                </details>
-                                            </td>
-                                        </tr>
-                                        </tbody>
-                                    </table>
-                                </th:block>
+                            <!-- OS 설치 — 카드 계열 내용이 밝힌 조각을 그린다(E4-1-b-4-2). th:replace 가 th:if 보다 먼저 평가되므로 조건은 바깥에 둔다. -->
+                            <th:block th:if="${server.osInstall != null}">
+                                <th:block th:replace="~{fragments/provisioning/os-install :: __${server.osInstall.detail.fragment()}__(${server.osInstall})}"></th:block>
                             </th:block>
                         </th:block>
 
+                        <!-- OS 설정 — 첫 부팅 보고 한 번의 판정(E4-1-b-7). 판정 전이면 그리지 않는다. -->
+                        <th:block th:case="'OS_SETTING'">
+                            <th:block th:if="${osSetting != null}">
+                                <th:block th:replace="~{fragments/provisioning/os-setting :: panel(${osSetting})}"></th:block>
+                            </th:block>
+                        </th:block>
                         <th:block th:case="*"></th:block>
                     </th:block>
 
@@ -1432,12 +1331,13 @@
                         <form th:unless="${server.decommissionedAt != null}"
                               th:action="@{/provisioning/server/{id}/decommission(id=${server.id})}" method="post"
                               data-confirm-decommission
-                              th:with="flashing=${server.progress != null and server.progress.disruptionBlocked}">
+                              th:with="flashing=${server.progress != null and server.progress.disruptionBlocked},
+                                       recallBlock=${biosCollection.powerAndRecallBlockReason()}">
                             <!-- 펌웨어를 굽는 중의 회수는 벽돌 위험(R13 후속) — 서버 가드와 같은 SSOT 플래그 -->
                             <span class="n-btn-tooltip-wrap"
-                                  th:attr="data-tooltip=${flashing} ? '펌웨어를 굽는 중에는 사용할 수 없습니다.' : null">
+                                  th:attr="data-tooltip=${flashing} ? '펌웨어를 굽는 중에는 사용할 수 없습니다.' : ${recallBlock}">
                             <button type="submit" class="n-btn n-btn-danger"
-                                    th:disabled="${flashing}">이 서버 회수</button>
+                                    th:disabled="${flashing or recallBlock != null}">이 서버 회수</button>
                             </span>
                         </form>
                     </div>
@@ -1461,6 +1361,7 @@
 <!--/* U6 — 회수 경고 · 영구 삭제 확인 모달 (관리 공용 fragment 재사용, prefix 로 정의서용과 분리) */-->
 <div th:replace="~{fragments/management/confirm-soft-delete :: confirmSoftDeleteModal('serverDecommission')}"></div>
 <div th:replace="~{fragments/management/confirm-purge :: confirmPurgeModal('serverPurge')}"></div>
+<div th:replace="~{fragments/management/confirm-soft-delete :: confirmSoftDeleteModal('serverVerificationStart')}"></div>
 
 <!--/* ── 정의서 선택 모달 (U3-5-b) ── 할당과 재할당이 이 하나를 함께 쓴다(DEC-E). 다른 것은 제목 · 제출 대상 · 제출 버튼 문구
        셋뿐이라 여는 버튼이 data-* 로 넘기고 JS 가 갈아끼운다. 내용은 처음 열 때 조각 엔드포인트에서 받는다.
@@ -1491,6 +1392,34 @@
     </div>
 </div>
 
+<!--/* ── BIOS 자료 수집의 펌웨어 고르기 창 ── 후보가 하나여도 거친다. 전원을 끄고 굽는 조작이라 확인이 있어야 한다.
+       제출은 전역 가로채기(form-submit.js)가 맡고 거절은 안내 창으로 보인다. */-->
+<div th:if="${biosCollection.offered}" id="biosCollectionPicker" class="cm-overlay" hidden data-collection-picker>
+    <div class="cm-backdrop" data-collection-close></div>
+    <div class="n-card cm-card" role="dialog" aria-modal="true" aria-labelledby="biosCollectionTitle">
+        <div class="n-card-body">
+            <h2 id="biosCollectionTitle" class="cm-title">BIOS 자료 수집</h2>
+            <form th:action="@{/provisioning/server/{id}/bios-collection(id=${server.id})}" method="post">
+                <p class="cm-message">고른 펌웨어를 이 서버에 굽습니다. 서버 전원이 꺼졌다 켜지고, 끝날 때까지 할당, 개시, 전원, 회수가 잠깁니다.</p>
+                <div class="n-option-row" th:each="fw : ${biosCollection.candidates}">
+                    <input type="radio" name="biosId" th:value="${fw.id}" th:id="|collection-fw-${fw.id}|"
+                           th:disabled="${!fw.selectable}" required data-collection-choice>
+                    <label th:for="|collection-fw-${fw.id}|">
+                        <span class="n-option-title" th:text="|${fw.name} ${fw.version}|">MS73-HB1 BIOS F47</span>
+                        <span class="n-option-reason" th:if="${fw.blockReason != null}" th:text="${fw.blockReason}">비활성인 펌웨어입니다.</span>
+                    </label>
+                </div>
+                <p class="n-hint" data-collection-prompt>수집할 펌웨어를 골라야 합니다.</p>
+                <div class="cm-actions">
+                    <button type="button" class="n-btn n-btn-secondary" data-collection-close>취소</button>
+                    <button type="submit" class="n-btn n-btn-primary" data-collection-submit disabled>수집 시작</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<script th:src="@{/provisioning/bios-collection.js}"></script>
+
 <!-- 탭 전환 · hash 기억(전역 조각 — 시스템 자산 대시보드와 같은 스크립트) -->
 <script th:src="@{/global/n-tab.js}"></script>
 <!-- S7 — SSE 구독 + 신호-재조회 부분 교체 (수정 폼 영역은 건드리지 않는다 · 단계 패널 열림은 id 로 보존) -->
@@ -1500,6 +1429,7 @@
 <!-- U3-5-b — 정의서 선택 모달의 열기 · 고르기 (제출은 위 파일이 맡는다) -->
 <!-- R20 — 정의서 고르기 공용(검색 · 고르기 · 펼침) + 기간 빠른 칩(list-query.js ⑬) -->
 <script th:src="@{/global/list-query.js}"></script>
+<script th:src="@{/global/picker-search.js}"></script>
 <script th:src="@{/provisioning/definition-search-picker.js}"></script>
 <script th:src="@{/provisioning/definition-picker.js}"></script>
 <!-- E1.5 — 파괴적 전원 액션 confirm 모달(RedfishResetType.destructive) + base opener + 전원 XHR.

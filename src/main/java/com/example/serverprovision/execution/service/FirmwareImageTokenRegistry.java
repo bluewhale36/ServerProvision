@@ -1,5 +1,7 @@
 package com.example.serverprovision.execution.service;
 
+import com.example.serverprovision.global.security.springsecurity.guest.GuestCredential;
+import com.example.serverprovision.global.security.springsecurity.guest.ServingTokenLookup;
 import com.example.serverprovision.execution.engine.firmware.FirmwareAxis;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -8,6 +10,7 @@ import org.springframework.stereotype.Component;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -25,13 +28,17 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 @Slf4j
 @Component
-public class FirmwareImageTokenRegistry {
+public class FirmwareImageTokenRegistry implements ServingTokenLookup {
 
     private final Map<UUID, Path> issued = new ConcurrentHashMap<>();
     /** (게스트, 축) → 지금 유효한 토큰. 굽기가 끝나면 이 키로 회수한다 — 토큰만으로는 누구 것인지 모른다. */
     private final Map<String, UUID> byAxis = new ConcurrentHashMap<>();
     /** 토큰 → 게스트 — 게스트 체인이 서빙 토큰(BMC 가 당겨 가는 URL)으로 신원을 세울 때 쓴다(S19-1 D-3). */
     private final Map<UUID, UUID> guestByToken = new ConcurrentHashMap<>();
+    /** BMC 가 이미지를 요청한 토큰. 응답을 받지 못한 굽기 요청이 BMC 에 닿았는지를 가리는 증거다. 메모리에만 둔다. */
+    private final Set<UUID> pulled = ConcurrentHashMap.newKeySet();
+    /** 이미지를 내주는 것과 '당겨 간 적 없음' 을 확인해 거두는 것을 서로 끼어들지 못하게 한다. */
+    private final Object pullLock = new Object();
     private final String baseUrl;
 
     public FirmwareImageTokenRegistry(@Value("${pxe.server.base-url:}") String baseUrl) {
@@ -45,8 +52,7 @@ public class FirmwareImageTokenRegistry {
         guestByToken.put(token, guestServerId);
         UUID previous = byAxis.put(key(guestServerId, axis), token);
         if (previous != null) {
-            issued.remove(previous);   // 재시도로 다시 구울 때 옛 URL 이 살아 있지 않게
-            guestByToken.remove(previous);
+            forget(previous);   // 재시도로 다시 구울 때 옛 URL 이 살아 있지 않게
         }
         // 토큰 값 · 파일명을 함께 남긴다 — 사후에 접근 로그(URL 의 token/파일명 세그먼트)와 대조해
         // "그때 무엇이 서빙됐는가" 를 로그만으로 추적하기 위함(2026-08-25). 토큰은 회수되면 죽는 일회용이다.
@@ -62,8 +68,7 @@ public class FirmwareImageTokenRegistry {
     public void revoke(UUID guestServerId, FirmwareAxis axis) {
         UUID token = byAxis.remove(key(guestServerId, axis));
         if (token != null) {
-            issued.remove(token);
-            guestByToken.remove(token);
+            forget(token);
             log.info("[flash] {} — {} 이미지 토큰 회수", guestServerId, axis.label());
         }
     }
@@ -79,11 +84,59 @@ public class FirmwareImageTokenRegistry {
 
     /** 그 축의 집행이 끝나면 회수한다 — 파일이 필요 이상으로 열려 있지 않게. */
     public void revoke(UUID token) {
+        forget(token);
+    }
+
+    private void forget(UUID token) {
         issued.remove(token);
         guestByToken.remove(token);
+        pulled.remove(token);
+    }
+
+    /**
+     * BMC 가 이 토큰으로 이미지를 요청했다. 그 사실을 기억하고 토큰이 가리키는 파일을 준다. 죽은 토큰이면 비어 있다.
+     * 파일을 찾는 것과 기억하는 것을 {@link #revokeIfNeverPulled} 와 같은 잠금 아래에서 한 번에 한다.
+     */
+    public Optional<Path> pull(UUID token) {
+        synchronized (pullLock) {
+            Optional<Path> path = resolve(token);
+            if (path.isPresent() && pulled.add(token)) {
+                log.info("[flash] {} — BMC 가 이미지를 요청했다 : token={}", guestByToken.get(token), token);
+            }
+            return path;
+        }
+    }
+
+    /**
+     * 그 서버의 그 펌웨어에 내준 토큰이 살아 있고 BMC 가 한 번도 이미지를 요청하지 않았으면 토큰을 거두고 참을 준다.
+     * 확인과 회수 사이에 BMC 의 요청이 끼어들지 못한다. 참이면 BMC 는 이 이미지를 받지 못했고 앞으로도 받지 못한다.
+     */
+    public boolean revokeIfNeverPulled(UUID guestServerId, FirmwareAxis axis) {
+        synchronized (pullLock) {
+            if (!pullStateOf(guestServerId, axis).neverPulled()) {
+                return false;
+            }
+            revoke(guestServerId, axis);
+            return true;
+        }
+    }
+
+    /** 그 서버의 그 펌웨어에 내준 토큰을 BMC 가 썼는가. */
+    public ImagePullState pullStateOf(UUID guestServerId, FirmwareAxis axis) {
+        UUID token = byAxis.get(key(guestServerId, axis));
+        if (token == null || !issued.containsKey(token)) {
+            return ImagePullState.NO_TOKEN;
+        }
+        return pulled.contains(token) ? ImagePullState.PULLED : ImagePullState.ISSUED;
+    }
+
+    @Override
+    public GuestCredential.ServingKind kind() {
+        return GuestCredential.ServingKind.FIRMWARE;
     }
 
     /** 토큰을 발급받은 게스트 — 없거나 회수됐으면 empty(게스트 체인의 서빙 토큰 인증 재료). */
+    @Override
     public Optional<UUID> guestOf(UUID token) {
         return Optional.ofNullable(guestByToken.get(token));
     }
@@ -100,6 +153,6 @@ public class FirmwareImageTokenRegistry {
         }
         String encoded = java.net.URLEncoder.encode(path.getFileName().toString(),
                 java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
-        return baseUrl + "/api/pxe/v1/firmware/" + token + "/" + encoded;
+        return baseUrl + "/api/pxe/v1/" + kind().segment() + "/" + token + "/" + encoded;
     }
 }

@@ -44,12 +44,20 @@ public interface FirmwareUpdateProvider {
     BmcIdentity verifyIdentity(RedfishTarget target, String expectedBoardSerial);
 
     /**
-     * 한 축의 굽기를 시작한다. 반환은 진행을 추적할 Task 경로 — 실측에서 202 응답과 함께 왔다.
-     * 경로를 받지 못하면 추적할 수단이 없다는 뜻이므로 비어 있다.
+     * 한 펌웨어의 굽기를 요청한다. 결과는 접수, 거절, 미수신 셋이다.
+     * 응답을 받지 못했거나 응답에 작업 경로가 없으면 미수신이다. 그때 요청을 다시 보내지 않는다.
      *
      * @param imageUri BMC 가 당겨 갈 절대 URL(D-5 — 일회용 토큰이 포함된다)
      */
-    Optional<String> startFlash(RedfishTarget target, FirmwareAxis axis, String imageUri);
+    FlashRequestOutcome startFlash(RedfishTarget target, FirmwareAxis axis, String imageUri);
+
+    /**
+     * BMC 에서 진행 중인 펌웨어 갱신 Task 를 찾는다. 응답을 받지 못한 굽기 요청이 접수됐는지 확인할 때 쓴다.
+     * 기본은 판정 불가다. 조회할 길이 없는 흐름은 굽기 시한까지 잠근 채 기다린다.
+     */
+    default FlashTaskLookup findActiveFlashTask(RedfishTarget target) {
+        return FlashTaskLookup.undetermined();
+    }
 
     /** 진행 중인 굽기의 상태를 읽는다. 이것은 관측이라 신원 확인을 앞세우지 않는다(D-11). */
     FlashTaskState pollTask(RedfishTarget target, String taskPath);

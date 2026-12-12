@@ -1,5 +1,6 @@
 package com.example.serverprovision.provisioning.controller;
 
+import com.example.serverprovision.provisioning.setting.vo.RequiredBoardModels;
 import com.example.serverprovision.provisioning.setting.dto.request.SettingListQuery;
 
 import com.example.serverprovision.support.FixedClockTestConfig;
@@ -13,6 +14,8 @@ import com.example.serverprovision.provisioning.assignment.dto.response.Definiti
 import com.example.serverprovision.provisioning.assignment.service.AssignmentCommandService;
 import com.example.serverprovision.provisioning.assignment.service.AssignmentQueryService;
 import com.example.serverprovision.provisioning.assignment.service.AssignmentStartService;
+import com.example.serverprovision.provisioning.assignment.service.ProvisioningStartBlocks;
+import com.example.serverprovision.provisioning.assignment.service.StartBlockVerdict;
 import com.example.serverprovision.provisioning.group.service.GuestServerGroupQueryService;
 import com.example.serverprovision.provisioning.setting.dto.request.BasicUpdateRequest;
 import com.example.serverprovision.provisioning.setting.dto.request.BoardModelSelectionRequest;
@@ -70,6 +73,22 @@ class GuestServerControllerPickerTest {
     @MockitoBean AssignmentCommandService assignmentCommandService;
     @MockitoBean AssignmentQueryService assignmentQueryService;
     @MockitoBean AssignmentStartService assignmentStartService;
+    @MockitoBean ProvisioningStartBlocks provisioningStartBlocks;   // S23-2-3
+    @MockitoBean com.example.serverprovision.execution.collection.service.BiosCollectionQueryService biosCollectionQueryService;
+    /** BIOS 자료 수집의 판 기본값: 버튼 없음, 수집 기록 없음. 수집 화면을 검사하는 테스트가 따로 덮는다. */
+    @org.junit.jupiter.api.BeforeEach
+    void noBiosCollectionByDefault() {
+        org.mockito.BDDMockito.given(biosCollectionQueryService.panelOf(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
+                .willReturn(new com.example.serverprovision.execution.collection.dto.response.BiosCollectionPanelResponse(
+                        false, java.util.List.of(), java.util.List.of(), false, null));
+    }
+
+    /** S23-2-3 — 개시 사유 판정 기본값: 막는 사유 없음. 개시 화면을 검사하는 테스트가 따로 덮는다. */
+    @org.junit.jupiter.api.BeforeEach
+    void openStartBlocksByDefault() {
+        org.mockito.BDDMockito.given(provisioningStartBlocks.of(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
+                .willReturn(new StartBlockVerdict(java.util.List.of(), false));
+    }
     @MockitoBean SettingQueryService settingQueryService;
     @MockitoBean GuestServerGroupQueryService groupQueryService;
     @MockitoBean com.example.serverprovision.execution.service.GuestServerLookupService lookupService;
@@ -87,7 +106,7 @@ class GuestServerControllerPickerTest {
     private SettingDetailResponse detail(long id, String name) {
         return new SettingDetailResponse(id, name, false, true, false, 0L,
                 List.of(new BasicUpdateRequest(
-                        new BoardModelSelectionRequest(BoardModelSelectionMode.SPECIFIED, 7L),
+                        BoardModelSelectionRequest.specified(7L),
                         new FirmwareSelectionRequest(FirmwareSelectionMode.LATEST, null),
                         new FirmwareSelectionRequest(FirmwareSelectionMode.LATEST, null))),
                 List.of(), List.of(),
@@ -247,11 +266,11 @@ class GuestServerControllerPickerTest {
     // ==== R20 — 검색칸 · 조회 조건 창 · 목록 조건 재사용 · 모달 전용 축 ===============
 
     private static final SettingSummaryResponse ON_MS04 = new SettingSummaryResponse(1L, "web-standard",
-            List.of(SettingProcessType.BASIC_UPDATE), false, true, false, LocalDateTime.of(2026, 9, 1, 9, 0), 7L, "MS04-CE0");
+            List.of(SettingProcessType.BASIC_UPDATE), false, true, false, LocalDateTime.of(2026, 9, 1, 9, 0), new RequiredBoardModels(List.of(new RequiredBoardModels.Board(7L, "MS04-CE0"))));
     private static final SettingSummaryResponse BOARDLESS = new SettingSummaryResponse(2L, "db-raid10",
-            List.of(SettingProcessType.BASIC_UPDATE), false, true, false, LocalDateTime.of(2026, 3, 1, 9, 0), null, null);
+            List.of(SettingProcessType.BASIC_UPDATE), false, true, false, LocalDateTime.of(2026, 3, 1, 9, 0), null);
     private static final SettingSummaryResponse LOCKED = new SettingSummaryResponse(3L, "locked-one",
-            List.of(SettingProcessType.BASIC_UPDATE), false, true, false, LocalDateTime.of(2026, 3, 2, 9, 0), 9L, "MS03-CE0");
+            List.of(SettingProcessType.BASIC_UPDATE), false, true, false, LocalDateTime.of(2026, 3, 2, 9, 0), new RequiredBoardModels(List.of(new RequiredBoardModels.Board(9L, "MS03-CE0"))));
 
     /** 전체(universe) 셋 · 목록 조건으로 거른 결과는 matched. 3 번은 이 서버에 잠긴다. */
     @SuppressWarnings("unchecked")

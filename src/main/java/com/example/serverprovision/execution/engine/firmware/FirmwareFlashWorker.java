@@ -1,5 +1,7 @@
 package com.example.serverprovision.execution.engine.firmware;
 
+import com.example.serverprovision.execution.engine.WorkerStallBoard;
+import com.example.serverprovision.execution.entity.ProvisioningProgress;
 import com.example.serverprovision.execution.repository.ProvisioningProgressRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -32,20 +34,24 @@ public class FirmwareFlashWorker {
 
     private final ProvisioningProgressRepository progressRepository;
     private final FirmwareFlashCycle cycle;
+    private final WorkerStallBoard stalls;
 
     @Scheduled(fixedDelayString = "${provision.execution.flash-worker.interval:10s}")
     public void sweep() {
-        List<UUID> targets = progressRepository
+        List<ProvisioningProgress> targets = progressRepository
                 .findAllByCurrentStepInAndFailedAtIsNullAndCompletedAtIsNull(
-                        Arrays.stream(FirmwareAxis.values()).map(FirmwareAxis::getStep).toList())
-                .stream().map(progress -> progress.getGuestServer().getId()).toList();
+                        Arrays.stream(FirmwareAxis.values()).map(FirmwareAxis::getStep).toList());
 
-        for (UUID guestServerId : targets) {
+        for (ProvisioningProgress target : targets) {
+            UUID guestServerId = target.getGuestServer().getId();
             try {
                 // 게스트마다 독립 트랜잭션 — 한 대의 실패가 다른 대를 막지 않는다.
                 cycle.advance(guestServerId, LocalDateTime.now());
+                stalls.recovered(guestServerId);
             } catch (Exception e) {
                 log.error("[flash] {} — 집행 주기 실패", guestServerId, e);
+                // 실패한 주기는 통째로 되돌려져 화면에 닿지 않는다. 연달아 실패하면 화면이 알리게 적어 둔다.
+                stalls.failed(target, LocalDateTime.now());
             }
         }
     }

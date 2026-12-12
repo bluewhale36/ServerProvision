@@ -35,6 +35,12 @@
     align-items: start;
 }
 
+/* 호환 펌웨어 구획(수정 화면). 메타 띠의 아래 선 다음에 서고 자기 선은 긋지 않는다. 표를 담은 판이 스스로 경계를 긋는다. */
+.bios-setting-compat {
+    background: var(--n-surface);
+    padding: 16px 28px 0;
+}
+
 .bios-screen {
     display: flex;
     flex-direction: column;
@@ -308,6 +314,18 @@
 }
 .bios-row.has-error .bios-value { color: var(--n-error); }
 
+/* 메뉴 XML 에는 없지만 속성 JSON 의 메뉴 경로가 이 화면을 가리켜 덧붙인 설정의 묶음(S25-7).
+   위 목록과는 간격과 제목으로 가른다. 마지막 줄의 아래 선이 이미 경계라 선을 하나 더 그으면 빈 칸을 두 줄이 감싼다(DESIGN.md 5절 구분선). */
+.bios-appended {
+    margin-top: 24px;
+}
+.bios-appended-title {
+    margin: 0 0 6px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--n-text);
+}
+
 .bios-empty {
     color: var(--n-text-muted);
     text-align: center;
@@ -388,6 +406,22 @@ a.bios-board-card:hover {
 
 .bios-board-card.n-btn-disabled .bios-board-go {
     color: var(--n-text-muted);
+}
+
+/* ───────── 호환 펌웨어 표와 복제 안내의 항목 목록 ─────────
+   불일치, 차이, 옮기지 못한 값을 한 줄에 하나씩 보인다. 한 줄은 화면 이름, 속성 이름(code), 사유 순이다.
+   접이식 목록(n-disclosure-body)은 가로로 흐르는 flex 라, 그 안에서는 줄 전체를 차지하게 한다. */
+.bios-compat-items {
+    list-style: none;
+    margin: 4px 0 0;
+    padding: 0;
+    flex: 1 1 100%;
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+.bios-compat-items li + li {
+    margin-top: 2px;
 }
 
 /* ───────── 템플릿 상세 페이지 (bios-setting-detail.html) ─────────

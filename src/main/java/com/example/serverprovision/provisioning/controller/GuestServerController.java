@@ -31,7 +31,10 @@ import com.example.serverprovision.provisioning.assignment.dto.response.PlannedP
 import com.example.serverprovision.provisioning.assignment.dto.response.ReassignmentResponse;
 import com.example.serverprovision.provisioning.assignment.service.AssignmentCommandService;
 import com.example.serverprovision.provisioning.assignment.service.AssignmentQueryService;
+import com.example.serverprovision.global.security.springsecurity.session.CurrentActor;
 import com.example.serverprovision.provisioning.assignment.service.AssignmentStartService;
+import com.example.serverprovision.provisioning.assignment.service.ProvisioningStartBlocks;
+import com.example.serverprovision.provisioning.assignment.service.StartBlockVerdict;
 import com.example.serverprovision.provisioning.group.dto.response.GroupBadgeResponse;
 import com.example.serverprovision.provisioning.group.service.GuestServerGroupQueryService;
 import com.example.serverprovision.provisioning.setting.dto.response.SettingDetailResponse;
@@ -86,6 +89,8 @@ public class GuestServerController {
     private final AssignmentCommandService assignmentCommandService;
     private final AssignmentQueryService assignmentQueryService;
     private final AssignmentStartService assignmentStartService;
+    private final com.example.serverprovision.execution.collection.service.BiosCollectionQueryService biosCollectionQueryService;
+    private final ProvisioningStartBlocks provisioningStartBlocks;   // S23-2-3 — 개시 사유 판정(화면 · 가드 공용)
     private final SettingQueryService settingQueryService;
     private final GuestServerGroupQueryService groupQueryService;
     private final ListDateRangeDefaults rangeDefaults;
@@ -302,7 +307,7 @@ public class GuestServerController {
      */
     @PostMapping("/{id}/start")
     public String startProvisioning(@PathVariable("id") UUID id) {
-        assignmentStartService.startProvisioning(id);
+        assignmentStartService.startProvisioning(id, CurrentActor.roles());
         return "redirect:/provisioning/server/" + id;
     }
 
@@ -349,6 +354,7 @@ public class GuestServerController {
     /** 상세 화면이 최초 렌더와 재렌더에서 같은 재료를 받도록 한 곳에서 얹는다. */
     private void addDetailModel(Model model, UUID id, GuestServerDetailResponse server) {
         model.addAttribute("server", server);
+        model.addAttribute("osSetting", guestServerQueryService.findOsSettingOutcome(id).orElse(null));
         populateAssignmentModel(id, server, model);
         populateGroupStandardModel(id, model);
     }
@@ -384,23 +390,19 @@ public class GuestServerController {
         // S21-1 — rail 은 계획 phase 에 진행 커서와 원장 행을 겹친 단계 패널 목록이다(암시 단계 2 + 계획 + 원장 + 데이터가 실린 단계).
         AssignmentPlanResponse plan = assignmentQueryService.plannedPhasesOf(id);
         model.addAttribute("phaseRail", PlannedPhaseRailResponse.of(plan, server));
-        populateStartBlockModel(plan.assigned(), server, model);
+        populateStartBlockModel(id, model);
+        // BIOS 자료 수집의 버튼, 막힌 사유, 가장 최근 수집. 시작 가드와 같은 판정에서 온다.
+        model.addAttribute("biosCollection", biosCollectionQueryService.panelOf(id, CurrentActor.roles()));
     }
 
     /**
-     * 개시를 막는 이유 전부(U3-6 미할당 + U7 네트워크). 화면은 이유마다 안내 한 줄로 그리고, 비활성 버튼에는 사유를 다시 달지 않는다.
-     * 서버 가드는 같은 판정(미할당 = {@code AssignmentStartService}, 네트워크 = {@code StartNetworkBlocks})을 쓴다.
+     * 개시를 막는 이유 전부(U3-6 미할당, S23-2-3 보드, U7 네트워크). 화면은 이유마다 안내 한 줄로 그리고, 비활성 버튼에는 사유를 다시 달지 않는다.
+     * 개시 요청 가드({@code AssignmentStartService})가 같은 {@link ProvisioningStartBlocks} 판정을 쓴다. 최고 관리자가 미검증 보드를
+     * 검증 개시로 넘기는 경우는 경고 한 줄과 확인 창을 단다(startVerificationWarning).
      */
-    private static void populateStartBlockModel(boolean assigned, GuestServerDetailResponse server, Model model) {
-        List<String> reasons = new java.util.ArrayList<>();
-        if (!assigned) {
-            reasons.add(UNASSIGNED_START_REASON);
-        }
-        if (server.progress() != null) {
-            reasons.addAll(server.progress().startNetworkBlockReasons());
-        }
-        model.addAttribute("startBlockReasons", reasons);
+    private void populateStartBlockModel(UUID id, Model model) {
+        StartBlockVerdict verdict = provisioningStartBlocks.of(id, CurrentActor.roles());
+        model.addAttribute("startBlockReasons", verdict.reasons());
+        model.addAttribute("startVerificationStart", verdict.verificationStart());
     }
-
-    private static final String UNASSIGNED_START_REASON = "세팅 정의서가 할당되지 않았습니다. 정의서를 할당한 뒤 개시할 수 있습니다.";
 }

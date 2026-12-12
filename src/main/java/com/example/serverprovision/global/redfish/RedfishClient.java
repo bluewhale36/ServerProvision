@@ -49,6 +49,23 @@ public class RedfishClient {
         }
     }
 
+    /**
+     * GET 으로 본문의 바이트를 받는다. 글자로 받으면 형식 표기대로 풀려 원본을 되찾을 수 없는 응답에 쓴다.
+     * 메뉴 XML 은 형식 표기가 JSON 인데 본문은 UTF-16LE 다.
+     */
+    public byte[] getBytes(String bmcIp, BmcCredentials credentials, String path) {
+        try {
+            byte[] body = restClient.get()
+                    .uri(url(bmcIp, path))
+                    .headers(headers -> headers.setBasicAuth(credentials.username(), credentials.password()))
+                    .retrieve()
+                    .body(byte[].class);
+            return body == null ? new byte[0] : body;
+        } catch (Exception e) {
+            throw classify(e, "GET " + path);
+        }
+    }
+
     /** GET → 본문 + ETag 헤더 — 후속 PATCH 의 If-Match 재료(fresh 필수 · 재사용 시 412, E0-4-1 실측). */
     public RedfishResource getForResource(String bmcIp, BmcCredentials credentials, String path) {
         try {
@@ -142,23 +159,26 @@ public class RedfishClient {
         if (e instanceof RedfishRequestException already) {
             return already;
         }
+        // 4xx 는 BMC 가 요청을 적용하지 않고 답한 것이다. 그 밖의 실패는 요청이 적용됐는지 알 수 없다.
+        RedfishRequestFate fate = e instanceof HttpClientErrorException
+                ? RedfishRequestFate.NOT_APPLIED : RedfishRequestFate.UNKNOWN;
         if (e instanceof ResourceAccessException) {
-            return new RedfishRequestException(RedfishError.CONNECT_FAILED, what + " — BMC 에 연결하지 못했습니다", e);
+            return new RedfishRequestException(RedfishError.CONNECT_FAILED, what + " — BMC 에 연결하지 못했습니다", e, fate);
         }
         if (e instanceof HttpClientErrorException.Unauthorized) {
-            return new RedfishRequestException(RedfishError.AUTH_FAILED, what + " — 자격증명 거부(401)", e);
+            return new RedfishRequestException(RedfishError.AUTH_FAILED, what + " — 자격증명 거부(401)", e, fate);
         }
         if (e instanceof HttpClientErrorException client && client.getStatusCode().value() == 412) {
-            return new RedfishRequestException(RedfishError.PRECONDITION_FAILED, what + " — ETag 선행 조건 불일치(412)", e);
+            return new RedfishRequestException(RedfishError.PRECONDITION_FAILED, what + " — ETag 선행 조건 불일치(412)", e, fate);
         }
         if (e instanceof HttpClientErrorException.NotFound) {
-            return new RedfishRequestException(RedfishError.NOT_FOUND, what + " — 리소스 부재(404)", e);
+            return new RedfishRequestException(RedfishError.NOT_FOUND, what + " — 리소스 부재(404)", e, fate);
         }
         if (e instanceof HttpStatusCodeException http) {
             return new RedfishRequestException(RedfishError.PROTOCOL,
-                    what + " — BMC 가 요청을 거절했습니다(" + http.getStatusCode().value() + rejectionReason(http) + ")", e);
+                    what + " — BMC 가 요청을 거절했습니다(" + http.getStatusCode().value() + rejectionReason(http) + ")", e, fate);
         }
-        return new RedfishRequestException(RedfishError.PROTOCOL, what + " — 응답을 해석하지 못했습니다", e);
+        return new RedfishRequestException(RedfishError.PROTOCOL, what + " — 응답을 해석하지 못했습니다", e, fate);
     }
 
     private static final int REASON_MAX_LENGTH = 300;

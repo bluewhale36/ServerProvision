@@ -8,7 +8,8 @@ import com.example.serverprovision.execution.wininstall.catalog.WindowsImageCata
 import com.example.serverprovision.provisioning.setting.dto.request.WindowsInstallationRequest;
 import com.example.serverprovision.provisioning.setting.dto.response.WindowsImageOptionResponse;
 import com.example.serverprovision.provisioning.setting.enums.WindowsImagePresence;
-import com.example.serverprovision.provisioning.setting.vo.RequiredBoardModel;
+import com.example.serverprovision.provisioning.setting.vo.RequiredBoardModels;
+import com.example.serverprovision.management.bios.entity.BoardBIOS;
 import com.example.serverprovision.management.bios.repository.BiosRepository;
 import com.example.serverprovision.management.bmc.repository.BmcRepository;
 import com.example.serverprovision.global.entity.LifecycleEntity;
@@ -93,6 +94,7 @@ public class JpaSettingQueryService implements SettingQueryService {
     private final OSEnvironmentRepository osEnvironmentRepository;
     private final OSPackageGroupRepository osPackageGroupRepository;
     private final BiosSettingTemplateRepository biosSettingTemplateRepository;
+    private final FirmwareStepWarnings firmwareStepWarnings;
     // U4-1-1 — RAID 카드 선택지 · 상세의 카드명 해석. setting → management.raidcard 단방향(boards 선례).
     private final RaidCardRepository raidCardRepository;
     // E4-1-a-2 — Windows 설치 이미지 선택지 · 옵션 차단 판정 · 상세의 소스 대조. setting → execution.wininstall 단방향(RaidPlanner 선례).
@@ -152,7 +154,7 @@ public class JpaSettingQueryService implements SettingQueryService {
      * 뜻이 있고, 그 판정을 하지 않는 화면에서는 보드명 조회가 순수한 낭비이기 때문이다.</p>
      */
     private SettingSummaryResponse toAssignableSummary(SettingDefinition definition) {
-        RequiredBoardModel required = RequiredBoardModel.from(
+        RequiredBoardModels required = RequiredBoardModels.from(
                 definition.getProcesses().stream().map(p -> p.getPayload().request()).toList(),
                 boardModelId -> boardModelRepository.findById(boardModelId)
                         .map(BoardModel::getModelName)
@@ -161,8 +163,7 @@ public class JpaSettingQueryService implements SettingQueryService {
                 definition.getId(), definition.getName(), sortedTypes(definition),
                 definition.isDeleted(), definition.isEnabled(), definition.isDeprecated(),
                 definition.getCreatedAt(),
-                required != null ? required.id() : null,
-                required != null ? required.name() : null);
+                required);
     }
 
     @Override
@@ -225,33 +226,10 @@ public class JpaSettingQueryService implements SettingQueryService {
     }
 
     /**
-     * "실행 시 건너뜀 가능" 경고(사용자 확정 2026-07-06) — SPECIFIED 보드 + '최신 버전' 인데 그 보드의
-     * enabled 펌웨어가 0개면 해당 축은 실행 시 해석 불가 → skip + PARTIAL_SUCCESS(Stage 4, Q2 선례).
-     * 저장은 막지 않는다(정의서=재사용 템플릿 — 실행 전 펌웨어 등록 시 자동 해소). AUTO 는 감지 보드를
-     * 설계 시점에 모르므로 판정 대상이 아니다.
+     * 정의서 상세의 실행 경고. 펌웨어 업데이트와 BIOS 설정 쪽은 {@link FirmwareStepWarnings} 가 낸다. 저장은 막지 않는다.
      */
     private List<ExecutionWarningResponse> collectExecutionWarnings(List<AbstractProcessRequest> processList) {
-        List<ExecutionWarningResponse> result = new ArrayList<>();
-        for (AbstractProcessRequest process : processList) {
-            if (!(process instanceof BasicUpdateRequest firmware) || firmware.getBoardModel().isAuto()) {
-                continue;
-            }
-            Long boardId = firmware.getBoardModel().boardModelId();
-            List<String> warnings = new ArrayList<>();
-            if (firmware.getBios().isLatest()
-                    && biosRepository.findAllByBoardModel_IdAndIsDeletedFalse(boardId).stream()
-                            .noneMatch(LifecycleEntity::isEnabled)) {
-                warnings.add("이 보드에 등록된 BIOS 펌웨어가 없어 실행 시 BIOS 업데이트를 생략합니다.");
-            }
-            if (firmware.getBmc().isLatest()
-                    && bmcRepository.findAllByBoardModel_IdAndIsDeletedFalse(boardId).stream()
-                            .noneMatch(LifecycleEntity::isEnabled)) {
-                warnings.add("이 보드에 등록된 BMC 펌웨어가 없어 실행 시 BMC 업데이트를 생략합니다.");
-            }
-            if (!warnings.isEmpty()) {
-                result.add(new ExecutionWarningResponse(process.processType(), List.copyOf(warnings), false));
-            }
-        }
+        List<ExecutionWarningResponse> result = new ArrayList<>(firmwareStepWarnings.of(processList));
         // ISO 소실/비활성 레이스(저장 시엔 유효했던 참조) — OS 설치는 건너뛸 수 없는 본체 단계라 blocking.
         for (AbstractProcessRequest process : processList) {
             if (process instanceof OSInstallationRequest install && install.getIsoId() != null) {
@@ -328,13 +306,13 @@ public class JpaSettingQueryService implements SettingQueryService {
             if (process instanceof BasicSettingRequest basicSetting) {
                 biosSettingTemplateRepository.findAllById(basicSetting.getBiosSettingTemplateIds())
                         .forEach(t -> templates.put(t.getId(), t.getName()));
-                if (basicSetting.getBoardModel() != null && !basicSetting.getBoardModel().isAuto()) {
-                    boardModelRepository.findById(basicSetting.getBoardModel().boardModelId())
-                            .ifPresent(b -> boards.put(b.getId(), b.getModelName()));
+                if (basicSetting.getBoardModel() != null) {
+                    boardModelRepository.findAllById(basicSetting.getBoardModel().boardModelIds())
+                            .forEach(b -> boards.put(b.getId(), b.getModelName()));
                 }
             } else if (process instanceof BasicUpdateRequest firmware && !firmware.getBoardModel().isAuto()) {
-                boardModelRepository.findById(firmware.getBoardModel().boardModelId())
-                        .ifPresent(b -> boards.put(b.getId(), b.getModelName()));
+                boardModelRepository.findAllById(firmware.getBoardModel().boardModelIds())
+                        .forEach(b -> boards.put(b.getId(), b.getModelName()));
                 if (!firmware.getBios().isLatest()) {
                     biosRepository.findById(firmware.getBios().firmwareId())
                             .ifPresent(b -> biosVersions.put(b.getId(), b.getVersion()));
@@ -423,8 +401,9 @@ public class JpaSettingQueryService implements SettingQueryService {
                                 board.isDeprecated(),
                                 deprecatedAtDisplay(board),
                                 board.getDescription(),
+                                board.isSupported(),
                                 biosRepository.findAllByBoardModel_IdAndIsDeletedFalseOrderByVersionRankAsc(board.getId()).stream()
-                                        .filter(LifecycleEntity::isEnabled)
+                                        .filter(BoardBIOS::isUsable)   // 승인된 펌웨어만 굽기 목표가 된다
                                         .map(b -> new SettingBoardOptionResponse.FirmwareOption(
                                                 b.getId(), b.getVersion(), b.isDeprecated(), deprecatedAtDisplay(b), b.getDescription()))
                                         .toList(),

@@ -20,7 +20,6 @@ import java.util.Map;
 public final class UbuntuDefinitionFixture {
 
     public static final String HOSTNAME = "ubuntu-node-01";
-    public static final String PACKAGE = "openssh-server";
 
     private UbuntuDefinitionFixture() {
     }
@@ -31,7 +30,7 @@ public final class UbuntuDefinitionFixture {
                 new TimezoneRequest("Asia/Seoul", true),
                 List.of(new PartitionRequest("/", FileSystem.EXT4, 0L, SizeUnit.GB, true)),
                 List.of(new UserRequest("ops", "user-secret-pw", null, true, false, false)),
-                HOSTNAME, List.of(PACKAGE));
+                HOSTNAME, true, false);   // OpenSSH 설치 · 비밀번호 로그인 차단(E4-1-c-2)
     }
 
     public static SettingDetailResponse detail(long id, String name) {

@@ -47,6 +47,8 @@ class BiosLifecycleServiceTest {
     @Mock TrashLifecycleService trashLifecycleService;
     @Mock SoftDeleteIntentService softDeleteIntentService;
     @Mock BundleTreeCleanupService bundleTreeCleanupService;
+    @Mock BiosPurgeGuard purgeGuard;
+    @Mock com.example.serverprovision.management.bios.spi.BiosFirmwareUseProbe firmwareUseProbe;
 
     @InjectMocks BiosLifecycleService biosLifecycleService;
 
@@ -205,6 +207,22 @@ class BiosLifecycleServiceTest {
     }
 
     @Test
+    @DisplayName("purge(fail) : BIOS 세팅 템플릿이 쓰는 BIOS 는 가드의 사유로 거절하고 트리와 행을 지우지 않는다")
+    void purge_whenReferencedByTemplate_throws() {
+        BoardModel parent = parent(2L, true, false, false);
+        BoardBIOS softDeleted = bios(5L, parent, true, false, true);
+        given(biosRepository.findById(5L)).willReturn(Optional.of(softDeleted));
+        String reason = "이 BIOS 펌웨어를 참조하는 다음 항목이 남아 있어 영구 삭제할 수 없습니다: BIOS 세팅 템플릿 2 개.";
+        org.mockito.BDDMockito.willThrow(new IllegalBiosStateException(reason)).given(purgeGuard).assertPurgeable(5L);
+
+        assertThatThrownBy(() -> biosLifecycleService.purge(5L))
+                .isInstanceOf(IllegalBiosStateException.class)
+                .hasMessage(reason);
+        org.mockito.Mockito.verifyNoInteractions(bundleTreeCleanupService);
+        verify(biosRepository, org.mockito.Mockito.never()).delete(org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
     @DisplayName("purge(fail) : 활성 BIOS 에 purge → IllegalBiosStateException")
     void purge_whenActive_throws() {
         BoardModel parent = parent(2L, true, false, false);
@@ -220,7 +238,7 @@ class BiosLifecycleServiceTest {
 
     private static BoardModel parent(Long id, boolean enabled, boolean deprecated, boolean deleted) {
         BoardModel p = BoardModel.builder()
-                .id(id).vendor(Vendor.ASUS).modelName("P13R-E")
+                .id(id).vendor(Vendor.GIGABYTE).modelName("P13R-E")
                 .ownEnabled(enabled).ownDeprecated(deprecated).isDeleted(deleted)
                 .build();
         p.recomputeEffective();
@@ -238,4 +256,20 @@ class BiosLifecycleServiceTest {
         b.recomputeEffective();
         return b;
     }
+    // ==== 쓰이는 중인 펌웨어 ========================
+
+    @Test
+    @DisplayName("softDelete: 다른 작업이 쓰고 있는 펌웨어는 휴지통으로 옮기지 않고 그 사유로 409 다")
+    void softDelete_inUse_rejected() {
+        BoardModel parent = BoardModel.builder().id(1L).modelName("MS73-HB1").build();
+        given(biosRepository.findById(5L)).willReturn(Optional.of(bios(5L, parent, true, false, false)));
+        given(firmwareUseProbe.inUseReason(5L)).willReturn(Optional.of("이 펌웨어로 BIOS 자료 수집이 진행 중입니다. 끝난 뒤 다시 시도해야 합니다."));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> biosLifecycleService.softDelete(5L))
+                .isInstanceOf(com.example.serverprovision.management.bios.exception.BiosFirmwareInUseException.class)
+                .hasMessage("이 펌웨어로 BIOS 자료 수집이 진행 중입니다. 끝난 뒤 다시 시도해야 합니다.");
+
+        verify(trashLifecycleService, never()).softDeleteToTrash(org.mockito.ArgumentMatchers.any());
+    }
+
 }
