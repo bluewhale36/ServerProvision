@@ -228,10 +228,18 @@ public class OSMetadataController {
 	/**
 	 * ISO 목록 섹션만 렌더하는 Thymeleaf fragment.
 	 * ISO 등록 background job 완료 시점에 클라이언트가 fetch 해서 해당 OS 상세 패널의 ISO 블록만 교체한다.
+	 * 조각이 목록과 같은 ISO 와 같은 숨은 입력을 그리도록 selectKey · includeDeleted 를 목록과 같은 이름으로 받는다(HF47).
 	 */
 	@GetMapping("/{osId}/iso-section-fragment")
-	public String isoSectionFragment(@PathVariable("osId") Long osId, Model model) {
-		model.addAttribute("os", osMetadataService.findById(osId));
+	public String isoSectionFragment(
+			@PathVariable("osId") Long osId,
+			@RequestParam(name = "selectKey", required = false) String selectKey,
+			@RequestParam(name = "includeDeleted", defaultValue = "false") boolean includeDeleted,
+			Model model
+	) {
+		model.addAttribute("os", osMetadataService.findById(osId, includeDeleted));
+		model.addAttribute("selectKey", selectKey);
+		model.addAttribute("includeDeleted", includeDeleted);
 		return "management/os/list :: isoSection";
 	}
 }
