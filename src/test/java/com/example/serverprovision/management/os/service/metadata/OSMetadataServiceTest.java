@@ -610,4 +610,33 @@ class OSMetadataServiceTest {
         var disabledOnly = osMetadataService.findAllGrouped(new ResourceListQuery(null, false, null, false));
         assertThat(disabledOnly).extracting(g -> g.osName()).containsExactly(OSName.UBUNTU);
     }
+
+    private OSMetadata osWithLiveAndDeletedIso() {
+        OSMetadata parent = OSMetadata.builder()
+                .id(1L).osName(OSName.ROCKY_LINUX_9).osVersion("9.7")
+                .isEnabled(true).isDeleted(false).build();
+        parent.getIsos().add(ISO.builder().id(2L).osMetadata(parent).isoPath("/mnt/iso/live.iso")
+                .checksum("h").manifestHash("h").markerSignature("s").isEnabled(true).isDeleted(false).build());
+        parent.getIsos().add(ISO.builder().id(3L).osMetadata(parent).isoPath("/mnt/iso/gone.iso")
+                .checksum("h").manifestHash("h").markerSignature("s").isEnabled(true).isDeleted(true).build());
+        return parent;
+    }
+
+    @Test
+    @DisplayName("HF47 findById(happy) : 삭제 포함이면 ISO 구획이 목록 화면처럼 삭제된 ISO 도 그린다")
+    void findById_whenIncludeDeletedIsos_keepsDeletedIso() {
+        given(osMetadataRepository.findByIdAndIsDeletedFalse(1L)).willReturn(Optional.of(osWithLiveAndDeletedIso()));
+
+        assertThat(osMetadataService.findById(1L, true).isos())
+                .extracting(r -> r.isoPath()).containsExactly("/mnt/iso/live.iso", "/mnt/iso/gone.iso");
+    }
+
+    @Test
+    @DisplayName("HF47 findById(happy) : 기본 조회는 삭제된 ISO 를 뺀다(종전 동작 유지)")
+    void findById_default_excludesDeletedIso() {
+        given(osMetadataRepository.findByIdAndIsDeletedFalse(1L)).willReturn(Optional.of(osWithLiveAndDeletedIso()));
+
+        assertThat(osMetadataService.findById(1L).isos())
+                .extracting(r -> r.isoPath()).containsExactly("/mnt/iso/live.iso");
+    }
 }

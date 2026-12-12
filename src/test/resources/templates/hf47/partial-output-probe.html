@@ -1,0 +1,8 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="ko">
+<body>
+<!--/* HF47 시험용: 응답 버퍼보다 큰 출력을 먼저 쓴 뒤 없는 값을 읽어 렌더 예외를 낸다. */-->
+<p th:each="i : ${#numbers.sequence(1, 400)}" th:text="|줄 ${i} 버퍼를 채우는 글자입니다.|">줄</p>
+<p th:text="${missing.value}">값</p>
+</body>
+</html>

@@ -324,13 +324,24 @@
             panel.querySelectorAll('.n-accordion-item[open][data-iso-id]')
         ).map(el => el.dataset.isoId);
 
+        // HF47: 조각 안 폼의 숨은 입력이 전체 화면과 같은 값을 갖도록 지금 주소의 두 조건을 넘긴다.
+        const pageQuery = new URLSearchParams(window.location.search);
+        const fragmentQuery = new URLSearchParams();
+        for (const key of ['selectKey', 'includeDeleted']) {
+            if (pageQuery.has(key)) fragmentQuery.set(key, pageQuery.get(key));
+        }
+        const queryText = fragmentQuery.toString();
+
         try {
-            const resp = await fetch(`/management/os/${encodeURIComponent(osId)}/iso-section-fragment`, {
+            const resp = await fetch(`/management/os/${encodeURIComponent(osId)}/iso-section-fragment${queryText ? '?' + queryText : ''}`, {
                 headers: {'Accept': 'text/html'}
             });
             if (!resp.ok) return;
             const html = await resp.text();
             wrap.outerHTML = html;
+            // HF47: 새 구획의 삭제 · 복원 · 영구 삭제 · 사용 중단 폼에도 처음 그린 화면과 같은 확인 창을 단다.
+            const freshWrap = panel.querySelector('.n-iso-section-wrap');
+            if (freshWrap && window.ConfirmModal) window.ConfirmModal.bindWithin(freshWrap);
 
             for (const isoId of openIsoIds) {
                 const item = panel.querySelector(`.n-accordion-item[data-iso-id="${CSS.escape(isoId)}"]`);
