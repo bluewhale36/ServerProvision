@@ -6,9 +6,9 @@ dev 에 병합됐지만 아직 운영에 적용하지 않은, 사람이 손으�
 
 | 환경 | 커밋 | 일자 | 비고 |
 |---|---|---|---|
-| 운영 (spv-01) | `7960386` | 2026-12-11 | MA8, U7, HF26, HF30, HF32, HF35, HF39 ~ HF45, E4-1-b, E4-1-c, S23-1, S25 포함. DDL 14 개와 S25-1 전환 SQL 적용. 같은 날 `ddl/HF46_enum_widen.sql` 도 적용했다(ENUM 컬럼 여섯 개 넓히기, jar 변경 없음). 직전 배포본은 `d2d0307`(2026-10-21) |
+| 운영 (spv-01) | `3941006` | 2026-12-12 | U10, R21-2, HF47 과 세션 종료 안내(#152), 등급 안내 강조(#153) 포함. 같은 날 jar 를 두 번 바꿨다(`7f10ab4`, 이어서 `3941006`). DDL 없음. jar 뒤에 `sql/U10_definition_board_specified.sql` 을 적용했다(정의서 일곱 개의 '자동 감지' 를 메인보드 네 개 지정으로). 환경 파일에서 옛 키 둘을 지우고 Ubuntu 미러 값을 넣었다. 옛 jar 는 U10 의 보드 형식을 읽지 못하므로 `7960386` 로 되돌릴 때는 jar 와 함께 `setting_process`, `assigned_process_snapshot` 을 배포 전 사본으로 되돌려야 한다. 직전 배포본은 `7960386`(2026-12-11) |
 | 스테이징 VM | `2dc689e` | 2026-09-17 | 16차 재배포. 이후 VM 이 꺼져 있다(2026-09-23 확인) |
-| `main` 브랜치 | 2026-12-11 의 release 병합 | 2026-12-11 | 운영 배포본(`7960386`)에 배포 기록과 `ddl/HF46_enum_widen.sql` 을 더한 dev 를 병합했다. 직전 갱신은 `e28d541`(2026-07-22) |
+| `main` 브랜치 | 2026-12-12 의 release 병합 | 2026-12-12 | 운영 배포본(`3941006`)에 배포 기록을 더한 dev 를 병합했다. 직전 갱신은 2026-12-11 의 release 병합(`c9d9fef`) |
 
 운영에 배포하면 이 표의 커밋과 일자를 바꾼다.
 
@@ -17,7 +17,7 @@ dev 에 병합됐지만 아직 운영에 적용하지 않은, 사람이 손으�
 항목 파일은 `pending/<단계 코드>.md` 이다. 등록을 빠뜨린 항목은 아래 비교로 찾는다. 결과에 나온 파일이 `pending/` 의 어느 항목에도 없으면 그 단계에 항목 파일을 만든다.
 
 ```bash
-git diff --name-status 7960386 origin/dev -- ddl/ sql/ src/main/resources/application.properties
+git diff --name-status 3941006 origin/dev -- ddl/ sql/ src/main/resources/application.properties
 ```
 
 ## 대기 목록
