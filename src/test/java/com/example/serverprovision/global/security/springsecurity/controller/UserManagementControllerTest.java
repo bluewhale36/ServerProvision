@@ -139,13 +139,13 @@ class UserManagementControllerTest {
 	}
 
 	@Test
-	@DisplayName("HF29 — XHR · JSON 요청의 403 도 같은 사유를 싣는다(협상은 /error 가 맡는다) · 익명 XHR 은 진입점")
+	@DisplayName("HF29 — XHR · JSON 요청의 403 도 같은 사유를 싣는다(협상은 /error 가 맡는다) · 익명 XHR 폼 제출은 진입점")
 	void authorization_xhrJson() throws Exception {
 		mvc.perform(post("/users/2/disable").with(as("park", Role.ADMIN))
 						.header("X-Requested-With", "XMLHttpRequest").accept(MediaType.APPLICATION_JSON))
 				.andExpect(status().isForbidden())
 				.andExpect(request().attribute(ErrorReason.REQUEST_ATTRIBUTE, "사용자 관리는 최고 관리자만 할 수 있습니다."));
-		mvc.perform(get("/users").header("X-Requested-With", "XMLHttpRequest").accept(MediaType.APPLICATION_JSON))
+		mvc.perform(post("/users/2/disable").header("X-Requested-With", "XMLHttpRequest").accept(MediaType.APPLICATION_JSON))
 				.andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/login"))
 				.andExpect(request().attribute(ErrorReason.REQUEST_ATTRIBUTE, nullValue()));
 		verify(managementService, never()).disable(any(), any());
