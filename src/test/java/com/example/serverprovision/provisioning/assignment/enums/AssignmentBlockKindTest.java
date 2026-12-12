@@ -1,5 +1,6 @@
 package com.example.serverprovision.provisioning.assignment.enums;
 
+import java.util.List;
 import com.example.serverprovision.execution.entity.GuestServer;
 import com.example.serverprovision.execution.entity.GuestServerDetail;
 import com.example.serverprovision.management.board.entity.BoardModel;
@@ -7,7 +8,7 @@ import com.example.serverprovision.provisioning.assignment.enums.AssignmentBlock
 import com.example.serverprovision.provisioning.assignment.exception.DefinitionHardwareMismatchException;
 import com.example.serverprovision.provisioning.assignment.exception.ServerNotAssignableException;
 import com.example.serverprovision.provisioning.assignment.vo.AssignmentEligibility;
-import com.example.serverprovision.provisioning.setting.vo.RequiredBoardModel;
+import com.example.serverprovision.provisioning.setting.vo.RequiredBoardModels;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -60,7 +61,7 @@ class AssignmentBlockKindTest {
     @DisplayName("통과 — 정상 서버 · 요구 보드와 일치")
     void evaluate_matchingBoard_passes() {
         AssignmentEligibility context = new AssignmentEligibility(
-                server(false), detailWithBoard(3L, "MS03-CE0"), new RequiredBoardModel(3L, "MS03-CE0"));
+                server(false), detailWithBoard(3L, "MS03-CE0"), new RequiredBoardModels(List.of(new RequiredBoardModels.Board(3L, "MS03-CE0"))));
 
         assertThat(AssignmentBlockKind.evaluate(context)).isNull();
     }
@@ -69,7 +70,7 @@ class AssignmentBlockKindTest {
     @DisplayName("통과 — 보드를 요구하지만 서버가 수집 전이면 막지 않고 '대조 못 함' 으로 표시한다")
     void evaluate_unknownServerBoard_passesButUnverified() {
         AssignmentEligibility context = new AssignmentEligibility(
-                server(false), null, new RequiredBoardModel(3L, "MS03-CE0"));
+                server(false), null, new RequiredBoardModels(List.of(new RequiredBoardModels.Board(3L, "MS03-CE0"))));
 
         assertThat(AssignmentBlockKind.evaluate(context)).isNull();
         assertThat(context.boardUnverified()).isTrue();
@@ -93,7 +94,7 @@ class AssignmentBlockKindTest {
     @DisplayName("차단 — 요구 보드와 다르면 하드웨어 불일치로 막고 화면이 적색으로 칠할 수 있게 답한다")
     void evaluate_boardMismatch_blocksAsHardware() {
         AssignmentEligibility context = new AssignmentEligibility(
-                server(false), detailWithBoard(9L, "X11SPM"), new RequiredBoardModel(3L, "MS03-CE0"));
+                server(false), detailWithBoard(9L, "X11SPM"), new RequiredBoardModels(List.of(new RequiredBoardModels.Board(3L, "MS03-CE0"))));
 
         AssignmentBlock block = AssignmentBlockKind.evaluate(context);
 
@@ -108,7 +109,7 @@ class AssignmentBlockKindTest {
     @DisplayName("순서 — 회수와 보드 불일치가 겹치면 회수가 이긴다(지금 할 수 있는 일이 없다는 사실이 먼저다)")
     void evaluate_bothBlockers_decommissionedWins() {
         AssignmentEligibility context = new AssignmentEligibility(
-                server(true), detailWithBoard(9L, "X11SPM"), new RequiredBoardModel(3L, "MS03-CE0"));
+                server(true), detailWithBoard(9L, "X11SPM"), new RequiredBoardModels(List.of(new RequiredBoardModels.Board(3L, "MS03-CE0"))));
 
         assertThat(AssignmentBlockKind.evaluate(context).kind())
                 .isEqualTo(AssignmentBlockKind.DECOMMISSIONED);

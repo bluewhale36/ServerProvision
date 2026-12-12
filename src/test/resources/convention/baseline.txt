@@ -155,7 +155,6 @@ J1	com/example/serverprovision/provisioning/setting/service/JpaSettingQueryServi
 J1	com/example/serverprovision/provisioning/setting/service/SettingQueryService.java	SettingQueryService#findDetailsOf(List)
 J1	com/example/serverprovision/provisioning/setting/service/SettingQueryService.java	SettingQueryService#resolveReference(Long)
 J1	com/example/serverprovision/provisioning/setting/service/reference/ProcessReferenceInspector.java	ProcessReferenceInspector#referencedResources(AbstractProcessRequest)
-J1	com/example/serverprovision/provisioning/setting/vo/RequiredBoardModel.java	RequiredBoardModel#from(List,Function)
 J2	com/example/serverprovision/execution/asset/area/TftpAssetArea.java	TftpAssetArea
 J2	com/example/serverprovision/execution/asset/controller/DiagnosticAssetController.java	DiagnosticAssetController
 J2	com/example/serverprovision/execution/asset/controller/SystemAssetController.java	SystemAssetController
@@ -291,8 +290,6 @@ J2	com/example/serverprovision/provisioning/setting/dto/request/ProcessRequestDe
 J2	com/example/serverprovision/provisioning/setting/dto/response/SettingOSOptionResponse.java	SettingOSOptionResponse.IsoOption
 J2	com/example/serverprovision/provisioning/setting/entity/SettingDefinition.java	SettingDefinition
 J2	com/example/serverprovision/provisioning/setting/service/AssignmentUsageInspector.java	AssignmentUsageInspector
-J2	com/example/serverprovision/provisioning/setting/service/reference/BasicSettingReferenceInspector.java	BasicSettingReferenceInspector
-J2	com/example/serverprovision/provisioning/setting/vo/RequiredBoardModel.java	RequiredBoardModel
 J2	com/example/serverprovision/provisioning/usage/ResourceUsageQuery.java	ResourceUsageQuery
 J3	com/example/serverprovision/execution/engine/setting/SettingLedger.java	SettingLedger#AUTH_REJECTED
 J3	com/example/serverprovision/execution/engine/setting/SettingLedger.java	SettingLedger#WRITE_REJECTED
@@ -1020,8 +1017,6 @@ J4	com/example/serverprovision/provisioning/group/web/GroupFilterConverter.java	
 J4	com/example/serverprovision/provisioning/parser/BiosRegistryParser.java	BiosRegistryParser
 J4	com/example/serverprovision/provisioning/service/BiosSetupLoader.java	BiosSetupLoader
 J4	com/example/serverprovision/provisioning/setting/controller/SettingLifecycleController.java	SettingLifecycleController
-J4	com/example/serverprovision/provisioning/setting/dto/request/BasicSettingRequest.java	BasicSettingRequest
-J4	com/example/serverprovision/provisioning/setting/dto/request/BasicUpdateRequest.java	BasicUpdateRequest#isFirmwareSelectionCoherent()
 J4	com/example/serverprovision/provisioning/setting/dto/request/DiskCountRequirement.java	DiskCountRequirement
 J4	com/example/serverprovision/provisioning/setting/dto/request/ProcessRequestDeserializer.java	ProcessRequestDeserializer
 J4	com/example/serverprovision/provisioning/setting/dto/request/VolumePriorityRuleRequest.java	VolumePriorityRuleRequest#defaults()
@@ -1037,7 +1032,6 @@ J4	com/example/serverprovision/provisioning/setting/service/JpaSettingCommandSer
 J4	com/example/serverprovision/provisioning/setting/service/JpaSettingQueryService.java	JpaSettingQueryService#resolveReferenceNames(List)
 J4	com/example/serverprovision/provisioning/setting/service/SettingCommandService.java	SettingCommandService
 J4	com/example/serverprovision/provisioning/setting/service/SettingQueryService.java	SettingQueryService
-J4	com/example/serverprovision/provisioning/setting/service/reference/BasicSettingReferenceInspector.java	BasicSettingReferenceInspector
 J4	com/example/serverprovision/provisioning/setting/service/reference/os/OSInstallationFamilyInspector.java	OSInstallationFamilyInspector
 J4	com/example/serverprovision/provisioning/setting/service/reference/os/VolumePriorityRules.java	VolumePriorityRules
 J4	com/example/serverprovision/provisioning/usage/ResourceUsageQueryImpl.java	ResourceUsageQueryImpl

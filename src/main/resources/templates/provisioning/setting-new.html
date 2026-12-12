@@ -121,33 +121,37 @@
                             </summary>
                             <div class="n-accordion-body">
                                 <!--
-                                  selector 계약 (BasicUpdateRequest) :
-                                    보드 = AUTO(자동 감지) | SPECIFIED(#id), BIOS/BMC = LATEST(최신 버전) | SPECIFIED(#id).
-                                  option value 의 AUTO/LATEST 센티널은 mode enum 상수명이고 숫자는 SPECIFIED 대상 id 다.
-                                  SSOT 규칙(BasicUpdateRequest.isFirmwareSelectionCoherent) : 보드 AUTO ⇒ BIOS/BMC 는 LATEST 만 —
+                                  selector 계약 (BasicUpdateRequest, U10) :
+                                    보드 = SPECIFIED(1 개 이상 체크), BIOS/BMC = LATEST(최신 버전) | SPECIFIED(#id).
+                                  SSOT 규칙(BasicUpdateRequest.isFirmwareSelectionCoherent) : 보드가 하나일 때만 BIOS/BMC 를 지정할 수 있다.
                                   UI 는 같은 규칙으로 펌웨어 select 를 '최신 버전' 고정 + disabled 처리하고(1차 차단),
                                   서버 @AssertTrue 400 은 direct POST 안전망으로만 발동한다.
                                 -->
                                 <div class="n-form-group" data-error-field="boardModel">
-                                    <label class="n-label strong" for="buBoardModel">메인보드 모델</label>
-                                    <select id="buBoardModel" class="n-select">
-                                        <option value="AUTO" selected>자동 감지</option>
-                                        <optgroup th:each="group : ${boardOptions}" th:label="${group.vendor}">
-                                            <option th:each="board : ${group.boards}"
-                                                    th:value="${board.boardModelId}"
-                                                    th:text="${board.supported} ? ${board.name} : |${board.name} (미검증)|"
-                                                    th:data-deprecated="${board.deprecated}"
-                                                    th:data-deprecated-at="${board.deprecatedAtDisplay}"
-                                                    th:data-description="${board.description}"></option>
-                                        </optgroup>
-                                    </select>
+                                    <label class="n-label strong">메인보드 모델</label>
+                                    <div id="buBoardPanel" class="n-check-panel">
+                                        <th:block th:each="group : ${boardOptions}">
+                                            <label class="n-checkbox" th:each="board : ${group.boards}">
+                                                <input type="checkbox" th:value="${board.boardModelId}"
+                                                       th:data-board-name="${board.name}"
+                                                       th:data-deprecated="${board.deprecated}"
+                                                       th:data-deprecated-at="${board.deprecatedAtDisplay}"
+                                                       th:data-description="${board.description}">
+                                                <span th:text="${board.supported} ? ${board.name} : |${board.name} (미검증)|">MS74-HB0</span>
+                                                <span class="n-badge n-badge-gray" th:text="${group.vendor}">GIGABYTE</span>
+                                                <span class="n-badge n-badge-yellow" th:if="${board.deprecated}">사용 중단</span>
+                                            </label>
+                                        </th:block>
+                                    </div>
+                                    <!--/* 보드를 하나도 고르지 않았을 때(새 폼, 옛 '자동 감지' 정의서의 수정 화면) 보인다. 저장 검증과 같은 문장이다. */-->
+                                    <span class="n-hint n-hint-warn" id="buBoardRequiredHint" hidden th:text="${noBoardChosen}">메인보드를 하나 이상 골라야 합니다.</span>
                                 </div>
                                 <div class="n-row" data-error-field="firmwareSelectionCoherent">
                                     <div class="n-form-group" data-error-field="bios">
                                         <label class="n-label strong" for="buBios">업데이트할 BIOS 버전</label>
                                         <!-- disabled select 는 native title 이 표시되지 않으므로 wrapper tooltip 사용 (S5-3-2 자산 재사용) -->
                                         <span class="n-btn-tooltip-wrap n-tooltip-block"
-                                              data-tooltip="보드 모델 자동 감지 시 BIOS/BMC 는 최신 버전만 선택할 수 있습니다.">
+                                              th:data-tooltip="${firmwareNeedsSingleBoard}" data-tooltip="메인보드를 하나만 고르면 버전을 지정할 수 있습니다.">
                                             <select id="buBios" class="n-select" disabled>
                                                 <option value="LATEST" selected>최신 버전</option>
                                                 <th:block th:each="group : ${boardOptions}">
@@ -180,7 +184,7 @@
                                     <div class="n-form-group" data-error-field="bmc">
                                         <label class="n-label strong" for="buBmc">업데이트할 BMC 버전</label>
                                         <span class="n-btn-tooltip-wrap n-tooltip-block"
-                                              data-tooltip="보드 모델 자동 감지 시 BIOS/BMC 는 최신 버전만 선택할 수 있습니다.">
+                                              th:data-tooltip="${firmwareNeedsSingleBoard}" data-tooltip="메인보드를 하나만 고르면 버전을 지정할 수 있습니다.">
                                             <select id="buBmc" class="n-select" disabled>
                                                 <option value="LATEST" selected>최신 버전</option>
                                                 <th:block th:each="group : ${boardOptions}">
@@ -215,10 +219,10 @@
                             </summary>
                             <div class="n-accordion-body">
                                 <!--
-                                  템플릿 선택 규칙 (U2-2-3) — 서버 400 안전망(SettingSaveRequest @AssertTrue)과 동일 SSOT :
-                                    보드 SPECIFIED(#buBoardModel) ⇒ 그 보드의 템플릿만 활성 + 1개(라디오 의미론 — 교체),
-                                    보드 AUTO / 펌웨어 단계 없음   ⇒ 전체 활성하되 보드당 1개.
-                                  setting-form.js refreshBsTemplateRules() 가 활성/비활성 정렬 + 위반 체크 자동 해제를 구동한다.
+                                  템플릿 선택 규칙 (U10 Q5) — 서버 400 안전망(BasicSettingReferenceInspector)과 같은 규칙 :
+                                    고른 메인보드(펌웨어 업데이트 단계)의 템플릿만 고를 수 있고, 보드마다 1 개 이상 골라야 저장된다.
+                                    같은 보드의 템플릿끼리 선언 펌웨어(data-firmware-ids)가 겹치면 뒤의 것을 잠근다.
+                                  setting-form.js refreshBsTemplateRules() 가 활성/비활성 정렬과 잠금 사유를 맡는다.
                                 -->
                                 <!--/* 펌웨어 업데이트 단계 없이 저장됐던 옛 정의서의 수정 화면에서만 보인다. 저장 가드와 같은 문장으로
                                        제출을 먼저 막는다. 저장본을 말없이 바꾸지 않으려고 펌웨어 업데이트를 자동으로 넣지는 않는다.
@@ -226,24 +230,10 @@
                                 <div class="n-form-group" id="bsFirmwareStepRequired" data-error-field="biosSettingWithFirmwareUpdate" hidden>
                                     <div class="n-hint n-hint-warn" th:text="${biosSettingNeedsFirmwareUpdate}">BIOS 설정 단계는 펌웨어 업데이트 단계와 함께 있어야 합니다.</div>
                                 </div>
-                                <!-- 메인보드 선택. BIOS 설정은 펌웨어 업데이트와 함께만 들어가므로 그 단계의 선택을 따라 고정된다(JS syncBsBoardLock,
-                                     OS 설치와 OS 설정의 동기화와 같은 방식). 서버 @AssertTrue(boardSelectionConsistent) 가 안전망이다. -->
+                                <!-- 메인보드는 펌웨어 업데이트 단계의 선택을 따른다(U10). BIOS 설정은 펌웨어 업데이트와 함께만 들어가므로 따로 고를 칸을 두지 않는다.
+                                     서버 @AssertTrue(boardSelectionConsistent) 가 안전망이다. -->
                                 <div class="n-form-group" data-error-field="boardModel">
-                                    <label class="n-label strong" for="bsBoardModel">메인보드 모델</label>
-                                    <select id="bsBoardModel" class="n-select">
-                                        <option value="AUTO" selected>자동 감지</option>
-                                        <optgroup th:each="group : ${boardOptions}" th:label="${group.vendor}">
-                                            <option th:each="board : ${group.boards}"
-                                                    th:value="${board.boardModelId}"
-                                                    th:text="${board.supported} ? ${board.name} : |${board.name} (미검증)|"
-                                                    th:data-deprecated="${board.deprecated}"
-                                                    th:data-deprecated-at="${board.deprecatedAtDisplay}"
-                                                    th:data-description="${board.description}"></option>
-                                        </optgroup>
-                                    </select>
-                                    <!--/* 펌웨어 업데이트 단계가 함께 있어 이 칸이 잠겼을 때만 보인다(JS syncBsBoardLock). 옛 정의서의 수정 화면에는
-                                           그 단계가 없고 이 칸을 직접 고를 수 있다. */-->
-                                    <div class="n-hint" id="bsBoardFollowsHint" hidden>펌웨어 업데이트 단계의 메인보드 선택을 따릅니다.</div>
+                                    <div class="n-hint" id="bsBoardFollowsHint">메인보드는 펌웨어 업데이트 단계에서 고른 것을 따릅니다.</div>
                                 </div>
                                 <!-- 수정 pre-fill 시 저장본의 템플릿이 선택지에서 사라졌으면(삭제 레이스) 경고 — JS 가 표시 -->
                                 <div class="n-hint n-hint-warn" id="bsPrefillWarning" hidden>
@@ -251,10 +241,12 @@
                                 </div>
                                 <div class="n-form-group" data-error-field="biosSettingTemplateIds">
                                     <label class="n-label strong">적용할 BIOS 세팅 템플릿</label>
-                                    <div id="bsTemplatePanel" class="n-check-panel">
+                                    <div id="bsTemplatePanel" class="n-check-panel" th:data-missing-pattern="${templateMissingPattern}">
                                         <span class="n-hint" th:if="${#lists.isEmpty(biosTemplateOptions)}">
                                             등록된 BIOS 세팅 템플릿이 없습니다. BIOS 세팅 템플릿을 먼저 작성해야 합니다.</span>
-                                        <label class="n-checkbox" th:each="tpl : ${biosTemplateOptions}">
+                                        <!--/* 잠긴 템플릿의 사유는 감싸개가 마우스에서는 말풍선, 터치에서는 아래 글자로 보인다(JS 가 data-tooltip 을 채운다). */-->
+                                        <span class="n-btn-tooltip-wrap n-tooltip-block" data-tooltip-active="false" th:each="tpl : ${biosTemplateOptions}">
+                                        <label class="n-checkbox">
                                             <input type="checkbox" th:value="${tpl.id}" th:data-board-model-id="${tpl.boardModelId}"
                                                    th:data-board-model-name="${tpl.boardModelName}"
                                                    th:data-template-name="${tpl.name}"
@@ -262,11 +254,13 @@
                                             <span th:text="${tpl.name}">템플릿 명칭</span>
                                             <span class="n-badge n-badge-gray" th:text="${tpl.boardModelName}">MS74-HB0</span>
                                         </label>
+                                        </span>
                                     </div>
                                     <!--/* 고른 템플릿이 구울 BIOS 펌웨어를 기준이나 호환으로 두지 않으면 알린다. 저장은 막지 않고 할당과 개시가 막는다.
                                            문장의 틀은 서버가 내려 주고 스크립트는 이름과 버전만 채운다. */-->
                                     <div class="n-hint n-hint-warn-panel" id="bsFirmwareNotice" hidden
                                          th:data-not-declared-pattern="${biosTemplateNotDeclaredPattern}"
+                                         th:data-none-declared-pattern="${biosTemplateNoneDeclaredPattern}"
                                          th:data-board-bios-none-pattern="${boardBiosNonePattern}"></div>
                                 </div>
                             </div>

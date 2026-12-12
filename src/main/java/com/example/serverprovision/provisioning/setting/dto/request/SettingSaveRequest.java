@@ -76,30 +76,9 @@ public record SettingSaveRequest(
     }
 
     /**
-     * BIOS 설정 단계의 자체 보드 selector 가 SPECIFIED 면 템플릿은 1개(사용자 확정 —
-     * AUTO 만 보드당 N개). 판정 기준은 자체 selector (2026-07-07 개정 — BASIC_UPDATE 와의
-     * 동일성은 {@link #isBoardSelectionConsistent()} 가 보장). 템플릿의 실제 보드 일치는
-     * 영속 조회가 필요해 검사기(BasicSettingReferenceInspector) 담당.
-     */
-    @AssertTrue(message = "메인보드를 지정한 경우 BIOS 세팅 템플릿을 1개만 선택할 수 있습니다.")
-    public boolean isBasicSettingTemplateCountConsistent() {
-        if (processList == null) {
-            return true;
-        }
-        for (AbstractProcessRequest process : processList) {
-            if (process instanceof BasicSettingRequest basicSetting
-                    && basicSetting.getBoardModel() != null
-                    && !basicSetting.getBoardModel().isAuto()
-                    && basicSetting.getBiosSettingTemplateIds().size() > 1) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    /**
-     * 펌웨어 업데이트와 BIOS 설정이 함께 있으면 두 보드 selector 는 동일해야 한다(사용자 확정
-     * 2026-07-07 — UI 는 한쪽 선택 시 다른 쪽을 같은 값으로 고정, 여기는 direct POST 안전망).
+     * 펌웨어 업데이트와 BIOS 설정이 함께 있으면 두 보드 선택은 같은 보드 집합이어야 한다(순서 무관). UI 는 한쪽을 고르면 다른 쪽을
+     * 같은 값으로 고정하고, 여기는 direct POST 안전망이다. 고른 보드마다 템플릿이 있는지는 템플릿의 보드를 알아야 해서
+     * {@code BasicSettingReferenceInspector} 가 본다.
      */
     @AssertTrue(message = "펌웨어 업데이트와 BIOS 설정 단계는 같은 메인보드 선택을 사용해야 합니다.")
     public boolean isBoardSelectionConsistent() {
@@ -115,12 +94,7 @@ public record SettingSaveRequest(
                 settingBoard = basicSetting.getBoardModel();
             }
         }
-        if (firmwareBoard == null || settingBoard == null) {
-            return true;
-        }
-        return firmwareBoard.isAuto() == settingBoard.isAuto()
-                && (firmwareBoard.isAuto()
-                    || java.util.Objects.equals(firmwareBoard.boardModelId(), settingBoard.boardModelId()));
+        return firmwareBoard == null || settingBoard == null || firmwareBoard.sameAs(settingBoard);
     }
 
     /**

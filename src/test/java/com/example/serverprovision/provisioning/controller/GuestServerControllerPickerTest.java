@@ -1,5 +1,6 @@
 package com.example.serverprovision.provisioning.controller;
 
+import com.example.serverprovision.provisioning.setting.vo.RequiredBoardModels;
 import com.example.serverprovision.provisioning.setting.dto.request.SettingListQuery;
 
 import com.example.serverprovision.support.FixedClockTestConfig;
@@ -105,7 +106,7 @@ class GuestServerControllerPickerTest {
     private SettingDetailResponse detail(long id, String name) {
         return new SettingDetailResponse(id, name, false, true, false, 0L,
                 List.of(new BasicUpdateRequest(
-                        new BoardModelSelectionRequest(BoardModelSelectionMode.SPECIFIED, 7L),
+                        BoardModelSelectionRequest.specified(7L),
                         new FirmwareSelectionRequest(FirmwareSelectionMode.LATEST, null),
                         new FirmwareSelectionRequest(FirmwareSelectionMode.LATEST, null))),
                 List.of(), List.of(),
@@ -250,11 +251,11 @@ class GuestServerControllerPickerTest {
     // ==== R20 — 검색칸 · 조회 조건 창 · 목록 조건 재사용 · 모달 전용 축 ===============
 
     private static final SettingSummaryResponse ON_MS04 = new SettingSummaryResponse(1L, "web-standard",
-            List.of(SettingProcessType.BASIC_UPDATE), false, true, false, LocalDateTime.of(2026, 9, 1, 9, 0), 7L, "MS04-CE0");
+            List.of(SettingProcessType.BASIC_UPDATE), false, true, false, LocalDateTime.of(2026, 9, 1, 9, 0), new RequiredBoardModels(List.of(new RequiredBoardModels.Board(7L, "MS04-CE0"))));
     private static final SettingSummaryResponse BOARDLESS = new SettingSummaryResponse(2L, "db-raid10",
-            List.of(SettingProcessType.BASIC_UPDATE), false, true, false, LocalDateTime.of(2026, 3, 1, 9, 0), null, null);
+            List.of(SettingProcessType.BASIC_UPDATE), false, true, false, LocalDateTime.of(2026, 3, 1, 9, 0), null);
     private static final SettingSummaryResponse LOCKED = new SettingSummaryResponse(3L, "locked-one",
-            List.of(SettingProcessType.BASIC_UPDATE), false, true, false, LocalDateTime.of(2026, 3, 2, 9, 0), 9L, "MS03-CE0");
+            List.of(SettingProcessType.BASIC_UPDATE), false, true, false, LocalDateTime.of(2026, 3, 2, 9, 0), new RequiredBoardModels(List.of(new RequiredBoardModels.Board(9L, "MS03-CE0"))));
 
     /** 전체(universe) 셋 · 목록 조건으로 거른 결과는 matched. 3 번은 이 서버에 잠긴다. */
     @SuppressWarnings("unchecked")

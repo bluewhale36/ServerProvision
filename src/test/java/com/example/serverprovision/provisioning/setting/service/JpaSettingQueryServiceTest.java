@@ -298,7 +298,7 @@ class JpaSettingQueryServiceTest {
         SettingDefinition definition = SettingDefinition.builder()
                 .name("경고 세팅")
                 .processes(List.of(new SettingProcess(new ProcessPayload(new BasicUpdateRequest(
-                        new BoardModelSelectionRequest(BoardModelSelectionMode.SPECIFIED, 6L),
+                        BoardModelSelectionRequest.specified(6L),
                         new FirmwareSelectionRequest(FirmwareSelectionMode.LATEST, null),
                         new FirmwareSelectionRequest(FirmwareSelectionMode.LATEST, null))))))
                 .build();

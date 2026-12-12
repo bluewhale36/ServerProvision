@@ -5,6 +5,7 @@ import com.example.serverprovision.global.web.list.vo.DateRangeQuery;
 import com.example.serverprovision.provisioning.setting.dto.request.SettingListQuery;
 import com.example.serverprovision.provisioning.setting.dto.response.SettingSummaryResponse;
 import com.example.serverprovision.provisioning.setting.enums.SettingProcessType;
+import com.example.serverprovision.provisioning.setting.vo.RequiredBoardModels;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.BindParam;
 
@@ -78,14 +79,14 @@ public record DefinitionPickerQuery(
      * @param assignable 이 문맥에서 고를 수 있는가(서버: 잠기지 않음 · 그룹: 붙는 멤버가 있음)
      */
     public boolean matchesContext(SettingSummaryResponse definition, boolean assignable) {
-        return boardMatches(definition.requiredBoardModelId()) && (!isAssignableOnly() || assignable);
+        return boardMatches(definition.requiredBoards()) && (!isAssignableOnly() || assignable);
     }
 
-    /** 보드 줄은 칩끼리 OR 다 — 아무 칩도 고르지 않으면 거르지 않는다. */
-    private boolean boardMatches(Long boardModelId) {
+    /** 보드 줄은 칩끼리 OR 다. 정의서의 보드 집합과 고른 칩이 하나라도 겹치면 맞다. 아무 칩도 고르지 않으면 거르지 않는다. */
+    private boolean boardMatches(RequiredBoardModels required) {
         if (boards.isEmpty() && !isBoardless()) {
             return true;
         }
-        return boardModelId == null ? isBoardless() : boards.contains(boardModelId);
+        return required == null ? isBoardless() : required.ids().stream().anyMatch(boards::contains);
     }
 }

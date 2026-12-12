@@ -39,4 +39,9 @@ public interface SettingDefinitionRepository extends JpaRepository<SettingDefini
     @Query("select ref, count(distinct d.id) from SettingDefinition d join d.processes p join p.templateRefs ref "
             + "where d.isDeleted = false and ref in :templateIds group by ref")
     List<Object[]> countDefinitionsReferencingTemplates(@Param("templateIds") Collection<Long> templateIds);
+
+    /** 템플릿을 고른 세팅 정의서의 짝(휴지통 제외). 결과의 한 행은 [정의서 id, 템플릿 id] 다. 같은 정의서 안의 템플릿끼리 볼 때 쓴다(U10). */
+    @Query("select distinct d.id, ref from SettingDefinition d join d.processes p join p.templateRefs ref "
+            + "where d.isDeleted = false and ref in :templateIds")
+    List<Object[]> findDefinitionTemplatePairs(@Param("templateIds") Collection<Long> templateIds);
 }

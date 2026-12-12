@@ -6,6 +6,7 @@
      data-picker-results       아래 묶음(tbody). 검색할 때 갈아끼워진다. 서버가 조건에 맞는 줄 전부를 준다
      data-picker-id            줄의 식별자
      data-picker-selectable    고를 수 있는 줄에만 단다. 세는 것과 옮기는 것은 이 표지가 달린 줄만이다
+     data-picker-hold          고를 수는 있지만 처음 고르기에서 빼는 줄
      data-picker-check         줄의 체크 칸
      data-picker-all           머리의 체크 칸
      data-picker-clear         모두 해제
@@ -22,7 +23,7 @@ window.PickerMulti = (function () {
     const SELECTABLE = 'tr[data-picker-id][data-picker-selectable]';
 
     /**
-     * root : 표와 검색칸이 든 요소. 붙이는 순간 아래 묶음의 고를 수 있는 줄 전부를 위 묶음으로 올린다(처음 고르기).
+     * root : 표와 검색칸이 든 요소. 붙이는 순간 아래 묶음의 고를 수 있는 줄을 위 묶음으로 올린다(처음 고르기, data-picker-hold 는 뺀다).
      * 반환 { sync(), chosenIds() }. sync 는 아래 묶음이 갈아끼워진 뒤 부른다.
      */
     function attach(root) {
@@ -170,7 +171,7 @@ window.PickerMulti = (function () {
             if (row && root.contains(row)) check(row).click();
         });
 
-        openRows().forEach(lift);
+        openRows().filter(function (row) { return !row.hasAttribute('data-picker-hold'); }).forEach(lift);
         render();
         return {sync: sync, chosenIds: chosenIds};
     }

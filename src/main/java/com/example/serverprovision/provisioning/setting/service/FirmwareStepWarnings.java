@@ -5,9 +5,12 @@ import com.example.serverprovision.management.bios.BoardBiosCatalog;
 import com.example.serverprovision.management.bios.entity.BoardBIOS;
 import com.example.serverprovision.management.bios.repository.BiosRepository;
 import com.example.serverprovision.management.bmc.repository.BmcRepository;
+import com.example.serverprovision.management.board.entity.BoardModel;
+import com.example.serverprovision.management.board.repository.BoardModelRepository;
 import com.example.serverprovision.provisioning.biossetting.entity.BiosSettingTemplate;
 import com.example.serverprovision.provisioning.biossetting.repository.BiosSettingTemplateRepository;
 import com.example.serverprovision.provisioning.biossetting.service.BiosTemplateFirmwarePolicy;
+import com.example.serverprovision.provisioning.biossetting.vo.TemplateChoice;
 import com.example.serverprovision.provisioning.setting.dto.request.AbstractProcessRequest;
 import com.example.serverprovision.provisioning.setting.dto.request.BasicSettingRequest;
 import com.example.serverprovision.provisioning.setting.dto.request.BasicUpdateRequest;
@@ -18,7 +21,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -34,7 +39,7 @@ public class FirmwareStepWarnings {
     /** 정의서 폼도 같은 문장을 받아 보인다. */
     public static final String BIOS_NONE_BLOCKS_START =
             "이 보드에 승인되고 활성인 BIOS 펌웨어가 없습니다. BIOS 설정 단계가 있어 개시할 수 없습니다.";
-    /** {0} 은 메인보드 이름이다. 보드를 자동 감지로 둔 정의서에서 템플릿의 메인보드마다 본다. 정의서 폼도 이 틀을 받아 쓴다. */
+    /** {0} 은 메인보드 이름이다. 보드가 여럿이거나 옛 자동 감지인 정의서에서 메인보드마다 본다. 정의서 폼도 이 틀을 받아 쓴다. */
     public static final String BOARD_BIOS_NONE_PATTERN =
             "메인보드({0})에 승인되고 활성인 BIOS 펌웨어가 없습니다. BIOS 설정 단계가 있어 이 메인보드의 서버를 개시할 수 없습니다.";
     static final String BIOS_NONE_SKIPPED = "이 보드에 승인된 BIOS 펌웨어가 없어 실행 시 BIOS 업데이트를 생략합니다.";
@@ -44,6 +49,7 @@ public class FirmwareStepWarnings {
 
     private final BiosRepository biosRepository;
     private final BmcRepository bmcRepository;
+    private final BoardModelRepository boardModelRepository;
     private final BiosSettingTemplateRepository templateRepository;
     private final BiosTemplateFirmwarePolicy policy;
 
@@ -58,24 +64,27 @@ public class FirmwareStepWarnings {
     }
 
     /**
-     * 보드를 지정한 펌웨어 업데이트. 자동 감지는 설계 때 메인보드를 알 수 없어 여기서 보지 않는다.
+     * 보드를 지정한 펌웨어 업데이트를 보드마다 본다. 옛 자동 감지는 설계 때 메인보드를 알 수 없어 보지 않는다.
      * 화면은 경고 하나를 배지 하나로 그리므로 개시를 막는 사유와 생략되는 사유를 한 묶음씩으로 낸다.
      */
     private List<ExecutionWarningResponse> firmwareStepWarnings(BasicUpdateRequest firmware, boolean hasBiosSetting) {
-        Long boardId = firmware.getBoardModel().boardModelId();
+        List<Long> boardIds = firmware.getBoardModel().boardModelIds();
         List<String> blocking = new ArrayList<>();
         List<String> skipped = new ArrayList<>();
-        if (biosTargetOf(firmware, boardId).isEmpty()) {
-            boolean latest = firmware.getBios().isLatest();
-            if (hasBiosSetting) {
-                blocking.add(latest ? BIOS_NONE_BLOCKS_START : BIOS_SPECIFIED_UNUSABLE_BLOCKS_START);
-            } else {
-                skipped.add(latest ? BIOS_NONE_SKIPPED : BIOS_SPECIFIED_UNUSABLE_SKIPPED);
+        for (Long boardId : boardIds) {
+            String board = boardIds.size() > 1 ? boardName(boardId) : null;
+            if (biosTargetOf(firmware, boardId).isEmpty()) {
+                boolean latest = firmware.getBios().isLatest();
+                if (hasBiosSetting) {
+                    blocking.add(onBoard(latest ? BIOS_NONE_BLOCKS_START : BIOS_SPECIFIED_UNUSABLE_BLOCKS_START, board));
+                } else {
+                    skipped.add(onBoard(latest ? BIOS_NONE_SKIPPED : BIOS_SPECIFIED_UNUSABLE_SKIPPED, board));
+                }
             }
-        }
-        if (firmware.getBmc().isLatest()
-                && bmcRepository.findAllByBoardModel_IdAndIsDeletedFalse(boardId).stream().noneMatch(LifecycleEntity::isEnabled)) {
-            skipped.add(BMC_NONE_SKIPPED);
+            if (firmware.getBmc().isLatest()
+                    && bmcRepository.findAllByBoardModel_IdAndIsDeletedFalse(boardId).stream().noneMatch(LifecycleEntity::isEnabled)) {
+                skipped.add(onBoard(BMC_NONE_SKIPPED, board));
+            }
         }
         List<ExecutionWarningResponse> result = new ArrayList<>();
         if (!blocking.isEmpty()) {
@@ -87,28 +96,45 @@ public class FirmwareStepWarnings {
         return result;
     }
 
+    /** 보드가 여럿이면 문장의 '이 보드' 를 그 메인보드 이름으로 바꾼다. 보드가 하나면 문장은 그대로다. */
+    private static String onBoard(String sentence, String boardName) {
+        return boardName == null ? sentence : sentence.replace("이 보드에", "메인보드(" + boardName + ")에");
+    }
+
+    private String boardName(Long boardId) {
+        return boardModelRepository.findById(boardId).map(BoardModel::getModelName).orElse("#" + boardId);
+    }
+
+    /** 고른 보드마다(옛 자동 감지면 템플릿의 보드마다) 목표 BIOS 펌웨어를 선언한 템플릿 하나를 골라 본다(U10 Q5). */
     private List<ExecutionWarningResponse> biosSettingWarnings(BasicSettingRequest biosSetting, Optional<BasicUpdateRequest> firmware) {
         if (firmware.isEmpty()) {
             return List.of(new ExecutionWarningResponse(SettingProcessType.BASIC_SETTING,
                     List.of(SettingSaveRequest.BIOS_SETTING_NEEDS_FIRMWARE_UPDATE), true));
         }
+        Map<Long, List<BiosSettingTemplate>> byBoard = new LinkedHashMap<>();
+        templateRepository.findAllById(biosSetting.getBiosSettingTemplateIds()).forEach(template ->
+                byBoard.computeIfAbsent(template.getBoardModel().getId(), id -> new ArrayList<>()).add(template));
         List<String> reasons = new ArrayList<>();
-        for (BiosSettingTemplate template : templateRepository.findAllById(biosSetting.getBiosSettingTemplateIds())) {
-            templateReason(template, firmware.get()).ifPresent(reasons::add);
-        }
+        byBoard.forEach((boardId, templates) -> boardReason(templates, boardId, firmware.get()).ifPresent(reasons::add));
         return reasons.isEmpty() ? List.of() : List.of(new ExecutionWarningResponse(SettingProcessType.BASIC_SETTING, reasons, true));
     }
 
-    /** 그 템플릿의 메인보드에서 구울 BIOS 펌웨어와 템플릿을 대 본다. 보드를 지정한 정의서의 펌웨어 없음은 펌웨어 업데이트 쪽이 말한다. */
-    private Optional<String> templateReason(BiosSettingTemplate template, BasicUpdateRequest firmware) {
-        Long boardId = template.getBoardModel().getId();
+    /** 그 메인보드의 템플릿들과 구울 BIOS 펌웨어. 보드가 하나인 정의서의 펌웨어 없음은 펌웨어 업데이트 쪽이 말한다. */
+    private Optional<String> boardReason(List<BiosSettingTemplate> templates, Long boardId, BasicUpdateRequest firmware) {
+        String board = templates.getFirst().getBoardModel().getModelName();
         Optional<BoardBIOS> target = biosTargetOf(firmware, boardId);
-        if (target.isPresent()) {
-            return policy.applyBlockReason(template, target.get());
+        if (target.isEmpty()) {
+            return firmware.getBoardModel().isSingleBoard()
+                    ? Optional.empty()
+                    : Optional.of(BOARD_BIOS_NONE_PATTERN.replace("{0}", board));
         }
-        return firmware.getBoardModel().isAuto()
-                ? Optional.of(BOARD_BIOS_NONE_PATTERN.replace("{0}", template.getBoardModel().getModelName()))
-                : Optional.empty();
+        TemplateChoice choice = TemplateChoice.among(templates, target.get().getId());
+        if (choice.ambiguous()) {
+            return Optional.of(choice.ambiguityReason(target.get().getVersion()));
+        }
+        return choice.single()
+                .map(template -> policy.applyBlockReason(template, target.get()))
+                .orElseGet(() -> Optional.of(policy.noneDeclaredReason(choice, target.get(), board)));
     }
 
     /** 그 메인보드에서 이 정의서가 구울 BIOS 펌웨어. 최신 버전이면 굽기 목표, 지정이면 그 펌웨어가 승인되고 활성일 때다. */

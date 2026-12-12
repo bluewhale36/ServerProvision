@@ -39,7 +39,7 @@
                 th:classappend="${item.blocked} ? 'n-lookup-row-disabled'"
                 th:attr="data-definition-id=${item.id},data-definition-name=${item.name},data-block-reason=${item.blockReason}">
                 <td><button type="button" class="n-lookup-pick" tabindex="-1" th:text="${item.name}">web-standard</button></td>
-                <td th:text="${item.option.definition.requiredBoardModelName} ?: '보드 무관'">MS74-HB0</td>
+                <td th:text="${item.option.definition.requiredBoards != null} ? ${item.option.definition.requiredBoards.label()} : '보드 무관'">MS74-HB0</td>
                 <td th:text="${#strings.listJoin(item.option.definition.processTypes.![displayName], ', ')}">펌웨어 업데이트, BIOS 설정</td>
                 <td class="center">
                     <span th:if="${item.blocked}" class="n-badge n-badge-red">잠김</span>

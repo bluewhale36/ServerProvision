@@ -5,7 +5,7 @@ import com.example.serverprovision.execution.engine.raid.RaidCardMatchVerdict;
 import com.example.serverprovision.execution.engine.raid.RaidInventory;
 import com.example.serverprovision.execution.entity.GuestServer;
 import com.example.serverprovision.execution.entity.GuestServerDetail;
-import com.example.serverprovision.provisioning.setting.vo.RequiredBoardModel;
+import com.example.serverprovision.provisioning.setting.vo.RequiredBoardModels;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -24,7 +24,7 @@ import java.util.List;
  *
  * @param server        회수 여부의 출처
  * @param detail        서버가 실제로 가진 하드웨어. 아직 수집 전이면 {@code null}
- * @param requiredBoard 정의서가 요구하는 메인보드. 요구하지 않으면(AUTO 또는 해당 단계 없음) {@code null}
+ * @param requiredBoards 정의서가 요구하는 메인보드 집합. 요구하지 않으면(옛 자동 감지 또는 해당 단계 없음) {@code null}
  * @param biosSettingBlockReason 정의서의 BIOS 설정을 이 서버에 적용할 수 없는 사유. 적용할 수 있으면 {@code null}
  * @param requiredRaidCard 정의서의 RAID 구성 단계가 지정한 카드(R20) — 그 단계가 없으면 {@code null}
  * @param raidInventory    서버에 저장된 RAID 인벤토리 — 수집 전이면 {@code null}
@@ -32,34 +32,33 @@ import java.util.List;
 public record AssignmentEligibility(
         GuestServer server,
         GuestServerDetail detail,
-        RequiredBoardModel requiredBoard,
+        RequiredBoardModels requiredBoards,
         String biosSettingBlockReason,
         RequiredRaidCard requiredRaidCard,
         RaidInventory raidInventory,
         String biosCollectionBlockReason
 ) {
-    public AssignmentEligibility(GuestServer server, GuestServerDetail detail, RequiredBoardModel requiredBoard,
+    public AssignmentEligibility(GuestServer server, GuestServerDetail detail, RequiredBoardModels requiredBoards,
                                  String biosSettingBlockReason, RequiredRaidCard requiredRaidCard,
                                  RaidInventory raidInventory) {
-        this(server, detail, requiredBoard, biosSettingBlockReason, requiredRaidCard, raidInventory, null);
+        this(server, detail, requiredBoards, biosSettingBlockReason, requiredRaidCard, raidInventory, null);
     }
 
     /** BIOS 자료 수집이 이 서버의 할당을 막는 사유를 실은 사본. 막지 않으면 null 을 싣는다. */
     public AssignmentEligibility withBiosCollectionBlock(String reason) {
-        return new AssignmentEligibility(server, detail, requiredBoard, biosSettingBlockReason, requiredRaidCard,
+        return new AssignmentEligibility(server, detail, requiredBoards, biosSettingBlockReason, requiredRaidCard,
                 raidInventory, reason);
     }
 
-
     /** BIOS 설정 판정과 카드 대조가 없는 호출자용. */
-    public AssignmentEligibility(GuestServer server, GuestServerDetail detail, RequiredBoardModel requiredBoard) {
-        this(server, detail, requiredBoard, null, null, null);
+    public AssignmentEligibility(GuestServer server, GuestServerDetail detail, RequiredBoardModels requiredBoards) {
+        this(server, detail, requiredBoards, null, null, null);
     }
 
     /** 카드 대조가 없는 호출자용. */
-    public AssignmentEligibility(GuestServer server, GuestServerDetail detail, RequiredBoardModel requiredBoard,
+    public AssignmentEligibility(GuestServer server, GuestServerDetail detail, RequiredBoardModels requiredBoards,
                                  String biosSettingBlockReason) {
-        this(server, detail, requiredBoard, biosSettingBlockReason, null, null);
+        this(server, detail, requiredBoards, biosSettingBlockReason, null, null);
     }
 
     /** 서버가 보고한 메인보드 id — 수집 전이면 {@code null}. */
@@ -77,7 +76,7 @@ public record AssignmentEligibility(
      * 화면이 표식으로 알리는 데 쓴다. 조용히 통과시키는 것과 구분하기 위한 값이다.
      */
     public boolean boardUnverified() {
-        return requiredBoard != null && serverBoardModelId() == null;
+        return requiredBoards != null && serverBoardModelId() == null;
     }
 
     /**

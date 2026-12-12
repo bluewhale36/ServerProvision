@@ -4,7 +4,7 @@ import com.example.serverprovision.provisioning.assignment.exception.BiosSetting
 import com.example.serverprovision.provisioning.assignment.exception.DefinitionHardwareMismatchException;
 import com.example.serverprovision.provisioning.assignment.exception.ServerNotAssignableException;
 import com.example.serverprovision.provisioning.assignment.vo.AssignmentEligibility;
-import com.example.serverprovision.provisioning.setting.vo.RequiredBoardModel;
+import com.example.serverprovision.provisioning.setting.vo.RequiredBoardModels;
 
 import java.util.UUID;
 import java.util.function.Predicate;
@@ -63,7 +63,7 @@ public enum AssignmentBlockKind {
     BOARD_MISMATCH {
         @Override
         public String reasonFor(AssignmentEligibility context) {
-            RequiredBoardModel required = context.requiredBoard();
+            RequiredBoardModels required = context.requiredBoards();
             return required == null
                     ? null
                     : required.blockReasonFor(context.serverBoardModelId(), context.serverBoardModelName());

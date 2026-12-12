@@ -50,9 +50,8 @@ public class FirmwareResolver {
      * @param serverBoardModelId 이 게스트의 보드 모델(진단 이전에도 등록 시점에 확정돼 있다)
      */
     public FirmwareResolution resolve(BasicUpdateRequest firmware, Long serverBoardModelId) {
-        // 선행 검사 — 보드는 두 축이 함께 쓰는 단일 필드라 축별 상태가 아니다.
-        if (!firmware.getBoardModel().isAuto()
-                && !firmware.getBoardModel().boardModelId().equals(serverBoardModelId)) {
+        // 선행 검사 — 보드는 두 축이 함께 쓰는 단일 필드라 축별 상태가 아니다. 정의서가 지정한 보드 집합에 서버 보드가 있어야 한다.
+        if (!firmware.getBoardModel().accepts(serverBoardModelId)) {
             AxisResolution mismatch = AxisResolution.of(FirmwareAxisReason.BOARD_MISMATCH);
             return new FirmwareResolution(mismatch, mismatch);
         }

@@ -7,6 +7,7 @@ import com.example.serverprovision.provisioning.setting.dto.request.RHELOSSettin
 import com.example.serverprovision.provisioning.setting.dto.request.OsSettingScriptRequest;
 import com.example.serverprovision.provisioning.setting.enums.OSFamily;
 import com.example.serverprovision.provisioning.setting.dto.request.SettingSaveRequest;
+import com.example.serverprovision.provisioning.setting.exception.InvalidBiosTemplateSelectionException;
 import com.example.serverprovision.provisioning.setting.dto.request.UbuntuInstallationRequest;
 import com.example.serverprovision.provisioning.setting.dto.response.PartitionPresetResponse;
 import com.example.serverprovision.provisioning.setting.dto.response.SettingSaveResponse;
@@ -37,6 +38,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -86,9 +88,9 @@ class SettingRestControllerSaveFlowTest {
 
     /** 단계의 종류가 관심사가 아닌 시나리오의 유효한 단계 하나. BIOS 설정은 펌웨어 업데이트와 함께만 저장되므로 채움 단계로 쓰지 않는다. */
     private static final String ANY_VALID_STEP =
-            "{\"type\": \"BASIC_UPDATE\", \"boardModel\": {\"mode\": \"AUTO\"}, \"bios\": {\"mode\": \"LATEST\"}, \"bmc\": {\"mode\": \"LATEST\"}}";
+            "{\"type\": \"BASIC_UPDATE\", \"boardModel\": {\"mode\": \"SPECIFIED\", \"boardModelIds\": [6]}, \"bios\": {\"mode\": \"LATEST\"}, \"bmc\": {\"mode\": \"LATEST\"}}";
     private static final String BIOS_SETTING_STEP =
-            "{\"type\": \"BASIC_SETTING\", \"boardModel\": {\"mode\": \"AUTO\"}, \"biosSettingTemplateIds\": [1]}";
+            "{\"type\": \"BASIC_SETTING\", \"boardModel\": {\"mode\": \"SPECIFIED\", \"boardModelIds\": [6]}, \"biosSettingTemplateIds\": [1]}";
 
     private static String withOsVolume(String osInstallProcess) {
         return osInstallProcess + "," + OS_RAID_STEP;
@@ -202,33 +204,39 @@ class SettingRestControllerSaveFlowTest {
     }
 
     @Test
-    @DisplayName("POST — BASIC_SETTING 템플릿 규칙(Layer A): 빈 목록/목록 중복/SPECIFIED 2개 → 400")
+    @DisplayName("POST — BASIC_SETTING 템플릿 규칙(Layer A): 빈 목록/목록 중복 → 400. 보드마다 템플릿 · 선언 겹침은 검사기가 본다(U10)")
     void create_basicSettingTemplateRules_return400() throws Exception {
         // 빈 목록 — @NotEmpty
         mvc.perform(post("/provisioning/setting")
                         .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
-                        .content(body(ANY_VALID_STEP + ", {\"type\": \"BASIC_SETTING\", \"boardModel\": {\"mode\": \"AUTO\"}, \"biosSettingTemplateIds\": []}")))
+                        .content(body(ANY_VALID_STEP + ", {\"type\": \"BASIC_SETTING\", \"boardModel\": {\"mode\": \"SPECIFIED\", \"boardModelIds\": [6]}, \"biosSettingTemplateIds\": []}")))
                 .andExpect(status().isBadRequest());
         // 목록 내 중복 — @AssertTrue(templateIdsUnique)
         mvc.perform(post("/provisioning/setting")
                         .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
-                        .content(body(ANY_VALID_STEP + ", {\"type\": \"BASIC_SETTING\", \"boardModel\": {\"mode\": \"AUTO\"}, \"biosSettingTemplateIds\": [1, 1]}")))
+                        .content(body(ANY_VALID_STEP + ", {\"type\": \"BASIC_SETTING\", \"boardModel\": {\"mode\": \"SPECIFIED\", \"boardModelIds\": [6]}, \"biosSettingTemplateIds\": [1, 1]}")))
                 .andExpect(status().isBadRequest());
-        // 보드 SPECIFIED 인데 템플릿 2개 — @AssertTrue(basicSettingTemplateCountConsistent)
-        String specifiedWithTwo = """
-                {"name": "SPECIFIED 2개", "processList": [
-                  {"type": "BASIC_UPDATE",
-                   "boardModel": {"mode": "SPECIFIED", "boardModelId": 6},
-                   "bios": {"mode": "LATEST"}, "bmc": {"mode": "LATEST"}},
-                  {"type": "BASIC_SETTING",
-                   "boardModel": {"mode": "SPECIFIED", "boardModelId": 6},
-                   "biosSettingTemplateIds": [1, 2]}]}
-                """;
+    }
+
+    @Test
+    @DisplayName("POST — 같은 보드 템플릿끼리 선언 펌웨어 겹침 · 템플릿 빠진 보드(검사기, U10 Q5) → 400 fieldErrors[biosSettingTemplateIds] + 문장")
+    void create_templateOverlapOrMissing_returns400() throws Exception {
+        given(commandService.create(any()))
+                .willThrow(InvalidBiosTemplateSelectionException.overlappingFirmware("MS74 F32+F33", "MS74 F33", "F33"))
+                .willThrow(InvalidBiosTemplateSelectionException.missingTemplate("MS03-CE0"));
+
         mvc.perform(post("/provisioning/setting")
                         .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
-                        .content(specifiedWithTwo))
+                        .content(body(ANY_VALID_STEP + ", " + BIOS_SETTING_STEP)))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fieldErrors[?(@.field == 'basicSettingTemplateCountConsistent')]").exists());
+                .andExpect(jsonPath("$.fieldErrors[?(@.field == 'biosSettingTemplateIds')].message")
+                        .value("같은 메인보드의 템플릿 'MS74 F32+F33' 와 'MS74 F33' 가 같은 BIOS 펌웨어(F33)를 기준이나 호환으로 두고 있습니다."));
+        mvc.perform(post("/provisioning/setting")
+                        .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
+                        .content(body(ANY_VALID_STEP + ", " + BIOS_SETTING_STEP)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[?(@.field == 'biosSettingTemplateIds')].message")
+                        .value("고른 메인보드마다 BIOS 세팅 템플릿을 하나 이상 골라야 합니다. (빠진 메인보드: MS03-CE0)"));
     }
 
     @Test
@@ -237,10 +245,10 @@ class SettingRestControllerSaveFlowTest {
         String mismatch = """
                 {"name": "보드 불일치", "processList": [
                   {"type": "BASIC_UPDATE",
-                   "boardModel": {"mode": "AUTO"},
+                   "boardModel": {"mode": "SPECIFIED", "boardModelIds": [6, 7]},
                    "bios": {"mode": "LATEST"}, "bmc": {"mode": "LATEST"}},
                   {"type": "BASIC_SETTING",
-                   "boardModel": {"mode": "SPECIFIED", "boardModelId": 6},
+                   "boardModel": {"mode": "SPECIFIED", "boardModelIds": [6]},
                    "biosSettingTemplateIds": [1]}]}
                 """;
         mvc.perform(post("/provisioning/setting")
@@ -288,7 +296,7 @@ class SettingRestControllerSaveFlowTest {
                         .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"name": "중복 타입 세팅", "processList": [
-                                  {"type": "BASIC_SETTING", "boardModel": {"mode": "AUTO"}, "biosSettingTemplateIds": [1]}, {"type": "BASIC_SETTING", "boardModel": {"mode": "AUTO"}, "biosSettingTemplateIds": [1]}]}
+                                  {"type": "BASIC_SETTING", "boardModel": {"mode": "SPECIFIED", "boardModelIds": [6]}, "biosSettingTemplateIds": [1]}, {"type": "BASIC_SETTING", "boardModel": {"mode": "SPECIFIED", "boardModelIds": [6]}, "biosSettingTemplateIds": [1]}]}
                                 """))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors[?(@.field == 'processTypeUnique')]").exists());
@@ -321,7 +329,7 @@ class SettingRestControllerSaveFlowTest {
         verify(commandService).create(captor.capture());
         assertThat(captor.getValue().processList()).hasSize(2);
         assertThat(captor.getValue().processList().get(0)).isInstanceOfSatisfying(BasicUpdateRequest.class, bu -> {
-            assertThat(bu.getBoardModel().boardModelId()).isEqualTo(1L);
+            assertThat(bu.getBoardModel().boardModelIds()).containsExactly(1L);
             assertThat(bu.getBios().firmwareId()).isEqualTo(2L);
             assertThat(bu.getBmc().isLatest()).isTrue();
         });
@@ -329,10 +337,8 @@ class SettingRestControllerSaveFlowTest {
     }
 
     @Test
-    @DisplayName("POST — 보드 자동 감지 + BIOS/BMC 최신 버전 → 201 (실행 시점 해석 의도만 운반)")
-    void create_autoBoardLatestFirmware_returns201() throws Exception {
-        given(commandService.create(any())).willReturn(saved(7L));
-
+    @DisplayName("POST — 보드 자동 감지 → 400 + fieldErrors[…boardModel.boardChosen] (U10 Q2: 새로 저장하는 정의서는 보드를 지정한다)")
+    void create_autoBoard_returns400() throws Exception {
         mvc.perform(post("/provisioning/setting")
                         .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
                         .content(body("""
@@ -341,14 +347,47 @@ class SettingRestControllerSaveFlowTest {
                                  "bios": {"mode": "LATEST"},
                                  "bmc": {"mode": "LATEST"}}
                                 """)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[?(@.field == 'processList[0].boardModel.boardChosen')].message")
+                        .value("메인보드를 하나 이상 골라야 합니다."));
+        verify(commandService, never()).create(any());
+    }
+
+    @Test
+    @DisplayName("POST — 보드 둘 + BIOS/BMC 최신 버전 → 201, 옛 boardModelId 대신 boardModelIds 로 운반(U10)")
+    void create_twoBoardsLatestFirmware_returns201() throws Exception {
+        given(commandService.create(any())).willReturn(saved(7L));
+
+        mvc.perform(post("/provisioning/setting")
+                        .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
+                        .content(body("""
+                                {"type": "BASIC_UPDATE",
+                                 "boardModel": {"mode": "SPECIFIED", "boardModelIds": [1, 2]},
+                                 "bios": {"mode": "LATEST"},
+                                 "bmc": {"mode": "LATEST"}}
+                                """)))
                 .andExpect(status().isCreated());
 
         ArgumentCaptor<SettingSaveRequest> captor = ArgumentCaptor.forClass(SettingSaveRequest.class);
         verify(commandService).create(captor.capture());
-        assertThat(captor.getValue().processList().get(0)).isInstanceOfSatisfying(BasicUpdateRequest.class, bu -> {
-            assertThat(bu.getBoardModel().isAuto()).isTrue();
-            assertThat(bu.getBoardModel().boardModelId()).isNull();
-        });
+        assertThat(captor.getValue().processList().get(0)).isInstanceOfSatisfying(BasicUpdateRequest.class,
+                bu -> assertThat(bu.getBoardModel().boardModelIds()).containsExactly(1L, 2L));
+    }
+
+    @Test
+    @DisplayName("POST — 보드 둘 + BIOS 직접 지정 → 400 (U10 Q4: 보드가 하나일 때만 버전 지정)")
+    void create_twoBoardsWithSpecifiedFirmware_returns400() throws Exception {
+        mvc.perform(post("/provisioning/setting")
+                        .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
+                        .content(body("""
+                                {"type": "BASIC_UPDATE",
+                                 "boardModel": {"mode": "SPECIFIED", "boardModelIds": [1, 2]},
+                                 "bios": {"mode": "SPECIFIED", "firmwareId": 3},
+                                 "bmc": {"mode": "LATEST"}}
+                                """)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[?(@.field == 'processList[0].firmwareSelectionCoherent')].message")
+                        .value("메인보드를 하나만 고르면 버전을 지정할 수 있습니다."));
     }
 
     @Test

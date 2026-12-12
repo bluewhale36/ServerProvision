@@ -111,6 +111,19 @@ public class BiosSettingTemplate extends BaseTimeEntity {
         return compatibleFirmwares.stream().anyMatch(kept -> kept.getId().equals(firmware.getId()));
     }
 
+    /** 기준과 호환 펌웨어의 id. 정의서가 펌웨어 하나에 템플릿 하나를 고르는 열쇠다(U10). */
+    public Set<Long> declaredFirmwareIds() {
+        Set<Long> ids = new LinkedHashSet<>();
+        ids.add(baseBios.getId());
+        compatibleFirmwares.forEach(firmware -> ids.add(firmware.getId()));
+        return ids;
+    }
+
+    /** 그 펌웨어를 기준이나 호환으로 두는가. */
+    public boolean declares(Long firmwareId) {
+        return declaredFirmwareIds().contains(firmwareId);
+    }
+
     /**
      * 값이 주어진 속성 JSON 과 어긋나는 것들. 판정은 {@link BiosSettingValues#staleAgainst} 가 한다.
      */

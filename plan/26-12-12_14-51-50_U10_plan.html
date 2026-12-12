@@ -1,0 +1,1043 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>U10 Plan · 세팅 정의서 복수 보드 지정</title>
+<style>
+  :root {
+    --bg:#f6f8fa; --card:#fff; --text:#1f2328; --text-muted:#57606a;
+    --border:#d0d7de; --border-soft:#eaecef;
+    --blue:#0075de; --blue-bg:#e6f0ff; --orange:#dd5b00; --orange-bg:rgba(221,91,0,0.10);
+    --yellow:#C29343; --yellow-bg:#FAF3DD; --green:#1aae39; --green-bg:rgba(26,174,57,0.10);
+    --red:#bf2626; --red-bg:rgba(191,38,38,0.10); --purple:#6f4cdd; --purple-bg:rgba(111,76,221,0.10);
+    --code-kw:#cf222e; --code-str:#0a3069; --code-com:#6e7781; --code-ann:#8250df; --code-type:#953800; --code-key:#0550ae;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+    --head-from:#fff; --head-to:#fbfcfd; --on-accent:#fff; --tip-bg:rgba(31,35,40,0.92); --tip-shadow:rgba(0,0,0,0.2);
+    --badge-off:rgba(0,0,0,0.06); --btn-off:rgba(0,0,0,0.07);
+    --lane-a1:rgba(0,117,222,0.04); --lane-a2:rgba(26,174,57,0.04); --lane-a3:rgba(221,91,0,0.04); --lane-a4:rgba(111,76,221,0.04);
+  }
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif;
+    margin:0; background:var(--bg); color:var(--text); line-height:1.65; font-size:14px; }
+
+  header.page-header { background:linear-gradient(180deg,var(--head-from) 0%,var(--head-to) 100%);
+    border-bottom:1px solid var(--border); padding:18px 24px; position:sticky; top:0; z-index:100; }
+  header h1 { margin:0 0 6px; font-size:20px; font-weight:700; letter-spacing:-0.2px; }
+  .meta { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--text-muted); }
+  .meta strong { color:var(--text); font-weight:600; }
+  .meta a { color:var(--blue); }
+  .v2-badge { background:var(--blue-bg); color:var(--blue); font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; }
+
+  .layout { display:grid; grid-template-columns:220px 1fr; gap:24px; max-width:1680px; margin:0 auto; padding:24px; }
+  main { min-width:0; }
+  nav.toc { position:sticky; top:108px; align-self:start; background:var(--card); border:1px solid var(--border); border-radius:8px; padding:14px 16px; font-size:12px; max-height:calc(100vh - 130px); overflow-y:auto; }
+  nav.toc strong { display:block; margin-bottom:6px; font-size:11px; text-transform:uppercase; color:var(--text-muted); letter-spacing:0.5px; }
+  nav.toc ol { list-style:none; padding:0; margin:0 0 12px; }
+  nav.toc li { padding:3px 0; }
+  nav.toc a { color:var(--text-muted); text-decoration:none; display:block; padding:3px 6px; border-radius:4px; }
+  nav.toc a:hover { background:var(--bg); color:var(--blue); }
+  nav.toc a.preview { color:var(--orange); font-weight:600; }
+  nav.toc .toc-actions { display:flex; gap:6px; flex-wrap:wrap; }
+  nav.toc button { border:1px solid var(--border); background:var(--card); padding:4px 8px; font-size:11px; border-radius:4px; cursor:pointer; flex:1; }
+
+  .filter-box { width:100%; padding:9px 12px; font-size:13px; border:1px solid var(--border); border-radius:6px; margin-bottom:14px; background:var(--card); }
+  .filter-box:focus { outline:2px solid var(--blue); outline-offset:-1px; border-color:var(--blue); }
+
+  details.section { background:var(--card); border:1px solid var(--border); border-radius:8px; margin-bottom:14px; overflow:hidden; }
+  details.section > summary { cursor:pointer; padding:14px 18px; font-size:15px; font-weight:600; list-style:none; user-select:none; display:flex; align-items:center; gap:10px; }
+  details.section > summary::-webkit-details-marker { display:none; }
+  details.section > summary::before { content:'›'; color:var(--text-muted); font-size:18px; transition:transform 0.15s; display:inline-block; width:14px; }
+  details.section[open] > summary::before { transform:rotate(90deg); color:var(--blue); }
+  details.section .body { padding:0 18px 18px; border-top:1px solid var(--border-soft); padding-top:14px; }
+  details.section.preview > summary { background:linear-gradient(90deg,var(--orange-bg) 0%,transparent 60%); }
+
+  h4 { margin:16px 0 6px; font-size:13.5px; color:var(--blue); }
+  h4:first-child { margin-top:0; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; font-size:13px; }
+  .table-scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  th,td { border-bottom:1px solid var(--border-soft); padding:7px 9px; text-align:left; vertical-align:middle; word-break:keep-all; overflow-wrap:break-word; min-width:10em; }
+  th:first-child, td:first-child { min-width:7em; }
+  th { background:var(--bg); font-weight:600; font-size:12px; color:var(--text-muted); }
+  tr:last-child td { border-bottom:none; }
+  code { background:var(--bg); padding:1px 5px; border-radius:3px; font-size:0.92em; font-family:var(--mono); }
+  pre { background:var(--bg); padding:12px 14px; border-radius:6px; overflow-x:auto; font-size:12px; font-family:var(--mono); line-height:1.5; }
+  pre code { background:none; padding:0; }
+  .tok-kw{color:var(--code-kw);font-weight:600;} .tok-str{color:var(--code-str);} .tok-com{color:var(--code-com);font-style:italic;} .tok-ann{color:var(--code-ann);} .tok-type{color:var(--code-type);} .tok-key{color:var(--code-key);}
+  ul,ol { padding-left:22px; } li { padding:2px 0; }
+  .mono { font-family:var(--mono); font-size:0.92em; }
+
+  .chip { display:inline-block; white-space:nowrap; padding:1px 7px; border-radius:9px; font-size:11px; font-weight:600; letter-spacing:0.3px; }
+  .chip.cp1{background:var(--blue-bg);color:var(--blue);}  .chip.cp2{background:var(--green-bg);color:var(--green);}
+  .chip.cp3{background:var(--yellow-bg);color:var(--yellow);} .chip.cp4{background:var(--orange-bg);color:var(--orange);}
+  .chip.cp5{background:var(--red-bg);color:var(--red);} .chip.cp6{background:var(--purple-bg);color:var(--purple);}
+  .chip.cp7{background:var(--bg);color:var(--text-muted);}
+  .chip.new,.chip.add{background:var(--green-bg);color:var(--green);} .chip.mod{background:var(--yellow-bg);color:var(--yellow);} .chip.fact{background:var(--green-bg);color:var(--green);} .chip.guess{background:var(--yellow-bg);color:var(--yellow);}
+  .chip.move{background:var(--blue-bg);color:var(--blue);} .chip.del{background:var(--red-bg);color:var(--red);}
+  .chip.keep{background:var(--bg);color:var(--text-muted);} .chip.force{background:var(--red-bg);color:var(--red);}
+  .chip.opt{background:var(--blue-bg);color:var(--blue);} .chip.dep{background:var(--yellow-bg);color:var(--yellow);}
+
+  .callout { border-left:3px solid var(--blue); background:var(--blue-bg); padding:10px 14px; border-radius:0 6px 6px 0; margin:10px 0; font-size:13px; }
+  .callout.warn { border-color:var(--yellow); background:var(--yellow-bg); }
+  .callout.success { border-color:var(--green); background:var(--green-bg); }
+  .callout.danger { border-color:var(--red); background:var(--red-bg); }
+
+  ul.check-list { list-style:none; padding:0; }
+  ul.check-list li { padding:4px 0; }
+  ul.check-list label { cursor:pointer; display:inline-flex; align-items:flex-start; gap:8px; }
+  ul.check-list input[type="checkbox"] { margin-top:4px; cursor:pointer; }
+  ul.check-list label.done span { color:var(--text-muted); text-decoration:line-through; }
+  .hidden { display:none !important; }
+
+  .split-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:12px; margin:12px 0; }
+  .split-card { background:var(--card); border:1px solid var(--border-soft); border-radius:6px; padding:14px; min-width:0; overflow:hidden; }
+  .split-card h4 { margin:0 0 8px; font-size:13px; font-family:var(--mono); }
+  .split-card.before { border-color:var(--red); border-width:2px; background:var(--red-bg); }
+  .split-card.before h4 { color:var(--red); }
+  .split-card.after { border-color:var(--green); border-width:2px; background:var(--green-bg); }
+  .split-card.after h4 { color:var(--green); }
+  .diff-add { background:var(--green-bg); color:var(--green); padding:0 3px; border-radius:3px; }
+  .diff-del { background:var(--red-bg); color:var(--red); padding:0 3px; border-radius:3px; text-decoration:line-through; }
+
+  .ux-wrap { border:1px solid var(--border); border-radius:8px; background:var(--bg); padding:16px; margin:12px 0; }
+  .ux-toolbar { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px; align-items:center; }
+  .ux-toolbar .group-label { font-size:11px; color:var(--text-muted); margin-right:4px; min-width:118px; }
+  .ux-toolbar .seg { padding:5px 12px; font-size:12px; font-weight:600; border:1px solid var(--border); background:var(--card); border-radius:6px; cursor:pointer; font-family:var(--mono); }
+  .ux-toolbar .seg:hover { background:var(--blue-bg); }
+  .ux-toolbar .seg.active { background:var(--blue); color:var(--on-accent); border-color:var(--blue); }
+  .ux-row { display:flex; align-items:center; gap:10px; padding:9px 12px; background:var(--card); border:1px solid var(--border-soft); border-radius:6px; margin-bottom:6px; font-size:13px; }
+  .ux-row.muted { opacity:0.6; } .ux-row.child { margin-left:26px; }
+  .ux-row .label { flex:1; min-width:0; }
+  .ux-row .badge { font-size:10px; padding:2px 7px; border-radius:8px; font-weight:600; white-space:nowrap; }
+  .ux-row .badge.on { background:var(--green-bg); color:var(--green); } .ux-row .badge.off { background:var(--badge-off); color:var(--text-muted); }
+  .ux-row .badge.dep { background:var(--yellow-bg); color:var(--yellow); } .ux-row .badge.del { background:var(--red-bg); color:var(--red); }
+  .n-demo-btn { padding:4px 11px; font-size:12px; border:1px solid var(--blue); color:var(--blue); background:var(--card); border-radius:5px; cursor:pointer; font-weight:600; }
+  .n-demo-btn:hover:not(:disabled) { background:var(--blue-bg); }
+  .n-demo-btn:disabled { opacity:1; cursor:not-allowed; background:var(--btn-off); border-color:transparent; color:var(--text-muted); }
+  .tip { position:relative; display:inline-block; }
+  .tip[data-tip]:hover::after { content:attr(data-tip); position:absolute; bottom:calc(100% + 7px); left:50%; transform:translateX(-50%);
+    background:var(--tip-bg); color:var(--on-accent); font-size:11px; line-height:1.4; padding:7px 10px; border-radius:6px; width:240px; z-index:5; box-shadow:0 4px 14px var(--tip-shadow); }
+  .tip[data-tip]:hover::before { content:''; position:absolute; bottom:calc(100% + 1px); left:50%; transform:translateX(-50%); border:6px solid transparent; border-top-color:var(--tip-bg); z-index:5; }
+  .ux-caps { font-family:var(--mono); font-size:11.5px; background:var(--card); border:1px solid var(--border-soft); border-radius:6px; padding:10px 12px; margin-top:10px; white-space:pre; overflow-x:auto; }
+  .ux-caps .t { color:var(--red); font-weight:700; } .ux-caps .f { color:var(--green); font-weight:700; }
+  .ux-message { padding:10px 12px; border-radius:6px; font-size:12.5px; min-height:20px; border:1px solid var(--border-soft); background:var(--card); margin-top:10px; }
+  .ux-message.error { background:var(--red-bg); border-color:var(--red); color:var(--red); }
+  .ux-message.success { background:var(--green-bg); border-color:var(--green); color:var(--green); }
+
+  .seq { display:grid; grid-template-columns:repeat(4,1fr); gap:0; background:var(--bg); border:1px solid var(--border-soft); border-radius:6px; margin:10px 0; overflow:hidden; }
+  .seq .actor { padding:8px 10px; font-family:var(--mono); font-size:11px; font-weight:700; text-align:center; color:var(--text-muted); background:var(--card); border-bottom:1px solid var(--border-soft); }
+  .seq .actor.a1 { color:var(--blue); } .seq .actor.a2 { color:var(--green); } .seq .actor.a3 { color:var(--orange); } .seq .actor.a4 { color:var(--purple); }
+  .seq .step { padding:6px 12px; font-size:12px; line-height:1.55; border-bottom:1px solid var(--border-soft); }
+  .seq .step:nth-last-child(-n+4) { border-bottom:none; }
+  .seq .step.a1 { background:var(--lane-a1); } .seq .step.a2 { background:var(--lane-a2); } .seq .step.a3 { background:var(--lane-a3); } .seq .step.a4 { background:var(--lane-a4); }
+  .card-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; margin:12px 0; }
+  .card { background:var(--card); border:1px solid var(--border-soft); border-radius:6px; padding:14px; }
+  .card h4 { margin:0 0 8px; font-size:14px; font-family:var(--mono); }
+  .card.v-blue { border-color:var(--blue); border-width:2px; background:var(--blue-bg); } .card.v-blue h4 { color:var(--blue); }
+  .card.v-orange { border-color:var(--orange); border-width:2px; background:var(--orange-bg); } .card.v-orange h4 { color:var(--orange); }
+  .card.v-purple { border-color:var(--purple); border-width:2px; background:var(--purple-bg); } .card.v-purple h4 { color:var(--purple); }
+  .card.v-red { border-color:var(--red); border-width:2px; background:var(--red-bg); } .card.v-red h4 { color:var(--red); }
+  .card.v-green { border-color:var(--green); border-width:2px; background:var(--green-bg); } .card.v-green h4 { color:var(--green); }
+  .card li { font-size:12px; line-height:1.55; }
+
+  html { -webkit-text-size-adjust:100%; -moz-text-size-adjust:100%; text-size-adjust:100%; }
+  @media (max-width:1024px){
+    .layout { grid-template-columns:1fr; gap:16px; padding:16px; }
+    header.page-header { position:static; }
+    nav.toc { position:static; max-height:none; top:auto; }
+    .split-grid { grid-template-columns:1fr; }
+    code { overflow-wrap:break-word; }
+    .seq { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  }
+  @media (max-width:600px){
+    body { font-size:13.5px; line-height:1.6; }
+    header.page-header { padding:14px 16px; }
+    header h1 { font-size:17px; line-height:1.35; }
+    .meta { gap:6px 12px; font-size:11px; }
+    .layout { padding:12px; gap:12px; }
+    details.section > summary { padding:12px 14px; font-size:14px; }
+    pre { font-size:11.5px; }
+    .ux-toolbar .group-label { min-width:0; width:100%; margin:0 0 2px; }
+    .ux-row { flex-wrap:wrap; }
+    table { display:block; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    th, td { padding:9px 13px; }
+    th:first-child, td:first-child { white-space:nowrap; }
+    th:not(:first-child), td:not(:first-child) { min-width:15em; }
+    table code { font-size:11px; padding:1px 4px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="page-header">
+  <h1>U10 · 세팅 정의서 복수 보드 지정 <span class="v2-badge">U10</span></h1>
+  <div class="meta">
+    <span><strong>판</strong> 3 (2026-12-12 개정 : 템플릿 기준을 BIOS 펌웨어 버전으로)</span>
+    <span><strong>슬라이스</strong> U10 (feature)</span>
+    <span><strong>상위</strong> 6차 개발 · 출발 패치 <a href="https://app.notion.com/p/41aef0e868f980bb8f35d0df018c9ffd">SPV-PAT-8</a></span>
+    <span><strong>브랜치</strong> <code>feat/U10_multi-board-definition</code> (origin/dev 8a0af6f6)</span>
+    <span><strong>scope</strong> 펌웨어 · BIOS 단계의 보드 선택을 1 개 이상 복수로, BIOS 세팅 템플릿을 목표 BIOS 펌웨어 기준으로 고르기</span>
+    <span><strong>생성</strong> 2026-12-12 KST</span>
+    <span><strong>Notion</strong> <a href="https://app.notion.com/p/434ef0e868f98185b1cad1b211343e3a">U10 단계 페이지</a></span>
+    <span><strong>CP1</strong> 사용자 승인 대기</span>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc">
+    <strong>목차</strong>
+    <ol id="toc-list">
+      <li><a href="#s0">§0 재설계 동기 · 판 3 · 4 개정</a></li>
+      <li><a href="#s1">§1 현재 상태</a></li>
+      <li><a href="#s2">§2 요구사항 + 비목표</a></li>
+      <li><a href="#s2-preview" class="preview">🎬 미리보기 (라이브 데모)</a></li>
+      <li><a href="#s3">§3 데이터 흐름 · 영향</a></li>
+      <li><a href="#s4">§4 도메인 모델 (SSOT)</a></li>
+      <li><a href="#s5">§5 12단계 + CP</a></li>
+      <li><a href="#s6">§6 테스트</a></li>
+      <li><a href="#s7">§7 예외 계층</a></li>
+      <li><a href="#s8">§8 결정 · 주의</a></li>
+      <li><a href="#s9">§9 Verification</a></li>
+      <li><a href="#s10">§10 Critical Files</a></li>
+      <li><a href="#s11">§11 사용자 결정 · 다음</a></li>
+    </ol>
+    <div class="toc-actions">
+      <button id="btn-expand">전부 펴기</button>
+      <button id="btn-collapse">전부 접기</button>
+    </div>
+  </nav>
+
+  <main>
+    <input type="text" class="filter-box" placeholder="섹션 / 단어 검색 …" id="filter">
+
+    <!-- ===== §0 재설계 동기 ===== -->
+    <details class="section" id="s0" open>
+      <summary>§0. 재설계 동기 ('보드 무관' → 복수 보드) · 판 3 · 4 개정</summary>
+      <div class="body">
+        <div class="callout"><b>판 4 개정 (2026-12-12, 앵커 검토 의견 넷 반영 · 사용자 결정)</b>
+          <ul>
+            <li>Q7 ① 에 더함 : BIOS 펌웨어 승인 창이 같은 정의서 안에서 선언이 겹치게 될 템플릿은 미리 고르지 않고, 겹치게 되는 정의서 수를 알린다.</li>
+            <li>새 BIOS 펌웨어를 들이는 운영 순서(비활성으로 승인 → 템플릿 작성 · 정의서에 추가 → 활성화)를 요구사항과 CP5 에 넣는다.</li>
+            <li>데모 : 서버 보드에 템플릿은 있는데 목표 펌웨어가 없으면 '할당 가능 · BIOS 개시 차단' 으로 그린다(지금 코드 동작과 같게, 동작은 바꾸지 않음).</li>
+            <li>D2 : 실행은 성공으로 닫힌 BIOS 굽기 행의 펌웨어로 고르고, 그 펌웨어를 선언한 템플릿이 없으면 BIOS 설정을 실패로 막는다.</li>
+            <li>일정 : 끝나는 대로 git 에 올린다(커밋 · PR). 12 월 안에 반드시 끝낸다(사용자 결정).</li>
+          </ul>
+        </div>
+        <div class="callout warn"><b>판 3 개정 사유 (2026-12-12)</b> : 사용자가 U10 범위에 '정의서의 BIOS 세팅 템플릿을 메인보드 모델이 아니라 그 메인보드의 BIOS 펌웨어 버전을 기준으로 유일하게 고른다' 를 넣었다.
+          <ul>
+            <li>사용자 원문 : "중요한 것은 정의서에서 템플릿을 메인보드 모델을 기준으로 하는 것이 아니라 그 메인보드의 BIOS FW 버전을 기반으로 유니크하게 선택할 수 있어야 한다는 데에 있다."</li>
+            <li>배경 (실기 준비 중) : F32 기준 · F31 호환 템플릿을 고른 정의서에서 F33 이 승인돼 '최신' 이 되면 BIOS 굽기 전 서버는 BIOS 설정에서 막힌다. 템플릿 값이 F33 과 맞지 않아 F33 을 호환으로 더할 수 없으면, 정의서는 보드당 템플릿 하나라 정의서를 복제하거나 하위 버전을 포기해야 한다.</li>
+            <li>판 2 의 Q5 ① '고른 보드마다 정확히 하나' 는 폐기한다 (사용자 지시로 바뀜). 새 규칙은 §2 · §8 Q5, 저장 뒤 선언이 겹치는 경우는 Q7.</li>
+            <li>조사 출처 : 앵커 세션 조사 (사실마다 파일 · 행, 검토자 셋 + 반증 셋).</li>
+          </ul>
+        </div>
+        <div class="callout"><b>출발 패치 SPV-PAT-8</b> '세팅 정의서 보드 무관 기능 수정' 원문 : "'보드 무관'이 아니라 복수 개의 보드를 선택할 수 있도록 하여 게스트 서버에 할당하여 실질적으로 완주 가능한 여부와 최신화 여부가 된 세팅 정의서를 보다 효율적으로 확인할 수 있도록 한다."</div>
+        <ul>
+          <li>경위 : 11-20 M 세션에 MA10 으로 배정 → 미착수 → 12-12 UE 로 이관, U10 으로 착수.</li>
+          <li>본질 : 지금의 선택지는 '보드 무관'(AUTO) 과 '보드 하나'(SPECIFIED) 둘뿐이다. 이를 <span class="diff-del">보드 무관</span> 대신 <span class="diff-add">보드 1 개 이상 복수 지정</span> 으로 바꾼다.</li>
+          <li>판 3 : BIOS 세팅 템플릿을 <span class="diff-del">메인보드 모델 기준</span> 대신 <span class="diff-add">그 메인보드의 목표 BIOS 펌웨어 버전 기준</span> 으로 하나 고른다.</li>
+        </ul>
+      </div>
+    </details>
+
+    <!-- ===== §1 현재 상태 ===== -->
+    <details class="section" id="s1" open>
+      <summary>§1. 현재 상태 (코드 실측)</summary>
+      <div class="body">
+        <p>요구 보드는 정의서의 칸이 아니라 <b>단계에서 뽑는 파생값</b>이다.</p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>자리</th><th>지금 동작</th></tr></thead>
+          <tbody>
+            <tr><td><code>BasicUpdateRequest</code> (펌웨어 업데이트 단계)</td><td><code>boardModel</code> = <code>BoardModelSelectionRequest</code> (mode AUTO 또는 SPECIFIED, <code>boardModelId</code> 하나)</td></tr>
+            <tr><td><code>BasicSettingRequest</code> (BIOS 설정 단계)</td><td>자체 <code>boardModel</code> + <code>biosSettingTemplateIds</code>. SPECIFIED ⇒ 템플릿 1 개, AUTO ⇒ 보드당 1 개씩 N 개</td></tr>
+            <tr><td><code>SettingSaveRequest.isBoardSelectionConsistent</code></td><td>두 단계가 함께 있으면 보드 선택이 같아야 함</td></tr>
+            <tr><td><code>SettingSaveRequest.isBasicSettingTemplateCountConsistent</code></td><td>SPECIFIED 면 템플릿 1 개만</td></tr>
+            <tr><td><code>BasicUpdateRequest.isFirmwareSelectionCoherent</code></td><td>보드 AUTO ⇒ BIOS · BMC 는 '최신 버전' 만</td></tr>
+            <tr><td><code>BasicSettingReferenceInspector</code></td><td>SPECIFIED 보드 존재 · 활성, 템플릿 보드 일치, 보드당 템플릿 1 개</td></tr>
+            <tr><td><code>RequiredBoardModel.from</code></td><td>SPECIFIED 첫 보드 하나. AUTO 뿐이면 null = '보드 무관'</td></tr>
+            <tr><td><code>RequiredBoardModel.blockReasonFor</code></td><td>서버 보드 모르면 통과. 다르면 할당 차단 문구</td></tr>
+            <tr><td><code>AssignmentBlockKind.BOARD_MISMATCH</code></td><td>할당 가드 · 재할당 · 서버 상세 · 그룹 미리보기 공용 판정</td></tr>
+            <tr><td><code>FirmwareResolver.resolve</code></td><td>SPECIFIED ≠ 서버 보드 ⇒ <code>BOARD_MISMATCH</code>. AUTO 이고 펌웨어 없음 ⇒ <code>NO_CANDIDATE</code> = <b>건너뜀</b></td></tr>
+            <tr><td><code>BiosSettingApplicability</code></td><td>서버 보드 몫 템플릿 없음 ⇒ <b>통과</b></td></tr>
+            <tr><td><code>BiosSettingResolutionProviderImpl</code> (실행)</td><td>감지 보드로 템플릿을 거름 (개수 무관)</td></tr>
+            <tr><td>저장</td><td><code>setting_process.payload_json</code> (JSON 열). 할당 스냅샷은 payload 복사</td></tr>
+            <tr><td>고르기 창</td><td><code>SettingSummaryResponse.requiredBoardModelId/Name</code>, <code>DefinitionPickerQuery.boardMatches</code> (칩 OR, null ⇒ '보드 무관' 칩), <code>PickerBoardOption</code>, 보드 열 <code>requiredBoardModelName ?: '보드 무관'</code> (definition-picker.html · group-definition-picker.html), 필터 칩 definition-picker-filter.html</td></tr>
+            <tr><td>폼</td><td>setting-new.html <code>select#buBoardModel</code> ('자동 감지' + 벤더별 보드), setting-form.js <code>isBoardAuto</code> · <code>syncFirmwareSelect</code> · <code>refreshBsTemplateRules</code> · <code>syncBsBoardLock</code>, 템플릿 <code>#bsTemplatePanel</code> (n-check-panel, data-board-model-id)</td></tr>
+            <tr><td>상세</td><td>setting-process-cards.html 보드 칸 (자동 감지 또는 보드 이름 하나)</td></tr>
+          </tbody>
+        </table></div>
+        <h4>BIOS 세팅 템플릿과 펌웨어 (판 3 추가, 앵커 세션 조사)</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>자리</th><th>지금 동작</th></tr></thead>
+          <tbody>
+            <tr><td>보드당 템플릿 하나</td><td>요청 검증에만 있다 : <code>SettingSaveRequest.isBasicSettingTemplateCountConsistent</code>, <code>BasicSettingReferenceInspector</code> (보드 중복 ⇒ <code>InvalidBiosTemplateSelectionException.duplicatedBoard</code>), setting-form.js <code>refreshBsTemplateRules</code>. 조인 표 <code>setting_process_bios_template</code> 에는 제약 없음</td></tr>
+            <tr><td>굽기 목표</td><td><code>FirmwareResolver</code> 가 할당 · 개시 · 굽기 직전마다 다시 정한다. '최신' 은 version_rank 순 휴지통 아님 · 활성 · 승인 첫 펌웨어. 할당 때 고정되지 않는다</td></tr>
+            <tr><td>템플릿과 펌웨어 대조</td><td><code>BiosTemplateFirmwarePolicy.fitnessOf</code> : 목표가 템플릿의 기준이나 호환이 아니면 UNDECLARED, 그다음 자료 · 값</td></tr>
+            <tr><td>판정</td><td><code>BiosSettingApplicability</code> 는 서버 보드의 템플릿을 모두 골라 목표에 대 보고 처음 걸리는 사유로 막는다. 선언은 지금의 템플릿에서, 값은 할당 사본에서 읽는다</td></tr>
+            <tr><td>실행</td><td><code>BiosSettingResolutionProviderImpl.resolveFor</code> 는 할당 사본에서 감지 보드의 템플릿을 모두 합친다 (같은 속성은 뒤가 이김). 펌웨어는 보지 않는다</td></tr>
+            <tr><td>할당 사본</td><td><code>FrozenBiosSettings</code> = templateId · boardModelId · values. 펌웨어 정보 없음</td></tr>
+            <tr><td>경고</td><td><code>FirmwareStepWarnings.biosSettingWarnings</code> 는 템플릿마다 경고, 폼 <code>refreshBsFirmwareNotice</code> 도 템플릿마다</td></tr>
+            <tr><td>승인 창</td><td><code>BiosApprovalImpactService</code> 는 템플릿마다 관계 (기준 · 호환 · 더할 수 있음 · 맞지 않음) 와 그 템플릿을 고른 정의서 수</td></tr>
+            <tr><td>굽기 원장</td><td><code>FlashLedger.openFlash</code> 가 굽기 행 meta 에 <code>firmwareId</code> 를 적는다</td></tr>
+          </tbody>
+        </table></div>
+        <div class="callout warn"><b>빈틈 (패치가 말하는 것)</b>
+          <ul>
+            <li>'보드 무관'(AUTO) 정의서는 어느 보드 서버에도 할당이 막히지 않는다.</li>
+            <li>그 보드에 펌웨어가 없으면 펌웨어 업데이트를 건너뛰고(<code>NO_CANDIDATE</code>), 맞는 템플릿이 없으면 BIOS 설정도 판정 없이 통과한다.</li>
+            <li>그래서 고르기 창에서 '할당 가능' 으로 보여도 실제로는 펌웨어 · BIOS 일을 하지 않고 끝나는 정의서가 섞인다.</li>
+            <li>반대로 SPECIFIED 는 보드 하나만 담을 수 있어 같은 설정을 보드마다 정의서로 복제해야 한다.</li>
+          </ul>
+        </div>
+        <div class="callout warn"><b>빈틈 (판 3, 템플릿 기준)</b>
+          <ul>
+            <li>정의서는 보드당 템플릿 하나라, 새 BIOS 펌웨어가 승인돼 '최신' 이 바뀌면 그 펌웨어를 선언하지 않은 템플릿을 고른 정의서는 BIOS 굽기 전 서버에서 BIOS 설정이 막힌다.</li>
+            <li>새 펌웨어를 호환으로 더할 수 없는 템플릿이면, 정의서를 복제하거나 하위 버전을 포기해야 한다.</li>
+          </ul>
+        </div>
+      </div>
+    </details>
+
+    <!-- ===== §2 요구사항 + 비목표 ===== -->
+    <details class="section" id="s2" open>
+      <summary>§2. 요구사항 (권고안 기준) + 비목표</summary>
+      <div class="body">
+        <ol>
+          <li>펌웨어 업데이트 · BIOS 설정 단계는 메인보드를 <b>1 개 이상</b> 골라야 저장된다. 폼에서 '보드 무관'(자동 감지) 선택지를 없앤다 (Q2 ①).</li>
+          <li>보드가 하나면 BIOS · BMC 버전을 지정할 수 있고, 둘 이상이면 '최신 버전' 만 고를 수 있다 (Q4 ①).</li>
+          <li>BIOS 세팅 템플릿은 고른 보드의 것만 고를 수 있고, 고른 보드마다 템플릿을 <b>1 개 이상</b> 고른다 (Q5, 사용자 요구).</li>
+          <li>같은 보드의 템플릿끼리 <b>선언 펌웨어(기준 + 호환)가 겹치면 안 된다</b>. 그래야 펌웨어 하나에 템플릿이 하나로 정해진다 (Q5).</li>
+          <li>판정 · 실행은 서버 보드의 템플릿 가운데 <b>목표 BIOS 펌웨어를 선언한 템플릿 하나</b>를 고른다. 없으면 지금처럼 UNDECLARED 로 막고, 둘 이상이면 새 사유로 막는다 (Q5 · Q7).</li>
+          <li>목표 펌웨어를 선언한 템플릿이 없는 보드는 저장을 막지 않고 경고한다. 지금과 같은 층에서 할당 · 개시가 막는다 (Q5).</li>
+          <li>저장 뒤 템플릿에 호환 펌웨어를 더해 같은 정의서 안의 같은 보드 템플릿끼리 선언이 겹치면, 할당 · 개시 · 굽기 직전에 막고 정의서 상세 경고로 알린다 (Q7 ①). BIOS 펌웨어 승인 창은 같은 정의서 안에서 선언이 겹치게 될 템플릿을 미리 고르지 않고, 겹치게 되는 정의서 수를 알린다.</li>
+          <li>새 BIOS 펌웨어를 들일 때 막히는 구간 없이 넘어가는 운영 순서가 지금 규칙으로 된다 : ① 새 펌웨어를 <b>비활성인 채로 승인</b>한다(굽기 목표는 휴지통 아님 · 활성 · 승인이라 '최신' 이 바뀌지 않는다, <code>BoardBIOS.isUsable</code>) ② 그 펌웨어를 기준으로 템플릿을 만들어 정의서에 더한다(템플릿 기준 자격은 휴지통 아님 · 승인 · 자료이고 활성은 보지 않는다, <code>BiosTemplateFirmwarePolicy.eligibilityBlock</code>) ③ 펌웨어를 활성으로 올린다. 이 순서를 CP5 에서 확인한다.</li>
+          <li>할당은 서버 보드가 정의서 보드 집합에 <b>포함될 때만</b> 허용한다. 개시 가드(<code>FirmwareResolver</code>)도 같은 판정이다.</li>
+          <li>이미 저장된 '보드 무관' 정의서는 DML 로 <b>메인보드 4 개(MS03-CE0 · MS04-CE0 · MS73-HB1 · MS74-HB0) 지정</b>으로 바꾼다 (Q3 ②, 사용자 결정). 새 jar 배포 뒤에 적용한다.</li>
+          <li>고르기 창의 보드 열 · 대상 보드 필터를 보드 집합 기준으로 바꾼다 (Q6).</li>
+          <li>모순 조작은 UI 에서 비활성 + 사유로 먼저 막고, 서버 검증은 안전망으로 둔다.</li>
+        </ol>
+        <div class="callout"><b>예 (Q5)</b> : MS74-HB0 에 'MS74 F32'(기준 F32 · 호환 F31) 와 'MS74 F33'(기준 F33) 을 함께 고른다. 목표가 F33 이면 'MS74 F33', F32 · F31 이면 'MS74 F32' 가 쓰인다. 'MS74 F32+F33'(기준 F32 · 호환 F33) 과 'MS74 F33' 은 F33 이 겹쳐 함께 고를 수 없다.</div>
+        <div class="callout warn"><b>비 목표</b> :
+          <ul>
+            <li>보드마다 다른 BIOS · BMC 버전 지정 (Q4 ②) → 후속</li>
+            <li>할당 스냅샷(이미 할당된 서버의 얼린 payload) 변환 → 하지 않음. 얼린 값은 옛 모양 그대로 읽는다</li>
+            <li>할당 사본 <code>FrozenBiosSettings</code> 의 모양 변경 → 하지 않음 (D1)</li>
+            <li>호환을 더할 때 겹칠 정의서를 역조회해 더하기를 막는 일 (Q7 ②) → 하지 않음 (권고 ①)</li>
+            <li>DML 이 BIOS 설정 단계의 템플릿 목록을 고치는 일 → 하지 않음 (파생 표 <code>setting_process_bios_template</code> 와 함께 바뀌어야 한다)</li>
+            <li>펌웨어 · BIOS 단계의 두 보드 selector 를 하나로 합치는 구조 정리 → 범위 밖 (payload 모양 유지)</li>
+            <li>병합 · 배포 → 앵커</li>
+          </ul>
+        </div>
+      </div>
+    </details>
+
+    <!-- ===== 🎬 미리보기 ===== -->
+    <details class="section preview" id="s2-preview" open>
+      <summary>🎬 미리보기 · 보드 체크와 템플릿 선언이 저장 · 할당 · 실행을 바꾸는 모습</summary>
+      <div class="body">
+        <p>왼쪽 폼 모형의 보드 체크 · BIOS 버전 · 템플릿 체크를 바꾸면 오른쪽 결과 판(저장 가능 여부와 사유, 보드별 경고, 서버 3 대의 할당 판정 · 목표 펌웨어 · 고른 템플릿 · 펌웨어 · BIOS 실행 여부)이 바로 바뀐다. 'F33 승인됨' 을 끄면 MS74-HB0 의 최신이 F32 가 된다. '지금(보드 무관)' 을 켜면 현행 동작(보드당 템플릿 하나, 보드 자동 감지)을 보인다. 보드 · 펌웨어 · 템플릿 · 서버는 <b>설명용 예시 데이터</b>다.</p>
+
+        <div class="ux-wrap">
+          <div class="ux-toolbar">
+            <span class="group-label">원클릭 프리셋 :</span>
+            <button class="n-demo-btn" data-preset="1">① 지금의 보드 무관</button>
+            <button class="n-demo-btn" data-preset="2">② 문제 재현 (F33 승인)</button>
+            <button class="n-demo-btn" data-preset="3">③ 해결 (F33 용 템플릿 추가)</button>
+            <button class="n-demo-btn" data-preset="4">④ 선언 겹침</button>
+            <button class="n-demo-btn" data-preset="5">⑤ 보드 둘</button>
+            <button class="n-demo-btn" data-preset="6">⑥ 템플릿 빠진 보드</button>
+          </div>
+          <div class="ux-toolbar">
+            <span class="group-label">펌웨어 승인 :</span>
+            <button class="seg" id="demo-f33">F33 승인됨</button>
+          </div>
+          <div class="ux-toolbar">
+            <span class="group-label">비교 :</span>
+            <button class="seg" id="demo-legacy">지금(보드 무관)</button>
+          </div>
+
+          <div class="split-grid">
+            <div class="split-card">
+              <h4>정의서 폼 (예시)</h4>
+              <div id="demo-form"></div>
+            </div>
+            <div class="split-card">
+              <h4>결과 판</h4>
+              <div class="ux-message" id="demo-save"></div>
+              <div id="demo-warnings"></div>
+              <div id="demo-servers"></div>
+            </div>
+          </div>
+          <div class="ux-caps" id="demo-caps"></div>
+          <div class="ux-message" id="demo-message">프리셋을 누르거나 체크를 직접 바꿔 본다. 잠긴 칸에 마우스를 올리면 사유가 뜬다.</div>
+        </div>
+        <div class="callout success"><b>드리프트 0</b> : 데모 판정은 §4 의 서버 판정(<code>BoardModelSelectionRequest</code> 정합 · <code>isSingleBoard()</code> · 보드마다 템플릿 1 개 이상 · <code>BasicSettingReferenceInspector</code> 선언 겹침 거절 · <code>RequiredBoardModels.blockReasonFor</code> · <code>FirmwareResolver</code> 집합 포함과 최신 승인 펌웨어 · <code>BiosSettingApplicability</code> 목표 선언 템플릿 하나)과 같은 식으로 쓴다.</div>
+      </div>
+    </details>
+
+    <!-- ===== §3 데이터 흐름 · 영향 ===== -->
+    <details class="section" id="s3">
+      <summary>§3. 데이터 흐름 · 영향</summary>
+      <div class="body">
+        <p>새 URL 은 없다. 정의서 저장 · 고르기 창 · 할당 · 개시의 판정이 보드 하나에서 <b>보드 집합</b>으로 바뀌고, BIOS 세팅 템플릿을 고르는 기준이 메인보드에서 <b>목표 BIOS 펌웨어</b>로 바뀐다.</p>
+        <div class="seq">
+          <div class="actor a1">폼 (setting-form.js)</div><div class="actor a2">저장 검증</div><div class="actor a3">고르기 창 · 할당</div><div class="actor a4">실행 개시 · 굽기 · BIOS 설정</div>
+          <div class="step a1">보드 체크 1 개 이상, 템플릿 보드마다 1 개 이상, 선언 겹침 템플릿은 비활성 + 사유</div><div class="step a2"></div><div class="step a3"></div><div class="step a4"></div>
+          <div class="step a1"></div><div class="step a2"><code>SettingSaveRequest</code> 집합 일치 · 보드마다 템플릿 1 개 이상, Inspector 보드마다 존재 · 활성 · 선언 겹침 거절</div><div class="step a3"></div><div class="step a4"></div>
+          <div class="step a1"></div><div class="step a2"><code>payload_json</code> 에 <code>boardModelIds</code> 저장 (DDL 0, 기존 AUTO 는 DML). <code>biosSettingTemplateIds</code> 모양 유지</div><div class="step a3"></div><div class="step a4"></div>
+          <div class="step a1"></div><div class="step a2"></div><div class="step a3"><code>RequiredBoardModels.from</code> → 보드 열 · 필터 · <code>BOARD_MISMATCH</code></div><div class="step a4"></div>
+          <div class="step a1"></div><div class="step a2"></div><div class="step a3"><code>BiosSettingApplicability</code> : 목표 선언 템플릿 하나. 없음 = UNDECLARED, 둘 이상 = 겹침 사유</div><div class="step a4"></div>
+          <div class="step a1"></div><div class="step a2"></div><div class="step a3">할당 스냅샷 = payload 복사 (<code>FrozenBiosSettings</code> 모양 유지)</div><div class="step a4"></div>
+          <div class="step a1"></div><div class="step a2"></div><div class="step a3"></div><div class="step a4"><code>FirmwareResolver</code> : 서버 보드 ∉ <code>boardModelIds</code> ⇒ <code>BOARD_MISMATCH</code>. 개시 · 굽기 직전에 같은 판정</div>
+          <div class="step a1"></div><div class="step a2"></div><div class="step a3"></div><div class="step a4"><code>FlashLedger.openFlash</code> : 굽기 행 meta 에 구운 <code>firmwareId</code></div>
+          <div class="step a1"></div><div class="step a2"></div><div class="step a3"></div><div class="step a4"><code>BiosSettingResolutionProviderImpl</code> : 구운 펌웨어로 템플릿 하나 → 그 값만 보낸다</div>
+        </div>
+        <h4>영향 표 (운영 CP7 실기 검증과의 겹침)</h4>
+        <p>12-11 운영 배포분(S25 · HF45 · E4-1-c)이 12 월 말까지 CP7 실기 검증 중이다.</p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>경로</th><th>이 단계의 변경</th><th>기존 데이터 영향</th></tr></thead>
+          <tbody>
+            <tr><td>정의서 저장 검증</td><td>보드 집합 규칙 · 템플릿 규칙 (보드마다 1 개 이상 · 선언 겹침 불가)</td><td>SPECIFIED(보드 1) 같은 결과. 기존 AUTO 는 DML 로 보드 4 개 지정이 되어 그 네 보드 서버에만 할당된다 (Q3 ②)</td></tr>
+            <tr><td>할당 가드 · 고르기 창</td><td>집합 포함 판정</td><td>같은 결과</td></tr>
+            <tr><td>개시 가드 (<code>FirmwareResolver</code>)</td><td>집합 포함 판정</td><td>같은 결과</td></tr>
+            <tr><td>S25 BIOS 펌웨어 승인 · 템플릿 호환</td><td>판정 (<code>BiosSettingApplicability</code>) · 실행 (<code>BiosSettingResolutionProviderImpl</code>) · 승인 창 영향 계산 (<code>BiosApprovalImpactService</code>) · 정의서 경고가 바뀐다</td><td>기존 정의서 (보드당 템플릿 하나) 의 판정 · 실행 결과는 같다</td></tr>
+            <tr><td>HF45 · E4-1-c</td><td>무관</td><td>없음</td></tr>
+          </tbody>
+        </table></div>
+        <p>기존 정의서는 보드당 템플릿이 하나라, '선언한 템플릿 하나 고르기' 의 결과가 지금 판정과 같다 (선언하면 그 템플릿, 안 하면 UNDECLARED). 실행은 굽기 원장의 구운 펌웨어로 고르는데, 기존 데이터에서는 그 보드 템플릿이 하나뿐이고 그 템플릿이 선언하지 않으면 이미 굽기 전에 막히므로 결과가 같다.</p>
+      </div>
+    </details>
+
+    <!-- ===== §4 도메인 모델 ===== -->
+    <details class="section" id="s4">
+      <summary>§4. 도메인 모델 (SSOT) · 설계 대안 · 설계 결정</summary>
+      <div class="body">
+        <h4>Q1 저장 위치 : 대안 비교</h4>
+        <div class="card-grid">
+          <div class="card v-green"><h4>A 단계 payload 확장 (채택 권고)</h4><ul>
+            <li><code>boardModelId</code> → <code>boardModelIds</code> (1 개 이상)</li>
+            <li>JSON 열이라 DDL 0, 스냅샷 그대로</li>
+            <li>실행 엔진 변경은 <code>FirmwareResolver</code> 비교 한 곳</li>
+            <li>판정 SSOT 가 단계 payload 하나로 유지</li></ul></div>
+          <div class="card v-red"><h4>B 정의서 단위 연결 테이블 (탈락)</h4><ul>
+            <li><code>setting_definition_board</code> 신설, AUTO 는 '정의서 보드 안에서'</li>
+            <li>같은 사실(보드)이 단계 선택과 연결 테이블 두 곳</li>
+            <li>DDL · 배포 대기 항목 발생</li>
+            <li>실행은 여전히 payload 를 본다</li></ul></div>
+          <div class="card v-red"><h4>C 템플릿 보드에서 유도 (탈락)</h4><ul>
+            <li>AUTO + 템플릿 N 개 ⇒ 템플릿 보드를 대상 보드로</li>
+            <li>펌웨어 업데이트만 있는 정의서는 템플릿이 없어 보드를 낼 수 없다</li>
+            <li>뜻이 숨는다</li></ul></div>
+        </div>
+        <div class="callout"><b>호환</b> : 옛 JSON 의 <code>"boardModelId": 7</code> 은 <code>@JsonCreator</code> 가 <code>boardModelIds [7]</code> 로 읽는다. 쓸 때는 <code>boardModelIds</code> 만 쓴다. 기존 정의서 · 스냅샷의 판정 결과는 바뀌지 않는다.</div>
+
+        <h4>판 3 설계 결정 (템플릿 기준 = 목표 BIOS 펌웨어)</h4>
+        <ul>
+          <li><b>D1</b> : 할당 사본 <code>FrozenBiosSettings</code> 의 모양은 바꾸지 않는다. 선언(기준 · 호환)은 지금처럼 지금의 템플릿에서 읽는다. 호환을 더하면 다시 할당하지 않아도 풀리는 현행 성질을 유지한다.</li>
+          <li><b>D2</b> : 실행(<code>BiosSettingResolutionProviderImpl</code>)은 굽기 원장의 BIOS 축 행이 기록한 <code>firmwareId</code>(실제로 구운 펌웨어)를 목표로 써서 템플릿 하나를 고른다. 다시 '최신' 을 계산하지 않는 이유 : 굽기와 BIOS 설정 사이에 새 펌웨어가 승인되면 실제로 구운 것과 달라진다. 쓰는 행은 <b>성공으로 닫힌 BIOS 축 굽기 행</b>이다(재시도로 행이 여럿이어도 '가장 최근 행' 필터에 기대지 않는다, 그 필터가 깨진 전례가 있다). 그 펌웨어를 선언한 템플릿이 0 개면(굽고 나서 템플릿 호환을 뺀 경우) 보드 템플릿을 합치지 않고 BIOS 설정을 실패로 막는다. 선언이 둘 이상이면 같은 겹침 사유로 실패한다. <b>CP2 확인 항목</b> : 굽기 행을 닫을 때 meta 가 덮여 <code>firmwareId</code> 가 사라지지 않는지 (과거에 원장 close 가 meta 를 덮은 사례가 있다).</li>
+          <li><b>D3</b> : 기존 데이터는 보드당 템플릿이 하나라, '선언한 템플릿 하나 고르기' 의 결과가 지금 판정과 같다 (선언하면 그 템플릿, 안 하면 UNDECLARED).</li>
+          <li><b>D4</b> : <code>BasicSettingRequest.biosSettingTemplateIds</code> 의 모양(<code>List&lt;Long&gt;</code>)과 조인 표는 그대로다. 규칙만 바뀐다.</li>
+        </ul>
+
+        <h4>서버 판정의 모양 (초안, 이름 · 본문은 CP2 에서 확정)</h4>
+<pre data-lang="java"><span class="tok-kw">public</span> <span class="tok-kw">record</span> <span class="tok-type">BoardModelSelectionRequest</span>(
+        <span class="tok-ann">@NotNull</span> <span class="tok-type">BoardModelSelectionMode</span> mode,
+        <span class="tok-type">List</span>&lt;<span class="tok-type">Long</span>&gt; boardModelIds
+) {
+    <span class="tok-com">// 옛 JSON 의 boardModelId 하나도 읽는다. 쓸 때는 boardModelIds 만 쓴다.</span>
+    <span class="tok-ann">@JsonCreator</span>
+    <span class="tok-kw">static</span> <span class="tok-type">BoardModelSelectionRequest</span> of(<span class="tok-ann">@JsonProperty</span>(<span class="tok-str">"mode"</span>) <span class="tok-type">BoardModelSelectionMode</span> mode,
+                                         <span class="tok-ann">@JsonProperty</span>(<span class="tok-str">"boardModelIds"</span>) <span class="tok-type">List</span>&lt;<span class="tok-type">Long</span>&gt; boardModelIds,
+                                         <span class="tok-ann">@JsonProperty</span>(<span class="tok-str">"boardModelId"</span>) <span class="tok-type">Long</span> legacyBoardModelId) { ... }
+
+    <span class="tok-com">// SPECIFIED ⇒ 1 개 이상 · 중복 없음, AUTO ⇒ 비어 있음</span>
+    <span class="tok-ann">@AssertTrue</span>
+    <span class="tok-kw">public</span> <span class="tok-kw">boolean</span> isModeConsistent() { ... }
+
+    <span class="tok-kw">public</span> <span class="tok-kw">boolean</span> isSingleBoard() { <span class="tok-kw">return</span> boardModelIds.size() == 1; }
+}
+
+<span class="tok-com">// BasicUpdateRequest : AUTO 또는 보드 둘 이상 ⇒ BIOS · BMC '최신 버전' 만</span>
+<span class="tok-ann">@AssertTrue</span>
+<span class="tok-kw">public</span> <span class="tok-kw">boolean</span> isFirmwareSelectionCoherent() { ... }
+
+<span class="tok-com">// SettingSaveRequest : 보드 일치는 집합 비교, 고른 보드마다 템플릿 1 개 이상 (개수 일치 아님, 이름은 CP2 에서 뜻에 맞게)</span>
+
+<span class="tok-com">// BasicSettingReferenceInspector : 템플릿 보드 ∈ 고른 보드, 같은 보드 템플릿끼리 선언 펌웨어(기준 + 호환) 겹침 ⇒ InvalidBiosTemplateSelectionException</span>
+
+<span class="tok-kw">public</span> <span class="tok-kw">record</span> <span class="tok-type">RequiredBoardModels</span>(<span class="tok-com">/* 보드 id · 이름 목록 */</span>) {
+    <span class="tok-com">// 단계들의 SPECIFIED 보드 집합. AUTO 뿐이면 null = '보드 무관'</span>
+    <span class="tok-kw">public</span> <span class="tok-kw">static</span> <span class="tok-type">RequiredBoardModels</span> from(<span class="tok-type">List</span>&lt;? <span class="tok-kw">extends</span> <span class="tok-type">AbstractProcessRequest</span>&gt; processes,
+                                           <span class="tok-type">Function</span>&lt;<span class="tok-type">Long</span>, <span class="tok-type">String</span>&gt; boardName) { ... }
+
+    <span class="tok-com">// 서버 보드를 모르면 막지 않는다. 집합에 포함되지 않으면 차단 사유</span>
+    <span class="tok-kw">public</span> <span class="tok-type">String</span> blockReasonFor(<span class="tok-type">Long</span> serverBoardModelId, <span class="tok-type">String</span> serverBoardModelName) { ... }
+}
+
+<span class="tok-com">// FirmwareResolver.resolve : boardModelIds 에 서버 보드가 없으면 BOARD_MISMATCH</span>
+
+<span class="tok-com">// BiosSettingApplicability : 서버 보드의 템플릿 가운데 목표 BIOS 펌웨어를 선언한 하나로 판정</span>
+<span class="tok-com">//   없음 ⇒ UNDECLARED, 둘 이상 ⇒ 선언 겹침 사유 (Q7 ①)</span>
+
+<span class="tok-com">// BiosSettingResolutionProviderImpl : 굽기 원장 BIOS 축 행의 firmwareId 로 템플릿 하나를 골라 그 값만 (D2)</span>
+
+<span class="tok-com">// FrozenBiosSettings · BasicSettingRequest.biosSettingTemplateIds : 모양 유지 (D1 · D4)</span></pre>
+        <p><code>AssignmentEligibility</code> · <code>AssignmentBlockKind.BOARD_MISMATCH</code> · <code>AssignmentQueryService</code> · <code>AssignmentCommandService</code> 는 새 값 객체를 받으며 판정 순서는 바뀌지 않는다.</p>
+      </div>
+    </details>
+
+    <!-- ===== §5 12단계 + CP ===== -->
+    <details class="section" id="s5">
+      <summary>§5. 수직 슬라이스 12 단계 + CP 묶음</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>Step</th><th>산출물</th><th>CP</th><th>경계</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td>plan html (본 문서)</td><td><span class="chip cp1">CP1</span></td><td>승인</td></tr>
+            <tr><td>2~5</td><td>폼 · 고르기 창 · 상세 템플릿, DTO(<code>BoardModelSelectionRequest</code> 등), Service 시그니처</td><td><span class="chip cp2">CP2</span></td><td>보고</td></tr>
+            <tr><td>6~7</td><td>Repository 변경 없음 · 값 객체 <code>RequiredBoardModels</code></td><td><span class="chip cp3">CP3</span></td><td>보고</td></tr>
+            <tr><td>8~9</td><td>Service 본체 · 단위 · 통합 테스트, DDL 없음(JSON 열), 기존 AUTO 변환 DML · 점검 SQL 작성과 샌드박스 적용 확인, 전체 테스트 green (규약 검사 포함)</td><td><span class="chip cp4">CP4</span></td><td>승인 (main + 테스트 코드)</td></tr>
+            <tr><td>10</td><td>샌드박스 브라우저 검증 (§9 항목 + 스크린샷)</td><td><span class="chip cp5">CP5</span></td><td>보고 (검수는 CP6)</td></tr>
+            <tr><td>11</td><td>report html</td><td><span class="chip cp6">CP6</span></td><td>승인</td></tr>
+            <tr><td>12</td><td>브라우저 E2E (사용자 단독)</td><td><span class="chip cp7">CP7</span></td><td>승인</td></tr>
+          </tbody>
+        </table></div>
+        <div class="callout">승인 게이트는 <b>CP1 · CP4(테스트까지 끝낸 코드 검수) · CP6 · CP7</b> 넷이다. 무중단 구간은 둘이다. ① CP1 승인에서 CP4 게이트 지점까지(main 구현, 테스트 작성, 규약 검사 포함 전체 테스트 green. 경계 보고만) ② CP4 승인에서 CP6 제출까지(CP5 검증, report 산출).</div>
+      </div>
+    </details>
+
+    <!-- ===== §6 테스트 ===== -->
+    <details class="section" id="s6">
+      <summary>§6. Step 8 단위 · 통합 테스트</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>층</th><th>대상</th><th>시나리오</th></tr></thead>
+          <tbody>
+            <tr><td>단위</td><td><code>BoardModelSelectionRequest</code></td><td>모드 정합 · 옛 JSON 읽기</td></tr>
+            <tr><td>단위</td><td><code>BasicUpdateRequest.isFirmwareSelectionCoherent</code></td><td>보드 1 · 2</td></tr>
+            <tr><td>단위</td><td><code>SettingSaveRequest</code></td><td>집합 일치 · 보드마다 템플릿 1 개 이상</td></tr>
+            <tr><td>단위</td><td><code>BasicSettingReferenceInspector</code></td><td>보드 밖 템플릿 · 빠진 보드 · 비활성 보드 · 선언 겹침 거절 · 같은 보드 여러 개 허용</td></tr>
+            <tr><td>단위</td><td><code>RequiredBoardModels</code></td><td><code>from</code> · <code>blockReasonFor</code></td></tr>
+            <tr><td>단위</td><td><code>FirmwareResolver</code></td><td>집합 밖 ⇒ <code>BOARD_MISMATCH</code></td></tr>
+            <tr><td>단위</td><td><code>BiosSettingApplicability</code></td><td>목표 선언 템플릿 선택 · 없음 UNDECLARED · 둘 이상 겹침</td></tr>
+            <tr><td>단위</td><td><code>BiosSettingResolutionProviderImpl</code></td><td>구운 펌웨어로 하나 선택</td></tr>
+            <tr><td>단위</td><td><code>FirmwareStepWarnings</code></td><td>보드 단위 경고</td></tr>
+            <tr><td>단위</td><td><code>BiosApprovalImpactService</code></td><td>막히는 정의서 수 · 겹치게 될 템플릿 미리 고르지 않음 · 겹치는 정의서 수</td></tr>
+            <tr><td>단위</td><td><code>BiosSettingResolutionProviderImpl</code></td><td>성공 BIOS 행 선택(재시도 행 여럿) · 선언 템플릿 0 개 실패 · 둘 이상 실패</td></tr>
+            <tr><td>단위</td><td><code>DefinitionPickerQuery</code></td><td>집합 교집합 · 보드 무관 칩</td></tr>
+            <tr><td>통합 2xx</td><td>정의서 저장</td><td>보드 2 + 템플릿 2</td></tr>
+            <tr><td>통합 400</td><td>정의서 저장</td><td>템플릿 빠짐 · 보드 2 인데 버전 지정 · 보드 0 · 선언 겹침</td></tr>
+            <tr><td>통합 404</td><td>정의서 저장</td><td>없는 보드</td></tr>
+            <tr><td>통합 409</td><td>할당</td><td>집합 밖 서버 (<code>DefinitionHardwareMismatchException</code>)</td></tr>
+            <tr><td>통합 409</td><td>할당</td><td>목표 선언 템플릿 없음 (기존 <code>BiosSettingNotApplicableException</code>)</td></tr>
+            <tr><td>통합 409</td><td>할당</td><td>목표를 선언한 템플릿 둘 이상 (같은 예외, 겹침 문구)</td></tr>
+            <tr><td>통합 2xx</td><td>고르기 창</td><td>응답의 보드 열 · 필터</td></tr>
+          </tbody>
+        </table></div>
+        <p>전체 테스트와 CH11 규약 검사(<code>ArchitectureConventionTest</code> · <code>CodingConventionTest</code>)가 green 인 상태로 CP4 에 낸다. 영향 받는 시험 파일은 약 20 개다.</p>
+      </div>
+    </details>
+
+    <!-- ===== §7 예외 계층 ===== -->
+    <details class="section" id="s7">
+      <summary>§7. 예외 계층</summary>
+      <div class="body">
+        <p>새 예외 클래스는 없다. 보드 집합 규칙은 요청의 <code>@AssertTrue</code> 검증(400)과 기존 예외로 거절한다. 판정의 선언 겹침은 새 사유로 막는다 (Q7 ①).</p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>예외 · 검증</th><th>HTTP</th><th>이 단계의 트리거</th></tr></thead>
+          <tbody>
+            <tr><td><code>@AssertTrue</code> (요청 검증)</td><td>400</td><td>보드 0 · 보드 2 인데 버전 지정 · 템플릿 없는 보드</td></tr>
+            <tr><td><code>InvalidBiosTemplateSelectionException</code></td><td>400</td><td>보드 밖 템플릿 · 같은 보드 템플릿끼리 선언 겹침 (<code>duplicatedBoard</code> 를 겹침 사유로, 필드 biosSettingTemplateIds)</td></tr>
+            <tr><td><code>BoardModelNotFoundException</code></td><td>404</td><td>없는 보드</td></tr>
+            <tr><td><code>DisabledResourceReferenceException</code></td><td>409</td><td>비활성 보드</td></tr>
+            <tr><td><code>DefinitionHardwareMismatchException</code></td><td>409</td><td>집합 밖 서버에 할당</td></tr>
+            <tr><td><code>BiosSettingNotApplicableException</code></td><td>409</td><td>할당 : 목표 선언 템플릿 없음 (UNDECLARED)</td></tr>
+            <tr><td><code>BiosSettingNotApplicableException</code></td><td>409</td><td>할당 : 목표를 선언한 템플릿 둘 이상 (Q7 ①, 기존 <code>BIOS_SETTING_BLOCKED</code> 경로, 문구만 다름)</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- ===== §8 결정 · 주의 ===== -->
+    <details class="section" id="s8">
+      <summary>§8. 결정 사항 · 주의</summary>
+      <div class="body">
+        <h4>Open Questions (CP1 결정)</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>#</th><th>질문</th><th>대안</th><th>권고</th></tr></thead>
+          <tbody>
+            <tr><td>Q1</td><td>복수 보드 저장 위치</td><td>A payload 확장 · B 연결 테이블 · C 템플릿 유도</td><td>A</td></tr>
+            <tr><td>Q2</td><td>폼의 '보드 무관'(자동 감지) 선택지</td><td>① 없앤다 ② 복수 선택 옆에 남긴다</td><td>①</td></tr>
+            <tr><td>Q3</td><td>저장된 '보드 무관' 정의서</td><td>① 그대로 둔다 ② DML 로 보드 지정으로 바꾼다</td><td>② (사용자 결정 : MS03-CE0 · MS04-CE0 · MS73-HB1 · MS74-HB0)</td></tr>
+            <tr><td>Q4</td><td>보드 여럿일 때 BIOS · BMC 버전</td><td>① 보드 하나일 때만 지정 ② 보드마다 버전</td><td>①</td></tr>
+            <tr><td>Q5</td><td>정의서가 BIOS 세팅 템플릿을 고르는 기준</td><td>판 2 안 (폐기, §0) · 새 규칙 : 보드마다 1 개 이상 · 같은 보드 선언 겹침 불가 · 목표 선언 템플릿 하나</td><td>새 규칙 (사용자 요구)</td></tr>
+            <tr><td>Q6</td><td>고르기 창 보드 열 · 필터</td><td>이름 나열 · 집합 겹침 필터 · '보드 무관' 칩 유지</td><td>그대로</td></tr>
+            <tr><td>Q7</td><td>저장 뒤 호환 추가로 같은 보드 템플릿끼리 선언이 겹치게 되면</td><td>① 판정 때 막는다 ② ① + 호환을 더할 때 막는다</td><td>① + 승인 창이 겹칠 템플릿을 미리 고르지 않고 겹치는 정의서 수를 알림</td></tr>
+          </tbody>
+        </table></div>
+        <ul>
+          <li><b>Q1</b> : §4 대안 카드. A 만 DDL 0 이고 판정 SSOT 가 단계 payload 하나로 남는다.</li>
+          <li><b>Q2</b> : 패치 문구가 "'보드 무관'이 아니라" 이다. 펌웨어 · BIOS 단계는 보드를 1 개 이상 골라야 저장된다.</li>
+          <li><b>Q3</b> : 사용자 결정 ②. DML 은 아래와 같다.
+            <ul>
+              <li>대상 : <code>setting_process</code> 중 <code>process_type</code> 이 <code>BASIC_UPDATE</code> · <code>BASIC_SETTING</code> 이고 <code>$.boardModel.mode</code> = <code>AUTO</code> 인 행</li>
+              <li>바꾸는 값 : <code>$.boardModel</code> 을 <code>{"mode":"SPECIFIED","boardModelIds":[네 보드 id]}</code> 로. 보드 id 는 환경마다 다르므로 삭제되지 않은 <code>board_model</code> 에서 <code>model_name</code> 으로 찾는다</li>
+              <li>선행 점검 SQL : 네 보드가 모두 있는지(4 행이 아니면 적용하지 않는다), 바꿀 행 수</li>
+              <li>순서 : <b>새 jar 배포 뒤</b>. 옛 jar 는 <code>boardModelIds</code> 만 있는 JSON 을 읽으면 <code>FirmwareResolver</code> 의 <code>boardModelId().equals(...)</code> 에서 null 로 깨진다</li>
+              <li>펌웨어 단계 : 보드 4 개라 BIOS · BMC '최신 버전' 그대로 (Q4 규칙과 맞다)</li>
+              <li>BIOS 설정 단계 : 템플릿 목록은 그대로. 네 보드 중 템플릿이 없는 보드는 지금처럼 BIOS 를 건너뛰고, 네 보드 밖 보드의 템플릿은 실행에 쓰이지 않는다. 이런 정의서는 다음 수정 저장 때 Q5 규칙에 걸려 템플릿을 고쳐야 저장된다</li>
+              <li>할당 : 바뀐 정의서는 네 보드 서버에만 할당된다. 다른 보드 서버의 고르기 창에서는 잠긴다. 이미 할당된 스냅샷은 바꾸지 않는다</li>
+              <li>원장 : <code>ddl/U10_definition_board_specified.sql</code> · <code>docs/deploy/pending/U10.md</code></li>
+            </ul></li>
+          <li><b>Q4</b> : ① 은 지금 규칙(AUTO ⇒ 최신만)의 일반화다. ② 는 payload 모양이 크게 바뀌어 후속으로 둔다.</li>
+          <li><b>Q5</b> : 판 2 의 안은 폐기한다 (사용자 지시로 바뀜). 새 규칙은 사용자 요구 그대로다.
+            <ul>
+              <li>고른 보드마다 템플릿을 <b>1 개 이상</b> 고른다.</li>
+              <li>같은 보드의 템플릿끼리 <b>선언 펌웨어(기준 + 호환)가 겹치면 안 된다</b>. 그래야 펌웨어 하나에 템플릿이 하나로 정해진다.</li>
+              <li>판정 · 실행은 서버 보드의 템플릿 가운데 <b>목표 BIOS 펌웨어를 선언한 템플릿 하나</b>를 고른다. 없으면 지금처럼 UNDECLARED 로 막고, 둘 이상이면 새 사유로 막는다 (Q7).</li>
+              <li>목표 펌웨어를 선언한 템플릿이 없는 보드는 저장을 막지 않고 경고한다 (지금과 같은 층 : 할당 · 개시가 막는다).</li>
+              <li>예 : MS74-HB0 에 'MS74 F32'(기준 F32 · 호환 F31) 와 'MS74 F33'(기준 F33) 을 함께 고른다. 목표가 F33 이면 'MS74 F33', F32 · F31 이면 'MS74 F32' 가 쓰인다. 'MS74 F32+F33'(기준 F32 · 호환 F33) 과 'MS74 F33' 은 F33 이 겹쳐 함께 고를 수 없다.</li>
+            </ul></li>
+          <li><b>Q6</b> : 보드 열은 이름을 나열하고 3 개가 넘으면 '외 n' 으로 줄인다. 대상 보드 필터는 정의서 보드 집합과 고른 칩이 겹치면 표시한다. '보드 무관' 칩은 펌웨어 · BIOS 단계가 없는 정의서와 옛 AUTO 정의서를 위해 남긴다.</li>
+          <li><b>Q7</b> : 저장 뒤에 템플릿에 호환 펌웨어를 더해(템플릿 수정 화면 · BIOS 펌웨어 승인 창) 같은 정의서 안의 같은 보드 템플릿끼리 선언이 겹치게 되는 경우다.
+            <ul>
+              <li>① 판정 때 막는다 : 할당 · 개시 · 굽기 직전에 '두 템플릿이 같은 펌웨어를 선언' 사유로 막고, 정의서 상세 경고로 알린다.</li>
+              <li>② ① 에 더해, 호환을 더할 때 그 템플릿을 쓰는 정의서에 겹칠 템플릿이 있으면 더하기를 막는다. 템플릿 편집 · 승인 창이 정의서를 역조회해야 한다.</li>
+              <li>권고 ① : 호환 추가 경로를 바꾸지 않아 S25 승인 창 경로를 덜 건드린다.</li>
+            </ul></li>
+          <li><b>D1 ~ D4</b> : 판 3 설계 결정은 §4 에 둔다 (할당 사본 모양 유지 · 실행은 굽기 원장의 구운 펌웨어 · 기존 데이터 결과 동일 · 요청 모양 유지).</li>
+        </ul>
+        <h4>새 문구 초안 (확정은 CP4 · 디자인 검수)</h4>
+        <ul>
+          <li>할당 차단 : "본 게스트 서버의 메인보드(X)가 정의서가 지정한 메인보드(A, B)에 없습니다."</li>
+          <li>템플릿 규칙 (고른 보드에 템플릿 없음) : "고른 메인보드마다 BIOS 세팅 템플릿을 하나 이상 골라야 합니다."</li>
+          <li>선언 겹침 (저장 400 · 폼 사유) : "같은 메인보드의 템플릿 'A' 와 'B' 가 같은 BIOS 펌웨어(버전)를 기준이나 호환으로 두고 있습니다."</li>
+          <li>판정 단계 겹침 (할당 · 개시 · 굽기 직전, Q7 ①) : "템플릿 'A' 와 'B' 가 구울 BIOS 펌웨어(버전)를 함께 선언해 적용할 템플릿을 정할 수 없습니다."</li>
+          <li>목표 선언 템플릿 없음 (UNDECLARED) : "이 메인보드의 템플릿 가운데 구울 BIOS 펌웨어(버전)를 기준이나 호환으로 둔 것이 없습니다."</li>
+          <li>버전 잠금 tooltip : "메인보드를 하나만 고르면 버전을 지정할 수 있습니다."</li>
+          <li>보드 미선택 : "메인보드를 하나 이상 골라야 합니다."</li>
+        </ul>
+        <div class="callout warn"><b>주의</b>
+          <ul>
+            <li>새 문구는 DESIGN.md 7절 · new-user-copy.md 기준으로 쓰고 디자인 세션 검수(design-review)를 받는다.</li>
+            <li>폼 보드 select 를 벤더별 보드 체크 패널(<code>n-check-panel</code>)로 바꿀 때 DESIGN.md 5절 고르기 표를 확인한다.</li>
+            <li>CP2 확인 : 굽기 행을 닫을 때 meta 가 덮여 <code>firmwareId</code> 가 사라지지 않는지 (D2).</li>
+            <li>일정 : 끝나는 대로 git 에 올리고 12 월 안에 반드시 끝낸다. 운영 실기 회차(S25 경로)와 겹치므로 병합 뒤 배포 시점은 앵커와 맞춘다.</li>
+            <li>Q3 의 결과 : 네 보드 밖 서버에는 지금 정의서를 할당할 수 없게 된다. 그 서버에 OS 만 설치하려면 펌웨어 · BIOS 단계가 없는 정의서가 따로 있어야 한다.</li>
+            <li>판정 · 실행 · 승인 창 영향 계산 · 정의서 경고가 바뀌므로 운영 CP7 실기 검증 중인 S25 경로와 겹친다 (§3 영향 표).</li>
+            <li>DDL 은 없다(JSON 열). 기존 AUTO 변환 DML 과 점검 SQL 이 배포 대기 항목이다(새 jar 배포 뒤 적용). 영향 시험 파일은 약 20 개다.</li>
+          </ul>
+        </div>
+      </div>
+    </details>
+
+    <!-- ===== §9 Verification ===== -->
+    <details class="section" id="s9">
+      <summary>§9. Verification (CP5 검증 계획 초안)</summary>
+      <div class="body">
+        <h4>정상 흐름 A</h4>
+        <ul>
+          <li><b>A1</b> 보드 둘 + 템플릿 둘 저장 → 상세 보드 칸에 두 이름</li>
+          <li><b>A2</b> 보드 하나 → 버전 지정 가능, 둘 → '최신 버전' 고정 + tooltip</li>
+          <li><b>A3</b> 고르기 창 : 집합 안 서버는 할당 가능, 밖 서버는 잠김 + 사유</li>
+          <li><b>A4</b> 대상 보드 필터 칩 · '보드 무관' 칩</li>
+          <li><b>A5</b> 기존 AUTO 정의서 : 샌드박스 DB 에 DML 적용 → 상세 보드 칸에 네 이름, 네 보드 밖 서버의 고르기 창에서 잠김, 템플릿이 네 보드를 다 덮지 않는 정의서는 수정 저장 때 사유</li>
+          <li><b>A6</b> 그룹 고르기 창 미리보기</li>
+          <li><b>A7</b> 같은 보드 템플릿 둘 (F32 용 · F33 용) 저장 → 상세 표시</li>
+          <li><b>A8</b> F33 승인 상태에서 할당 · 개시 통과 (하네스로 굽기 · BIOS 설정까지, 고른 템플릿 값만 PATCH)</li>
+          <li><b>A9</b> 새 펌웨어 들이는 순서 : 비활성으로 승인 → 정의서의 굽기 목표 그대로(할당 · 개시 통과) → 새 펌웨어 기준 템플릿 작성 · 정의서에 추가 → 활성화 → 목표가 새 펌웨어로 바뀌고 새 템플릿이 쓰인다</li>
+        </ul>
+        <h4>비정상 조작 B</h4>
+        <ul>
+          <li><b>B1</b> 템플릿 하나 빠뜨린 채 저장 시도 (UI 차단 + direct POST 400)</li>
+          <li><b>B2</b> 보드 둘인데 버전 지정 direct POST → 400</li>
+          <li><b>B3</b> 집합 밖 서버에 direct POST 할당 → 409</li>
+          <li><b>B4</b> 선언 겹침 저장 시도 (UI 비활성 + direct POST 400)</li>
+          <li><b>B5</b> 저장 뒤 호환 추가로 겹침 생성 → 판정 차단 사유 (Q7 ①)</li>
+          <li><b>B6</b> 승인 창 : 한 정의서에 같은 보드 템플릿 둘이 있고 둘 다 새 펌웨어와 값이 맞을 때, 겹치게 될 템플릿이 미리 골라져 있지 않고 겹치는 정의서 수가 보인다</li>
+        </ul>
+        <h4>막는 방식 C</h4>
+        <ul>
+          <li><b>C1</b> 비활성 + 사유 문구, 360 폭 터치 글자 사유</li>
+          <li>디자인 : design-audit 1440 · 1024 · 360</li>
+        </ul>
+        <ul class="check-list" data-storage="U10-verify">
+          <li><label><input type="checkbox" data-key="build"> <span><code>./gradlew compileJava compileTestJava</code> 통과</span></label></li>
+          <li><label><input type="checkbox" data-key="test"> <span><code>./gradlew test</code> 전체 통과 (CH11 규약 검사 포함)</span></label></li>
+          <li><label><input type="checkbox" data-key="sandbox"> <span>샌드박스 브라우저 검증 (CP5, A1 ~ A9 · B1 ~ B6 · C1 항목별 스크린샷)</span></label></li>
+          <li><label><input type="checkbox" data-key="design"> <span>design-audit 1440 · 1024 · 360</span></label></li>
+          <li><label><input type="checkbox" data-key="report"> <span>report html 산출 (CP6)</span></label></li>
+          <li><label><input type="checkbox" data-key="e2e"> <span>브라우저 E2E (CP7, 사용자 단독)</span></label></li>
+        </ul>
+      </div>
+    </details>
+
+    <!-- ===== §10 Critical Files ===== -->
+    <details class="section" id="s10">
+      <summary>§10. Critical Files</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>분류</th><th>파일 · 클래스</th><th>변경</th></tr></thead>
+          <tbody>
+            <tr><td><span class="chip mod">수정</span></td><td><code>BoardModelSelectionRequest</code></td><td><code>boardModelIds: List&lt;Long&gt;</code>, 옛 <code>boardModelId</code> 읽기 호환, <code>isSingleBoard()</code></td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>BasicUpdateRequest</code></td><td><code>isFirmwareSelectionCoherent</code> : AUTO 또는 보드 둘 이상 ⇒ 최신만</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>SettingSaveRequest</code></td><td>집합 비교, <code>isBasicSettingTemplateCountConsistent</code> 는 보드마다 1 개 이상 (개수 일치 아님, 이름도 뜻에 맞게 CP2)</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>BasicSettingReferenceInspector</code></td><td>보드마다 존재 · 활성, 템플릿 보드 ∈ 고른 보드, 같은 보드 템플릿끼리 선언 펌웨어 겹침 거절</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>InvalidBiosTemplateSelectionException</code></td><td><code>duplicatedBoard</code> 를 선언 겹침 사유로 (400, 필드 biosSettingTemplateIds)</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>BasicUpdateReferenceInspector</code></td><td>보드마다 존재 · 활성 (지정 펌웨어는 단일 보드만)</td></tr>
+            <tr><td><span class="chip move">교체</span></td><td><code>RequiredBoardModel</code> → <code>RequiredBoardModels</code></td><td>보드 집합 값 객체, '포함되지 않으면' 차단</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>AssignmentEligibility</code> · <code>AssignmentBlockKind</code> · <code>AssignmentQueryService</code> · <code>AssignmentCommandService</code></td><td>새 값 객체 수용 (판정 순서 불변)</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>FirmwareResolver</code></td><td>집합 포함 판정</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>BiosSettingApplicability</code></td><td>보드 템플릿 중 목표 선언 템플릿 하나로 판정. 없음 = UNDECLARED, 둘 이상 = 겹침 사유</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>BiosSettingResolutionProviderImpl</code></td><td>굽기 원장의 구운 BIOS 펌웨어로 템플릿 하나, 그 값만</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>FirmwareStepWarnings</code></td><td>보드마다 : 목표 선언 템플릿 없음 · 선언 겹침</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>BiosApprovalImpactService</code></td><td>정의서 수 = 이 펌웨어가 최신이 되면 막히는 정의서 (그 보드에 이 펌웨어를 선언한 템플릿이 없는 정의서). 같은 정의서 안에서 선언이 겹치게 될 템플릿은 미리 고르지 않고 겹치는 정의서 수를 알린다</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>SettingSummaryResponse</code> · <code>JpaSettingQueryService</code></td><td>요구 보드 목록</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>DefinitionPickerQuery</code> · <code>PickerBoardOption</code></td><td>집합 기준 필터</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td>setting-new.html · definition-picker.html · group-definition-picker.html · definition-picker-filter.html · setting-process-cards.html</td><td>보드 체크 패널 · 보드 열 · 상세 보드 칸</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td>setting-form.js</td><td>보드 수에 따른 잠금 · 저장 차단 사유, <code>refreshBsTemplateRules</code> · <code>refreshBsFirmwareNotice</code> (아래)</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td>시험 약 20 개</td><td>보드 하나 → 집합</td></tr>
+            <tr><td><span class="chip new">신규</span></td><td>ddl/U10_definition_board_specified.sql</td><td>기존 AUTO 를 보드 4 개 지정으로 (점검 SQL 포함)</td></tr>
+            <tr><td><span class="chip new">신규</span></td><td>docs/deploy/pending/U10.md</td><td>DML · 점검 SQL · 적용 순서 (새 jar 뒤)</td></tr>
+            <tr><td><span class="chip keep">유지</span></td><td><code>BiosTemplateOptionResponse.firmwareIds</code> · data-firmware-ids</td><td>이미 있음</td></tr>
+            <tr><td><span class="chip keep">유지</span></td><td><code>FrozenBiosSettings</code> · <code>FrozenBiosSettingsConverter</code></td><td>모양 유지 (D1)</td></tr>
+          </tbody>
+        </table></div>
+        <p>setting-form.js 의 동작 : 보드 0 개 ⇒ 저장 차단 + 사유, 1 개 ⇒ 버전 지정 가능, 2 개 이상 ⇒ '최신 버전' 고정 + tooltip. <code>refreshBsTemplateRules</code> 는 고른 보드 것만, 같은 보드 여러 개를 허용하고, 이미 고른 템플릿과 선언이 겹치는 템플릿은 비활성 + 사유. 템플릿이 없는 보드가 있으면 저장 차단 + 사유. <code>refreshBsFirmwareNotice</code> 는 보드마다 목표 선언 템플릿이 없을 때만 알린다.</p>
+      </div>
+    </details>
+
+    <!-- ===== §11 사용자 결정 · 다음 ===== -->
+    <details class="section" id="s11">
+      <summary>§11. 사용자 결정 체크리스트 · 다음 마일스톤</summary>
+      <div class="body">
+        <h4>권고 수용 여부 (Q1 ~ Q7)</h4>
+        <ul class="check-list" data-storage="U10-decisions">
+          <li><label><input type="checkbox" data-key="q1"> <span>Q1 저장 위치 : A 단계 payload 확장</span></label></li>
+          <li><label><input type="checkbox" data-key="q2"> <span>Q2 '보드 무관' 선택지 : ① 폼에서 없앤다</span></label></li>
+          <li><label><input type="checkbox" data-key="q3"> <span>Q3 저장된 '보드 무관' 정의서 : ② DML 로 보드 4 개 지정 (결정)</span></label></li>
+          <li><label><input type="checkbox" data-key="q4"> <span>Q4 버전 지정 : ① 보드 하나일 때만</span></label></li>
+          <li><label><input type="checkbox" data-key="q5v3"> <span>Q5 템플릿 기준 : 새 규칙 (보드마다 1 개 이상 · 같은 보드 선언 겹침 불가 · 목표 선언 템플릿 하나, 사용자 요구)</span></label></li>
+          <li><label><input type="checkbox" data-key="q6"> <span>Q6 고르기 창 : 이름 나열 · 집합 겹침 필터 · '보드 무관' 칩 유지</span></label></li>
+          <li><label><input type="checkbox" data-key="q7"> <span>Q7 저장 뒤 선언 겹침 : ① 판정 때 막고 정의서 상세 경고 + 승인 창이 겹칠 템플릿을 미리 고르지 않음</span></label></li>
+        </ul>
+        <h4>다음</h4>
+        <ol>
+          <li>CP1 승인 뒤 CP2 ~ CP4 무중단 구현, CP4 에서 main + 테스트 코드 검수.</li>
+          <li>CP2 에서 굽기 행 close 뒤 meta 의 <code>firmwareId</code> 보존을 확인한다 (D2).</li>
+          <li>끝나는 대로 git 에 올린다(커밋 · PR). 12 월 안에 반드시 끝낸다.</li>
+          <li>보드마다 다른 BIOS · BMC 버전 지정(Q4 ②)은 후속 단계로 넘긴다.</li>
+        </ol>
+      </div>
+    </details>
+
+  </main>
+</div>
+
+<script>
+  // ① ToC 클릭 → 해당 섹션 펼치고 부드럽게 스크롤
+  document.querySelectorAll('nav.toc a').forEach(a => {
+    a.addEventListener('click', e => {
+      const href = a.getAttribute('href');
+      if (!href || !href.startsWith('#')) return;
+      e.preventDefault();
+      const target = document.querySelector(href);
+      if (!target) return;
+      target.open = true;
+      window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - 108, behavior: 'smooth' });
+    });
+  });
+  // ② 전부 펴기 / 접기
+  document.getElementById('btn-expand').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = true));
+  document.getElementById('btn-collapse').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = false));
+  // ③ filter 입력 → 매칭 섹션만 표시
+  document.getElementById('filter').addEventListener('input', e => {
+    const q = e.target.value.trim().toLowerCase();
+    document.querySelectorAll('details.section').forEach(d => {
+      if (!q) { d.classList.remove('hidden'); return; }
+      if (d.textContent.toLowerCase().includes(q)) { d.classList.remove('hidden'); d.open = true; }
+      else d.classList.add('hidden');
+    });
+  });
+  // ④ check-list localStorage 동기화
+  document.querySelectorAll('ul.check-list').forEach(ul => {
+    const key = ul.dataset.storage;
+    let stored = {};
+    try { stored = JSON.parse(localStorage.getItem(key) || '{}'); } catch (err) { stored = {}; }
+    ul.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      cb.checked = !!stored[cb.dataset.key];
+      cb.closest('label').classList.toggle('done', cb.checked);
+      cb.addEventListener('change', () => {
+        stored[cb.dataset.key] = cb.checked;
+        try { localStorage.setItem(key, JSON.stringify(stored)); } catch (err) { /* 저장소를 못 쓰면 화면 표시만 */ }
+        cb.closest('label').classList.toggle('done', cb.checked);
+      });
+    });
+  });
+
+  // 🎬 데모 : 예시 데이터와 판정 (서버 규칙과 같은 식)
+  const DEMO = {
+    boards: [
+      { id: 'MS74-HB0', bios: ['F33', 'F32', 'F31'] },   // version_rank 순, 앞이 최신
+      { id: 'MS03-CE0', bios: ['F12'] },
+      { id: 'MS73-HB1', bios: [] }
+    ],
+    templates: [
+      { name: 'MS74 F32',     board: 'MS74-HB0', base: 'F32', compat: ['F31'] },
+      { name: 'MS74 F33',     board: 'MS74-HB0', base: 'F33', compat: [] },
+      { name: 'MS74 F32+F33', board: 'MS74-HB0', base: 'F32', compat: ['F33'] },
+      { name: 'MS03 F12',     board: 'MS03-CE0', base: 'F12', compat: [] }
+    ],
+    servers: [
+      { name: 'srv-a', board: 'MS74-HB0' },
+      { name: 'srv-b', board: 'MS03-CE0' },
+      { name: 'srv-c', board: 'MS73-HB1' }
+    ]
+  };
+  const LATEST = '최신 버전';
+  const COPY = {
+    noBoard: '메인보드를 하나 이상 골라야 합니다.',
+    templateRule: '고른 메인보드마다 BIOS 세팅 템플릿을 하나 이상 골라야 합니다.',
+    overlap: (a, b) => "같은 메인보드의 템플릿 '" + a + "' 와 '" + b + "' 가 같은 BIOS 펌웨어(버전)를 기준이나 호환으로 두고 있습니다.",
+    notFlashable: 'BIOS 설정에 앞서 구울 BIOS 펌웨어를 쓸 수 없습니다.',
+    undeclared: '이 메인보드의 템플릿 가운데 구울 BIOS 펌웨어(버전)를 기준이나 호환으로 둔 것이 없습니다.',
+    versionLock: '메인보드를 하나만 고르면 버전을 지정할 수 있습니다.',
+    outsideTemplate: '고른 메인보드의 템플릿이 아니어서 고를 수 없다 (데모 설명).',
+    legacyBoard: '지금은 자동 감지라 메인보드를 고르지 않는다 (데모 설명).',
+    legacyVersion: '지금 규칙 : 자동 감지면 최신 버전만 (데모 설명).',
+    legacyOnePerBoard: '지금 규칙 : 보드당 템플릿 하나 (데모 설명).',
+    noTemplate: 'BIOS 세팅 템플릿을 1개 이상 선택해야 합니다.'
+  };
+  const PRESETS = {
+    1: { legacy: true,  f33: false, boards: [], version: LATEST, templates: ['MS74 F32', 'MS03 F12'],
+         msg: '① 지금 동작 : 세 서버 모두 할당 가능으로 보이지만 srv-c 는 펌웨어 · BIOS 를 모두 건너뛴다.' },
+    2: { legacy: false, f33: true,  boards: ['MS74-HB0'], version: LATEST, templates: ['MS74 F32'],
+         msg: "② 문제 재현 : F33 이 승인돼 최신이 되었는데 'MS74 F32' 만 골라 목표 F33 을 선언한 템플릿이 없다. 저장은 되지만 경고, srv-a 는 BIOS 설정에서 막힌다." },
+    3: { legacy: false, f33: true,  boards: ['MS74-HB0'], version: LATEST, templates: ['MS74 F32', 'MS74 F33'],
+         msg: "③ 해결 : 'MS74 F33' 을 더하면 srv-a 는 목표 F33 에 'MS74 F33' 을 쓴다. 'F33 승인됨' 을 끄면 목표가 F32 가 되어 'MS74 F32' 를 쓴다." },
+    4: { legacy: false, f33: true,  boards: ['MS74-HB0'], version: LATEST, templates: ['MS74 F32+F33'],
+         msg: "④ 선언 겹침 : 'MS74 F32+F33' 을 고르면 F33 이 겹치는 'MS74 F33' 과 F32 가 겹치는 'MS74 F32' 는 비활성 + 겹침 사유." },
+    5: { legacy: false, f33: true,  boards: ['MS74-HB0', 'MS03-CE0'], version: LATEST, templates: ['MS74 F32', 'MS74 F33', 'MS03 F12'],
+         msg: '⑤ 보드 둘 : 버전은 최신 버전으로 고정. srv-a · srv-b 할당 가능, srv-c 는 집합 밖이라 차단.' },
+    6: { legacy: false, f33: true,  boards: ['MS74-HB0', 'MS03-CE0'], version: LATEST, templates: ['MS74 F32', 'MS74 F33'],
+         msg: '⑥ MS03-CE0 의 템플릿이 없어 저장할 수 없다.' }
+  };
+  let demoState = { legacy: true, f33: false, boards: [], version: LATEST, templates: ['MS74 F32', 'MS03 F12'] };
+
+  const boardOf = id => DEMO.boards.find(b => b.id === id);
+  const templateOf = name => DEMO.templates.find(t => t.name === name);
+  const declared = t => [t.base].concat(t.compat);   // 선언 펌웨어 = 기준 + 호환
+  const overlaps = (a, b) => a.board === b.board && declared(a).some(f => declared(b).includes(f));
+  const approvedOf = (id, s) => boardOf(id).bios.filter(f => f !== 'F33' || s.f33);   // 승인된 펌웨어만 (F33 은 토글)
+
+  // 서버 판정과 같은 식 : 보드 집합 · isSingleBoard · 보드마다 템플릿 1 개 이상 · 선언 겹침 거절 · 집합 포함 · 목표 선언 템플릿 하나
+  function demoBlocks(s) {
+    const chosen = s.legacy ? [] : DEMO.boards.map(b => b.id).filter(id => s.boards.includes(id));
+    const single = !s.legacy && chosen.length === 1;
+    const versionLocked = !single;
+    const versionOptions = single ? [LATEST].concat(approvedOf(chosen[0], s)) : [LATEST];
+    const version = versionLocked || !versionOptions.includes(s.version) ? LATEST : s.version;
+    const inScope = t => s.legacy || chosen.includes(t.board);
+    const clashes = (u, t) => s.legacy ? u.board === t.board : overlaps(u, t);
+    // 고른 순서대로 받아들이고 규칙에 어긋나는 것은 버린다 (폼이 비활성으로 막는 것과 같은 결과)
+    const templates = [];
+    s.templates.forEach(name => {
+      const t = templateOf(name);
+      if (t && inScope(t) && !templates.some(u => clashes(u, t))) templates.push(t);
+    });
+    const blockOf = t => {
+      if (!inScope(t)) return COPY.outsideTemplate;
+      if (templates.includes(t)) return '';
+      const clash = templates.find(u => clashes(u, t));
+      if (!clash) return '';
+      return s.legacy ? COPY.legacyOnePerBoard : COPY.overlap(clash.name, t.name);
+    };
+    const missing = s.legacy ? [] : chosen.filter(id => !templates.some(t => t.board === id));
+    let saveReason = null;
+    if (s.legacy && templates.length === 0) saveReason = COPY.noTemplate;
+    else if (!s.legacy && chosen.length === 0) saveReason = COPY.noBoard;
+    else if (missing.length) saveReason = COPY.templateRule;
+    // 목표 펌웨어 : 보드 하나 + 버전 지정이면 그 버전, 아니면 승인된 최신 (FirmwareResolver)
+    const targetOf = id => (single && version !== LATEST) ? version : (approvedOf(id, s)[0] || null);
+    const declaringOf = (id, target) => templates.filter(t => t.board === id && declared(t).includes(target));
+    const warnings = [];
+    if (!saveReason && !s.legacy) chosen.forEach(id => {
+      const target = targetOf(id);
+      if (!target) return;
+      const hit = declaringOf(id, target);
+      if (hit.length === 0) warnings.push({ board: id, target, text: COPY.undeclared });
+      else if (hit.length > 1) warnings.push({ board: id, target, text: COPY.overlap(hit[0].name, hit[1].name) });
+    });
+    const servers = DEMO.servers.map(sv => {
+      if (saveReason) return { sv, judged: false };
+      const inSet = s.legacy || chosen.includes(sv.board);
+      if (!inSet) return { sv, judged: true, inSet, blockReason:
+        '본 게스트 서버의 메인보드(' + sv.board + ')가 정의서가 지정한 메인보드(' + chosen.join(', ') + ')에 없습니다.' };
+      const target = targetOf(sv.board);
+      const fw = !target ? 'SKIP' : (single && version !== LATEST ? 'RUN_SPECIFIED' : 'RUN');
+      const own = templates.filter(t => t.board === sv.board);
+      let bios = 'SKIP', used = null, biosReason = null;
+      if (own.length && !target) { bios = 'START_BLOCK'; biosReason = COPY.notFlashable; }
+      else if (own.length && target) {
+        const hit = declaringOf(sv.board, target);
+        if (hit.length === 1) { bios = 'RUN'; used = hit[0].name; }
+        else { bios = 'BLOCK'; biosReason = hit.length === 0 ? COPY.undeclared : COPY.overlap(hit[0].name, hit[1].name); }
+      }
+      return { sv, judged: true, inSet, blockReason: null, target, fw, bios, used, own, biosReason };
+    });
+    return { chosen, single, versionLocked, versionOptions, version, inScope, blockOf, templates, missing, saveReason, warnings, servers };
+  }
+
+  // 체크를 바꾸면 템플릿까지 정리하고, 토글은 버전만 정리한다 (토글을 되돌리면 고른 템플릿이 돌아온다)
+  function normalize(keepTemplates) {
+    const b = demoBlocks(demoState);
+    demoState.version = b.version;
+    if (!keepTemplates) demoState.templates = b.templates.map(t => t.name);
+  }
+
+  function esc(v) { return String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'); }
+  function tipWrap(inner, tip) { return tip ? '<span class="tip" data-tip="' + esc(tip) + '">' + inner + '</span>' : inner; }
+  function badge(kind, text) { return '<span class="badge ' + kind + '">' + esc(text) + '</span>'; }
+  function declText(t) { return '기준 ' + t.base + (t.compat.length ? ' · 호환 ' + t.compat.join(' · ') : ''); }
+
+  function renderForm(s, b) {
+    let h = '<div class="ux-row"><strong>메인보드</strong><span class="label">' +
+      (s.legacy ? '자동 감지 (보드 무관)' : '1 개 이상 고른다') + '</span></div>';
+    DEMO.boards.forEach(bd => {
+      const box = '<input type="checkbox" data-board="' + bd.id + '"' + (b.chosen.includes(bd.id) ? ' checked' : '') + (s.legacy ? ' disabled' : '') + '>';
+      const approved = approvedOf(bd.id, s);
+      const fwBadge = !bd.bios.length ? badge('dep', '펌웨어 없음')
+        : badge('on', 'BIOS ' + approved.join(' · ') + (approved.length < bd.bios.length ? ' (F33 미승인)' : ''));
+      h += '<div class="ux-row child' + (s.legacy ? ' muted' : '') + '"><label>' + tipWrap(box, s.legacy ? COPY.legacyBoard : '') +
+        ' <span class="mono">' + bd.id + '</span></label><span class="label"></span>' + fwBadge + '</div>';
+    });
+    const opts = b.versionOptions.map(v => '<option' + (v === b.version ? ' selected' : '') + '>' + esc(v) + '</option>').join('');
+    const sel = '<select id="demo-version"' + (b.versionLocked ? ' disabled' : '') + '>' + opts + '</select>';
+    h += '<div class="ux-row"><strong>BIOS 버전</strong><span class="label">' +
+      tipWrap(sel, b.versionLocked ? (s.legacy ? COPY.legacyVersion : COPY.versionLock) : '') + '</span></div>';
+    h += '<div class="ux-row"><strong>BIOS 세팅 템플릿</strong><span class="label">' +
+      (s.legacy ? '보드당 하나 (지금 규칙)' : '고른 보드마다 1 개 이상, 같은 보드 선언 겹침 불가') + '</span></div>';
+    DEMO.templates.forEach(t => {
+      const reason = b.blockOf(t);
+      const checked = b.templates.includes(t);
+      const box = '<input type="checkbox" data-template="' + esc(t.name) + '"' + (checked ? ' checked' : '') + (reason ? ' disabled' : '') + '>';
+      const missing = b.missing.includes(t.board) ? badge('del', '빠짐') : '';
+      h += '<div class="ux-row child' + (reason ? ' muted' : '') + '" data-template-row="' + esc(t.name) + '"><label>' + tipWrap(box, reason) +
+        ' ' + esc(t.name) + '</label><span class="label mono">' + t.board + ' · ' + declText(t) + '</span>' + missing + '</div>';
+    });
+    document.getElementById('demo-form').innerHTML = h;
+  }
+
+  function renderResult(s, b) {
+    const save = document.getElementById('demo-save');
+    if (b.saveReason) {
+      save.className = 'ux-message error';
+      save.textContent = '저장 불가 : ' + b.saveReason + (b.missing.length ? ' (빠진 메인보드 : ' + b.missing.join(', ') + ')' : '');
+    } else {
+      save.className = 'ux-message success';
+      save.textContent = s.legacy ? '저장 가능 (지금 규칙 : 자동 감지, 버전은 최신 버전만)'
+        : '저장 가능 (메인보드 ' + b.chosen.join(', ') + (b.single ? ', 버전 지정 가능' : ', 버전은 최신 버전 고정') + ')';
+    }
+    document.getElementById('demo-warnings').innerHTML = b.warnings.map(w =>
+      '<div class="ux-row" data-warning="' + w.board + '"><strong>' + w.board + '</strong><span class="label">목표 ' + w.target + ' : ' +
+      esc(w.text) + '</span>' + badge('dep', '경고') + '</div>').join('');
+    const FW = { RUN: ['on', '펌웨어 실행'], RUN_SPECIFIED: ['on', '펌웨어 실행 (지정 버전)'], SKIP: ['dep', '펌웨어 건너뜀'] };
+    const BI = { RUN: ['on', 'BIOS 실행'], SKIP: ['dep', 'BIOS 건너뜀'], BLOCK: ['del', 'BIOS 차단'], START_BLOCK: ['del', 'BIOS 개시 차단'] };
+    let h = '';
+    b.servers.forEach(r => {
+      const head = '<strong>' + r.sv.name + '</strong>';
+      if (!r.judged) {
+        h += '<div class="ux-row muted" data-server="' + r.sv.name + '">' + head + '<span class="label mono">' + r.sv.board +
+          '</span>' + badge('off', '판정 없음 (저장 불가)') + '</div>';
+        return;
+      }
+      if (r.blockReason) {
+        h += '<div class="ux-row" data-server="' + r.sv.name + '">' + head + '<span class="label">' + esc(r.blockReason) + '</span>' + badge('del', '할당 차단') + '</div>';
+        return;
+      }
+      const facts = r.sv.board + ' · 목표 ' + (r.target || '-') + ' · 템플릿 ' + (r.used ? "'" + r.used + "'" : '-');
+      const label = r.biosReason ? esc(facts) + ' : ' + esc(r.biosReason) : esc(facts);
+      const assign = r.bios === 'BLOCK' ? badge('del', '할당 차단') : badge('on', '할당 가능');
+      h += '<div class="ux-row" data-server="' + r.sv.name + '">' + head + '<span class="label">' + label + '</span>' +
+        assign + badge(FW[r.fw][0], FW[r.fw][1]) + badge(BI[r.bios][0], BI[r.bios][1]) + '</div>';
+    });
+    document.getElementById('demo-servers').innerHTML = h;
+  }
+
+  function renderCaps(s, b) {
+    const ok = v => '<span class="f">' + v + '</span>';
+    const ng = v => '<span class="t">' + v + '</span>';
+    let lines = [];
+    lines.push('MS74-HB0 최신 승인 (FirmwareResolver) = ' + approvedOf('MS74-HB0', s)[0] + (s.f33 ? '' : ' (F33 미승인)'));
+    if (s.legacy) {
+      lines.push('mode                       = AUTO (보드 무관)');
+      lines.push('RequiredBoardModel.from    = null → ' + ok('할당 차단 없음'));
+    } else {
+      lines.push('boardModelIds              = [' + b.chosen.join(', ') + ']' + (b.chosen.length ? '' : ' → ' + ng('저장 불가')));
+      lines.push('isSingleBoard()            = ' + (b.single ? ok('true') + ' → 버전 지정 가능' : ng('false') + ' → 최신 버전 고정'));
+      lines.push('템플릿 0 개인 보드          = ' + (b.missing.length ? ng(b.missing.join(', ')) + ' → 저장 불가' : ok('없음')));
+      lines.push('같은 보드 선언 겹침         = ' + ok('없음') + ' (폼이 비활성으로 막음)');
+    }
+    b.servers.forEach(r => {
+      if (!r.judged) { lines.push(r.sv.name + ' ' + r.sv.board + '            = 저장 불가라 판정 없음'); return; }
+      if (r.blockReason) { lines.push(r.sv.name + ' ' + r.sv.board + ' ∈ 집합   = ' + ng('false') + ' → BOARD_MISMATCH 차단'); return; }
+      if (r.fw === 'SKIP') lines.push(r.sv.name + ' 펌웨어 후보            = 없음 → ' + ng(s.legacy ? 'NO_CANDIDATE, 건너뜀' : '건너뜀'));
+      if (!r.own.length) { lines.push(r.sv.name + ' 서버 보드 몫 템플릿     = 없음 → ' + ng('판정 없이 통과, 건너뜀')); return; }
+      if (!r.target) { lines.push(r.sv.name + ' 목표 펌웨어             = 없음 → ' + ok('할당 통과') + ' · ' + ng('개시 차단 (notFlashable)')); return; }
+      const names = r.own.filter(t => declared(t).includes(r.target)).map(t => "'" + t.name + "'");
+      lines.push(r.sv.name + ' 목표 ' + r.target + ' 선언 템플릿     = ' + (names.length ? names.join(', ') : '없음') + ' → ' +
+        (r.bios === 'RUN' ? ok('하나, 통과') : ng(names.length ? '둘 이상, 겹침 차단' : 'UNDECLARED 차단')));
+    });
+    document.getElementById('demo-caps').innerHTML = lines.join('\n');
+  }
+
+  function demoRender() {
+    const s = demoState, b = demoBlocks(s);
+    document.getElementById('demo-legacy').classList.toggle('active', s.legacy);
+    document.getElementById('demo-f33').classList.toggle('active', s.f33);
+    renderForm(s, b);
+    renderResult(s, b);
+    renderCaps(s, b);
+  }
+
+  function demoPreset(n) {
+    const p = PRESETS[n];
+    demoState = { legacy: p.legacy, f33: p.f33, boards: p.boards.slice(), version: p.version, templates: p.templates.slice() };
+    normalize();
+    const msg = document.getElementById('demo-message');
+    msg.className = 'ux-message';
+    msg.textContent = p.msg;
+    demoRender();
+  }
+
+  document.querySelectorAll('.n-demo-btn[data-preset]').forEach(btn =>
+    btn.addEventListener('click', () => demoPreset(btn.dataset.preset)));
+  document.getElementById('demo-legacy').addEventListener('click', () => {
+    demoState.legacy = !demoState.legacy;
+    normalize(true);
+    demoRender();
+  });
+  document.getElementById('demo-f33').addEventListener('click', () => {
+    demoState.f33 = !demoState.f33;
+    normalize(true);
+    demoRender();
+  });
+  document.getElementById('demo-form').addEventListener('change', e => {
+    const t = e.target;
+    if (t.dataset.board) {
+      demoState.boards = t.checked ? demoState.boards.concat(t.dataset.board) : demoState.boards.filter(x => x !== t.dataset.board);
+    } else if (t.dataset.template) {
+      demoState.templates = t.checked ? demoState.templates.concat(t.dataset.template) : demoState.templates.filter(x => x !== t.dataset.template);
+    } else if (t.id === 'demo-version') {
+      demoState.version = t.value;
+    }
+    normalize();
+    demoRender();
+  });
+
+  demoRender();   // 파일 끝에서 1회 호출
+</script>
+</body>
+</html>

@@ -15,7 +15,7 @@ import java.util.stream.Collectors;
  *
  * <p>맨손 {@code Set<RaidLevel>} 로 두면 판정이 호출부마다 {@code contains} 로 흩어진다. VO 가
  * {@link #supports}/{@link #blockReasonFor} 를 보유하면 U4-1-1 의 정의서 작성 폼 disabled 플래그와
- * 서버 가드가 같은 메서드 하나를 호출한다 — 반환 규약은 {@code RequiredBoardModel.blockReasonFor}
+ * 서버 가드가 같은 메서드 하나를 호출한다 — 반환 규약은 {@code RequiredBoardModels.blockReasonFor}
  * 에서 가져왔다(null = 통과, 아니면 그 문자열이 화면 안내이자 거절 사유). 단 그 선례는 할당 시점
  * (정의서 ↔ 서버) 판정이고 본 VO 는 작성 시점(카드 능력 ↔ 요구 레벨) 판정이라, 같은 것은 반환
  * 규약뿐이다.</p>

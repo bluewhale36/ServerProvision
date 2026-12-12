@@ -4,23 +4,32 @@ import com.example.serverprovision.global.exception.FieldBoundBadRequestExceptio
 
 /**
  * BIOS 세팅 템플릿 선택 규칙 위반 (400, field-bound=biosSettingTemplateIds).
- * UI 는 보드 selector 연동 필터(SPECIFIED: 해당 보드 1개 / AUTO: 보드당 1개)로 1차 차단한다.
+ * UI 는 고른 보드의 템플릿만 열고, 선언이 겹치는 템플릿을 잠그고, 템플릿이 빠진 보드가 있으면 저장을 막는다(U10).
  */
 public class InvalidBiosTemplateSelectionException extends FieldBoundBadRequestException {
+
+    /** {0} 은 빠진 메인보드 이름이다. 정의서 폼도 이 틀을 받아 제출 전에 막는다. */
+    public static final String MISSING_TEMPLATE_PATTERN =
+            "고른 메인보드마다 BIOS 세팅 템플릿을 하나 이상 골라야 합니다. (빠진 메인보드: {0})";
 
     private InvalidBiosTemplateSelectionException(String message) {
         super(message, "biosSettingTemplateIds");
     }
 
-    /** AUTO — 같은 보드의 템플릿 2개 이상(실행 시 어느 것을 적용할지 결정 불능). */
-    public static InvalidBiosTemplateSelectionException duplicatedBoard(String boardModelName) {
-        return new InvalidBiosTemplateSelectionException(
-                "같은 메인보드(" + boardModelName + ")의 템플릿은 1개만 선택할 수 있습니다.");
+    /** 같은 보드의 두 템플릿이 같은 펌웨어를 선언한다(펌웨어 하나에 적용할 템플릿이 둘). */
+    public static InvalidBiosTemplateSelectionException overlappingFirmware(String first, String second, String version) {
+        return new InvalidBiosTemplateSelectionException("같은 메인보드의 템플릿 '" + first + "' 와 '" + second
+                + "' 가 같은 BIOS 펌웨어(" + version + ")를 기준이나 호환으로 두고 있습니다.");
     }
 
-    /** SPECIFIED — 지정 보드와 다른 보드의 템플릿. */
+    /** 고른 보드 가운데 템플릿이 하나도 없는 보드가 있다. 이름은 고른 순서로 모두 적는다(폼의 제출 전 검사와 같다). */
+    public static InvalidBiosTemplateSelectionException missingTemplate(String boardModelNames) {
+        return new InvalidBiosTemplateSelectionException(MISSING_TEMPLATE_PATTERN.replace("{0}", boardModelNames));
+    }
+
+    /** 고른 보드의 템플릿이 아니다. */
     public static InvalidBiosTemplateSelectionException boardMismatch(String templateName) {
         return new InvalidBiosTemplateSelectionException(
-                "지정한 메인보드의 템플릿이 아닙니다: " + templateName);
+                "고른 메인보드의 템플릿이 아닙니다: " + templateName);
     }
 }

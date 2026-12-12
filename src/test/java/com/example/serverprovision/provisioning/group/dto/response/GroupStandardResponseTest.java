@@ -23,7 +23,7 @@ class GroupStandardResponseTest {
 
     private static SettingSummaryResponse summary(long id, String name, boolean deprecated) {
         return new SettingSummaryResponse(id, name, List.of(SettingProcessType.OS_INSTALLATION),
-                false, true, deprecated, LocalDateTime.now(), null, null);
+                false, true, deprecated, LocalDateTime.now(), null);
     }
 
     @Test

@@ -11,7 +11,7 @@ import com.example.serverprovision.management.board.repository.BoardModelReposit
 import com.example.serverprovision.provisioning.assignment.enums.AssignmentBlockKind;
 import com.example.serverprovision.provisioning.assignment.enums.AssignmentBlockKind.AssignmentBlock;
 import com.example.serverprovision.provisioning.assignment.vo.AssignmentEligibility;
-import com.example.serverprovision.provisioning.setting.vo.RequiredBoardModel;
+import com.example.serverprovision.provisioning.setting.vo.RequiredBoardModels;
 import com.example.serverprovision.provisioning.assignment.dto.response.AssignmentResponse;
 import com.example.serverprovision.provisioning.assignment.dto.response.ReassignmentResponse;
 import com.example.serverprovision.provisioning.assignment.entity.AssignedProcessSnapshot;
@@ -170,9 +170,9 @@ public class AssignmentCommandService {
                 .toList();
     }
 
-    /** 정의서가 요구하는 메인보드 — 보드명은 표시 문구에만 쓰이므로 필요할 때만 조회한다. */
-    private RequiredBoardModel requiredBoardOf(SettingDefinition definition) {
-        return RequiredBoardModel.from(
+    /** 정의서가 요구하는 메인보드 집합. 보드명은 표시 문구에만 쓰인다. */
+    private RequiredBoardModels requiredBoardOf(SettingDefinition definition) {
+        return RequiredBoardModels.from(
                 requestsOf(definition),
                 boardModelId -> boardModelRepository.findById(boardModelId)
                         .map(BoardModel::getModelName)

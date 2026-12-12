@@ -53,7 +53,7 @@ class GroupAssignmentServiceTest {
         return new com.example.serverprovision.provisioning.setting.dto.response.SettingSummaryResponse(
                 DEFINITION, "web-standard",
                 List.of(com.example.serverprovision.provisioning.setting.enums.SettingProcessType.BASIC_UPDATE),
-                false, true, false, java.time.LocalDateTime.now(), null, null);
+                false, true, false, java.time.LocalDateTime.now(), null);
     }
 
     private static com.example.serverprovision.execution.dto.response.GuestServerSummaryResponse srv(UUID id) {

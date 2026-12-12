@@ -42,7 +42,7 @@
                     <button type="button" class="n-lookup-pick" tabindex="-1" th:text="${item.name}">web-standard</button>
                     <span th:if="${item.deprecated}" class="n-badge n-badge-yellow">사용 중단</span>
                 </td>
-                <td th:text="${item.preview.definition.requiredBoardModelName} ?: '보드 무관'">MS74-HB0</td>
+                <td th:text="${item.preview.definition.requiredBoards != null} ? ${item.preview.definition.requiredBoards.label()} : '보드 무관'">MS74-HB0</td>
                 <td th:text="${#strings.listJoin(item.preview.definition.processTypes.![displayName], ', ')}">펌웨어 업데이트, BIOS 설정</td>
                 <td class="center"><span class="n-badge n-picker-count" th:classappend="${item.blocked} ? 'n-badge-red' : 'n-badge-green'"
                                          th:text="${item.willAssignCount} + ' 대'">3 대</span></td>

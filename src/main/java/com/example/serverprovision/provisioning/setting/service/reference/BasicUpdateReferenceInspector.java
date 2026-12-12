@@ -40,38 +40,47 @@ public class BasicUpdateReferenceInspector implements ProcessReferenceInspector 
     @Override
     public void validateReferences(AbstractProcessRequest process, ProcessValidationContext context) {
         BasicUpdateRequest firmware = (BasicUpdateRequest) process;
-        if (firmware.getBoardModel().isAuto()) {
-            return; // AUTO ⇒ LATEST 강제(@AssertTrue)라 id 참조가 존재하지 않는다.
+        firmware.getBoardModel().boardModelIds().forEach(this::requireUsableBoard);
+        if (!firmware.getBoardModel().isSingleBoard()) {
+            return; // 보드가 하나로 정해지지 않으면 최신 버전만 허용(@AssertTrue)이라 펌웨어 id 참조가 없다.
         }
-        Long boardModelId = firmware.getBoardModel().boardModelId();
+        Long boardModelId = firmware.getBoardModel().boardModelIds().getFirst();
+        if (!firmware.getBios().isLatest()) {
+            requireUsableBios(firmware.getBios().firmwareId(), boardModelId);
+        }
+        if (!firmware.getBmc().isLatest()) {
+            requireUsableBmc(firmware.getBmc().firmwareId(), boardModelId);
+        }
+    }
+
+    /** 실존 404, 비활성 409. 화면은 그런 보드를 선택지로 그리지 않고, 여기는 direct POST 안전망이다. */
+    private void requireUsableBoard(Long boardModelId) {
         var board = boardModelRepository.findByIdAndIsDeletedFalse(boardModelId)
                 .orElseThrow(() -> new BoardModelNotFoundException(boardModelId));
-        // disabled(effective) 참조 거절 — UI 는 옵션 미렌더(1차 차단), 여기는 direct POST 안전망(409).
         if (!board.isEnabled()) {
             throw new DisabledResourceReferenceException("boardModel", "메인보드 " + board.getModelName());
         }
-        if (!firmware.getBios().isLatest()) {
-            Long biosId = firmware.getBios().firmwareId();
-            // 실존 + 보드 소속 정합을 한 조회로(다른 보드의 펌웨어 id forging 차단).
-            var bios = biosRepository.findByIdAndBoardModel_Id(biosId, boardModelId)
-                    .filter(b -> !b.isDeleted())
-                    .orElseThrow(() -> new BiosNotFoundException(boardModelId, biosId));
-            if (!bios.isEnabled()) {
-                throw new DisabledResourceReferenceException("bios", "BIOS " + bios.getVersion());
-            }
-            // 승인된 펌웨어만 굽기 목표가 된다. 화면은 미승인 펌웨어를 선택지로 그리지 않고, 여기는 직접 보낸 요청의 안전망이다.
-            if (!bios.isApproved()) {
-                throw new UnapprovedFirmwareReferenceException("bios", "BIOS " + bios.getVersion());
-            }
+    }
+
+    /** 실존 + 보드 소속을 한 조회로(다른 보드의 펌웨어 id forging 차단). 승인된 펌웨어만 굽기 목표가 된다. */
+    private void requireUsableBios(Long biosId, Long boardModelId) {
+        var bios = biosRepository.findByIdAndBoardModel_Id(biosId, boardModelId)
+                .filter(b -> !b.isDeleted())
+                .orElseThrow(() -> new BiosNotFoundException(boardModelId, biosId));
+        if (!bios.isEnabled()) {
+            throw new DisabledResourceReferenceException("bios", "BIOS " + bios.getVersion());
         }
-        if (!firmware.getBmc().isLatest()) {
-            Long bmcId = firmware.getBmc().firmwareId();
-            var bmc = bmcRepository.findByIdAndBoardModel_Id(bmcId, boardModelId)
-                    .filter(b -> !b.isDeleted())
-                    .orElseThrow(() -> new BmcNotFoundException(boardModelId, bmcId));
-            if (!bmc.isEnabled()) {
-                throw new DisabledResourceReferenceException("bmc", "BMC " + bmc.getVersion());
-            }
+        if (!bios.isApproved()) {
+            throw new UnapprovedFirmwareReferenceException("bios", "BIOS " + bios.getVersion());
+        }
+    }
+
+    private void requireUsableBmc(Long bmcId, Long boardModelId) {
+        var bmc = bmcRepository.findByIdAndBoardModel_Id(bmcId, boardModelId)
+                .filter(b -> !b.isDeleted())
+                .orElseThrow(() -> new BmcNotFoundException(boardModelId, bmcId));
+        if (!bmc.isEnabled()) {
+            throw new DisabledResourceReferenceException("bmc", "BMC " + bmc.getVersion());
         }
     }
 
@@ -79,12 +88,10 @@ public class BasicUpdateReferenceInspector implements ProcessReferenceInspector 
     public List<String> describeDeprecatedReferences(AbstractProcessRequest process) {
         BasicUpdateRequest firmware = (BasicUpdateRequest) process;
         List<String> names = new ArrayList<>();
-        if (firmware.getBoardModel().isAuto()) {
-            return names; // AUTO ⇒ LATEST — id 참조 없음.
-        }
-        boardModelRepository.findByIdAndIsDeletedFalse(firmware.getBoardModel().boardModelId())
-                .filter(LifecycleEntity::isDeprecated)
-                .ifPresent(b -> names.add("메인보드 " + b.getModelName()));
+        firmware.getBoardModel().boardModelIds().forEach(boardId ->
+                boardModelRepository.findByIdAndIsDeletedFalse(boardId)
+                        .filter(LifecycleEntity::isDeprecated)
+                        .ifPresent(b -> names.add("메인보드 " + b.getModelName())));
         if (!firmware.getBios().isLatest()) {
             biosRepository.findById(firmware.getBios().firmwareId())
                     .filter(b -> !b.isDeleted() && b.isDeprecated())

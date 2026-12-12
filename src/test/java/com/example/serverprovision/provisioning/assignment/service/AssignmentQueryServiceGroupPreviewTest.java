@@ -1,5 +1,6 @@
 package com.example.serverprovision.provisioning.assignment.service;
 
+import com.example.serverprovision.provisioning.setting.vo.RequiredBoardModels;
 import com.example.serverprovision.execution.dto.response.GuestServerSummaryResponse;
 import com.example.serverprovision.execution.entity.GuestServer;
 import com.example.serverprovision.execution.entity.GuestServerDetail;
@@ -90,9 +91,9 @@ class AssignmentQueryServiceGroupPreviewTest {
     private static List<SettingSummaryResponse> twoDefinitions() {
         return List.of(
                 new SettingSummaryResponse(1L, "os-only-auto", List.of(SettingProcessType.OS_INSTALLATION),
-                        false, true, false, LocalDateTime.now(), null, null),
+                        false, true, false, LocalDateTime.now(), null),
                 new SettingSummaryResponse(2L, "bios-ms03", List.of(SettingProcessType.BASIC_SETTING),
-                        false, true, false, LocalDateTime.now(), 1L, "MS03-CE0"));
+                        false, true, false, LocalDateTime.now(), new RequiredBoardModels(List.of(new RequiredBoardModels.Board(1L, "MS03-CE0")))));
     }
 
     private List<GuestServerSummaryResponse> fourMembers() {

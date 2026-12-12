@@ -46,6 +46,7 @@ class SettingStepMatchingTest {
             new BeginBmcSettingStep(null, null, null, null, null, null, null),
             new BeginSettingStep(null, null, null, null, null, null, null, null),
             new FailNoBmcStep(null),
+            new FailUndecidedTemplateStep(null),
             new SkipNoTargetStep(null, null),
             new SkipOutOfSettingWindowStep(),
             new ReconnectReadbackStep(ledger, null, null, null, null, null, null),
@@ -81,7 +82,7 @@ class SettingStepMatchingTest {
     }
 
     @Test
-    @DisplayName("2행 아님 — bondAt 없는 BMC 열린 행은 재개 착수다(7행)")
+    @DisplayName("2행 아님 — bondAt 없는 BMC 열린 행은 재개 착수다(8행)")
     void openBmcRowWithoutBondResumesBegin() {
         assertThat(matched(context(bmcAxis(), detail(), List.of(openBmcRow(null)), target())))
                 .isInstanceOf(BeginBmcSettingStep.class);
@@ -97,21 +98,31 @@ class SettingStepMatchingTest {
     }
 
     @Test
-    @DisplayName("4행 — 보드 일치 BIOS 템플릿이 없으면 BMC 가 없어도 실패가 아니라 건너뜀이다(5행보다 위)")
+    @DisplayName("4행(U10) — 감지 보드의 템플릿 가운데 구운 펌웨어에 쓸 것을 하나로 정할 수 없으면 건너뛰지 않고 실패한다(5행 건너뜀보다 위)")
+    void undecidedTemplateFails() {
+        BiosSettingTarget blocked = BiosSettingTarget.blocked("템플릿을 정할 수 없습니다.");
+
+        assertThat(blocked.isEmpty()).isFalse();
+        assertThat(matched(context(started(), detailWithoutBmc(), List.of(), blocked)))
+                .isInstanceOf(FailUndecidedTemplateStep.class);
+    }
+
+    @Test
+    @DisplayName("5행 — 보드 일치 BIOS 템플릿이 없으면 BMC 가 없어도 실패가 아니라 건너뜀이다(6행보다 위)")
     void emptyTargetSkipsEvenWithoutBmc() {
         assertThat(matched(context(started(), detailWithoutBmc(), List.of(), new BiosSettingTarget(Map.of()))))
                 .isInstanceOf(SkipNoTargetStep.class);
     }
 
     @Test
-    @DisplayName("5행 — 목표는 있는데 BMC 주소가 없으면 실패로 눕힌다(D-12)")
+    @DisplayName("6행 — 목표는 있는데 BMC 주소가 없으면 실패로 눕힌다(D-12)")
     void targetWithoutBmcAddressFails() {
         assertThat(matched(context(started(), detailWithoutBmc(), List.of(), target())))
                 .isInstanceOf(FailNoBmcStep.class);
     }
 
     @Test
-    @DisplayName("5행 — BMC 주소는 있어도 다룰 흐름(provider)이 없으면 같은 실패다")
+    @DisplayName("6행 — BMC 주소는 있어도 다룰 흐름(provider)이 없으면 같은 실패다")
     void targetWithoutProviderFails() {
         SettingContext ctx = new SettingContext(server(), started(), detail(), List.of(), target(), bmcTarget(), null, T);
 
@@ -119,21 +130,21 @@ class SettingStepMatchingTest {
     }
 
     @Test
-    @DisplayName("6행 — BIOS 축에서 목표가 있고 BMC 를 다룰 수 있으면 BIOS 착수한다")
+    @DisplayName("7행 — BIOS 축에서 목표가 있고 BMC 를 다룰 수 있으면 BIOS 착수한다")
     void readyBegins() {
         assertThat(matched(context(started(), detail(), List.of(), target())))
                 .isInstanceOf(BeginSettingStep.class);
     }
 
     @Test
-    @DisplayName("5행 — BMC 축에서 BMC 가 없으면 BIOS 목표가 비어 있어도 실패다(표준은 BMC 를 요구한다)")
+    @DisplayName("6행 — BMC 축에서 BMC 가 없으면 BIOS 목표가 비어 있어도 실패다(표준은 BMC 를 요구한다)")
     void bmcAxisWithoutBmcFails() {
         assertThat(matched(context(bmcAxis(), detailWithoutBmc(), List.of(), new BiosSettingTarget(Map.of()))))
                 .isInstanceOf(FailNoBmcStep.class);
     }
 
     @Test
-    @DisplayName("7행 — BMC 축에서 창 안이고 BMC 가 있으면 BIOS 목표가 비어 있어도 BMC 착수한다")
+    @DisplayName("8행 — BMC 축에서 창 안이고 BMC 가 있으면 BIOS 목표가 비어 있어도 BMC 착수한다")
     void bmcAxisBegins() {
         assertThat(matched(context(bmcAxis(), detail(), List.of(), new BiosSettingTarget(Map.of()))))
                 .isInstanceOf(BeginBmcSettingStep.class);

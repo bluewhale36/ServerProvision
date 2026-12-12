@@ -46,7 +46,9 @@ class FirmwareStepWarningsTest {
     private final BmcRepository bmcRepository = mock(BmcRepository.class);
     private final BiosSettingTemplateRepository templateRepository = mock(BiosSettingTemplateRepository.class);
     private final BiosTemplateFirmwarePolicy policy = mock(BiosTemplateFirmwarePolicy.class);
-    private final FirmwareStepWarnings warnings = new FirmwareStepWarnings(biosRepository, bmcRepository, templateRepository, policy);
+    private final com.example.serverprovision.management.board.repository.BoardModelRepository boardModelRepository =
+            mock(com.example.serverprovision.management.board.repository.BoardModelRepository.class);
+    private final FirmwareStepWarnings warnings = new FirmwareStepWarnings(biosRepository, bmcRepository, boardModelRepository, templateRepository, policy);
 
     private final BoardModel board = board(BOARD, "MS73-HB1");
     private final BoardBIOS f47 = approvedFirmware(9L, board, "F47");
@@ -69,12 +71,12 @@ class FirmwareStepWarningsTest {
 
     private static BasicUpdateRequest firmwareStep(BoardModelSelectionMode mode, FirmwareSelectionRequest bios) {
         Long boardId = mode == BoardModelSelectionMode.SPECIFIED ? BOARD : null;
-        return new BasicUpdateRequest(new BoardModelSelectionRequest(mode, boardId), bios, latest());
+        return new BasicUpdateRequest(new BoardModelSelectionRequest(mode, boardId == null ? List.of() : List.of(boardId)), bios, latest());
     }
 
     private static BasicSettingRequest biosSetting(BoardModelSelectionMode mode, Long... templateIds) {
         Long boardId = mode == BoardModelSelectionMode.SPECIFIED ? BOARD : null;
-        return new BasicSettingRequest(new BoardModelSelectionRequest(mode, boardId), List.of(templateIds));
+        return new BasicSettingRequest(new BoardModelSelectionRequest(mode, boardId == null ? List.of() : List.of(boardId)), List.of(templateIds));
     }
 
     private BiosSettingTemplate savedTemplate() {
@@ -84,6 +86,43 @@ class FirmwareStepWarningsTest {
     }
 
     // ---- 펌웨어 업데이트만 ----------------------------------------------------
+
+    @Test
+    @DisplayName("펌웨어 업데이트만(U10): 보드가 여럿이면 보드마다 보고, 문장의 '이 보드' 를 그 메인보드 이름으로 바꾼다")
+    void firmwareOnly_multipleBoards_perBoardSentences() {
+        BoardModel ms03 = board(4L, "MS03-CE0");
+        given(boardModelRepository.findById(BOARD)).willReturn(Optional.of(board));
+        given(boardModelRepository.findById(4L)).willReturn(Optional.of(ms03));
+        ranked(f47);
+        given(biosRepository.findAllByBoardModel_IdAndIsDeletedFalseOrderByVersionRankAsc(4L)).willReturn(List.of());
+        given(bmcRepository.findAllByBoardModel_IdAndIsDeletedFalse(4L)).willReturn(List.of());
+        BasicUpdateRequest twoBoards = new BasicUpdateRequest(BoardModelSelectionRequest.specified(BOARD, 4L), latest(), latest());
+
+        assertThat(warnings.of(List.of(twoBoards))).containsExactly(new ExecutionWarningResponse(SettingProcessType.BASIC_UPDATE, List.of(
+                "메인보드(MS03-CE0)에 승인된 BIOS 펌웨어가 없어 실행 시 BIOS 업데이트를 생략합니다.",
+                "메인보드(MS03-CE0)에 등록된 BMC 펌웨어가 없어 실행 시 BMC 업데이트를 생략합니다."), false));
+    }
+
+    @Test
+    @DisplayName("BIOS 설정(U10): 같은 보드에 템플릿이 둘이면 굽기 목표를 선언한 템플릿만 대 보고, 하나도 없으면 메인보드를 짚는다")
+    void biosSetting_twoTemplatesOnBoard_judgedByDeclaringOne() {
+        ranked(f47);
+        BiosSettingTemplate forF46 = template(1L, "표준 BIOS", f46, values("TER012", "ANSI"));
+        BiosSettingTemplate forF47 = template(2L, "F47 BIOS", f47, values("TER012", "VT100"));
+        given(templateRepository.findAllById(List.of(1L, 2L))).willReturn(List.of(forF46, forF47));
+        given(policy.applyBlockReason(forF47, f47)).willReturn(Optional.empty());
+        var request = List.<com.example.serverprovision.provisioning.setting.dto.request.AbstractProcessRequest>of(
+                firmwareStep(BoardModelSelectionMode.SPECIFIED, latest()), biosSetting(BoardModelSelectionMode.SPECIFIED, 1L, 2L));
+
+        assertThat(warnings.of(request)).isEmpty();
+
+        given(templateRepository.findAllById(List.of(1L))).willReturn(List.of(forF46));
+        given(policy.noneDeclaredReason(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(f47), org.mockito.ArgumentMatchers.eq("MS73-HB1")))
+                .willReturn(NOT_DECLARED);
+        assertThat(warnings.of(List.of(firmwareStep(BoardModelSelectionMode.SPECIFIED, latest()),
+                biosSetting(BoardModelSelectionMode.SPECIFIED, 1L))))
+                .containsExactly(new ExecutionWarningResponse(SettingProcessType.BASIC_SETTING, List.of(NOT_DECLARED), true));
+    }
 
     @Test
     @DisplayName("펌웨어 업데이트만: 승인된 BIOS 펌웨어가 없으면 생략 경고다. 미검증 펌웨어가 있어도 같다. 승인된 것이 있으면 경고가 없다")
@@ -205,7 +244,9 @@ class FirmwareStepWarningsTest {
     void withBiosSetting_templateNotApplicable_blocks() {
         BiosSettingTemplate template = savedTemplate();
         ranked(f47, f46);
-        given(policy.applyBlockReason(template, f47)).willReturn(Optional.of(NOT_DECLARED));
+        // 템플릿 하나가 굽기 목표(F47)를 선언하지 않는다. 템플릿이 하나면 정책이 그 템플릿을 짚는 문장을 낸다(U10).
+        given(policy.noneDeclaredReason(org.mockito.ArgumentMatchers.argThat(choice -> choice.candidates().contains(template)),
+                org.mockito.ArgumentMatchers.eq(f47), org.mockito.ArgumentMatchers.eq("MS73-HB1"))).willReturn(NOT_DECLARED);
 
         assertThat(warnings.of(List.of(firmwareStep(BoardModelSelectionMode.SPECIFIED, latest()),
                 biosSetting(BoardModelSelectionMode.SPECIFIED, 1L))))
@@ -229,7 +270,8 @@ class FirmwareStepWarningsTest {
     void withBiosSetting_autoBoard_judgesPerTemplateBoard() {
         BiosSettingTemplate template = savedTemplate();
         ranked(f47);
-        given(policy.applyBlockReason(template, f47)).willReturn(Optional.of(NOT_DECLARED));
+        given(policy.noneDeclaredReason(org.mockito.ArgumentMatchers.argThat(choice -> choice.candidates().contains(template)),
+                org.mockito.ArgumentMatchers.eq(f47), org.mockito.ArgumentMatchers.eq("MS73-HB1"))).willReturn(NOT_DECLARED);
 
         var request = List.<com.example.serverprovision.provisioning.setting.dto.request.AbstractProcessRequest>of(
                 firmwareStep(BoardModelSelectionMode.AUTO, latest()), biosSetting(BoardModelSelectionMode.AUTO, 1L));

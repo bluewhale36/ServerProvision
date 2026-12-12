@@ -100,7 +100,7 @@ class SettingControllerViewTest {
         return new SettingDetailResponse(id, "표준 세팅",
                 false, enabled, deprecated, 0L,
                 List.of(new BasicUpdateRequest(
-                                new BoardModelSelectionRequest(BoardModelSelectionMode.SPECIFIED, 1L),
+                                BoardModelSelectionRequest.specified(1L),
                                 new FirmwareSelectionRequest(FirmwareSelectionMode.LATEST, null),
                                 new FirmwareSelectionRequest(FirmwareSelectionMode.SPECIFIED, 1L)),
                         rhel),
@@ -123,7 +123,7 @@ class SettingControllerViewTest {
                 false, true, false, 0L,
                 List.of(
                         new BasicUpdateRequest(
-                                new BoardModelSelectionRequest(BoardModelSelectionMode.SPECIFIED, 1L),
+                                BoardModelSelectionRequest.specified(1L),
                                 new FirmwareSelectionRequest(FirmwareSelectionMode.LATEST, null),
                                 new FirmwareSelectionRequest(FirmwareSelectionMode.SPECIFIED, 1L)),
                         new BasicSettingRequest(List.of(9L)),
@@ -360,7 +360,7 @@ class SettingControllerViewTest {
     }
 
     @Test
-    @DisplayName("GET /new: BIOS 설정의 안내 셋과 메인보드 칸의 잠김 사유가 숨은 채 서 있고, 문장과 문장 틀은 서버의 상수에서 온다")
+    @DisplayName("GET /new: BIOS 설정의 안내 셋 · 보드 안내 · 문장 틀이 숨은 채 서 있고, 문장과 문장 틀은 서버의 상수에서 온다(U10 포함)")
     void newForm_carriesBiosSettingNoticesFromServer() throws Exception {
         given(queryService.findBoardOptions()).willReturn(List.of());
         given(queryService.findOSOptions()).willReturn(List.of());
@@ -377,9 +377,13 @@ class SettingControllerViewTest {
                 + "<div class=\"n-hint n-hint-warn\">BIOS 설정 단계는 펌웨어 업데이트 단계와 함께 있어야 합니다.</div>");
         assertThat(html).containsPattern("id=\"bsFirmwareNotice\" hidden\\s+"
                 + "data-not-declared-pattern=\"BIOS 세팅 템플릿\\(\\{0}\\)이 구울 BIOS 펌웨어\\(\\{1}\\)를 기준이나 호환으로 두지 않습니다. 템플릿에 호환 펌웨어로 추가해야 합니다.\"\\s+"
+                + "data-none-declared-pattern=\"메인보드\\(\\{0}\\)의 BIOS 세팅 템플릿 가운데 구울 BIOS 펌웨어\\(\\{1}\\)를 기준이나 호환으로 둔 것이 없습니다. 그 펌웨어를 선언한 템플릿을 정의서에 더해야 합니다.\"\\s+"
                 + "data-board-bios-none-pattern=\"메인보드\\(\\{0}\\)에 승인되고 활성인 BIOS 펌웨어가 없습니다. BIOS 설정 단계가 있어 이 메인보드의 서버를 개시할 수 없습니다.\"></div>");
-        // 메인보드 칸이 잠겼을 때만 스크립트가 보인다. 펌웨어 업데이트 단계가 없는 옛 정의서의 수정 화면에서는 숨은 채다.
-        assertThat(html).contains("<div class=\"n-hint\" id=\"bsBoardFollowsHint\" hidden>펌웨어 업데이트 단계의 메인보드 선택을 따릅니다.</div>");
+        // BIOS 설정 카드에는 메인보드 칸이 없고 펌웨어 업데이트 단계의 선택을 따른다는 안내만 있다(U10).
+        assertThat(html).contains("<div class=\"n-hint\" id=\"bsBoardFollowsHint\">메인보드는 펌웨어 업데이트 단계에서 고른 것을 따릅니다.</div>");
+        // 보드를 고르지 않았을 때의 안내와 템플릿이 빠진 보드의 문장 틀은 서버의 상수에서 온다.
+        assertThat(html).contains("id=\"buBoardRequiredHint\" hidden>메인보드를 하나 이상 골라야 합니다.</span>");
+        assertThat(html).contains("data-missing-pattern=\"고른 메인보드마다 BIOS 세팅 템플릿을 하나 이상 골라야 합니다. (빠진 메인보드: {0})\"");
     }
 
     private static SettingDetailResponse withWarnings(

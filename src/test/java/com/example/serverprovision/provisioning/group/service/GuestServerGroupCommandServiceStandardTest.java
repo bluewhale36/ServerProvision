@@ -55,7 +55,7 @@ class GuestServerGroupCommandServiceStandardTest {
 
     private static SettingSummaryResponse summary(String name) {
         return new SettingSummaryResponse(DEFINITION, name, List.of(SettingProcessType.OS_INSTALLATION),
-                false, true, false, LocalDateTime.now(), null, null);
+                false, true, false, LocalDateTime.now(), null);
     }
 
     private GuestServerGroup givenGroup() {

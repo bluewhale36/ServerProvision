@@ -1,5 +1,7 @@
 package com.example.serverprovision.provisioning.setting.service.reference;
 
+import com.example.serverprovision.management.bios.entity.BoardBIOS;
+import com.example.serverprovision.management.bios.repository.BiosRepository;
 import com.example.serverprovision.management.board.entity.BoardModel;
 import com.example.serverprovision.management.board.repository.BoardModelRepository;
 import com.example.serverprovision.provisioning.biossetting.entity.BiosSettingTemplate;
@@ -18,8 +20,10 @@ import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -36,6 +40,7 @@ class BasicSettingReferenceInspectorTest {
 
     @Mock BiosSettingTemplateRepository repository;
     @Mock BoardModelRepository boardModelRepository;
+    @Mock BiosRepository biosRepository;
     @InjectMocks BasicSettingReferenceInspector inspector;
 
     private BiosSettingTemplate template(Long boardId, String boardName) {
@@ -53,11 +58,26 @@ class BasicSettingReferenceInspectorTest {
 
     private static BasicSettingRequest specified(Long boardId, List<Long> ids) {
         return new BasicSettingRequest(
-                new BoardModelSelectionRequest(BoardModelSelectionMode.SPECIFIED, boardId), ids);
+                BoardModelSelectionRequest.specified(boardId), ids);
+    }
+
+    /** 그 펌웨어들을 기준이나 호환으로 두는 템플릿. */
+    private BiosSettingTemplate declaring(Long boardId, String name, Long... firmwareIds) {
+        BiosSettingTemplate template = template(boardId, "MS74-HB0");
+        Set<Long> ids = new LinkedHashSet<>(List.of(firmwareIds));
+        Mockito.lenient().when(template.getName()).thenReturn(name);
+        Mockito.lenient().when(template.declaredFirmwareIds()).thenReturn(ids);
+        Mockito.lenient().when(template.declares(Mockito.anyLong())).thenAnswer(call -> ids.contains((Long) call.getArgument(0)));
+        return template;
+    }
+
+    private static BasicSettingRequest specifiedBoards(List<Long> boardIds, List<Long> ids) {
+        return new BasicSettingRequest(new BoardModelSelectionRequest(BoardModelSelectionMode.SPECIFIED, boardIds), ids);
     }
 
     private void stubEnabledBoard(Long boardId) {
         BoardModel board = Mockito.mock(BoardModel.class);
+        Mockito.lenient().when(board.getModelName()).thenReturn(boardId == 3L ? "MS03-CE0" : "MS74-HB0");
         given(board.isEnabled()).willReturn(true);
         given(boardModelRepository.findByIdAndIsDeletedFalse(boardId)).willReturn(Optional.of(board));
     }
@@ -87,20 +107,47 @@ class BasicSettingReferenceInspectorTest {
     }
 
     @Test
-    @DisplayName("AUTO — 상이 보드 N개 통과 · 같은 보드 2개 → 400 field=biosSettingTemplateIds")
-    void autoMode_boardDuplication() {
-        BiosSettingTemplate ms73a = template(6L, "MS73-HB1");
-        BiosSettingTemplate md72 = template(8L, "MD72-HB3");
-        given(repository.findById(1L)).willReturn(Optional.of(ms73a));
-        given(repository.findById(2L)).willReturn(Optional.of(md72));
-        assertThatCode(() -> inspector.validateReferences(auto(List.of(1L, 2L)), CTX))
+    @DisplayName("U10 Q5 — 같은 보드의 템플릿 둘: 선언 펌웨어가 겹치지 않으면 통과, 겹치면 400 + 두 이름과 버전")
+    void sameBoardTemplates_overlapRejected() {
+        stubEnabledBoard(6L);
+        BiosSettingTemplate forF32 = declaring(6L, "MS74 F32", 31L, 32L);
+        BiosSettingTemplate forF33 = declaring(6L, "MS74 F33", 33L);
+        BiosSettingTemplate overlapping = declaring(6L, "MS74 F32+F33", 32L, 33L);
+        given(repository.findById(1L)).willReturn(Optional.of(forF32));
+        given(repository.findById(2L)).willReturn(Optional.of(forF33));
+        assertThatCode(() -> inspector.validateReferences(specified(6L, List.of(1L, 2L)), CTX))
                 .doesNotThrowAnyException();
 
-        BiosSettingTemplate ms73b = template(6L, "MS73-HB1");
-        given(repository.findById(3L)).willReturn(Optional.of(ms73b));
-        assertThatThrownBy(() -> inspector.validateReferences(auto(List.of(1L, 3L)), CTX))
+        given(repository.findById(3L)).willReturn(Optional.of(overlapping));
+        BoardBIOS f33 = Mockito.mock(BoardBIOS.class);
+        given(f33.getVersion()).willReturn("F33");
+        given(biosRepository.findById(33L)).willReturn(Optional.of(f33));
+        assertThatThrownBy(() -> inspector.validateReferences(specified(6L, List.of(3L, 2L)), CTX))
                 .isInstanceOf(InvalidBiosTemplateSelectionException.class)
-                .hasFieldOrPropertyWithValue("fieldName", "biosSettingTemplateIds");
+                .hasFieldOrPropertyWithValue("fieldName", "biosSettingTemplateIds")
+                .hasMessage("같은 메인보드의 템플릿 'MS74 F32+F33' 와 'MS74 F33' 가 같은 BIOS 펌웨어(F33)를 기준이나 호환으로 두고 있습니다.");
+    }
+
+    @Test
+    @DisplayName("U10 Q5 — 고른 보드 둘에 보드마다 템플릿이 있으면 통과, 템플릿이 빠진 보드가 있으면 400 + 그 보드 이름")
+    void everyChosenBoardNeedsTemplate() {
+        stubEnabledBoard(6L);
+        stubEnabledBoard(3L);
+        BiosSettingTemplate ms74 = declaring(6L, "MS74 F33", 33L);
+        BiosSettingTemplate ms03 = declaring(3L, "MS03 F12", 12L);
+        given(repository.findById(1L)).willReturn(Optional.of(ms74));
+        given(repository.findById(5L)).willReturn(Optional.of(ms03));
+        assertThatCode(() -> inspector.validateReferences(specifiedBoards(List.of(6L, 3L), List.of(1L, 5L)), CTX))
+                .doesNotThrowAnyException();
+
+        assertThatThrownBy(() -> inspector.validateReferences(specifiedBoards(List.of(6L, 3L), List.of(1L)), CTX))
+                .isInstanceOf(InvalidBiosTemplateSelectionException.class)
+                .hasMessage("고른 메인보드마다 BIOS 세팅 템플릿을 하나 이상 골라야 합니다. (빠진 메인보드: MS03-CE0)");
+
+        // 빠진 보드가 여럿이면 고른 순서로 모두 적는다(CP5 F-4, 폼과 같은 문장)
+        stubEnabledBoard(9L);
+        assertThatThrownBy(() -> inspector.validateReferences(specifiedBoards(List.of(3L, 6L, 9L), List.of(1L)), CTX))
+                .hasMessage("고른 메인보드마다 BIOS 세팅 템플릿을 하나 이상 골라야 합니다. (빠진 메인보드: MS03-CE0, MS74-HB0)");
     }
 
     @Test

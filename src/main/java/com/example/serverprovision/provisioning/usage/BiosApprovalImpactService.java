@@ -20,9 +20,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -51,8 +53,12 @@ public class BiosApprovalImpactService implements BiosApprovalImpactProvider {
         Map<Long, Optional<ResolvedBiosRegistry>> openedCompatibles = new HashMap<>();
         Function<BoardBIOS, Optional<ResolvedBiosRegistry>> materials =
                 kept -> openedCompatibles.computeIfAbsent(kept.getId(), id -> policy.readableMaterialsOf(kept));
-        List<Row> rows = templates.stream()
+        List<Row> built = templates.stream()
                 .map(template -> rowOf(template, firmware, opened, definitions, materials))
+                .toList();
+        Map<Long, Long> overlaps = overlapCountsOf(templates, built);
+        List<Row> rows = built.stream()
+                .map(row -> row.withOverlap(overlaps.getOrDefault(row.templateId(), 0L)))
                 .sorted(Comparator.comparing(Row::relation)) // 같은 관계 안에서는 읽은 순서(이름 순)가 남는다
                 .toList();
         return new BiosApprovalTemplateImpactResponse(opened.isPresent(), rows);
@@ -67,7 +73,7 @@ public class BiosApprovalImpactService implements BiosApprovalImpactProvider {
                         .filter(template -> declares(template, firmware) && !declares(template, next))
                         .toList())
                 .orElse(List.of());
-        long blockedDefinitions = definitionCountsOf(newlyBlocked).values().stream().mapToLong(Long::longValue).sum();
+        long blockedDefinitions = nextTarget.map(next -> blockedDefinitionCount(templates, firmware, next)).orElse(0L);
         return new BiosRevokeDependentsResponse(
                 (int) templates.stream().filter(template -> template.isBase(firmware)).count(),
                 (int) templates.stream().filter(template -> template.isCompatible(firmware)).count(),
@@ -107,6 +113,46 @@ public class BiosApprovalImpactService implements BiosApprovalImpactProvider {
 
     private static boolean declares(BiosSettingTemplate template, BoardBIOS firmware) {
         return template.isBase(firmware) || template.isCompatible(firmware);
+    }
+
+    /**
+     * 템플릿마다, 이 펌웨어를 더하면 같은 정의서 안의 다른 템플릿과 선언이 겹치는 정의서 수(U10 Q7). 겹칠 수 있는 템플릿은
+     * 이 펌웨어를 더할 수 있는 것과 이미 선언한 것이다. 더할 수 있는 템플릿 둘이 한 정의서에 있으면 어느 쪽을 더할지 운영자가 정한다.
+     */
+    private Map<Long, Long> overlapCountsOf(List<BiosSettingTemplate> templates, List<Row> rows) {
+        Set<Long> risky = rows.stream()
+                .filter(row -> row.addable() || row.relation().declared())
+                .map(Row::templateId)
+                .collect(Collectors.toSet());
+        Map<Long, Set<Long>> byDefinition = templatesByDefinition(templates);
+        Map<Long, Long> counts = new HashMap<>();
+        byDefinition.values().stream()
+                .filter(chosen -> chosen.stream().filter(risky::contains).count() > 1)
+                .forEach(chosen -> chosen.stream().filter(risky::contains)
+                        .forEach(templateId -> counts.merge(templateId, 1L, Long::sum)));
+        return counts;
+    }
+
+    /** 승인을 취소하면 막히는 정의서 수. 이 펌웨어를 선언한 템플릿은 있는데 다음 굽기 목표를 선언한 템플릿이 없는 정의서다(U10). */
+    private long blockedDefinitionCount(List<BiosSettingTemplate> templates, BoardBIOS firmware, BoardBIOS next) {
+        Map<Long, BiosSettingTemplate> byId = templates.stream()
+                .collect(Collectors.toMap(BiosSettingTemplate::getId, template -> template));
+        return templatesByDefinition(templates).values().stream()
+                .filter(chosen -> chosen.stream().map(byId::get).anyMatch(template -> declares(template, firmware)))
+                .filter(chosen -> chosen.stream().map(byId::get).noneMatch(template -> declares(template, next)))
+                .count();
+    }
+
+    /** 정의서마다 그 정의서가 고른 이 메인보드의 템플릿 id. */
+    private Map<Long, Set<Long>> templatesByDefinition(List<BiosSettingTemplate> templates) {
+        if (templates.isEmpty()) {
+            return Map.of();
+        }
+        List<Long> ids = templates.stream().map(BiosSettingTemplate::getId).toList();
+        Map<Long, Set<Long>> byDefinition = new HashMap<>();
+        definitionRepository.findDefinitionTemplatePairs(ids)
+                .forEach(row -> byDefinition.computeIfAbsent((Long) row[0], id -> new HashSet<>()).add((Long) row[1]));
+        return byDefinition;
     }
 
     /** 템플릿마다 그것을 고른 세팅 정의서 수. 쓰는 정의서가 없는 템플릿은 맵에 없다. */
