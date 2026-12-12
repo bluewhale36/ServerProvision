@@ -135,7 +135,7 @@ class SettingControllerViewTest {
                 new com.example.serverprovision.provisioning.setting.dto.response.ReferenceNamesResponse(
                         java.util.Map.of(1L, "MS03-CE0"), java.util.Map.of(), java.util.Map.of(),
                         java.util.Map.of(1L, "Rocky Linux"), java.util.Map.of(), java.util.Map.of(),
-                        java.util.Map.of(9L, "성능 우선"), java.util.Map.of(), java.util.Map.of(), java.util.Map.of()),
+                        java.util.Map.of(9L, "성능 우선"), java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), java.util.Map.of()),
                 LocalDateTime.now(), LocalDateTime.now());
     }
 
@@ -564,7 +564,7 @@ class SettingControllerViewTest {
     void editForm_initialJsonCarriesFirmwareVersions() throws Exception {
         SettingDetailResponse base = detailWithPasswords(1L);
         ReferenceNamesResponse names = new ReferenceNamesResponse(Map.of(), Map.of(3L, "F46"), Map.of(1L, "13.06.27"),
-                Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of());
+                Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of());
         given(queryService.findDetail(1L)).willReturn(new SettingDetailResponse(base.id(), base.name(), false, true, false, 0L,
                 base.processList(), List.of(), List.of(), names, base.createdAt(), base.updatedAt()));
         given(queryService.findBoardOptions()).willReturn(List.of());

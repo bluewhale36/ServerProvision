@@ -75,7 +75,7 @@ class SettingControllerWindowsInstallViewTest {
         return new SettingDetailResponse(1L, "윈도우 세팅", false, true, false, 0L,
                 List.of(process), List.of(), List.of(),
                 new ReferenceNamesResponse(Map.of(), Map.of(), Map.of(), Map.of(2L, "Windows Server 2025"), Map.of(), Map.of(),
-                        Map.of(), Map.of(60L, "win2025.iso"), Map.of(), windowsImages),
+                        Map.of(), Map.of(60L, "win2025.iso"), Map.of(), windowsImages, Map.of()),
                 LocalDateTime.now(), LocalDateTime.now());
     }
 

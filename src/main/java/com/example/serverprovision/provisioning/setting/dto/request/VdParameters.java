@@ -73,17 +73,27 @@ public record VdParameters(
         return initialization.cliToken();
     }
 
-    /** 상세 화면 한 줄 표기 — 8축 전부를 HII 항목 순서로 나열(집행에 실리는 값 그대로). */
+    /** 상세 화면 표기 — 8축을 HII 항목 순서로, 축 이름 · 집행에 실리는 값 · 기본값 여부와 함께 낸다(R21-2). */
     @JsonIgnore
-    public String toDisplay() {
-        return String.join(", ",
-                "Strip " + stripSize.getDisplayName(),
-                readPolicy.getDisplayName(),
-                writePolicy.getDisplayName(),
-                ioPolicy.getDisplayName(),
-                "Access " + accessPolicy.getDisplayName(),
-                "Drive Cache " + driveCache.getDisplayName(),
-                "Disable BGI " + backgroundInit.getDisplayName(),
-                "Init " + initialization.getDisplayName());
+    public List<Item> items() {
+        return List.of(
+                new Item("Strip Size", stripSize.getDisplayName(), stripSize.isDefault()),
+                new Item("Read Policy", readPolicy.getDisplayName(), readPolicy.isDefault()),
+                new Item("Write Policy", writePolicy.getDisplayName(), writePolicy.isDefault()),
+                new Item("IO Policy", ioPolicy.getDisplayName(), ioPolicy.isDefault()),
+                new Item("Access Policy", accessPolicy.getDisplayName(), accessPolicy.isDefault()),
+                new Item("Drive Cache", driveCache.getDisplayName(), driveCache.isDefault()),
+                new Item("Disable BGI", backgroundInit.getDisplayName(), backgroundInit.isDefault()),
+                new Item("Default Initialization", initialization.getDisplayName(), initialization.isDefault()));
+    }
+
+    /** 기본값과 다른 축의 수 — 접은 요약 줄에 보인다. */
+    @JsonIgnore
+    public int nonDefaultCount() {
+        return (int) items().stream().filter(item -> !item.isDefault()).count();
+    }
+
+    /** 축 하나의 화면 표기. name 은 HII 항목 이름, value 는 집행에 실리는 값의 표시 이름이다. */
+    public record Item(String name, String value, boolean isDefault) {
     }
 }

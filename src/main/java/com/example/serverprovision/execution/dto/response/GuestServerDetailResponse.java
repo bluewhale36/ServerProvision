@@ -17,6 +17,7 @@ import com.example.serverprovision.execution.vo.IpAddressVO;
 import com.example.serverprovision.execution.vo.MacAddressVO;
 import com.example.serverprovision.execution.vo.SoftwareSpec;
 import com.example.serverprovision.management.board.enums.Vendor;
+import com.example.serverprovision.provisioning.setting.dto.request.VdParameters;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -270,8 +271,12 @@ public record GuestServerDetailResponse(
     ) {
     }
 
-    /** 계획 볼륨 한 줄 — 유효 용량은 십진 표시 문자열로 서버가 채운다(화면 계산 0). */
-    public record PlannedVolumeView(String name, String level, String members, String capacity, PlannedVolumeRole role) {
+    /**
+     * 계획 볼륨 한 줄 — 유효 용량은 십진 표시 문자열로 서버가 채운다(화면 계산 0).
+     * {@code vdParameters} 는 이 볼륨에 실리는 VD 파라미터다(R21-2). 축이 없는 계열은 null.
+     */
+    public record PlannedVolumeView(String name, String level, String members, String capacity, PlannedVolumeRole role,
+                                    VdParameters vdParameters) {
     }
 
     public record PlannedPassthroughView(String slot, String capacity, PlannedVolumeRole role) {

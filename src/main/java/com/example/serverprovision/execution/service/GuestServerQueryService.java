@@ -620,7 +620,7 @@ public class GuestServerQueryService {
                 plan.deleteExistingFirst(),
                 plan.volumes().stream().map(v -> new GuestServerDetailResponse.PlannedVolumeView(
                         v.name(), plannedLevelDisplay(v), String.join(", ", v.memberSlots()),
-                        formatDecimalBytes(v.usableBytes()), v.role())).toList(),
+                        formatDecimalBytes(v.usableBytes()), v.role(), v.vdParameters())).toList(),
                 plan.passthroughs().stream().map(p -> new GuestServerDetailResponse.PlannedPassthroughView(
                         p.slot(), formatDecimalBytes(p.usableBytes()), p.role())).toList(),
                 plan.unassigned().stream().map(u -> new GuestServerDetailResponse.UnassignedDiskView(

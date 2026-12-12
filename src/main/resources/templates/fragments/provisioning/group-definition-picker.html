@@ -43,7 +43,13 @@
                     <span th:if="${item.deprecated}" class="n-badge n-badge-yellow">사용 중단</span>
                 </td>
                 <td th:text="${item.preview.definition.requiredBoards != null} ? ${item.preview.definition.requiredBoards.label()} : '보드 무관'">MS74-HB0</td>
-                <td th:text="${#strings.listJoin(item.preview.definition.processTypes.![displayName], ', ')}">펌웨어 업데이트, BIOS 설정</td>
+                <!--/* R21-2 — 정의서가 가진 단계는 정의서 목록처럼 단계마다 배지로 보인다. */-->
+                <td>
+                    <span th:if="${#lists.isEmpty(item.preview.definition.processTypes)}">-</span>
+                    <span th:unless="${#lists.isEmpty(item.preview.definition.processTypes)}" class="n-badge-list">
+                        <span class="n-badge n-badge-blue" th:each="type : ${item.preview.definition.processTypes}" th:text="${type.displayName}">단계</span>
+                    </span>
+                </td>
                 <td class="center"><span class="n-badge n-picker-count" th:classappend="${item.blocked} ? 'n-badge-red' : 'n-badge-green'"
                                          th:text="${item.willAssignCount} + ' 대'">3 대</span></td>
             </tr>

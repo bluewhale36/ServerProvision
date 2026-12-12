@@ -45,16 +45,6 @@ public final class RaidPlanner {
     private RaidPlanner() {
     }
 
-    /**
-     * 볼륨에 실을 VD 파라미터(E3.5-6) — 지원 계열(MegaRAID)은 규칙이 축을 실어 오지 않았어도(E3.5-6 이전 저장본)
-     * HII 기본값 {@link VdParameters#DEFAULTS} 로 항상 명시 조립한다. 그 밖의 계열은 축 자체가 없어 null.
-     */
-    private static VdParameters vdParametersOf(DiskGroupRuleRequest rule, RaidChipFamily family) {
-        if (family == null || !family.supportsVdParameters()) {
-            return null;
-        }
-        return rule.vdParameters() == null ? VdParameters.DEFAULTS : rule.vdParameters();
-    }
 
     public static RaidPlanOutcome plan(List<DiskGroupRuleRequest> rules,
                                        List<VolumePriorityRuleRequest> priorities,
@@ -186,7 +176,7 @@ public final class RaidPlanner {
         List<PlannedVolume> plannedVolumes = volumes.stream()
                 .map(e -> {
                     // VD 파라미터(E3.5-6) — 조립 SSOT 는 VdParameters(폼 데모 JS 와 같은 진리표)
-                    VdParameters vd = vdParametersOf(e.rule, family);
+                    VdParameters vd = e.rule.effectiveVdParameters(family);
                     // 스팬(R17-1) — 받는 계열 · 레벨이면 storcli 토큰을 add vd 인라인 옵션 뒤에 붙인다(조립 SSOT = DrivesPerSpan)
                     DrivesPerSpan span = family == null ? null : family.spanOf(e.level, e.rule.drivesPerSpan());
                     String createOpts = vd == null ? null : vd.createOpts();
@@ -198,7 +188,7 @@ public final class RaidPlanner {
                             createOpts,
                             vd == null ? java.util.List.of() : vd.setOps(),
                             vd == null ? null : vd.initToken(),
-                            span);
+                            span, vd);
                 })
                 .toList();
         List<PlannedPassthrough> passthroughs = entries.stream()

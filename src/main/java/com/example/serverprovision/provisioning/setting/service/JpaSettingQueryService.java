@@ -19,6 +19,7 @@ import com.example.serverprovision.management.os.repository.ISORepository;
 import com.example.serverprovision.management.os.repository.OSEnvironmentRepository;
 import com.example.serverprovision.management.os.repository.OSMetadataRepository;
 import com.example.serverprovision.management.os.repository.OSPackageGroupRepository;
+import com.example.serverprovision.management.raidcard.enums.RaidChipFamily;
 import com.example.serverprovision.management.raidcard.repository.RaidCardRepository;
 import com.example.serverprovision.provisioning.setting.dto.request.AbstractProcessRequest;
 import com.example.serverprovision.provisioning.setting.dto.response.BiosTemplateOptionResponse;
@@ -299,6 +300,7 @@ public class JpaSettingQueryService implements SettingQueryService {
         Map<Long, String> templates = new LinkedHashMap<>();
         Map<Long, String> isos = new LinkedHashMap<>();
         Map<Long, String> raidCards = new LinkedHashMap<>();
+        Map<Long, RaidChipFamily> raidCardFamilies = new LinkedHashMap<>();
         Map<String, ReferenceNamesResponse.WindowsImageReference> windowsImages = new LinkedHashMap<>();
         for (AbstractProcessRequest process : processList) {
             if (process instanceof BasicSettingRequest basicSetting) {
@@ -344,7 +346,10 @@ public class JpaSettingQueryService implements SettingQueryService {
             } else if (process instanceof RaidConfigurationRequest raid && raid.getRaidCardId() != null) {
                 // 소프트참조(U4-1-1) — 삭제된 카드는 맵에 넣지 않아 템플릿이 "(사라진 카드 #id)" 로 그린다.
                 raidCardRepository.findByIdAndIsDeletedFalse(raid.getRaidCardId())
-                        .ifPresent(card -> raidCards.put(card.getId(), card.displayName()));
+                        .ifPresent(card -> {
+                            raidCards.put(card.getId(), card.displayName());
+                            raidCardFamilies.put(card.getId(), card.getChipFamily());
+                        });
             } else if (process instanceof OSSettingRequest setting) {
                 osMetadataRepository.findById(setting.getOsMetadataId())
                         .ifPresent(os -> osNames.put(os.getId(),
@@ -354,7 +359,8 @@ public class JpaSettingQueryService implements SettingQueryService {
         return new ReferenceNamesResponse(
                 Map.copyOf(boards), Map.copyOf(biosVersions), Map.copyOf(bmcVersions),
                 Map.copyOf(osNames), Map.copyOf(environments), Map.copyOf(packageGroups),
-                Map.copyOf(templates), Map.copyOf(isos), Map.copyOf(raidCards), Map.copyOf(windowsImages));
+                Map.copyOf(templates), Map.copyOf(isos), Map.copyOf(raidCards), Map.copyOf(windowsImages),
+                Map.copyOf(raidCardFamilies));
     }
 
     /** 설치 소스의 이미지 목록 그대로(E4-1-a-2) — 준비되지 않았으면 빈 목록(옵션 차단은 installBlockReason 이 맡는다). */

@@ -1,5 +1,6 @@
 package com.example.serverprovision.provisioning.setting.dto.request;
 
+import com.example.serverprovision.management.raidcard.enums.RaidChipFamily;
 import com.example.serverprovision.management.raidcard.enums.RaidLevel;
 import com.example.serverprovision.management.raidcard.vo.DrivesPerSpan;
 import com.example.serverprovision.provisioning.setting.enums.DiskGroupRole;
@@ -101,6 +102,18 @@ public record DiskGroupRuleRequest(
     @JsonIgnore
     public boolean hasDrivesPerSpan() {
         return drivesPerSpan != null;
+    }
+
+    /**
+     * 집행에 실리는 VD 파라미터 — 지원 계열(MegaRAID)의 RAID 묶음은 축을 실어 오지 않은 구 저장본도 기본값을 싣는다.
+     * 계획(RaidPlanner)과 상세 화면이 같은 값을 보이도록 여기서 한 번만 정한다. 축이 없는 계열 · RAID 미구성 묶음은 null.
+     */
+    @JsonIgnore
+    public VdParameters effectiveVdParameters(RaidChipFamily family) {
+        if (family == null || !family.supportsVdParameters() || !buildsRaid()) {
+            return null;
+        }
+        return vdParameters == null ? VdParameters.DEFAULTS : vdParameters;
     }
 
     /** VD 파라미터 축을 실어 왔는가 — 지원 계열 · RAID 구성 가드(DiskGroupRules 9 번)의 판정 재료. */

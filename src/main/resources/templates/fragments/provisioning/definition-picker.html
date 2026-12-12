@@ -32,7 +32,8 @@
     <div class="n-lookup-results n-picker-table-wrap">
         <table class="n-table n-lookup-table n-picker-table">
             <thead>
-            <tr><th>정의서</th><th>대상 보드</th><th>단계 구성</th><th class="center">상태</th></tr>
+            <!--/* R21-2 — data-card 는 휴대폰 카드에서 이 칸을 배지 줄 · 보조 줄로 접는 역할이다(고르기 창 전용, global/table-cards.js). */-->
+            <tr><th>정의서</th><th data-card="meta">대상 보드</th><th data-card="meta">단계 구성</th><th class="center" data-card="badge">상태</th></tr>
             </thead>
             <tbody>
             <tr th:each="item : ${picker.items}" data-picker-row tabindex="0"
@@ -40,7 +41,13 @@
                 th:attr="data-definition-id=${item.id},data-definition-name=${item.name},data-block-reason=${item.blockReason}">
                 <td><button type="button" class="n-lookup-pick" tabindex="-1" th:text="${item.name}">web-standard</button></td>
                 <td th:text="${item.option.definition.requiredBoards != null} ? ${item.option.definition.requiredBoards.label()} : '보드 무관'">MS74-HB0</td>
-                <td th:text="${#strings.listJoin(item.option.definition.processTypes.![displayName], ', ')}">펌웨어 업데이트, BIOS 설정</td>
+                <!--/* R21-2 — 정의서가 가진 단계는 정의서 목록처럼 단계마다 배지로 보인다. */-->
+                <td>
+                    <span th:if="${#lists.isEmpty(item.option.definition.processTypes)}">-</span>
+                    <span th:unless="${#lists.isEmpty(item.option.definition.processTypes)}" class="n-badge-list">
+                        <span class="n-badge n-badge-blue" th:each="type : ${item.option.definition.processTypes}" th:text="${type.displayName}">단계</span>
+                    </span>
+                </td>
                 <td class="center">
                     <span th:if="${item.blocked}" class="n-badge n-badge-red">잠김</span>
                     <span th:if="${!item.blocked and item.deprecated}" class="n-badge n-badge-yellow">사용 중단</span>

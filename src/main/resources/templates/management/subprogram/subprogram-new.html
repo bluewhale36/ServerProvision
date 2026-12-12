@@ -47,7 +47,7 @@
                         </label>
                     </div>
 
-                    <select id="boardId" name="boardId" class="n-input n-block-gap-sm"
+                    <select id="boardId" name="boardId" class="n-select n-block-gap-sm"
                             data-error-field="boardId"
                             th:disabled="${prefillScopeMode != 'board'}">
                         <option value="">메인보드 선택</option>
@@ -83,7 +83,7 @@
 
                 <div class="n-form-group">
                     <label class="n-label strong" for="osName">OS</label>
-                    <select id="osName" name="osName" class="n-input" data-error-field="osName">
+                    <select id="osName" name="osName" class="n-select" data-error-field="osName">
                         <option value="" th:text="#{management.subprogram.os.any}">OS 무관</option>
                         <option th:each="os : ${osNames}" th:value="${os.name()}" th:text="${os.label()}">Windows Server</option>
                     </select>

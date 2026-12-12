@@ -51,7 +51,8 @@
             }
             const target = scope.querySelector('[data-error-field="' + UiUtil.cssEscape(fe.field) + '"]');
             if (!target) {
-                overflow.push((fe.field ? fe.field + ': ' : '') + (fe.message || ''));
+                // R21-2(원장 D-30) — 필드 이름(DTO 속성)을 앞에 붙이지 않는다. 내부 식별자이고(7절), 검증 문장이 이미 항목을 말한다.
+                if (fe.message) overflow.push(fe.message);
                 continue;
             }
             target.classList.add(ERROR_CLASS);
