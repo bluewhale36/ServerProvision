@@ -247,6 +247,12 @@
 
 /* 열 하단의 등록 버튼 자리 · 안내문 — 다섯 자원 화면이 인라인 padding 으로 각자 그리던 것(S17-2) */
 .n-miller-col-foot { padding: 8px 12px; }
+/* 칸 아래 꽉 찬 버튼(n-btn-block)을 막힌 사유 감싸개로 감쌀 때, 감싸개가 inline-block 이면 버튼의 width: 100% 가
+   감싸개의 글자 폭으로 줄어든다. 감싸개가 칸 폭을 쓰게 한다. 터치 절의 감싸개 규칙과 같은 명시도라 뒤에 실린 이 시트가 이긴다 */
+.n-miller-col-foot > .n-btn-tooltip-wrap { display: block; }
+@media (hover: none), (pointer: coarse) {
+    .n-miller-col-foot > .n-btn-tooltip-wrap[data-tooltip] { display: flex; align-items: stretch; }
+}
 .n-miller-col-note { padding: 10px 12px; font-size: 12px; color: var(--n-text-muted); }
 .n-miller-item .n-note { font-size: 12px; }
 

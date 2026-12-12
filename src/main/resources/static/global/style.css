@@ -591,8 +591,14 @@ kbd {
     /* 사유 글자가 달린 감싸개는 동작 줄을 키운다. 줄의 기본 세로 정렬(stretch)은 채운 버튼과 테두리 버튼의 높이를 맞추는데,
        이때는 감싸개 밖의 버튼까지 그 높이만큼 늘린다(S25-1 CP5 D-2, 원장 D-35. 360 폭에서 [삭제] 가 117px 가 됐다).
        사유가 보이는 줄만 위로 맞춘다. 사유가 없는 줄과 마우스 기기의 줄은 종전대로 높이를 맞춘다. */
-    .n-form-actions:has(.n-btn-tooltip-wrap[data-tooltip]:not([data-tooltip-active="false"])) {
+    .n-form-actions:has(.n-btn-tooltip-wrap[data-tooltip]:not([data-tooltip-active="false"]):not([data-tooltip-touch="off"])) {
         align-items: flex-start;
+    }
+
+    /* 화면 맨 위 판이 같은 사유를 이미 말하는 자리(계정 등급으로 막힌 화면). 터치 기기에서는 버튼 아래 글자를 두지 않는다.
+       행마다 같은 글자가 되풀이되기 때문이다. 마우스 기기의 말풍선은 그대로다(2026-12-12 사용자 지시) */
+    .n-btn-tooltip-wrap[data-tooltip-touch="off"][data-tooltip]:not([data-tooltip-active="false"])::after {
+        content: none;
     }
 }
 
@@ -1345,6 +1351,25 @@ kbd {
     background: var(--n-bg);
     border: 1px solid var(--n-border);
     color: var(--n-text-sec);
+}
+
+/* 화면을 열 때 한 번 짙게 보였다가 제 색으로 돌아오는 알림 판. 계정 등급처럼 그 화면을 여는 동안 늘 참이라 지나치기 쉬운
+   화면 전체의 막힘을 맨 위 판 하나로 알릴 때만 붙인다(DESIGN.md 5절 알림과 배너). 끝 키프레임을 두지 않아 판의 제 색으로
+   돌아온다. 색은 판의 글자색에서 얻어 변형마다 따로 두지 않는다(2026-12-12 사용자 지시) */
+.n-alert.n-alert-arrive {
+    animation: n-alert-arrive 2.4s ease-out .15s both;
+}
+
+@keyframes n-alert-arrive {
+    0%, 40% {
+        background-color: color-mix(in srgb, currentColor 18%, transparent);
+        border-color: color-mix(in srgb, currentColor 55%, transparent);
+        box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 16%, transparent);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .n-alert.n-alert-arrive { animation: none; }
 }
 
 /* 알림 판 안의 목록. 판 하나에 사실이 여럿일 때 줄마다 하나씩 둔다(상단 오류 요약, 승인 취소 창의 영향) */

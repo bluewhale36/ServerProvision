@@ -206,14 +206,14 @@ class BiosFirmwareApprovalScreenFlowTest {
 
     @Test
     @WithMockUser(roles = "USER")
-    @DisplayName("사용자 등급: 등록, 수정, 삭제, 순위, 상태 전환이 비활성이고 그 사유는 화면 위 안내 띠가 한 번만 말한다. 사유가 다른 자료 올리기는 버튼 곁에 둔다. 링크와 폼은 그리지 않고 무결성 검증만 남는다")
+    @DisplayName("사용자 등급: 등록, 수정, 삭제, 순위, 상태 전환이 비활성이고 그 사유는 화면 위 안내 판과 버튼의 말풍선이 말한다(터치 기기의 아래 글자는 끈다). 사유가 다른 자료 올리기는 버튼 곁에 둔다. 링크와 폼은 그리지 않고 무결성 검증만 남는다")
     void user_everythingBlocked() throws Exception {
         unverifiedAndApproved(APPROVAL_DENIED, MATERIAL_DENIED, false);
 
         mvc.perform(get("/management/bios"))
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString("<div class=\"n-alert n-alert-info\" role=\"status\">" + EDIT_DENIED + "</div>")))
-                .andExpect(content().string(not(containsString("data-tooltip=\"" + EDIT_DENIED + "\""))))
+                .andExpect(content().string(containsString("<div class=\"n-alert n-alert-info n-alert-arrive\" role=\"status\">" + EDIT_DENIED + "</div>")))
+                .andExpect(content().string(containsString("data-tooltip=\"" + EDIT_DENIED + "\" data-tooltip-touch=\"off\"")))
                 .andExpect(content().string(containsString("<button type=\"button\" class=\"n-btn n-btn-primary\" disabled>+ BIOS 등록</button>")))
                 .andExpect(content().string(containsString("class=\"n-btn n-btn-sm n-btn-secondary n-btn-block\" disabled>+ BIOS 등록</button>")))
                 .andExpect(content().string(containsString("data-rank-enabled=\"false\"")))
