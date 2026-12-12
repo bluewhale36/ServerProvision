@@ -12,6 +12,9 @@ import com.example.serverprovision.provisioning.setting.enums.VdWritePolicy;
 import com.example.serverprovision.provisioning.biossetting.service.BiosTemplateFirmwarePolicy;
 import com.example.serverprovision.provisioning.setting.dto.request.AbstractProcessRequest;
 import com.example.serverprovision.provisioning.setting.dto.request.SettingSaveRequest;
+import com.example.serverprovision.provisioning.setting.exception.InvalidBiosTemplateSelectionException;
+import com.example.serverprovision.provisioning.setting.dto.request.BasicUpdateRequest;
+import com.example.serverprovision.provisioning.setting.dto.request.BoardModelSelectionRequest;
 import com.example.serverprovision.provisioning.setting.service.FirmwareStepWarnings;
 import com.example.serverprovision.provisioning.setting.dto.response.SettingDetailResponse;
 import com.example.serverprovision.management.raidcard.enums.RaidLevel;
@@ -129,6 +132,10 @@ public class SettingController {
         model.addAttribute("biosNoneBlocksStart", FirmwareStepWarnings.BIOS_NONE_BLOCKS_START);
         model.addAttribute("boardBiosNonePattern", FirmwareStepWarnings.BOARD_BIOS_NONE_PATTERN);
         model.addAttribute("biosTemplateNotDeclaredPattern", BiosTemplateFirmwarePolicy.NOT_DECLARED_PATTERN);
+        model.addAttribute("biosTemplateNoneDeclaredPattern", BiosTemplateFirmwarePolicy.NONE_DECLARED_PATTERN);
+        model.addAttribute("noBoardChosen", BoardModelSelectionRequest.NO_BOARD_CHOSEN);
+        model.addAttribute("firmwareNeedsSingleBoard", BasicUpdateRequest.FIRMWARE_NEEDS_SINGLE_BOARD);
+        model.addAttribute("templateMissingPattern", InvalidBiosTemplateSelectionException.MISSING_TEMPLATE_PATTERN);
     }
 
     /** 작성/수정 폼 공용 선택지 — 단계 타입·보드/OS 옵션·파티션 입력 보조 enum. */

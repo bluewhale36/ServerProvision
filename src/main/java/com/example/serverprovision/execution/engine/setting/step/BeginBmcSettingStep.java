@@ -27,7 +27,7 @@ import java.time.ZoneId;
 import java.util.Optional;
 
 /**
- * 7행 — BMC 축 착수(E3-2 D-3 · D-5 · D-9): ① 신원 대조 → ② 원장 열기(첫 쓰기보다 먼저) 또는 이어받기 → ③ 세션
+ * 8행 — BMC 축 착수(E3-2 D-3 · D-5 · D-9): ① 신원 대조 → ② 원장 열기(첫 쓰기보다 먼저) 또는 이어받기 → ③ 세션
  * (폴백 · 캐시) → ④ 항목 순서대로 쓰기 + 되읽기, 결과를 항목마다 원장에 → ⑤ 로그아웃 → ⑥ 종결 · 다음 축.
  * 어느 항목이 거절 · 불일치면 그 자리에서 닫고 뒤 항목은 미수행으로 남긴다. Bond 뒤 연결이 끊기면 {@code bondAt} 만
  * 적고 RUNNING 으로 남긴다 — 2행이 거둔다. 재개(bondAt 없는 RUNNING 행)는 신원부터 다시 하고 항목도 다시 쓴다(멱등).
@@ -50,7 +50,7 @@ public class BeginBmcSettingStep implements SettingStep {
 
     @Override
     public int order() {
-        return 7;
+        return 8;
     }
 
     @Override

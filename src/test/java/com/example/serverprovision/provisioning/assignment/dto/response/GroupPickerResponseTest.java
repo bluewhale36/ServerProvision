@@ -31,7 +31,7 @@ class GroupPickerResponseTest {
 
     private static SettingSummaryResponse summary(long id, String name) {
         return new SettingSummaryResponse(id, name, List.of(SettingProcessType.BASIC_UPDATE),
-                false, true, false, LocalDateTime.now(), null, null);
+                false, true, false, LocalDateTime.now(), null);
     }
 
     private static SettingDetailResponse detail(long id, String name) {

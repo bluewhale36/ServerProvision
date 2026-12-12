@@ -177,6 +177,45 @@ class BiosSettingApplicabilityTest {
     }
 
     @Test
+    @DisplayName("할당(U10): 같은 보드의 템플릿 둘 가운데 구울 펌웨어를 선언한 하나만 대 본다. 다른 버전용 템플릿의 선언 없음은 막지 않는다")
+    void assign_twoTemplates_picksDeclaringOne() {
+        definitionOf(firmwareStep(), new BasicSettingRequest(List.of(TEMPLATE, 2L)));
+        BiosSettingTemplate forF46 = template(TEMPLATE, "표준 BIOS", f46, values("TER012", "ANSI"));
+        BiosSettingTemplate forF47 = template(2L, "F47 BIOS", f47, values("TER012", "VT-UTF8"));
+        given(templates.findAllById(List.of(TEMPLATE, 2L))).willReturn(List.of(forF46, forF47));
+        flashTarget(f47);
+
+        assertThat(applicability.assignBlockReason(DEFINITION, BOARD)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("할당(U10): 템플릿이 여럿인데 구울 펌웨어를 선언한 것이 없으면 메인보드를 짚어 막는다")
+    void assign_twoTemplates_noneDeclares_blocksWithBoard() {
+        definitionOf(firmwareStep(), new BasicSettingRequest(List.of(TEMPLATE, 2L)));
+        BoardBIOS f45 = approvedFirmware(4L, board, "F45");
+        given(templates.findAllById(List.of(TEMPLATE, 2L))).willReturn(List.of(
+                template(TEMPLATE, "표준 BIOS", f46, values("TER012", "ANSI")),
+                template(2L, "옛 BIOS", f45, values("TER012", "ANSI"))));
+        flashTarget(f47);
+
+        assertThat(applicability.assignBlockReason(DEFINITION, BOARD)).contains("메인보드(MS73-HB1)의 BIOS 세팅 템플릿 가운데 "
+                + "구울 BIOS 펌웨어(F47)를 기준이나 호환으로 둔 것이 없습니다. 그 펌웨어를 선언한 템플릿을 정의서에 더해야 합니다.");
+    }
+
+    @Test
+    @DisplayName("할당(U10 Q7): 저장 뒤 호환 추가로 두 템플릿이 구울 펌웨어를 함께 선언하면 겹침 사유로 막는다")
+    void assign_twoTemplatesDeclareTarget_blocksAsAmbiguous() {
+        definitionOf(firmwareStep(), new BasicSettingRequest(List.of(TEMPLATE, 2L)));
+        given(templates.findAllById(List.of(TEMPLATE, 2L))).willReturn(List.of(
+                template(TEMPLATE, "표준 BIOS", f46, values("TER012", "VT-UTF8"), f47),
+                template(2L, "F47 BIOS", f47, values("TER012", "VT-UTF8"))));
+        flashTarget(f47);
+
+        assertThat(applicability.assignBlockReason(DEFINITION, BOARD))
+                .contains("템플릿 '표준 BIOS' 와 'F47 BIOS' 가 구울 BIOS 펌웨어(F47)를 함께 선언해 적용할 템플릿을 정할 수 없습니다.");
+    }
+
+    @Test
     @DisplayName("할당: 호환으로 둔 펌웨어인데 값이 맞지 않으면 화면 이름과 사유를 붙여 막는다")
     void assign_valueMismatch_blocks() {
         definitionOf(firmwareStep(), new BasicSettingRequest(List.of(TEMPLATE)));

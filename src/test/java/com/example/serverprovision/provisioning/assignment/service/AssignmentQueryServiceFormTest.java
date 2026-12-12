@@ -1,5 +1,6 @@
 package com.example.serverprovision.provisioning.assignment.service;
 
+import com.example.serverprovision.provisioning.setting.vo.RequiredBoardModels;
 import com.example.serverprovision.execution.entity.GuestServer;
 import com.example.serverprovision.execution.entity.GuestServerDetail;
 import com.example.serverprovision.execution.repository.GuestServerDetailRepository;
@@ -75,9 +76,9 @@ class AssignmentQueryServiceFormTest {
     private List<SettingSummaryResponse> twoDefinitions() {
         return List.of(
                 new SettingSummaryResponse(1L, "web-standard", List.of(SettingProcessType.OS_INSTALLATION),
-                        false, true, false, LocalDateTime.now(), null, null),
+                        false, true, false, LocalDateTime.now(), null),
                 new SettingSummaryResponse(2L, "bios-ms03", List.of(SettingProcessType.BASIC_SETTING),
-                        false, true, false, LocalDateTime.now(), 3L, "MS03-CE0"));
+                        false, true, false, LocalDateTime.now(), new RequiredBoardModels(List.of(new RequiredBoardModels.Board(3L, "MS03-CE0")))));
     }
 
     @Test

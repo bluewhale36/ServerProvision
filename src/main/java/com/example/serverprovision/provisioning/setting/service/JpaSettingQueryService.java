@@ -8,7 +8,7 @@ import com.example.serverprovision.execution.wininstall.catalog.WindowsImageCata
 import com.example.serverprovision.provisioning.setting.dto.request.WindowsInstallationRequest;
 import com.example.serverprovision.provisioning.setting.dto.response.WindowsImageOptionResponse;
 import com.example.serverprovision.provisioning.setting.enums.WindowsImagePresence;
-import com.example.serverprovision.provisioning.setting.vo.RequiredBoardModel;
+import com.example.serverprovision.provisioning.setting.vo.RequiredBoardModels;
 import com.example.serverprovision.management.bios.entity.BoardBIOS;
 import com.example.serverprovision.management.bios.repository.BiosRepository;
 import com.example.serverprovision.management.bmc.repository.BmcRepository;
@@ -153,7 +153,7 @@ public class JpaSettingQueryService implements SettingQueryService {
      * 뜻이 있고, 그 판정을 하지 않는 화면에서는 보드명 조회가 순수한 낭비이기 때문이다.</p>
      */
     private SettingSummaryResponse toAssignableSummary(SettingDefinition definition) {
-        RequiredBoardModel required = RequiredBoardModel.from(
+        RequiredBoardModels required = RequiredBoardModels.from(
                 definition.getProcesses().stream().map(p -> p.getPayload().request()).toList(),
                 boardModelId -> boardModelRepository.findById(boardModelId)
                         .map(BoardModel::getModelName)
@@ -162,8 +162,7 @@ public class JpaSettingQueryService implements SettingQueryService {
                 definition.getId(), definition.getName(), sortedTypes(definition),
                 definition.isDeleted(), definition.isEnabled(), definition.isDeprecated(),
                 definition.getCreatedAt(),
-                required != null ? required.id() : null,
-                required != null ? required.name() : null);
+                required);
     }
 
     @Override
@@ -305,13 +304,13 @@ public class JpaSettingQueryService implements SettingQueryService {
             if (process instanceof BasicSettingRequest basicSetting) {
                 biosSettingTemplateRepository.findAllById(basicSetting.getBiosSettingTemplateIds())
                         .forEach(t -> templates.put(t.getId(), t.getName()));
-                if (basicSetting.getBoardModel() != null && !basicSetting.getBoardModel().isAuto()) {
-                    boardModelRepository.findById(basicSetting.getBoardModel().boardModelId())
-                            .ifPresent(b -> boards.put(b.getId(), b.getModelName()));
+                if (basicSetting.getBoardModel() != null) {
+                    boardModelRepository.findAllById(basicSetting.getBoardModel().boardModelIds())
+                            .forEach(b -> boards.put(b.getId(), b.getModelName()));
                 }
             } else if (process instanceof BasicUpdateRequest firmware && !firmware.getBoardModel().isAuto()) {
-                boardModelRepository.findById(firmware.getBoardModel().boardModelId())
-                        .ifPresent(b -> boards.put(b.getId(), b.getModelName()));
+                boardModelRepository.findAllById(firmware.getBoardModel().boardModelIds())
+                        .forEach(b -> boards.put(b.getId(), b.getModelName()));
                 if (!firmware.getBios().isLatest()) {
                     biosRepository.findById(firmware.getBios().firmwareId())
                             .ifPresent(b -> biosVersions.put(b.getId(), b.getVersion()));

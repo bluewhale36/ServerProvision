@@ -16,9 +16,9 @@ public record PickerBoardOption(Long id, String name) {
     /** 정의서들이 요구하는 보드를 이름순으로 한 번씩. 보드를 요구하지 않는 정의서(보드 무관)는 칩이 따로다. */
     public static List<PickerBoardOption> of(Collection<SettingSummaryResponse> definitions) {
         return definitions.stream()
-                .filter(d -> d.requiredBoardModelId() != null)
-                .map(d -> new PickerBoardOption(d.requiredBoardModelId(),
-                        Objects.requireNonNullElse(d.requiredBoardModelName(), "#" + d.requiredBoardModelId())))
+                .filter(d -> d.requiredBoards() != null)
+                .flatMap(d -> d.requiredBoards().boards().stream())
+                .map(board -> new PickerBoardOption(board.id(), Objects.requireNonNullElse(board.name(), "#" + board.id())))
                 .distinct()
                 .sorted(Comparator.comparing(PickerBoardOption::name))
                 .toList();
@@ -26,6 +26,6 @@ public record PickerBoardOption(Long id, String name) {
 
     /** 보드를 요구하지 않는 정의서가 있는가 — 있을 때만 '보드 무관' 칩을 둔다. */
     public static boolean anyBoardless(Collection<SettingSummaryResponse> definitions) {
-        return definitions.stream().anyMatch(d -> d.requiredBoardModelId() == null);
+        return definitions.stream().anyMatch(d -> d.requiredBoards() == null);
     }
 }

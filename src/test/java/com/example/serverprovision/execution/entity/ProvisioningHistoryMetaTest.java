@@ -219,7 +219,7 @@ class ProvisioningHistoryMetaTest {
     }
 
     @Test
-    @DisplayName("평범한 값으로 만든 기록은 종전과 글자까지 같다. 이미 쌓인 기록과 꼴이 갈리지 않는다")
+    @DisplayName("평범한 값으로 만든 기록은 종전 꼴을 지킨다. 닫은 굽기 행은 구운 펌웨어 id 를 함께 남긴다(U10)")
     void plainValuesKeepTheLegacyShape() {
         assertThat(ProvisioningHistory.flashTargetMeta("BIOS 표준 이미지", "F29", 1L, "/task/2"))
                 .isEqualTo("{\"origin\":\"flash\",\"name\":\"BIOS 표준 이미지\",\"target\":\"F29\",\"firmwareId\":1,\"task\":\"/task/2\"}");
@@ -235,14 +235,16 @@ class ProvisioningHistoryMetaTest {
                 T, ProvisioningHistory.flashTargetMeta("BIOS 표준 이미지", "F29", 1L, "/task/2"));
         row.closeFlash(ProvisioningStatus.SUCCEEDED, "flash-completed", "굽기 완료", T.plusMinutes(2));
         assertThat(row.getStatusMeta())
-                .isEqualTo("{\"origin\":\"flash-completed\",\"detail\":\"굽기 완료\",\"name\":\"BIOS 표준 이미지\",\"target\":\"F29\",\"task\":\"/task/2\"}");
+                .isEqualTo("{\"origin\":\"flash-completed\",\"detail\":\"굽기 완료\",\"name\":\"BIOS 표준 이미지\",\"firmwareId\":1,\"target\":\"F29\",\"task\":\"/task/2\"}");
+        // 닫힌 뒤에도 구운 펌웨어 id 가 남는다. BIOS 설정이 그 펌웨어로 템플릿을 고른다(U10).
+        assertThat(row.flashFirmwareId()).isEqualTo(1L);
 
         // 이름 없이 연 옛 기록을 닫으면 이름 키가 생기지 않는다.
         ProvisioningHistory legacy = ProvisioningHistory.openRunning(server(), ProvisioningPhaseStep.BMC_UPDATING,
                 T, ProvisioningHistory.flashTargetMeta("13.06.27", 2L, "/task/3"));
         legacy.closeFlash(ProvisioningStatus.FAILED, "flash-exception", null, T.plusMinutes(2));
         assertThat(legacy.getStatusMeta())
-                .isEqualTo("{\"origin\":\"flash-exception\",\"detail\":\"\",\"target\":\"13.06.27\",\"task\":\"/task/3\"}");
+                .isEqualTo("{\"origin\":\"flash-exception\",\"detail\":\"\",\"firmwareId\":2,\"target\":\"13.06.27\",\"task\":\"/task/3\"}");
 
         // 굽기 대상이 없는 행을 닫으면 사유와 문장만 남는다.
         ProvisioningHistory bare = ProvisioningHistory.openRunning(server(), ProvisioningPhaseStep.BIOS_UPDATING, T);

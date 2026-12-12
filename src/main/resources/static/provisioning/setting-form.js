@@ -14,11 +14,11 @@
  *   {name, processList:[{type, ...}]}
  *   type: BASIC_UPDATE | BASIC_SETTING | OS_INSTALLATION | OS_SETTING
  *   OS 항목의 2단 판별자 osFamily: RHEL_BASED | DEBIAN_BASED | WINDOWS (E4-1-a-2)
- *   BASIC_UPDATE selector : boardModel {mode: AUTO|SPECIFIED, boardModelId}
+ *   BASIC_UPDATE selector : boardModel {mode: SPECIFIED, boardModelIds: [id...]} (1 개 이상, U10)
  *                           + bios/bmc {mode: LATEST|SPECIFIED, firmwareId}
- *                           (SSOT: 보드 AUTO ⇒ BIOS/BMC 는 LATEST 만 — UI 가 고정+disabled 로 1차 차단)
- *   BASIC_SETTING : biosSettingTemplateIds [id...] (1개 이상 — 서버 400 안전망과 동일 SSOT 의 UI 1차 차단 :
- *                   보드 SPECIFIED ⇒ 그 보드 템플릿 1개(라디오 의미론), AUTO ⇒ 보드당 1개)
+ *                           (SSOT: 보드가 하나일 때만 BIOS/BMC 지정 — UI 가 고정+disabled 로 1차 차단)
+ *   BASIC_SETTING : boardModel 은 펌웨어 업데이트 단계와 같다. biosSettingTemplateIds [id...] (U10 Q5 :
+ *                   고른 보드의 템플릿만, 보드마다 1 개 이상, 같은 보드 템플릿끼리 선언 펌웨어 겹침 불가)
  *   boolean 키 : isUTC / isGrow / isKDumpEnabled / isSudoer / isPasswordEncrypted / keepExistingPassword
  */
 (function () {
@@ -182,18 +182,39 @@
 
         refreshEmptyNotice();
 
-        /* ─────────────────────────── BASIC_UPDATE : selector (자동 감지/최신 버전) ─────────────────────────── */
+        /* ─────────────────────────── BASIC_UPDATE : 메인보드 여럿 · 펌웨어 선택(U10) ─────────────────────────── */
 
-        // 센티널 option 값 = mode enum 상수명 (BoardModelSelectionMode.AUTO / FirmwareSelectionMode.LATEST).
-        const BOARD_AUTO = 'AUTO';
+        // 센티널 option 값 = mode enum 상수명 (FirmwareSelectionMode.LATEST).
         const FIRMWARE_LATEST = 'LATEST';
 
-        const buBoardModel = document.getElementById('buBoardModel');
+        const buBoardPanel = document.getElementById('buBoardPanel');
         const buBios = document.getElementById('buBios');
         const buBmc = document.getElementById('buBmc');
 
-        function isBoardAuto() {
-            return !buBoardModel || buBoardModel.value === BOARD_AUTO;
+        function boardChecks() {
+            return buBoardPanel ? Array.from(buBoardPanel.querySelectorAll('input[type="checkbox"]')) : [];
+        }
+
+        /** 펌웨어 업데이트 단계에서 고른 메인보드 id(문자열). */
+        function chosenBoardIds() {
+            return boardChecks().filter(chk => chk.checked).map(chk => chk.value);
+        }
+
+        /** 보드가 하나로 정해졌으면 그 id, 아니면 null. 그때만 버전을 지정할 수 있다(BasicUpdateRequest.isFirmwareSelectionCoherent). */
+        function singleBoardId() {
+            const ids = chosenBoardIds();
+            return ids.length === 1 ? ids[0] : null;
+        }
+
+        function boardNameOf(id) {
+            const chk = boardChecks().find(candidate => candidate.value === id);
+            return chk ? chk.dataset.boardName : id;
+        }
+
+        /** 보드를 하나도 고르지 않았으면 그 사실을 칸 아래에 보인다. 저장은 제출 전 검사가 막는다. */
+        function refreshBoardRequiredHint() {
+            const hint = document.getElementById('buBoardRequiredHint');
+            if (hint) hint.hidden = !stepOpen('BASIC_UPDATE') || chosenBoardIds().length > 0;
         }
 
         /**
@@ -248,7 +269,7 @@
             const skipHint = document.getElementById('buBiosEmptyHint');
             const blocksHint = document.getElementById('buBiosEmptyBlocksHint');
             if (!skipHint || !blocksHint || !buBios) return;
-            const boardId = isBoardAuto() ? null : buBoardModel.value;
+            const boardId = singleBoardId();
             const empty = !!boardId
                 && !buBios.querySelector('option[data-board-id="' + UiUtil.cssEscape(boardId) + '"]');
             const blocksStart = empty && stepOpen('BASIC_SETTING');
@@ -262,7 +283,7 @@
          */
         function biosTargetOf(boardId) {
             if (!buBios || !boardId) return null;
-            const specified = !isBoardAuto() && buBoardModel.value === boardId && buBios.value !== FIRMWARE_LATEST;
+            const specified = singleBoardId() === boardId && buBios.value !== FIRMWARE_LATEST;
             const option = specified
                 ? selectedOption(buBios)
                 : buBios.querySelector('option[data-board-id="' + UiUtil.cssEscape(boardId) + '"][data-flash-target="true"]');
@@ -289,10 +310,10 @@
         }
 
         function onBoardModelChange() {
-            const auto = isBoardAuto();
-            const boardId = auto ? null : buBoardModel.value;
-            syncFirmwareSelect(buBios, auto, boardId);
-            syncFirmwareSelect(buBmc, auto, boardId);
+            const boardId = singleBoardId();
+            syncFirmwareSelect(buBios, boardId === null, boardId);
+            syncFirmwareSelect(buBmc, boardId === null, boardId);
+            refreshBoardRequiredHint();
         }
 
         [buBios, buBmc].forEach(select => {
@@ -301,9 +322,9 @@
         // 구울 BIOS 펌웨어가 바뀌면 고른 템플릿과의 관계를 다시 본다.
         if (buBios) buBios.addEventListener('change', () => refreshBsFirmwareNotice());
 
-        if (buBoardModel) {
-            buBoardModel.addEventListener('change', onBoardModelChange);
-            onBoardModelChange(); // 초기 상태(기본 AUTO) 정렬
+        if (buBoardPanel) {
+            buBoardPanel.addEventListener('change', onBoardModelChange);
+            onBoardModelChange(); // 초기 상태(보드 없음 ⇒ 최신 버전 잠금) 정렬
         }
 
         /* ─────────────────────────── OS_INSTALLATION ─────────────────────────── */
@@ -1929,13 +1950,28 @@
             });
         }
 
-        // 적용 대상 5 select — 환경/패키지그룹 선택지는 lifecycle 비대상이라 제외.
-        watchDeprecatedSelect(buBoardModel, '메인보드', function () {
-            onBoardModelChange(); // 복원된 보드 기준으로 펌웨어 select 재정렬
-            commitDeprecatedSelection(buBios);
-            commitDeprecatedSelection(buBmc);
-            refreshBsTemplateRules(); // 복원은 change 미발화 — 템플릿 규칙도 복원 보드 기준으로 재평가
-        });
+        /**
+         * 사용 중단 권고 메인보드를 체크할 때의 확인 창(U10 — 셀렉트가 체크 칸이 됐다). 사용자 조작의 change 에서만 뜬다.
+         * '그래도 적용' 외의 모든 종료는 체크를 되돌리고, 되돌림은 change 를 내지 않으므로 파생 정렬을 직접 부른다.
+         */
+        if (buBoardPanel) {
+            buBoardPanel.addEventListener('change', function (e) {
+                const chk = e.target;
+                if (!chk || chk.type !== 'checkbox' || !chk.checked || chk.dataset.deprecated !== 'true') return;
+                confirmDeprecatedUse('메인보드',
+                    {name: chk.dataset.boardName, deprecatedAt: chk.dataset.deprecatedAt, description: chk.dataset.description},
+                    function () {},
+                    function () {
+                        chk.checked = false;
+                        onBoardModelChange();
+                        commitDeprecatedSelection(buBios);
+                        commitDeprecatedSelection(buBmc);
+                        syncBsBoardLock();
+                    });
+            });
+        }
+
+        // 적용 대상 select — 환경/패키지그룹 선택지는 lifecycle 비대상이라 제외.
         watchDeprecatedSelect(buBios, 'BIOS 펌웨어', null);
         watchDeprecatedSelect(buBmc, 'BMC 펌웨어', null);
         // 사용 중단 OS 선택을 되돌리면 change 없이 값이 바뀌므로 OS 설정 잠금도 함께 다시 본다(E4-1-b-7).
@@ -1947,20 +1983,23 @@
 
         // 보드 변경 시 onBoardModelChange 가 BIOS/BMC 를 change 이벤트 없이 LATEST 로 리셋하므로
         // 두 select 의 뱃지·복원 기준값도 함께 정렬한다 (등록 순서상 onBoardModelChange 뒤에 실행됨).
-        if (buBoardModel) {
-            buBoardModel.addEventListener('change', function () {
+        if (buBoardPanel) {
+            buBoardPanel.addEventListener('change', function () {
                 commitDeprecatedSelection(buBios);
                 commitDeprecatedSelection(buBmc);
             });
         }
 
-        /* ─────────────────────────── BASIC_SETTING : 템플릿 선택 규칙 ─────────────────────────── */
+        /* ─────────────────────────── BASIC_SETTING : 템플릿 선택 규칙(U10 Q5) ─────────────────────────── */
 
-        // 서버 안전망(SettingSaveRequest @AssertTrue — SPECIFIED ⇒ 1개 등)과 동일 SSOT 의 UI 1차 차단 :
-        //   보드 SPECIFIED             ⇒ 그 보드 템플릿만 활성 + 1개(라디오 의미론 — change 핸들러가 교체)
-        //   보드 AUTO / 펌웨어 단계 없음 ⇒ 전체 활성하되 보드당 1개(체크된 보드의 나머지 항목 비활성)
+        // 서버 안전망(BasicSettingReferenceInspector)과 같은 규칙의 UI 1차 차단 :
+        //   고른 메인보드(펌웨어 업데이트 단계)의 템플릿만 고를 수 있다. 보드마다 1 개 이상 골라야 저장된다(제출 전 검사).
+        //   같은 보드의 템플릿끼리 선언 펌웨어(data-firmware-ids)가 겹치면 겹치는 쪽을 잠근다. 펌웨어 하나에 템플릿 하나다.
         const bsTemplatePanel = document.getElementById('bsTemplatePanel');
         const bsPrefillWarning = document.getElementById('bsPrefillWarning');
+
+        // 펌웨어 업데이트 단계 없이 저장됐던 옛 정의서의 BIOS 설정 보드 선택. 그 단계를 넣을 때 이어받는다(adoptBsBoardIntoFirmwareStep).
+        let savedBsBoardIds = [];
 
         function bsTemplateChecks() {
             return bsTemplatePanel
@@ -1968,38 +2007,21 @@
                 : [];
         }
 
-        /** BASIC_UPDATE 카드 활성 + 보드 SPECIFIED 일 때만 보드 id, 그 외(AUTO/카드 없음)는 null. */
-        const bsBoardModel = document.getElementById('bsBoardModel');
+        function firmwareIdsOf(chk) {
+            return (chk.dataset.firmwareIds || '').split(',').filter(id => id !== '');
+        }
 
-        /** 템플릿 규칙의 판정 기준 = BASIC_SETTING 자체 selector (2026-07-07 개정 — 공존 시 미러라 동치). */
-        function bsSpecifiedBoardId() {
-            if (!bsBoardModel || bsBoardModel.value === 'AUTO') return null;
-            return bsBoardModel.value;
+        /** 템플릿 규칙이 기준으로 삼는 보드. 펌웨어 업데이트 단계가 있으면 그 선택, 없으면(옛 정의서) 저장돼 있던 선택이다. */
+        function bsBoardIds() {
+            return stepOpen('BASIC_UPDATE') ? chosenBoardIds() : savedBsBoardIds.map(String);
         }
 
         /**
-         * 보드 selector 동기화(사용자 확정) — 펌웨어 업데이트 단계가 함께 있으면 BASIC_SETTING 의
-         * 보드 select 를 그 값으로 미러링해 고정한다(OS 설치↔OS 설정 syncOsSelectionLock 과 동일 패턴,
-         * 서버 @AssertTrue(boardSelectionConsistent) 가 direct POST 안전망).
+         * 펌웨어 업데이트 단계와 BIOS 설정의 보드를 맞춘다. BIOS 설정 카드는 따로 고를 칸이 없고 펌웨어 업데이트 단계의 선택을 따른다.
+         * 서버 @AssertTrue(boardSelectionConsistent) 가 direct POST 안전망이다.
          */
         function syncBsBoardLock() {
-            if (!bsBoardModel) return;
-            const buCard = cardOf('BASIC_UPDATE');
-            const bsCard = cardOf('BASIC_SETTING');
-            const both = buCard && !buCard.hidden && bsCard && !bsCard.hidden;
-            if (both) {
-                const mirrored = isBoardAuto() ? 'AUTO' : buBoardModel.value;
-                if (bsBoardModel.value !== mirrored) {
-                    bsBoardModel.value = mirrored;
-                    commitDeprecatedSelection(bsBoardModel); // 프로그램적 설정 — 뱃지·복원 기준 동기화
-                }
-                bsBoardModel.disabled = true;
-            } else {
-                bsBoardModel.disabled = false;
-            }
-            // 칸이 잠겼을 때만 그 사유를 보인다. 옛 정의서의 수정 화면에는 펌웨어 업데이트 단계가 없어 이 칸을 직접 고른다.
-            const followsHint = document.getElementById('bsBoardFollowsHint');
-            if (followsHint) followsHint.hidden = !both;
+            refreshBoardRequiredHint();
             // 펌웨어 업데이트 단계 없이 저장됐던 옛 정의서의 수정 화면. 폼은 둘을 함께 넣고 제거를 잠그므로 새로 만들 때는 생기지 않는다.
             const firmwareStepRequired = document.getElementById('bsFirmwareStepRequired');
             if (firmwareStepRequired) firmwareStepRequired.hidden = !biosSettingLacksFirmwareStep();
@@ -2009,19 +2031,16 @@
 
         /**
          * 사용자가 펌웨어 업데이트 단계를 BIOS 설정보다 나중에 넣을 때(BIOS 설정만 저장돼 있던 옛 정의서의 수정 화면),
-         * BIOS 설정에 저장돼 있던 메인보드 선택을 새 단계가 이어받는다. 이어받지 않으면 새 단계의 기본값(자동 감지)이
-         * 그 선택을 덮어, 한 메인보드 전용이던 정의서가 말없이 모든 메인보드용으로 바뀐다.
-         * 값만 옮기고 change 이벤트는 내지 않는다. 저장돼 있던 선택이라 사용 중단 확인 창을 다시 띄울 일이 아니다.
+         * BIOS 설정에 저장돼 있던 메인보드 선택을 새 단계가 이어받는다. 이어받지 않으면 새 단계가 보드 없이 시작해
+         * 저장해 둔 보드의 뜻이 말없이 사라진다. 체크만 옮기고 change 이벤트는 내지 않는다(사용 중단 확인 창을 다시 띄울 일이 아니다).
          */
         function adoptBsBoardIntoFirmwareStep() {
-            if (!buBoardModel || !bsBoardModel) return;
             if (!stepOpen('BASIC_SETTING') || stepOpen(requiredStepOf('BASIC_SETTING'))) return;
-            const saved = bsBoardModel.value;
-            if (buBoardModel.value === saved) return;
-            if (!Array.from(buBoardModel.options).some(option => option.value === saved)) return; // 선택지에서 사라진 메인보드
-            buBoardModel.value = saved;
+            if (savedBsBoardIds.length === 0 || chosenBoardIds().length > 0) return;
+            const saved = savedBsBoardIds.map(String);
+            boardChecks().forEach(chk => { if (saved.includes(chk.value)) chk.checked = true; });
             onBoardModelChange();
-            [buBoardModel, buBios, buBmc].forEach(commitDeprecatedSelection);
+            [buBios, buBmc].forEach(commitDeprecatedSelection);
         }
 
         /** BIOS 설정이 요구하는 단계(서버 enum 이 내려 준 선행 단계)가 열려 있지 않은가. 저장 가드와 같은 조건이다. */
@@ -2030,29 +2049,38 @@
             return stepOpen('BASIC_SETTING') && !!required && !stepOpen(required);
         }
 
+        /** 고른 보드 가운데 템플릿을 하나도 고르지 않은 보드(id). 제출 전 검사가 저장을 막는다. */
+        function boardsMissingTemplate() {
+            const checked = bsTemplateChecks().filter(chk => chk.checked);
+            return bsBoardIds().filter(boardId => !checked.some(chk => chk.dataset.boardModelId === boardId));
+        }
+
         /**
-         * 고른 템플릿이 구울 BIOS 펌웨어를 기준이나 호환으로 두는지 알린다. 저장은 막지 않는다. 막는 것은 할당과 개시다.
-         * 굽기 목표(data-flash-target), 템플릿의 펌웨어 목록(data-firmware-ids), 문장의 틀은 서버가 내려 주고
-         * 여기서는 목록에 들어 있는지만 본다.
+         * 메인보드마다 구울 BIOS 펌웨어를 선언한 템플릿이 있는지 알린다. 저장은 막지 않는다. 막는 것은 할당과 개시다.
+         * 굽기 목표(data-flash-target), 템플릿의 펌웨어 목록(data-firmware-ids), 문장의 틀은 서버가 내려 주고 여기서는 목록에 들어 있는지만 본다.
+         * 템플릿이 하나인 보드는 그 템플릿을, 여럿인 보드는 메인보드를 짚는다(BiosTemplateFirmwarePolicy.noneDeclaredReason 과 같다).
          */
         function refreshBsFirmwareNotice() {
             const notice = document.getElementById('bsFirmwareNotice');
             if (!notice) return;
             const lines = [];
             if (stepOpen('BASIC_SETTING') && stepOpen('BASIC_UPDATE')) {
-                bsTemplateChecks().filter(chk => chk.checked).forEach(chk => {
-                    const target = biosTargetOf(chk.dataset.boardModelId);
+                const checked = bsTemplateChecks().filter(chk => chk.checked);
+                bsBoardIds().forEach(boardId => {
+                    const own = checked.filter(chk => chk.dataset.boardModelId === boardId);
+                    if (own.length === 0) return; // 템플릿이 빠진 보드는 제출 전 검사가 막는다
+                    const target = biosTargetOf(boardId);
                     if (!target) {
-                        // 보드를 지정한 정의서의 '승인된 펌웨어 없음' 은 펌웨어 업데이트 카드의 안내가 말한다.
-                        if (isBoardAuto()) {
-                            lines.push(notice.dataset.boardBiosNonePattern.split('{0}').join(chk.dataset.boardModelName));
+                        // 보드가 하나인 정의서의 '승인된 펌웨어 없음' 은 펌웨어 업데이트 카드의 안내가 말한다.
+                        if (singleBoardId() === null) {
+                            lines.push(notice.dataset.boardBiosNonePattern.split('{0}').join(boardNameOf(boardId)));
                         }
                         return;
                     }
-                    if (!(chk.dataset.firmwareIds || '').split(',').includes(target.id)) {
-                        lines.push(notice.dataset.notDeclaredPattern
-                            .split('{1}').join(target.version).split('{0}').join(chk.dataset.templateName));
-                    }
+                    if (own.some(chk => firmwareIdsOf(chk).includes(target.id))) return;
+                    lines.push(own.length === 1
+                        ? notice.dataset.notDeclaredPattern.split('{1}').join(target.version).split('{0}').join(own[0].dataset.templateName)
+                        : notice.dataset.noneDeclaredPattern.split('{1}').join(target.version).split('{0}').join(boardNameOf(boardId)));
                 });
             }
             notice.replaceChildren(...lines.map(text => {
@@ -2063,10 +2091,22 @@
             notice.hidden = lines.length === 0;
         }
 
+        /** 그 템플릿을 고를 수 없는 사유. 고를 수 있으면 null. 사유는 잠긴 칸의 title 로 보인다. */
+        function templateLockReason(chk, checked, boards) {
+            if (!boards.includes(chk.dataset.boardModelId)) {
+                return '고른 메인보드의 템플릿이 아닙니다.';
+            }
+            const ids = firmwareIdsOf(chk);
+            const clash = checked.find(other => other !== chk
+                && other.dataset.boardModelId === chk.dataset.boardModelId
+                && firmwareIdsOf(other).some(id => ids.includes(id)));
+            return clash ? "템플릿 '" + clash.dataset.templateName + "' 와 같은 BIOS 펌웨어를 기준이나 호환으로 두고 있습니다." : null;
+        }
+
         /**
          * 선택 규칙 재평가 — 활성/비활성 정렬 + 규칙 위반이 된 기존 체크 자동 해제.
-         * 훅 : #buBoardModel change / 단계 추가·제거(addStep·removeStep) / 패널 change / pre-fill 말미.
-         * pre-fill 경로는 저장본이 이미 규칙(서버 검증 통과분)을 준수하므로 위반 해제가 발동하지 않는다.
+         * 훅 : 보드 체크 change / 단계 추가·제거(addStep·removeStep) / 패널 change / pre-fill 말미.
+         * 체크는 위에서부터 남긴다. 고른 보드 밖이 되거나 앞의 체크와 선언이 겹치게 된 체크는 푼다.
          */
         function refreshBsTemplateRules() {
             const checks = bsTemplateChecks();
@@ -2074,51 +2114,39 @@
                 refreshBsFirmwareNotice();
                 return;
             }
-            const specifiedBoardId = bsSpecifiedBoardId();
-            if (specifiedBoardId !== null) {
-                // SPECIFIED — 대상 보드 외 항목 비활성 + 위반 체크 해제 (1개 제한은 change 라디오 의미론이 담당)
-                checks.forEach(chk => {
-                    const match = chk.dataset.boardModelId === specifiedBoardId;
-                    if (!match && chk.checked) chk.checked = false;
-                    chk.disabled = !match;
-                });
-            } else {
-                // AUTO — 전체 활성하되 보드당 1개 : 체크된 보드의 나머지(미체크) 항목만 비활성
-                const checkedBoard = {};
-                checks.forEach(chk => {
-                    if (!chk.checked) return;
-                    if (checkedBoard[chk.dataset.boardModelId]) chk.checked = false; // 보드당 2개째 잔존 방어
-                    else checkedBoard[chk.dataset.boardModelId] = true;
-                });
-                checks.forEach(chk => {
-                    chk.disabled = !chk.checked && !!checkedBoard[chk.dataset.boardModelId];
-                });
-            }
-            // 비활성 항목 시각 처리 — 숨김(.unavailable)이 아닌 흐림(기존 .n-muted 재사용): 사유 인지 목적
+            const boards = bsBoardIds();
+            // 보드를 아직 하나도 고르지 않았으면(새 폼, 옛 '자동 감지' 정의서의 수정 화면) 저장돼 있던 체크를 풀지 않는다.
+            // 보드를 고르면 그 보드 밖의 체크만 풀린다. 저장은 보드 0 개를 제출 전 검사가 막는다.
+            const holdChecks = boards.length === 0;
+            const kept = [];
             checks.forEach(chk => {
+                if (chk.checked && (holdChecks || templateLockReason(chk, kept, boards) === null)) kept.push(chk);
+                else chk.checked = false;
+            });
+            checks.forEach(chk => {
+                const reason = chk.checked ? null : templateLockReason(chk, kept, boards);
+                chk.disabled = reason !== null;
+                // 비활성 항목 시각 처리 — 숨김(.unavailable)이 아닌 흐림(기존 .n-muted 재사용): 사유 인지 목적
                 const label = chk.closest('label.n-checkbox');
                 if (label) label.classList.toggle('n-muted', chk.disabled);
+                // 사유는 감싸개가 플랫폼에 맞게 보인다(마우스 말풍선, 터치 아래 글자). 고를 수 있으면 끈다.
+                const wrap = chk.closest('.n-btn-tooltip-wrap');
+                if (wrap) {
+                    wrap.setAttribute('data-tooltip', reason || '');
+                    wrap.setAttribute('data-tooltip-active', reason ? 'true' : 'false');
+                }
             });
             refreshBsFirmwareNotice(); // 체크가 정해진 뒤, 고른 템플릿과 구울 BIOS 펌웨어의 관계를 알린다
         }
 
         if (bsTemplatePanel) {
-            // 라디오 의미론 — SPECIFIED 상태에서 다른 항목 체크 시 기존 체크를 해제하고 교체
             bsTemplatePanel.addEventListener('change', function (e) {
                 const chk = e.target;
                 if (!chk || chk.type !== 'checkbox') return;
-                if (chk.checked && bsSpecifiedBoardId() !== null) {
-                    bsTemplateChecks().forEach(other => {
-                        if (other !== chk) other.checked = false;
-                    });
-                }
                 refreshBsTemplateRules();
             });
-            // 보드 selector 변경 재평가 — 기존 listener(펌웨어 정렬/deprecated 뱃지) 뒤에 등록해 최종 값 기준으로 실행
-            if (buBoardModel) buBoardModel.addEventListener('change', syncBsBoardLock);
-            // 단독(BASIC_SETTING 만)일 때의 자체 보드 선택 — 템플릿 필터 재평가. 공존 시엔 disabled 라 미발화.
-            if (bsBoardModel) bsBoardModel.addEventListener('change', refreshBsTemplateRules);
-            if (bsBoardModel) watchDeprecatedSelect(bsBoardModel, '메인보드', refreshBsTemplateRules);
+            // 보드 체크 변경 재평가 — 기존 listener(펌웨어 정렬/deprecated 뱃지) 뒤에 등록해 최종 값 기준으로 실행
+            if (buBoardPanel) buBoardPanel.addEventListener('change', syncBsBoardLock);
             refreshBsTemplateRules(); // 초기 정렬 (생성 폼 기본 상태)
         }
 
@@ -2169,23 +2197,17 @@
 
         const stepBuilders = {
             BASIC_UPDATE: function () {
-                const auto = isBoardAuto();
                 return {
                     type: 'BASIC_UPDATE',
-                    boardModel: auto
-                        ? {mode: 'AUTO', boardModelId: null}
-                        : {mode: 'SPECIFIED', boardModelId: intOrNull(buBoardModel.value)},
+                    boardModel: {mode: 'SPECIFIED', boardModelIds: chosenBoardIds().map(intOrNull)},
                     bios: buildFirmwareSelector(buBios),
                     bmc: buildFirmwareSelector(buBmc)
                 };
             },
             BASIC_SETTING: function () {
-                const bsAuto = !bsBoardModel || bsBoardModel.value === 'AUTO';
                 return {
                     type: 'BASIC_SETTING',
-                    boardModel: bsAuto
-                        ? {mode: 'AUTO'}
-                        : {mode: 'SPECIFIED', boardModelId: intOrNull(bsBoardModel.value)},
+                    boardModel: {mode: 'SPECIFIED', boardModelIds: bsBoardIds().map(intOrNull)},
                     biosSettingTemplateIds: bsTemplateChecks()
                         .filter(chk => chk.checked)
                         .map(chk => intOrNull(chk.value))
@@ -2362,6 +2384,22 @@
                 return false;
             }
             let ok = true;
+            // U10 — 펌웨어 업데이트는 메인보드를 하나 이상, BIOS 설정은 고른 보드마다 템플릿을 하나 이상(서버 검증과 같은 문장).
+            if (stepTypeByIndex.includes('BASIC_UPDATE') && chosenBoardIds().length === 0) {
+                const container = cardOf('BASIC_UPDATE').querySelector('[data-error-field="boardModel"]');
+                // 같은 문장이 안내와 오류로 두 번 서지 않게 안내를 숨기고 오류 한 줄로 보인다(OS 설정 안내와 같은 방식).
+                const hint = document.getElementById('buBoardRequiredHint');
+                if (hint) hint.hidden = true;
+                if (container) paintFieldError(container, hint ? hint.textContent.trim() : '');
+                ok = false;
+            }
+            const missingBoards = stepTypeByIndex.includes('BASIC_SETTING') ? boardsMissingTemplate() : [];
+            if (missingBoards.length) {
+                const container = cardOf('BASIC_SETTING').querySelector('[data-error-field="biosSettingTemplateIds"]');
+                if (container) paintFieldError(container,
+                    (bsTemplatePanel.dataset.missingPattern || '').split('{0}').join(missingBoards.map(boardNameOf).join(', ')));
+                ok = false;
+            }
             payload.processList.forEach((proc, i) => {
                 // OS · ISO 선택 누락은 줄(검색 선택기)의 오류 자리에 표시한다. 판별자는 고른 OS 의 계열이라 따로 보지 않는다.
                 if ((proc.type === 'OS_INSTALLATION' || proc.type === 'OS_SETTING')
@@ -2624,27 +2662,19 @@
 
         const stepPrefillers = {
             BASIC_UPDATE: function (proc) {
-                if (!buBoardModel) return;
-                const board = proc.boardModel || {};
-                buBoardModel.value = (board.mode === 'SPECIFIED' && board.boardModelId != null)
-                    ? String(board.boardModelId)
-                    : BOARD_AUTO;
-                if (!selectedOption(buBoardModel)) buBoardModel.value = BOARD_AUTO; // 선택지에서 사라진 보드 방어
+                // 옛 '자동 감지' 저장본은 보드가 없어 아무것도 체크하지 않는다. 그대로는 저장할 수 없다(U10 Q2). 선택지에서 사라진 보드는 건너뛴다.
+                const saved = ((proc.boardModel || {}).boardModelIds || []).map(String);
+                boardChecks().forEach(chk => { chk.checked = saved.includes(chk.value); });
                 onBoardModelChange();
                 prefillFirmwareSelector(buBios, proc.bios);
                 prefillFirmwareSelector(buBmc, proc.bmc);
                 // 기존 사용분의 deprecated 표시는 뱃지만 (modal 없음 — change 이벤트를 dispatch 하지 않는 이유)
-                commitDeprecatedSelection(buBoardModel);
                 commitDeprecatedSelection(buBios);
                 commitDeprecatedSelection(buBmc);
             },
             BASIC_SETTING: function (proc) {
-                if (bsBoardModel) {
-                    // 자체 보드 selector 복원(2026-07-07) — 구 형식(boardModel 없음)은 AUTO 로.
-                    bsBoardModel.value = proc.boardModel && proc.boardModel.boardModelId != null
-                        ? String(proc.boardModel.boardModelId) : 'AUTO';
-                    commitDeprecatedSelection(bsBoardModel);
-                }
+                // 저장돼 있던 보드 선택. 펌웨어 업데이트 단계가 없던 옛 정의서가 그 단계를 넣을 때 이어받는다.
+                savedBsBoardIds = (proc.boardModel || {}).boardModelIds || [];
                 const ids = Array.isArray(proc.biosSettingTemplateIds) ? proc.biosSettingTemplateIds : [];
                 let missing = false;
                 ids.forEach(id => {

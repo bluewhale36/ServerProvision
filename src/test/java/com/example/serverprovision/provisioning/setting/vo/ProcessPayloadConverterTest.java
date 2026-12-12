@@ -42,7 +42,7 @@ class ProcessPayloadConverterTest {
     @DisplayName("왕복 — BASIC_UPDATE selector 구조(판별자·mode·id) 보존")
     void roundTrip_basicUpdateSelectors() {
         ProcessPayload payload = new ProcessPayload(new BasicUpdateRequest(
-                new BoardModelSelectionRequest(BoardModelSelectionMode.SPECIFIED, 6L),
+                BoardModelSelectionRequest.specified(6L),
                 new FirmwareSelectionRequest(FirmwareSelectionMode.LATEST, null),
                 new FirmwareSelectionRequest(FirmwareSelectionMode.SPECIFIED, 3L)));
 
@@ -51,7 +51,7 @@ class ProcessPayloadConverterTest {
 
         ProcessPayload restored = converter.convertToEntityAttribute(json);
         BasicUpdateRequest request = (BasicUpdateRequest) restored.request();
-        assertThat(request.getBoardModel().boardModelId()).isEqualTo(6L);
+        assertThat(request.getBoardModel().boardModelIds()).containsExactly(6L);
         assertThat(request.getBios().isLatest()).isTrue();
         assertThat(request.getBmc().firmwareId()).isEqualTo(3L);
     }

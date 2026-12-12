@@ -27,7 +27,25 @@ public record BiosApprovalTemplateImpactResponse(boolean materialsReadable, List
      * @param copyUrl                     이 템플릿의 복제 화면
      */
     public record Row(Long templateId, String name, BiosApprovalTemplateRelation relation, int mismatchCount,
-                      long definitionCount, List<String> mismatchedCompatibleVersions, String copyUrl) {
+                      long definitionCount, List<String> mismatchedCompatibleVersions, String copyUrl,
+                      long overlapDefinitionCount) {
+
+        public Row(Long templateId, String name, BiosApprovalTemplateRelation relation, int mismatchCount,
+                   long definitionCount, List<String> mismatchedCompatibleVersions, String copyUrl) {
+            this(templateId, name, relation, mismatchCount, definitionCount, mismatchedCompatibleVersions, copyUrl, 0);
+        }
+
+        /**
+         * 창을 열 때 미리 고르는가. 이 템플릿에 펌웨어를 더하면 같은 정의서의 다른 템플릿과 선언이 겹치는 정의서가 있으면
+         * 미리 고르지 않는다(U10 Q7). 고를 수는 있고, 고를지는 운영자가 정한다.
+         */
+        public boolean preselected() {
+            return addable() && overlapDefinitionCount == 0;
+        }
+
+        public Row withOverlap(long count) {
+            return new Row(templateId, name, relation, mismatchCount, definitionCount, mismatchedCompatibleVersions, copyUrl, count);
+        }
 
         public boolean addable() {
             return relation.addable();

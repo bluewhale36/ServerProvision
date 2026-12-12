@@ -11,11 +11,13 @@ import lombok.Getter;
 /**
  * 펌웨어 업데이트 단계 요청 ({@code "type": "BASIC_UPDATE"}).
  *
- * <p>보드는 자동 감지({@code AUTO}) 또는 직접 지정, BIOS/BMC 는 최신 버전({@code LATEST}) 또는
- * 직접 지정을 선택한다. 계약은 의도만 운반하며, 감지·최신 해석은 execution 도메인(Stage 4)이 수행한다.</p>
+ * <p>보드는 하나 이상 지정하고(자동 감지는 U10 전 데이터만), BIOS · BMC 는 최신 버전({@code LATEST}) 또는 직접 지정을
+ * 고른다. 계약은 의도만 운반하며, 최신 해석은 execution 도메인이 수행한다.</p>
  */
 @Getter
 public class BasicUpdateRequest extends AbstractProcessRequest {
+
+    public static final String FIRMWARE_NEEDS_SINGLE_BOARD = "메인보드를 하나만 고르면 버전을 지정할 수 있습니다.";
 
     @NotNull(message = "보드 모델 선택은 필수 값입니다.")
     @Valid
@@ -41,14 +43,13 @@ public class BasicUpdateRequest extends AbstractProcessRequest {
     }
 
     /**
-     * 보드 자동 감지 ⇒ BIOS/BMC 는 최신 버전만 허용 — 감지될 보드를 모르는 채 특정 펌웨어 id 를
-     * 지정하는 모순을 막는다. <b>이 판정이 단일 SSOT</b>: UI 는 같은 규칙으로 펌웨어 select 를
-     * '최신 버전' 고정 + disabled 처리(1차 차단)하고, 본 가드는 direct POST 안전망으로만 발동한다.
+     * 보드가 하나로 정해지지 않으면(둘 이상 또는 옛 자동 감지) BIOS · BMC 는 최신 버전만 허용한다. 펌웨어는 보드별 바이너리라
+     * 버전 하나를 여러 보드에 지정할 수 없다(U10 Q4). UI 는 같은 규칙으로 펌웨어 select 를 잠그고, 여기는 direct POST 안전망이다.
      */
-    @AssertTrue(message = "보드 모델 자동 감지 시 BIOS/BMC 는 최신 버전만 선택할 수 있습니다.")
+    @AssertTrue(message = FIRMWARE_NEEDS_SINGLE_BOARD)
     public boolean isFirmwareSelectionCoherent() {
         if (boardModel == null || bios == null || bmc == null) return true;  // @NotNull 위반이 이미 보고된다.
-        if (!boardModel.isAuto()) return true;
+        if (boardModel.isSingleBoard()) return true;
         return bios.isLatest() && bmc.isLatest();
     }
 

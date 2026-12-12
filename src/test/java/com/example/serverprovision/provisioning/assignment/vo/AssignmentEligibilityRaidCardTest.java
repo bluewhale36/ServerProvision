@@ -8,7 +8,7 @@ import com.example.serverprovision.execution.entity.GuestServerDetail;
 import com.example.serverprovision.management.board.entity.BoardModel;
 import com.example.serverprovision.provisioning.assignment.enums.AssignmentBlockKind;
 import com.example.serverprovision.provisioning.assignment.enums.AssignmentBlockKind.AssignmentBlock;
-import com.example.serverprovision.provisioning.setting.vo.RequiredBoardModel;
+import com.example.serverprovision.provisioning.setting.vo.RequiredBoardModels;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -150,7 +150,7 @@ class AssignmentEligibilityRaidCardTest {
     @DisplayName("판정 순서 — 보드도 카드도 다르면 보드 사유가 먼저(상수 선언 순서)")
     void boardMismatchWinsOverCard() {
         AssignmentEligibility context = new AssignmentEligibility(server(false), detailWithBoard(3L, "MS74-HB0"),
-                new RequiredBoardModel(4L, "MS04-CE0"), null, MEGARAID, SAS3008_SERVER);
+                new RequiredBoardModels(List.of(new RequiredBoardModels.Board(4L, "MS04-CE0"))), null, MEGARAID, SAS3008_SERVER);
 
         assertThat(AssignmentBlockKind.evaluate(context).kind()).isEqualTo(AssignmentBlockKind.BOARD_MISMATCH);
     }
@@ -159,7 +159,7 @@ class AssignmentEligibilityRaidCardTest {
     @DisplayName("대조 전 사유가 둘 — 보드 미수집과 카드 미확인을 잇는다")
     void bothAxesUnverified_joinsReasons() {
         AssignmentEligibility context = new AssignmentEligibility(server(false), null,
-                new RequiredBoardModel(4L, "MS04-CE0"), null, MEGARAID, null);
+                new RequiredBoardModels(List.of(new RequiredBoardModels.Board(4L, "MS04-CE0"))), null, MEGARAID, null);
 
         assertThat(context.unverifiedReason()).isEqualTo(
                 "이 정의서는 특정 메인보드를 요구하는데 이 서버의 하드웨어는 아직 수집 전입니다. "

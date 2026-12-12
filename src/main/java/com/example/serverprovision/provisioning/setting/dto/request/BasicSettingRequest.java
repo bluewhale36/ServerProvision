@@ -15,11 +15,9 @@ import java.util.List;
 /**
  * BIOS 설정 단계 요청 ({@code "type": "BASIC_SETTING"}) — BIOS 세팅 템플릿 참조로 실체화(U2-2-3).
  *
- * <p>자체 보드 selector 를 갖는다(사용자 확정 2026-07-07): BIOS 설정만 있는 정의서도 보드 의도를
- * 명시할 수 있어야 하기 때문. BASIC_UPDATE 와 공존하면 두 selector 는 동일해야 하며
- * ({@link SettingSaveRequest} Layer A + UI 고정 동기화), 템플릿 규칙(SPECIFIED ⇒ 그 보드 1개 /
- * AUTO ⇒ 보드당 1개씩 N개 — 실행 시 감지 보드 일치 1개 적용·나머지 skip)의 판정 기준은 이
- * 자체 selector 다.</p>
+ * <p>자체 보드 selector 를 갖고, 펌웨어 업데이트 단계와 같은 보드 집합이어야 한다({@link SettingSaveRequest}).
+ * 템플릿은 고른 보드마다 1 개 이상이고, 같은 보드의 템플릿끼리는 선언 펌웨어(기준 · 호환)가 겹치지 않는다(U10 Q5).
+ * 판정과 실행은 그 보드의 템플릿 가운데 목표 BIOS 펌웨어를 선언한 하나를 쓴다.</p>
  */
 @Getter
 public class BasicSettingRequest extends AbstractProcessRequest {
