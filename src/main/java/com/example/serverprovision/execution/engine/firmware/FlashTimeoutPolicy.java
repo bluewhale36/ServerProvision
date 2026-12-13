@@ -18,7 +18,7 @@ import java.util.Locale;
  * 덮는다. 설정 키를 축 이름으로 조립하므로 <b>축이 늘어도 이 클래스는 그대로다</b>(D-1).</p>
  *
  * <p>복귀 시한은 축과 무관한 phase 수준 값이다 — 전원을 켠 뒤 게스트가 POST 를 지나 PXE 로 돌아오기를
- * 기다리는 시간이며, 이것을 넘기면 벽돌을 의심한다.</p>
+ * 기다리는 시간이며, 이것을 넘기면 벽돌을 의심한다. 굽기 요청의 확인 창과 착수 전 첫 접촉 한도도 축과 무관하다.</p>
  */
 @Component
 @RequiredArgsConstructor
@@ -29,12 +29,27 @@ public class FlashTimeoutPolicy {
     private static final Duration DEFAULT_RETURN_LIMIT = Duration.ofMinutes(20);
     private static final String CONFIRM_WINDOW_KEY = "provision.execution.flash-request-confirm-window";
     private static final Duration DEFAULT_CONFIRM_WINDOW = Duration.ofMinutes(3);
+    private static final String FIRST_CONTACT_KEY = FLASH_KEY_PREFIX + "first-contact";
+    private static final Duration DEFAULT_FIRST_CONTACT_LIMIT = Duration.ofMinutes(5);
 
     private final Environment environment;
 
     /** 이 축의 굽기 시한 — 설정이 있으면 그 값, 없으면 축 상수의 기본값. */
     public Duration limitFor(FirmwareAxis axis) {
         return durationOf(FLASH_KEY_PREFIX + axis.name().toLowerCase(Locale.ROOT), axis.getDefaultTimeout());
+    }
+
+    /**
+     * 신원 확인이 닿지 못할 때 기다리는 한도. 착수 전에는 첫 접촉 한도이고, 그 뒤로는 그 펌웨어의 굽기 시한이다.
+     * 착수 전에는 장비에 보낸 명령이 없어 BMC 재기동을 기다릴 까닭이 없다. 엔진의 판정과 화면의 남은 시간이 함께 부른다.
+     */
+    public Duration identityLimit(boolean beforeStart, FirmwareAxis axis) {
+        return beforeStart ? firstContactLimit() : limitFor(axis);
+    }
+
+    /** 착수 전 BMC 첫 접촉을 기다리는 한도. */
+    public Duration firstContactLimit() {
+        return durationOf(FIRST_CONTACT_KEY, DEFAULT_FIRST_CONTACT_LIMIT);
     }
 
     /** 전원을 켠 뒤 게스트가 돌아오기를 기다리는 시한. */

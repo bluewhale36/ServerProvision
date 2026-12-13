@@ -29,6 +29,14 @@ public class BmcAddressRediscovery {
     private final DhcpLeaseReader leaseReader;
 
     /**
+     * 이 MAC 의 새 주소를 찾아볼 수단이 있는가. 임대 기록이 한 줄도 없으면 없다.
+     * DHCP 를 우리가 운영하지 않는 환경이 그렇고, 그때는 찾지 못했다고 말할 수 없다.
+     */
+    public boolean canSearch(MacAddressVO bmcMac) {
+        return bmcMac != null && !leaseReader.read().entries().isEmpty();
+    }
+
+    /**
      * 이 MAC 이 지금 배정받은 주소. 같은 MAC 의 lease 가 여러 개면 <b>가장 늦게 끝나는 것</b>을 고른다 —
      * 갱신될 때마다 새 블록이 쌓이므로 그것이 현행이다.
      */

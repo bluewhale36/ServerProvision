@@ -7,7 +7,7 @@
   한쪽만 고치는 드리프트가 생기므로 조각 하나로 둔다.
 
     statusBadge(server)  : 운영 상태 배지 (GuestServerStatus 도출값)
-    contactBadge(server, inHeader) : 접촉 관찰 배지 — 연결 중 / 집행 중 / 끊어짐(inHeader 면 끊어짐 생략, S22-3) (E1-2 DEC-32 · E2-4 Q6)
+    contactBadge(server, inHeader) : 접촉 관찰 배지 — 연결 중 / 집행 중 / 자원 대기 / 끊어짐(inHeader 면 자원 대기와 끊어짐 생략, S22-3) (E1-2 DEC-32 · E2-4 Q6)
                            data-contact-remaining(S7) 은 끊어짐 전이 예정 시각의 재조회 예약 입력
 -->
 <body>
@@ -23,14 +23,17 @@
     <span th:if="${server.contact.active}" class="n-badge n-badge-teal"
           th:data-contact-remaining="${server.contact.remainingSeconds}"
           th:text="'연결 중(' + ${server.contact.secondsSince} + '초 전)'">연결 중</span>
-    <!-- 굽는 창의 침묵(전원 차단)은 고장이 아니라 설계다(E2-4 Q6 · decisions 8). -->
-    <span th:if="${!server.contact.active and server.progress != null and server.progress.disruptionBlocked}"
-          class="n-badge n-badge-blue" th:text="#{provisioning.contact.flashing}">집행 중</span>
+    <!--/* 펌웨어 업데이트 단계의 침묵(워커가 다루는 중, 자원 대기)은 고장이 아니라 설계다. 회수한 서버는 여기 들지 않는다. */-->
+    <!--/* 조용한 까닭마다 표지의 글자와 색을 서버가 준다. 자원 대기는 머리 띠에서 뺀다(맨 위의 대기 띠가 말한다). */-->
+    <span th:if="${!server.contact.active and server.progress != null and server.progress.guestSilence.expected
+                   and (!inHeader or server.progress.guestSilence.shownInHeader)}"
+          class="n-badge" th:classappend="${server.progress.guestSilence.badgeClass}"
+          th:text="#{${server.progress.guestSilence.messageKey}}">집행 중</span>
     <!--/* BIOS 자료 수집이 전원을 끈 동안의 침묵도 고장이 아니다. 수집의 판은 서버 상세에만 실린다. */-->
     <span th:if="${!server.contact.active and biosCollection != null and biosCollection.running}"
           class="n-badge n-badge-blue">BIOS 자료 수집 중</span>
     <!-- Thymeleaf 3.1+ 는 T() 타입 참조를 금지 — 분 하한(최소 1분)은 SpEL 삼항으로 계산 -->
-    <span th:if="${!inHeader and !server.contact.active and !(server.progress != null and server.progress.disruptionBlocked)
+    <span th:if="${!inHeader and !server.contact.active and !(server.progress != null and server.progress.guestSilence.expected)
                    and !(biosCollection != null and biosCollection.running)}"
           class="n-badge n-badge-gray"
           th:text="'연결 단절(' + ${server.contact.secondsSince < 120 ? 1 : server.contact.secondsSince / 60} + '분 전)'">연결 단절</span>

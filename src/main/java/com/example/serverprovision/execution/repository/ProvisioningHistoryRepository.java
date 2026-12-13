@@ -16,9 +16,9 @@ import java.util.UUID;
 public interface ProvisioningHistoryRepository extends JpaRepository<ProvisioningHistory, UUID> {
 
     /**
-     * 상세용 — 단일 서버의 세부 단계 이력. 시작 시각 순(미시작 단계는 뒤로).
+     * 상세용 — 단일 서버의 세부 단계 이력. 시작 시각 순(미시작 단계는 뒤로). 같은 주기에 쓴 줄은 시작 시각이 같아 쓴 순서로 가른다.
      */
-    @Query("select s from ProvisioningHistory s where s.guestServer.id = :serverId order by s.startedAt asc nulls last")
+    @Query("select s from ProvisioningHistory s where s.guestServer.id = :serverId order by s.startedAt asc nulls last, s.createdAt asc")
     List<ProvisioningHistory> findAllByServerIdOrderByStartedAt(@Param("serverId") UUID serverId);
 
     /** E3.5-3 — step 별 최신 행(동결 계획 조회 · 보류 사유 중복 억제의 판정 입력). */

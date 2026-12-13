@@ -71,7 +71,7 @@ public class BeginBmcSettingStep implements SettingStep {
         }
         if (identity == BmcIdentity.UNREACHABLE) {
             if (expired(context)) {
-                failure.fail(context, resumed, SettingLedger.BMC_UNREACHABLE, "BMC 에 닿지 못했고 새 주소도 찾지 못했습니다");
+                failure.fail(context, resumed, SettingLedger.BMC_UNREACHABLE, identityProbe.unreachableDetail(context.detail()));
             }
             return;
         }

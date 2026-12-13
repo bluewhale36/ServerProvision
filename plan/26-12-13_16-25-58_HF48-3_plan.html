@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HF48-3 : 세부 단계 내역의 자원 결손과 재시도 기록</title>
+<style>
+  :root {
+    --bg:#f6f8fa; --card:#fff; --text:#1f2328; --text-muted:#57606a;
+    --border:#d0d7de; --border-soft:#eaecef;
+    --blue:#0075de; --blue-bg:#e6f0ff; --orange:#dd5b00; --orange-bg:rgba(221,91,0,0.10);
+    --yellow:#C29343; --yellow-bg:#FAF3DD; --green:#1aae39; --green-bg:rgba(26,174,57,0.10);
+    --red:#bf2626; --red-bg:rgba(191,38,38,0.10); --purple:#6f4cdd; --purple-bg:rgba(111,76,221,0.10);
+    --code-kw:#cf222e; --code-str:#0a3069; --code-com:#6e7781; --code-ann:#8250df; --code-type:#953800; --code-key:#0550ae;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  }
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif;
+    margin:0; background:var(--bg); color:var(--text); line-height:1.65; font-size:14px; }
+
+  /* 헤더 (top sticky) */
+  header.page-header { background:linear-gradient(180deg,var(--card) 0%,var(--bg) 100%);
+    border-bottom:1px solid var(--border); padding:18px 24px; position:sticky; top:0; z-index:100; }
+  header h1 { margin:0 0 6px; font-size:20px; font-weight:700; letter-spacing:-0.2px; }
+  .meta { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--text-muted); }
+  .meta strong { color:var(--text); font-weight:600; }
+  .v2-badge { background:var(--blue-bg); color:var(--blue); font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; }
+
+  /* 2단 레이아웃 + ToC (sticky) */
+  .layout { display:grid; grid-template-columns:220px 1fr; gap:24px; max-width:1680px; margin:0 auto; padding:24px; }
+  main { min-width:0; }
+  nav.toc { position:sticky; top:108px; align-self:start; background:var(--card); border:1px solid var(--border); border-radius:8px; padding:14px 16px; font-size:12px; max-height:calc(100vh - 130px); overflow-y:auto; }
+  nav.toc strong { display:block; margin-bottom:6px; font-size:11px; text-transform:uppercase; color:var(--text-muted); letter-spacing:0.5px; }
+  nav.toc ol { list-style:none; padding:0; margin:0 0 12px; }
+  nav.toc li { padding:3px 0; }
+  nav.toc a { color:var(--text-muted); text-decoration:none; display:block; padding:3px 6px; border-radius:4px; }
+  nav.toc a:hover { background:var(--bg); color:var(--blue); }
+  nav.toc .toc-actions { display:flex; gap:6px; flex-wrap:wrap; }
+  nav.toc button { border:1px solid var(--border); background:var(--card); padding:4px 8px; font-size:11px; border-radius:4px; cursor:pointer; flex:1; }
+
+  /* 검색 */
+  .filter-box { width:100%; padding:9px 12px; font-size:13px; border:1px solid var(--border); border-radius:6px; margin-bottom:14px; background:var(--card); }
+  .filter-box:focus { outline:2px solid var(--blue); outline-offset:-1px; border-color:var(--blue); }
+
+  /* 접이식 섹션 */
+  details.section { background:var(--card); border:1px solid var(--border); border-radius:8px; margin-bottom:14px; overflow:hidden; }
+  details.section > summary { cursor:pointer; padding:14px 18px; font-size:15px; font-weight:600; list-style:none; user-select:none; display:flex; align-items:center; gap:10px; }
+  details.section > summary::-webkit-details-marker { display:none; }
+  details.section > summary::before { content:'›'; color:var(--text-muted); font-size:18px; transition:transform 0.15s; display:inline-block; width:14px; }
+  details.section[open] > summary::before { transform:rotate(90deg); color:var(--blue); }
+  details.section .body { padding:0 18px 18px; border-top:1px solid var(--border-soft); padding-top:14px; }
+
+  /* 타이포, 표, 코드 */
+  h4 { margin:16px 0 6px; font-size:13.5px; color:var(--blue); }
+  h4:first-child { margin-top:0; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; font-size:13px; }
+  .table-scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  th,td { border-bottom:1px solid var(--border-soft); padding:7px 9px; text-align:left; vertical-align:middle; word-break:keep-all; overflow-wrap:break-word; min-width:10em; }
+  th:first-child, td:first-child { min-width:7em; }
+  th { background:var(--bg); font-weight:600; font-size:12px; color:var(--text-muted); }
+  tr:last-child td { border-bottom:none; }
+  code { background:var(--bg); padding:1px 5px; border-radius:3px; font-size:0.92em; font-family:var(--mono); }
+  pre { background:var(--bg); padding:12px 14px; border-radius:6px; overflow-x:auto; font-size:12px; font-family:var(--mono); line-height:1.5; }
+  pre code { background:none; padding:0; }
+  .tok-kw{color:var(--code-kw);font-weight:600;} .tok-str{color:var(--code-str);} .tok-com{color:var(--code-com);font-style:italic;} .tok-ann{color:var(--code-ann);} .tok-type{color:var(--code-type);} .tok-key{color:var(--code-key);}
+  ul,ol { padding-left:22px; } li { padding:2px 0; }
+
+  /* chip */
+  .chip { display:inline-block; white-space:nowrap; padding:1px 7px; border-radius:9px; font-size:11px; font-weight:600; letter-spacing:0.3px; }
+  .chip.cp1{background:var(--blue-bg);color:var(--blue);}  .chip.cp2{background:var(--green-bg);color:var(--green);}
+  .chip.cp3{background:var(--yellow-bg);color:var(--yellow);} .chip.cp4{background:var(--orange-bg);color:var(--orange);}
+  .chip.cp5{background:var(--red-bg);color:var(--red);} .chip.cp6{background:var(--purple-bg);color:var(--purple);}
+  .chip.cp7{background:var(--bg);color:var(--text-muted);}
+  .chip.new,.chip.add{background:var(--green-bg);color:var(--green);} .chip.mod{background:var(--yellow-bg);color:var(--yellow);} .chip.fact{background:var(--green-bg);color:var(--green);} .chip.guess{background:var(--yellow-bg);color:var(--yellow);}
+  .chip.move{background:var(--blue-bg);color:var(--blue);} .chip.del{background:var(--red-bg);color:var(--red);}
+  .chip.keep{background:var(--bg);color:var(--text-muted);} .chip.force{background:var(--red-bg);color:var(--red);}
+  .chip.opt{background:var(--blue-bg);color:var(--blue);}
+
+  /* callout */
+  .callout { border-left:3px solid var(--blue); background:var(--blue-bg); padding:10px 14px; border-radius:0 6px 6px 0; margin:10px 0; font-size:13px; }
+  .callout.warn { border-color:var(--yellow); background:var(--yellow-bg); }
+  .callout.success { border-color:var(--green); background:var(--green-bg); }
+  .callout.danger { border-color:var(--red); background:var(--red-bg); }
+  .callout ul { margin:4px 0 0; }
+
+  /* check-list, filter 숨김 */
+  ul.check-list { list-style:none; padding:0; }
+  ul.check-list li { padding:4px 0; }
+  ul.check-list label { cursor:pointer; display:inline-flex; align-items:flex-start; gap:8px; }
+  ul.check-list input[type="checkbox"] { margin-top:4px; cursor:pointer; }
+  ul.check-list label.done span { color:var(--text-muted); text-decoration:line-through; }
+  .hidden { display:none !important; }
+
+  /* 반응형 (명세 3장, 데스크톱 무변경) */
+  html { -webkit-text-size-adjust:100%; -moz-text-size-adjust:100%; text-size-adjust:100%; }
+  @media (max-width:1024px){
+    .layout { grid-template-columns:1fr; gap:16px; padding:16px; }
+    header.page-header { position:static; }
+    nav.toc { position:static; max-height:none; top:auto; }
+    code { overflow-wrap:break-word; }
+  }
+  @media (max-width:600px){
+    body { font-size:13.5px; line-height:1.6; }
+    header.page-header { padding:14px 16px; }
+    header h1 { font-size:17px; line-height:1.35; }
+    .meta { gap:6px 12px; font-size:11px; }
+    .layout { padding:12px; gap:12px; }
+    details.section > summary { padding:12px 14px; font-size:14px; }
+    pre { font-size:11.5px; }
+    table { display:block; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    th, td { padding:9px 13px; }
+    th:first-child, td:first-child { white-space:nowrap; }
+    th:not(:first-child), td:not(:first-child) { min-width:15em; }
+    table code { font-size:11px; padding:1px 4px; }
+  }
+</style>
+</head>
+<body>
+
+
+<header class="page-header">
+  <h1>HF48-3 : 세부 단계 내역의 자원 결손과 재시도 기록 <span class="v2-badge">CP1 plan</span></h1>
+  <div class="meta">
+    <span><strong>단계</strong> HF48-3 : 세부 단계 내역의 자원 결손과 재시도 기록</span>
+    <span><strong>상위 단계</strong> HF48 : 굽기 구간의 대기 판정과 기록</span>
+    <span><strong>브랜치</strong> <code>fix/HF48_flash-wait-judgment</code></span>
+    <span><strong>작성</strong> 2026-12-13 16:25 (KST)</span>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc">
+    <strong>목차</strong>
+    <ol id="toc-list">
+      <li><a href="#s1">§1 문제</a></li>
+      <li><a href="#s2">§2 결정 D1 ~ D8</a></li>
+      <li><a href="#s3">§3 설계 검토에서 받아들인 것</a></li>
+      <li><a href="#s4">§4 새 줄이 닿는 판정 자리</a></li>
+      <li><a href="#s5">§5 Critical Files</a></li>
+      <li><a href="#s6">§6 CP5 항목</a></li>
+      <li><a href="#s7">§7 남는 것</a></li>
+    </ol>
+    <div class="toc-actions">
+      <button id="btn-expand">전부 펴기</button>
+      <button id="btn-collapse">전부 접기</button>
+    </div>
+  </nav>
+
+  <main>
+    <input type="text" class="filter-box" placeholder="섹션 / 단어 검색 …" id="filter">
+
+    <!-- §1 문제 -->
+    <details class="section" id="s1" open>
+      <summary>§1. 문제</summary>
+      <div class="body">
+        <div class="callout">
+          <ul>
+            <li><b>단계</b> : HF48-3 : 세부 단계 내역의 자원 결손과 재시도 기록</li>
+            <li><b>상위 단계</b> : HF48 : 굽기 구간의 대기 판정과 기록</li>
+            <li><b>브랜치</b> : <code>fix/HF48_flash-wait-judgment</code></li>
+            <li>버그 수정 plan 이다. 데모를 두지 않는다.</li>
+            <li>사용자에게 묻는 질문은 없다. D8 은 디자인 세션이 확정했다.</li>
+          </ul>
+        </div>
+
+        <p>사용자 원문(12-12): "지금 프로비저닝 탭 펌웨어 업데이트의 세부 단계 내역에서 자원이 결손되었다는 내용이 안들어간다. BIOS 자원 결손이면 그 위치에 로그로 남아야 한다."</p>
+
+        <h4>확인한 사실</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>무엇</th><th>지금</th></tr></thead>
+          <tbody>
+            <tr><td>자원 대기 진입과 해제</td><td>원장에 줄이 없다. 앱 로그에만 남는다(<code>PhaseEntryGate</code>).<br>원장에 쓰는 것은 대기 시한이 지나 실패로 바뀔 때뿐이다</td></tr>
+            <tr><td>[재시도]</td><td>원장에 줄이 없다(<code>GuestServerCommandService.retry</code>).<br>시각은 <code>lastTransitionAt</code> 에만 남고 다음 전이가 덮는다</td></tr>
+            <tr><td>반영 확인</td><td>원장에 줄이 없다(<code>VerifyFlashStep</code>). 로그 한 줄 뒤 다음 단계로 넘어간다.<br>그래서 단계 머리의 끝 시각이 마지막 전원 투입의 시각이다</td></tr>
+            <tr><td>BMC 에 닿지 못한 일</td><td>메모리의 기록판(<code>BmcContactBoard</code>)에만 있다.<br>시한을 넘겨 실패로 닫힐 때만 원장에 남는다</td></tr>
+            <tr><td>전원 차단, 전원 투입,<br>신원 확인 실패,<br>수동 실패 전환</td><td>원장에 있다. 그런데 세부 단계 표의 첫 칸이 커서의 단계 이름이라 'BIOS 굽기' 나 'BMC 굽기' 줄로 보이고, 전원 투입이 '작업 완료' 배지로 보인다</td></tr>
+            <tr><td>건너뛴 축의 사유(D-82)</td><td>집행 줄이 'BIOS  생략' 다음에 'BIOS: … 건너뜁니다' 로 축 이름과 결과를 되풀이하고 마침표가 없다</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- §2 결정 -->
+    <details class="section" id="s2" open>
+      <summary>§2. 결정 D1 ~ D8</summary>
+      <div class="body">
+
+        <h4>한눈에</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>#</th><th>결정</th><th>채택안</th><th>비채택 대안</th></tr></thead>
+          <tbody>
+            <tr><td>D1</td><td>적는 사건과 줄의 꼴</td><td>사건 여섯을 그 자리에서 닫히는 한 줄로 적는다</td><td>-</td></tr>
+            <tr><td>D2</td><td>누가 적는가</td><td>단계 실행기의 훅 셋.<br>구현은 <code>FirmwareUpdatingExecutor</code> 뿐</td><td>모든 단계의 커서 자리에 직접 쓴다.<br>훅 하나에 사건 종류 enum 을 넘긴다</td></tr>
+            <tr><td>D3</td><td>화면의 첫 칸과 상태 칸</td><td>원장은 그대로, 변환에서 이름을 붙인다(<code>FlashEvent</code>)</td><td>세부 단계 상수 추가.<br>상태 값 추가.<br>신원 확인 실패의 origin 을 둘로.<br>화면에서 앞 줄로 미룬다</td></tr>
+            <tr><td>D4</td><td>BMC 접촉 사건</td><td>원장의 마지막 접촉 사건으로 가른다(<code>BmcContactJournal</code>)</td><td>기록판(메모리)의 횟수 변화로 가른다</td></tr>
+            <tr><td>D5</td><td>원장 정렬</td><td>생성 시각을 둘째 기준으로 더한다</td><td>-</td></tr>
+            <tr><td>D6</td><td>D-82</td><td>굽지 않는 축의 문장을 줄의 종류에 따라 달리 쓴다</td><td>-</td></tr>
+            <tr><td>D7</td><td>단계 머리의 시각</td><td>끝 시각을 줄들의 끝 시각 가운데 가장 늦은 것으로</td><td>-</td></tr>
+            <tr><td>D8</td><td>실패 지점의 이름을 보이는 세 자리</td><td>표의 첫 칸과 같은 이름을 쓴다(<code>Progress.failurePointName</code>, 디자인 확정)</td><td>-</td></tr>
+          </tbody>
+        </table></div>
+        <p>비채택 대안이 있는 결정(D2, D3, D4)은 아래 각 결정에 탈락 사유를 표로 둔다.</p>
+
+        <h4>D1. 적는 사건과 줄의 꼴</h4>
+        <p>새로 적는 사건 여섯. 모두 그 자리에서 닫히는 한 줄이다(시작 시각 = 종료 시각, <code>RUNNING</code> 이 아니다). 단계 값은 커서의 세부 단계, 상태 값은 <code>SUCCEEDED</code>(전원 사건의 기존 꼴과 같다), <code>status_meta</code> 에 <code>origin</code> 과 <code>detail</code> 을 싣는다.</p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>사건</th><th>origin</th><th>적는 때</th><th>문장(<code>detail</code>)</th></tr></thead>
+          <tbody>
+            <tr><td>자원 대기 진입</td><td><code>hold-enter</code></td><td>게이트가 서버를 대기로 들일 때(대기 아님 → 대기)</td><td>막힌 축마다 <code>{축}: {원인 문장}</code> 을 공백으로 잇는다. 원인 문장은 판정이 지어 넘긴 문장이 있으면 그것, 없으면 <code>FirmwareAxisReason.cause</code> 다(<code>AxisResolution.cause()</code> 를 새로 둔다).<br>예: <code>BMC: 펌웨어 파일의 무결성 표식이 없습니다.</code><br>훅이 다시 본 판정에 막힌 축이 없으면 <code>자원이 갖춰지지 않아 기다립니다.</code></td></tr>
+            <tr><td>자원 대기 해제</td><td><code>hold-release</code></td><td>게이트가 대기를 풀 때</td><td><code>자원이 갖춰져 다시 진행합니다.</code></td></tr>
+            <tr><td>재시도</td><td><code>retry</code></td><td>운영자의 [재시도] 가 받아들여졌을 때</td><td><code>운영자가 재시도했습니다.</code></td></tr>
+            <tr><td>반영 확인</td><td><code>verify-completed</code></td><td>구운 버전을 다시 읽어 목표와 같음을 확인하고 다음 단계로 넘기기 직전</td><td><code>읽은 버전이 목표 버전과 같습니다(BMC 13.06.27).</code><br>두 축이면 <code>(BIOS F29, BMC 13.06.27)</code>.<br>구운 것이 없으면 <code>구운 펌웨어가 없어 확인할 것이 없습니다.</code></td></tr>
+            <tr><td>BMC 연결 단절</td><td><code>bmc-lost</code></td><td>BMC 를 불렀는데 닿지 못했고, 이번 시도의 마지막 접촉 사건이 단절이 아닐 때</td><td><code>BMC 에 닿지 못해 다시 시도합니다.</code><br>BMC 를 구운 뒤의 재기동이 예정된 때면 <code>BMC 를 구운 뒤 재기동하는 중이라 닿지 않습니다. 다시 시도합니다.</code></td></tr>
+            <tr><td>BMC 연결 복구</td><td><code>bmc-recovered</code></td><td>BMC 에 닿았고, 이번 시도의 마지막 접촉 사건이 단절일 때</td><td><code>BMC 에 다시 닿았습니다.</code></td></tr>
+          </tbody>
+        </table></div>
+        <ul>
+          <li>여섯 origin 은 '단계 전체의 사건' 목록에 든다. 들지 않으면 그 축이 처리된 것으로 읽혀 재시도 뒤 굽지 않는다(<code>FlashContext.closedRowOf</code>).</li>
+          <li>자원 대기 중에 막힌 까닭이 바뀌어도 줄을 더 적지 않는다(진입 한 줄, 해제 한 줄).</li>
+          <li>경고 문턱을 넘겨도 줄을 더 적지 않는다(단절 한 줄, 복구 한 줄). 경고는 화면의 띠가 맡는다.</li>
+        </ul>
+
+        <h4>D2. 누가 적는가: 단계 실행기의 훅</h4>
+        <p><code>ProvisioningPhaseExecutor</code> 에 기본 동작이 없는 훅 셋을 둔다(이미 있는 <code>onHalted</code> 와 같은 꼴).</p>
+<pre data-lang="java"><span class="tok-kw">default</span> <span class="tok-kw">void</span> onHoldEntered(<span class="tok-type">GuestServer</span> server, <span class="tok-type">ProvisioningProgress</span> progress, <span class="tok-type">LocalDateTime</span> now) { }
+<span class="tok-kw">default</span> <span class="tok-kw">void</span> onHoldReleased(<span class="tok-type">GuestServer</span> server, <span class="tok-type">ProvisioningProgress</span> progress, <span class="tok-type">LocalDateTime</span> now) { }
+<span class="tok-kw">default</span> <span class="tok-kw">void</span> onRetried(<span class="tok-type">GuestServer</span> server, <span class="tok-type">ProvisioningProgress</span> progress, <span class="tok-type">LocalDateTime</span> now) { }</pre>
+        <ul>
+          <li><code>PhaseEntryGate.evaluate</code> 는 이미 커서 단계의 실행기를 찾는다. 대기로 들이는 자리와 푸는 자리에서 그 실행기의 훅을 부른다. <code>GuestServerCommandService.retry</code> 도 이미 실행기를 찾으므로 <code>clearFailed</code> 뒤에 <code>onRetried</code> 를 부른다.</li>
+          <li>구현하는 것은 <code>FirmwareUpdatingExecutor</code> 뿐이다. <code>FlashLedger.event(...)</code> 로 한 줄을 쓴다. 대기 진입의 문장은 실행기가 자기 판정(<code>FirmwareResolution</code>)에서 막힌 축을 골라 만든다.</li>
+          <li>반영 확인은 <code>VerifyFlashStep</code> 이, 접촉 사건은 굽기 단계의 접촉 기록 자리가 직접 쓴다(D4).</li>
+          <li>같은 트랜잭션에서 쓴다. 부팅 요청과 워커가 같은 순간에 같은 전이를 쓰면 늦은 쪽이 낙관 잠금으로 지고 그쪽이 쓴 줄도 함께 되돌려진다. 줄이 두 번 남지 않는다.</li>
+        </ul>
+        <div class="table-scroll"><table>
+          <thead><tr><th>대안</th><th>탈락 사유</th></tr></thead>
+          <tbody>
+            <tr><td>게이트와 재시도가<br>모든 단계의 커서 자리에<br>직접 쓴다</td><td>RAID, OS 설치, OS 설정의 원장은 '그 세부 단계의 최신 줄' 로 판정한다(<code>RaidLedger</code>, <code>OsInstallLedger</code>, <code>OsSettingLedger</code>, <code>OsInstallOpenRows</code> 의 <code>findFirstBy…OrderByCreatedAtDesc</code>).<br>사건 줄이 최신 줄이 되면 그 판정이 사건 줄을 읽는다.<br>사용자 요청의 범위도 펌웨어 업데이트 단계다</td></tr>
+            <tr><td>훅 하나에<br>사건 종류 enum 을 넘긴다</td><td>구현 쪽에 사건 종류로 가르는 분기가 생긴다.<br>사건마다 문장의 재료가 다르다</td></tr>
+          </tbody>
+        </table></div>
+
+        <h4>D3. 화면의 첫 칸과 상태 칸: 원장은 그대로, 변환에서 이름을 붙인다</h4>
+        <p>디자인 세션의 정의(2026-12-13)를 그대로 따른다.</p>
+        <ul>
+          <li>사건 줄의 첫 칸은 사건 이름이다. 굽기 기록 줄은 종전대로 단계 이름이다.</li>
+          <li>실패가 아닌 사건 줄의 상태 칸은 <code>-</code> 다(배지 없음). 실패로 닫힌 사건은 실패 배지 그대로다.</li>
+          <li>실패로 닫힌 사건의 첫 칸은 그 실패가 닫은 대기의 이름이다.</li>
+        </ul>
+        <div class="table-scroll"><table>
+          <thead><tr><th>줄</th><th>첫 칸</th><th>상태 칸</th></tr></thead>
+          <tbody>
+            <tr><td>전원 차단, 전원 투입(옛 <code>pxe-rearm</code> 포함)</td><td>전원 차단, 전원 투입</td><td>-</td></tr>
+            <tr><td>자원 대기 진입, 자원 대기 해제, 재시도, 반영 확인</td><td>같은 이름</td><td>-</td></tr>
+            <tr><td>BMC 연결 단절, BMC 연결 복구</td><td>같은 이름</td><td>-</td></tr>
+            <tr><td>첫 접촉에서 BMC 에 닿지 못함, 다른 장비가 답함</td><td>BMC 신원 확인</td><td>실패</td></tr>
+            <tr><td>착수 뒤 재확인에서 같은 일</td><td>BMC 신원 재확인</td><td>실패</td></tr>
+            <tr><td>복귀 시한</td><td>서버 복귀</td><td>실패</td></tr>
+            <tr><td>자원 대기 시한</td><td>자원 대기</td><td>실패</td></tr>
+            <tr><td>운영자의 수동 실패 전환</td><td>수동 실패 전환</td><td>실패</td></tr>
+            <tr><td>굽기 기록(굽는 중에 닿지 못해 닫힌 실패 포함)</td><td>BIOS 굽기, BMC 굽기</td><td>종전대로</td></tr>
+          </tbody>
+        </table></div>
+
+        <p><b>고친 뒤의 세부 단계 표(예시)</b>. 자원 대기를 거쳐 BMC 를 끝까지 구운 서버 한 대다. 시각은 예시 값이다. 사건 줄은 시작과 종료에 같은 시각을 둘 다 적는다. 문장이 정해지지 않은 줄(전원 차단, 전원 투입, BMC 굽기)은 문장 칸을 비워 <code>-</code> 로 둔다.</p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>세부 단계</th><th>상태</th><th>시작</th><th>종료</th><th>문장</th></tr></thead>
+          <tbody>
+            <tr><td>자원 대기 진입</td><td>-</td><td>09:12:05</td><td>09:12:05</td><td>BMC: 펌웨어 파일의 무결성 표식이 없습니다.</td></tr>
+            <tr><td>자원 대기 해제</td><td>-</td><td>09:40:15</td><td>09:40:15</td><td>자원이 갖춰져 다시 진행합니다.</td></tr>
+            <tr><td>전원 차단</td><td>-</td><td>09:40:25</td><td>09:40:25</td><td>-</td></tr>
+            <tr><td>BMC 굽기</td><td><span class="chip add">작업 완료</span></td><td>09:40:35</td><td>09:52:10</td><td>-</td></tr>
+            <tr><td>BMC 연결 단절</td><td>-</td><td>09:52:20</td><td>09:52:20</td><td>BMC 를 구운 뒤 재기동하는 중이라 닿지 않습니다. 다시 시도합니다.</td></tr>
+            <tr><td>BMC 연결 복구</td><td>-</td><td>09:55:40</td><td>09:55:40</td><td>BMC 에 다시 닿았습니다.</td></tr>
+            <tr><td>전원 투입</td><td>-</td><td>09:55:50</td><td>09:55:50</td><td>-</td></tr>
+            <tr><td>반영 확인</td><td>-</td><td>10:03:30</td><td>10:03:30</td><td>읽은 버전이 목표 버전과 같습니다(BMC 13.06.27).</td></tr>
+          </tbody>
+        </table></div>
+        <p>이 서버의 단계 머리는 시작이 자원 대기 진입의 시각(09:12:05), 끝이 반영 확인의 시각(10:03:30)이 된다(D7).</p>
+
+        <p><b>구현</b></p>
+        <ul>
+          <li><code>FlashEvent</code>(enum, <code>execution.engine.firmware</code>): 사건마다 origin 과 이름을 든다. <code>FlashLedger</code> 의 '단계 전체의 사건' 목록(<code>PHASE_LEVEL_REASONS</code>)은 이 enum 의 값에서 만든다. 목록과 이름표가 한 곳에서 나오므로 새 origin 을 한쪽에만 더하는 실수가 생기지 않는다.</li>
+          <li>이름을 내는 방식은 상수마다 다르다(상수별 메서드). 고정 이름, 고정 대기 종류의 이름(<code>return-timeout</code> → <code>SERVER_RETURN</code>, <code>hold-ttl</code> → <code>RESOURCE_SHORTAGE</code>), 줄에 적힌 대기 종류의 이름(<code>bmc-unreachable</code>, <code>bmc-identity-mismatch</code>).</li>
+          <li><code>FlashWaitKind</code> 에 화면 이름을 다시 둔다: <code>BMC 신원 확인</code>, <code>펌웨어 굽기</code>, <code>BMC 신원 재확인</code>, <code>서버 복귀</code>, <code>자원 대기</code>(디자인 확정).</li>
+          <li>신원 확인 실패 줄은 지금 어느 대기에서 닫혔는지 적지 않는다. 새로 쓰는 줄의 <code>status_meta</code> 에 <code>wait</code> 키로 대기 종류를 싣는다(<code>BmcIdentityGuard</code> 가 착수 전인지 안다). 키가 없는 지난 줄은 <code>BMC 신원 확인</code> 으로 보인다.</li>
+          <li><code>GuestServerDetailResponse.Step</code> 에 <code>eventName</code>(사건 줄이 아니면 null)을 더하고 접근자 둘을 둔다. <code>displayName()</code> 은 사건 이름이 있으면 그것, 없으면 단계 이름이다. <code>shownStatus()</code> 는 실패가 아닌 사건 줄이면 null, 그 밖에는 상태 그대로다. 세부 단계 표와 전체 이력 표가 둘 다 이 접근자를 쓴다. 상태 배지 조각은 이미 null 을 <code>-</code> 로 그린다.</li>
+          <li>사건 이름을 붙이는 조건은 '펌웨어 축의 세부 단계 자리에 적혔고, 굽기 기록이 아니며, 단계 전체의 사건인 줄' 이다(<code>FirmwareAxis.of(stepCode) != null</code>, <code>!row.isFlashRecord()</code>, <code>FlashEvent.of(origin)</code> 이 있다).
+            <ul>
+              <li>굽기 기록인지를 먼저 보는 까닭: 굽는 중에 BMC 에 닿지 못해 시한으로 닫힌 굽기 기록도 origin 이 <code>bmc-unreachable</code> 이다(<code>FlashLedger.failureKindOf</code> 와 같은 순서).</li>
+              <li>판정은 <code>FlashEvent.of(ProvisioningHistory)</code> 한 곳에 둔다.</li>
+              <li>다른 단계의 수동 실패 전환과 자원 대기 시한 줄은 종전대로 그 세부 단계 이름으로 보인다. 그 단계들은 커서가 실제로 멈춘 자리를 말하기 때문이다.</li>
+            </ul>
+          </li>
+        </ul>
+        <div class="table-scroll"><table>
+          <thead><tr><th>대안</th><th>탈락 사유</th></tr></thead>
+          <tbody>
+            <tr><td>전원용, 사건용 세부 단계 상수를<br><code>ProvisioningPhaseStep</code> 에 더한다</td><td><code>step_code</code> 가 DB enum 이라 DDL 이 따른다.<br>커서를 그 상수에 둘 수 없어 <code>positionAt</code> 과 어긋난다.<br>이미 쌓인 줄은 고쳐지지 않는다</td></tr>
+            <tr><td>사건 줄 전용 상태 값을<br><code>ProvisioningStatus</code> 에 더한다</td><td>같은 까닭의 DDL.<br>상태로 가르는 자리 전부를 다시 봐야 한다</td></tr>
+            <tr><td>신원 확인 실패의<br>origin 을 둘로 나눈다</td><td>origin 은 재시도 가능 판정, 실패 사유 판독 등 여러 자리가 읽는다.<br>표시 이름 하나 때문에 어휘를 늘린다</td></tr>
+            <tr><td>화면에서 앞 줄(전원 차단이 있었는가)로<br>재확인인지 미룬다</td><td>재시도가 섞이면 틀린다.<br>적을 때 아는 사실을 읽을 때 짐작하게 된다</td></tr>
+          </tbody>
+        </table></div>
+
+        <h4>D4. BMC 접촉 사건은 원장의 마지막 접촉 사건으로 가른다</h4>
+        <p>접촉을 기록하는 자리 셋(<code>BmcIdentityGuard.confirm</code>, <code>PollFlashTaskStep</code> 의 두 자리)이 지금 <code>context.recordContact(contactBoard, effect)</code> 를 부른다. 이 셋을 협력 객체 하나(<code>BmcContactJournal</code>)로 모은다. 기록판에 적는 일은 그대로 하고, 원장에 줄을 쓸지는 이번 주기에 읽은 원장으로 정한다. 보는 범위는 이번 시도다(마지막 재시도 줄 뒤. 재시도 줄이 없으면 전부).</p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>이번 결과</th><th>이번 시도의 마지막 접촉 사건</th><th>하는 일</th></tr></thead>
+          <tbody>
+            <tr><td>닿지 못함</td><td>없음 또는 복구</td><td>단절 한 줄</td></tr>
+            <tr><td>닿지 못함</td><td>단절</td><td>없음</td></tr>
+            <tr><td>닿음</td><td>단절</td><td>복구 한 줄</td></tr>
+            <tr><td>닿음</td><td>없음 또는 복구</td><td>없음</td></tr>
+            <tr><td>부르지 않음(<code>NONE</code>)</td><td>무엇이든</td><td>없음</td></tr>
+          </tbody>
+        </table></div>
+        <ul>
+          <li>재기동이 예정된 때의 문장은 화면이 여유를 재는 것과 같은 판정을 쓴다. 새 판정을 짓지 않고 화면(<code>bmcContactOf</code>)이 부르는 <code>FlashContext</code> 의 메서드를 그대로 부른다.</li>
+          <li>재시도한 뒤에도 닿지 않으면 단절 한 줄이 새로 남는다. 재시도한 뒤 닿으면 줄이 없다(다음 줄인 전원 차단이 닿았음을 말한다).</li>
+          <li>닿지 못한 그 주기에 시한이 지나 실패로 닫는 경우에는 단절 줄을 쓰지 않는다. '다시 시도합니다' 뒤에 실패가 붙지 않게 한다.</li>
+        </ul>
+        <div class="table-scroll"><table>
+          <thead><tr><th>대안</th><th>탈락 사유</th></tr></thead>
+          <tbody>
+            <tr><td>기록판(메모리)의<br>횟수 변화로 가른다</td><td>앱을 재기동하면 기록판이 비어 단절이 한 번 더 적힌다.<br>트랜잭션이 되돌려져도 기록판은 남아 줄이 빠진다</td></tr>
+          </tbody>
+        </table></div>
+
+        <h4>D5. 원장 정렬</h4>
+        <p>세부 단계의 정렬이 시작 시각 하나라 같은 주기에 쓴 두 줄(복구와 반영 확인, 복구와 전원 차단)의 순서가 정해지지 않는다. 조회의 정렬에 생성 시각을 둘째 기준으로 더한다(<code>order by s.startedAt asc nulls last, s.createdAt asc</code>).</p>
+
+        <h4>D6. D-82</h4>
+        <p>굽지 않고 지나가는 축의 줄을 쓰는 자리(<code>FlashAxisStep.leaveUnflashed</code>)의 문장을 줄의 종류에 따라 달리 쓴다.</p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>줄</th><th>문장</th><th>까닭</th></tr></thead>
+          <tbody>
+            <tr><td>건너뛴 줄</td><td>축 이름 없는 원인 문장(<code>AxisResolution.cause()</code>).<br>예: <code>정의서가 지정한 펌웨어가 승인되지 않았습니다.</code></td><td>표와 집행 줄에만 보인다.<br>축과 결과는 같은 줄의 앞 칸이 말한다</td></tr>
+            <tr><td>구울 수 없어 실패로 닫는 줄<br>(<code>resolve-blocked</code>)</td><td>축 이름을 남기고 마침표만 붙인다.<br>예: <code>BIOS: 펌웨어 파일의 무결성 표식이 없어 쓸 수 없습니다.</code></td><td>이 사유는 표 밖의 실패 띠에도 그대로 나간다.<br>띠에는 축 이름이 없다</td></tr>
+            <tr><td>판정이 없을 때</td><td>건너뛴 줄이면 <code>구울 펌웨어가 정해지지 않았습니다.</code>, 실패로 닫는 줄이면 앞에 <code>{축}: </code></td><td>같은 까닭</td></tr>
+          </tbody>
+        </table></div>
+        <p>지난 줄은 그대로 둔다. 계획 줄은 건드리지 않는다.</p>
+
+        <h4>D7. 단계 머리의 시각</h4>
+        <ul>
+          <li>머리의 끝 시각을 '마지막 줄의 끝' 에서 '그 단계 줄들의 끝 시각 가운데 가장 늦은 것' 으로 바꾼다(<code>PlannedPhaseRailResponse.build</code>).</li>
+          <li>까닭: 정렬이 시작 시각이라, 굽기 기록이 열려 있는 동안 적힌 단절 줄이 마지막 줄이 된다. 그 굽기가 뒤에 실패로 닫히면 종전 식은 머리의 끝을 단절의 시각으로 보인다.</li>
+          <li>시작 시각의 식은 그대로다. 새 줄들이 생기면 끝이 반영 확인의 시각, 시작이 첫 사건의 시각이 된다.</li>
+        </ul>
+
+        <h4>D8. 실패 지점의 이름을 보이는 세 자리도 같은 이름을 쓴다 (디자인 확정)</h4>
+        <p>서버가 실패 지점 이름 하나를 낸다(<code>Progress.failurePointName</code>). 세부 단계 표의 첫 칸과 같은 출처다(실패한 줄의 <code>displayName</code>).</p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>자리</th><th>지금</th><th>바꾼 뒤</th></tr></thead>
+          <tbody>
+            <tr><td>개요의 실패 행</td><td>실패한 세부 단계의 이름, 없으면 <code>운영자가 실패 처리</code></td><td>실패 지점 이름, 없으면 <code>운영자가 실패 처리</code>(그대로)</td></tr>
+            <tr><td>진행 경로의 실패 칸</td><td><code>{세부 단계} 실패</code>, 없으면 <code>실패</code></td><td><code>{실패 지점 이름} 실패</code>, 없으면 <code>실패</code>(그대로)</td></tr>
+            <tr><td>단계 패널의 실패 띠 제목</td><td><code>{세부 단계} 실패</code></td><td><code>{실패 지점 이름} 실패</code>, 없을 때는 지금 갈래 그대로</td></tr>
+          </tbody>
+        </table></div>
+        <ul>
+          <li>결과: <code>서버 복귀 실패</code>, <code>BMC 신원 확인 실패</code>, <code>BMC 신원 재확인 실패</code>, <code>자원 대기 실패</code>, <code>BIOS 굽기 실패</code>(굽기 기록이 실패한 경우는 지금과 같다).</li>
+          <li>수동 실패 전환은 이 값이 없다. 세 자리는 지금도 수동 전환을 따로 그린다. 표의 그 사건 줄만 <code>수동 실패 전환 / 실패</code> 다.</li>
+          <li>개요 행의 '세부 단계 이름이 단계 이름과 같으면 되풀이하지 않는다' 비교도 이 값으로 한다.</li>
+          <li>맨 위 띠의 제목(<code>{단계} 실패</code>)은 그대로 둔다.</li>
+          <li>펌웨어 업데이트가 아닌 단계는 이 값이 세부 단계 이름 그대로라 화면이 바뀌지 않는다.</li>
+        </ul>
+      </div>
+    </details>
+
+    <!-- §3 설계 검토에서 받아들인 것 -->
+    <details class="section" id="s3" open>
+      <summary>§3. 설계 검토에서 받아들인 것</summary>
+      <div class="body">
+        <p>2026-12-13 설계 검토. 원문은 <code>sbx-s23-2-1/hf48/hf48-3/critique.md</code> 다.</p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>지적</th><th>반영</th></tr></thead>
+          <tbody>
+            <tr><td>사건 이름 조건이 굽기 기록(굽는 중 닿지 못해 닫힌 실패)까지 잡는다</td><td>D3 조건에 굽기 기록 제외. A8</td></tr>
+            <tr><td>열린 굽기 사이의 단절 줄 때문에 실패한 단계의 머리 끝 시각이 틀린다</td><td>D7 을 가장 늦은 끝 시각으로</td></tr>
+            <tr><td>대기 진입 문장이 판정의 구체 사유를 잃는다</td><td><code>AxisResolution.cause()</code>. D1, D6, A9</td></tr>
+            <tr><td>닿지 못한 주기에 바로 실패하면 '다시 시도합니다' 뒤에 실패가 붙는다</td><td>D4 에서 그 경우 단절 줄 생략</td></tr>
+            <tr><td>재시도 뒤에도 닿지 않으면 단절 줄이 다시 적히지 않는다</td><td>D4 의 범위를 이번 시도로. B6</td></tr>
+            <tr><td>훅이 다시 본 판정에 막힌 축이 없으면 문장이 빈다</td><td>D1 의 대체 문장</td></tr>
+            <tr><td>D-82 가 같은 자리의 실패 줄과 판정 없음 문장을 빠뜨렸다</td><td>D6(실패 줄은 축 이름을 남긴다. 디자인 확정)</td></tr>
+            <tr><td>실패 지점의 이름을 보이는 다른 자리 셋</td><td>D8(이 단계에서 맞춘다. 디자인 확정)</td></tr>
+            <tr><td>CP5 로 확인되지 않는 결정(정렬, 굽기 기록의 이름, BIOS 결손)</td><td>A8, A9, B5</td></tr>
+          </tbody>
+        </table></div>
+        <div class="callout warn"><b>받아들이지 않은 것</b> : <code>FlashWaitKind.FLASHING</code> 의 화면 이름을 읽는 자리가 없다는 지적. 디자인 세션이 그 이름(<code>펌웨어 굽기</code>)을 정했고 다음에 내역 필터와 알림이 쓸 자리로 봤다.</div>
+      </div>
+    </details>
+
+    <!-- §4 새 줄이 닿는 판정 자리 -->
+    <details class="section" id="s4" open>
+      <summary>§4. 새 줄이 닿는 판정 자리</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>자리</th><th>읽는 것</th><th>영향</th></tr></thead>
+          <tbody>
+            <tr><td>열린 줄(<code>FlashContext.openRowOf</code>, 화면의 <code>flashStageOf</code>, 진행 경로의 <code>openStep</code>)</td><td>끝 시각이 없는 줄</td><td>없음. 새 줄은 그 자리에서 닫힌다</td></tr>
+            <tr><td>축 처리 판정(<code>closedRowOf</code>, <code>nextUntouchedAxis</code>, <code>axisFlashOf</code>)</td><td>단계 전체의 사건이 아닌 줄</td><td>없음. 새 origin 이 목록에 든다(D3 의 enum 이 보장)</td></tr>
+            <tr><td>복귀 시한의 기점(<code>returnWaitSince</code>, <code>returnBase</code>)</td><td>전원 투입 줄, 굽기 결과 줄</td><td>없음. 새 줄은 둘 다 아니다</td></tr>
+            <tr><td>재시도 가능 판정(<code>RetryPolicy</code>, <code>FlashLedger.failureKindOf</code>)</td><td>실패 시각에 닫힌 <code>FAILED</code> 줄</td><td>없음. 새 줄은 <code>FAILED</code> 가 아니다</td></tr>
+            <tr><td>실패 사유와 지점(<code>failedStepNote</code>, <code>deriveFailedStep</code>, <code>failedBy</code>)</td><td><code>FAILED</code> 줄</td><td>없음</td></tr>
+            <tr><td>전원 상태(<code>lastPowerRecord</code>, <code>powerLeftOff</code>)</td><td>origin 이 전원인 줄</td><td>없음</td></tr>
+            <tr><td>굽기 판의 '기록 없음' 갈래(<code>flashRows.isEmpty()</code>)</td><td>펌웨어 축 자리의 줄이 하나라도 있는가</td><td><b>달라진다.</b> 착수 전 대기 서버에 대기 진입 줄이나 단절 줄이 생기면 '기록 없음' 갈래가 아니라 일반 갈래로 간다.<br>실패 뒤 재시도한 서버가 이미 그 갈래로 가고 있다.<br>두 갈래가 같은 화면을 내는지 테스트로 고정한다</td></tr>
+            <tr><td>단계 머리의 시각</td><td>첫 줄의 시작, 마지막 줄의 끝</td><td>달라진다(D7). 끝 시각의 식을 가장 늦은 끝 시각으로 바꾼다</td></tr>
+            <tr><td>실패 지점을 이름으로 보이는 자리(개요의 실패 행, 진행 경로의 실패 칸, 단계 패널의 실패 띠)</td><td>커서의 세부 단계 이름</td><td><b>달라진다(D8).</b> 표의 첫 칸과 같은 이름을 쓴다</td></tr>
+            <tr><td>다른 단계의 '최신 줄' 조회</td><td>그 세부 단계의 최신 줄</td><td>없음. 펌웨어 단계만 쓴다(D2)</td></tr>
+            <tr><td><code>isHoldTtlOrigin</code></td><td>문자열 <code>"origin":"hold-ttl"</code></td><td>없음. <code>hold-enter</code>, <code>hold-release</code> 는 겹치지 않는다</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- §5 Critical Files -->
+    <details class="section" id="s5" open>
+      <summary>§5. Critical Files</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>묶음</th><th>파일</th></tr></thead>
+          <tbody>
+            <tr><td>판정 문장</td><td><code>AxisResolution</code>(<code>cause()</code>)</td></tr>
+            <tr><td>훅</td><td><code>ProvisioningPhaseExecutor</code>, <code>PhaseEntryGate</code>, <code>GuestServerCommandService</code>, <code>FirmwareUpdatingExecutor</code></td></tr>
+            <tr><td>사건</td><td><code>FlashEvent</code> <span class="chip new">신규</span>, <code>FlashLedger</code>, <code>FlashWaitKind</code>, <code>ProvisioningHistory</code>(<code>wait</code> 키)</td></tr>
+            <tr><td>접촉</td><td><code>BmcContactJournal</code> <span class="chip new">신규</span>, <code>BmcIdentityGuard</code>, <code>PollFlashTaskStep</code>, <code>FlashContext</code></td></tr>
+            <tr><td>반영 확인, D-82</td><td><code>VerifyFlashStep</code>, <code>FlashAxisStep</code></td></tr>
+            <tr><td>화면</td><td><code>GuestServerDetailResponse.Step</code> 과 <code>Progress</code>(<code>failurePointName</code>), <code>GuestServerQueryService</code>, <code>ProvisioningHistoryRepository</code>, <code>PlannedPhaseRailResponse</code>, <code>server-detail.html</code>(두 표의 두 칸, 실패 지점 이름의 세 자리)</td></tr>
+            <tr><td>문서</td><td><code>DESIGN.md</code> 6 절 한 문장(디자인 세션 문장), <code>docs/ui-copy/server-detail-copy.tsv</code>, <code>docs/T3-checklist.md</code>, <code>docs/deploy/pending/HF48.md</code>(배포 직후 달라지는 것)</td></tr>
+          </tbody>
+        </table></div>
+        <p><b>배포 영향</b>: DDL 없음. 설정 키 없음.</p>
+      </div>
+    </details>
+
+    <!-- §6 CP5 항목 -->
+    <details class="section" id="s6" open>
+      <summary>§6. CP5 항목</summary>
+      <div class="body">
+        <p><b>정상 흐름</b></p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>식별자</th><th>확인하는 것</th></tr></thead>
+          <tbody>
+            <tr><td>A1</td><td>끝까지 구운 서버의 세부 단계: 전원 차단, BMC 굽기, 전원 투입, 반영 확인.<br>사건 줄의 상태 칸이 <code>-</code>, 반영 확인의 문장에 버전, 단계 머리의 끝 시각이 반영 확인의 시각</td></tr>
+            <tr><td>A2</td><td>자원 대기를 거친 서버: 대기 진입 줄의 문장(<code>BMC: …없습니다.</code>), 해제 줄, 단계 머리의 시작 시각이 대기 진입의 시각</td></tr>
+            <tr><td>A3</td><td>실패 뒤 [재시도]: 재시도 줄과 시각</td></tr>
+            <tr><td>A4</td><td>첫 접촉에서 BMC 가 닿지 않다가 닿음: 단절 한 줄, 복구 한 줄. 닿지 않는 동안 줄이 늘지 않는다</td></tr>
+            <tr><td>A5</td><td>BMC 를 구운 뒤 재기동 중의 단절: 재기동 문장, 복구 줄</td></tr>
+            <tr><td>A6</td><td>건너뛴 축(D-82): 집행 줄과 세부 단계의 사유가 원인 문장(마침표 있음)</td></tr>
+            <tr><td>A7</td><td>실패한 사건의 첫 칸: BMC 신원 확인(첫 접촉 한도), BMC 신원 재확인(착수 뒤), 서버 복귀, 자원 대기, 수동 실패 전환</td></tr>
+            <tr><td>A8</td><td>굽는 중에 BMC 에 닿지 못한 채 굽기 시한으로 닫힌 줄: 첫 칸이 <code>BMC 굽기</code>, 상태가 실패.<br>그 앞의 단절 줄이 있어도 단계 머리의 끝 시각이 굽기 실패의 시각</td></tr>
+            <tr><td>A9</td><td>BIOS 쪽 자원 결손(BIOS 설정 템플릿이 막는 경우): 대기 진입 줄에 구체 사유가 실린다</td></tr>
+            <tr><td>A10</td><td>실패 지점 이름의 세 자리(개요의 실패 행, 진행 경로의 실패 칸, 단계 패널의 실패 띠)가 표의 첫 칸과 같은 이름: 서버 복귀 실패, BMC 신원 확인 실패, 자원 대기 실패.<br>수동 실패 전환은 종전 갈래 그대로</td></tr>
+          </tbody>
+        </table></div>
+
+        <p><b>비정상 조작</b></p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>식별자</th><th>확인하는 것</th></tr></thead>
+          <tbody>
+            <tr><td>B1</td><td>다른 단계의 수동 실패 전환 줄은 종전대로 그 세부 단계 이름.<br>다른 단계(RAID 나 OS 설치)에서 실패한 서버의 세 자리도 종전 그대로</td></tr>
+            <tr><td>B2</td><td>이번 수정 전에 쌓인 줄(앞 검증의 서버)이 새 이름으로 보인다. 신원 확인 실패는 <code>BMC 신원 확인</code></td></tr>
+            <tr><td>B3</td><td>대기 중 부팅 요청을 워커 주기와 겹치게 여러 번: 진입 줄과 해제 줄이 한 번씩만</td></tr>
+            <tr><td>B4</td><td>대기를 거친 뒤 재시도한 서버가 굽는다(사건 줄 때문에 축을 건너뛰지 않는다)</td></tr>
+            <tr><td>B5</td><td>같은 주기에 쓴 두 줄의 순서(복구 다음에 전원 차단, 복구 다음에 반영 확인)가 쓴 순서대로 보인다</td></tr>
+            <tr><td>B6</td><td>실패 뒤 재시도했는데 여전히 닿지 않는다: 단절 줄이 새로 한 줄</td></tr>
+          </tbody>
+        </table></div>
+
+        <p><b>막는 방식과 화면</b></p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>식별자</th><th>확인하는 것</th></tr></thead>
+          <tbody>
+            <tr><td>C1</td><td>사건 줄이 섞인 세부 단계 표와 전체 이력 표를 1440, 1024, 360 으로. 휴대폰 카드의 상태 <code>-</code></td></tr>
+            <tr><td>C2</td><td>착수 전 대기 서버(대기 진입 줄만 있는 서버)의 굽기 판과 띠가 HF48-2 와 같다</td></tr>
+          </tbody>
+        </table></div>
+        <div class="callout">끝에 디자인 검수용으로 굽기 완료 서버 하나와 자원 대기를 거친 서버 하나를 남긴다.</div>
+      </div>
+    </details>
+
+    <!-- §7 남는 것 -->
+    <details class="section" id="s7" open>
+      <summary>§7. 남는 것</summary>
+      <div class="body">
+        <ul>
+          <li>다른 단계(RAID, OS 설치 등)의 자원 대기와 재시도는 원장에 남지 않는다. 그 단계들의 '최신 줄' 판정을 먼저 손봐야 한다. 필요해지면 그 단계가 훅을 구현한다.</li>
+          <li>대기 진입을 알림으로 보내는 일은 S24 몫이다. 이 단계는 알림이 기댈 기록을 만든다.</li>
+        </ul>
+      </div>
+    </details>
+
+  </main>
+</div>
+
+<script>
+  // 4 불가침 동작: ToC 클릭 open+scroll, 전부 펴기와 접기, filter, check-list localStorage
+  // 1) ToC 클릭: 해당 섹션 펼치고 부드럽게 스크롤
+  document.querySelectorAll('nav.toc a').forEach(a => {
+    a.addEventListener('click', e => {
+      const href = a.getAttribute('href');
+      if (!href || !href.startsWith('#')) return;
+      e.preventDefault();
+      const target = document.querySelector(href);
+      if (!target) return;
+      target.open = true;
+      window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - 108, behavior: 'smooth' });
+    });
+  });
+  // 2) 전부 펴기, 전부 접기
+  document.getElementById('btn-expand').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = true));
+  document.getElementById('btn-collapse').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = false));
+  // 3) filter 입력: 매칭 섹션만 표시 (.hidden 토글 + open)
+  document.getElementById('filter').addEventListener('input', e => {
+    const q = e.target.value.trim().toLowerCase();
+    document.querySelectorAll('details.section').forEach(d => {
+      if (!q) { d.classList.remove('hidden'); return; }
+      if (d.textContent.toLowerCase().includes(q)) { d.classList.remove('hidden'); d.open = true; }
+      else d.classList.add('hidden');
+    });
+  });
+  // 4) check-list localStorage 동기화 (+ .done 토글)
+  document.querySelectorAll('ul.check-list').forEach(ul => {
+    const key = ul.dataset.storage;
+    let stored = {};
+    try { stored = JSON.parse(localStorage.getItem(key) || '{}'); } catch (err) { stored = {}; }
+    ul.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      cb.checked = !!stored[cb.dataset.key];
+      cb.closest('label').classList.toggle('done', cb.checked);
+      cb.addEventListener('change', () => {
+        stored[cb.dataset.key] = cb.checked;
+        try { localStorage.setItem(key, JSON.stringify(stored)); } catch (err) { /* 저장소를 쓸 수 없는 환경 */ }
+        cb.closest('label').classList.toggle('done', cb.checked);
+      });
+    });
+  });
+</script>
+</body>
+</html>

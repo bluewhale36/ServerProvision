@@ -1,6 +1,8 @@
 package com.example.serverprovision.execution.engine.firmware.provider;
 
 import com.example.serverprovision.execution.engine.firmware.BmcIdentity;
+import com.example.serverprovision.execution.engine.firmware.IdentityCheck;
+import com.example.serverprovision.execution.engine.firmware.IdentityFailure;
 import com.example.serverprovision.execution.engine.firmware.FirmwareAxis;
 import com.example.serverprovision.execution.engine.firmware.FlashRequestOutcome;
 import com.example.serverprovision.execution.engine.firmware.FlashTaskLookup;
@@ -145,13 +147,13 @@ class RedfishSimpleUpdateProviderTest {
     }
 
     @Test
-    @DisplayName("Task 판독 — TaskMonitor 소멸 후 Tasks/N 판독까지 실패하면 도달 불가로 남긴다(시한이 덮는다)")
-    void pollTask_monitorGone_taskResourceAlsoFails_unreachable() {
+    @DisplayName("Task 판독 — TaskMonitor 소멸 후 Tasks/N 판독까지 실패하면 닫지 않고 기다린다(시한이 덮는다). BMC 가 답은 했으므로 닿지 못한 것으로 세지 않는다")
+    void pollTask_monitorGone_taskResourceAlsoFails_unreadable() {
         willThrow(new RedfishRequestException(RedfishError.NOT_FOUND, "리소스 부재(404)", null))
                 .given(updateService).task(any(), any());
 
         assertThat(provider.pollTask(TARGET, "/redfish/v1/TaskService/TaskMonitors/2"))
-                .isEqualTo(FlashTaskState.UNREACHABLE);
+                .isEqualTo(FlashTaskState.UNREADABLE);
     }
 
     @Test
@@ -181,13 +183,13 @@ class RedfishSimpleUpdateProviderTest {
 
     @Test
     @DisplayName("Task 판독: 사라진 Task 경로 뒤의 최신 Task 가 펌웨어 갱신이 아니면 판정에 쓰지 않는다")
-    void pollTask_taskPathGone_foreignLatestIsUnreachable() {
+    void pollTask_taskPathGone_foreignLatestIsNotUsed() {
         String gone = COLLECTION + "/7";
         willThrow(notFound()).given(updateService).task(TARGET, gone);
         given(updateService.task(TARGET, COLLECTION)).willReturn(members(8));
         given(updateService.task(TARGET, COLLECTION + "/8")).willReturn(task(8, "Power Reset Task", "Completed"));
 
-        assertThat(provider.pollTask(TARGET, gone)).isEqualTo(FlashTaskState.UNREACHABLE);
+        assertThat(provider.pollTask(TARGET, gone)).isEqualTo(FlashTaskState.UNREADABLE);
     }
 
     @Test
@@ -199,10 +201,10 @@ class RedfishSimpleUpdateProviderTest {
         given(updateService.task(TARGET, COLLECTION + "/11")).willReturn(task(11, "Update Service Task", "Killed"));
 
         // 앞선 굽기가 실패했다고 이번 굽기를 실패로 닫으면 굽는 중일 수 있는 서버의 잠금이 풀린다.
-        assertThat(provider.pollTask(TARGET, gone)).isEqualTo(FlashTaskState.UNREACHABLE);
+        assertThat(provider.pollTask(TARGET, gone)).isEqualTo(FlashTaskState.UNREADABLE);
 
         given(updateService.task(TARGET, COLLECTION + "/11")).willReturn(task(11, "Update Service Task", "Completed"));
-        assertThat(provider.pollTask(TARGET, gone)).isEqualTo(FlashTaskState.UNREACHABLE);
+        assertThat(provider.pollTask(TARGET, gone)).isEqualTo(FlashTaskState.UNREADABLE);
     }
 
     // ---- 굽기 요청의 결과 셋 --------------------------------------------------
@@ -310,11 +312,14 @@ class RedfishSimpleUpdateProviderTest {
     }
 
     @Test
-    @DisplayName("조회: 목록을 읽지 못하면 판정 불가다. Members 가 없는 응답도 같다")
+    @DisplayName("조회: 연결하지 못해 목록을 읽지 못하면 연결 실패로 가른다. 굽는 중인지는 모른다. Members 가 없는 응답은 판정 불가다")
     void lookup_unreadableCollectionIsUndetermined() {
         willThrow(new RedfishRequestException(RedfishError.CONNECT_FAILED, "연결 실패", null))
                 .given(updateService).task(TARGET, COLLECTION);
-        assertThat(provider.findActiveFlashTask(TARGET)).isEqualTo(FlashTaskLookup.undetermined());
+        FlashTaskLookup notConnected = provider.findActiveFlashTask(TARGET);
+        assertThat(notConnected).isEqualTo(FlashTaskLookup.notConnected());
+        assertThat(notConnected.provesIdle()).isFalse();
+        assertThat(notConnected.activeTaskPath()).isEmpty();
 
         org.mockito.Mockito.reset(updateService);
         given(updateService.task(TARGET, COLLECTION)).willReturn(JSON.readTree("{}"));
@@ -329,7 +334,7 @@ class RedfishSimpleUpdateProviderTest {
         willThrow(new RedfishRequestException(RedfishError.CONNECT_FAILED, "읽기 시한 초과", null))
                 .given(updateService).task(TARGET, COLLECTION + "/2");
 
-        assertThat(provider.findActiveFlashTask(TARGET)).isEqualTo(FlashTaskLookup.undetermined());
+        assertThat(provider.findActiveFlashTask(TARGET)).isEqualTo(FlashTaskLookup.notConnected());
         verify(updateService, never()).task(TARGET, COLLECTION + "/1");
     }
 
@@ -401,5 +406,70 @@ class RedfishSimpleUpdateProviderTest {
 
         assertThat(provider.readVersion(TARGET, FirmwareAxis.BMC)).contains("13.06.27");
         verify(updateService, never()).firmwareInventory(any(), any());
+    }
+
+    // ==== HF48-1 — 신원을 확인하지 못한 까닭 ====================================
+
+    @Test
+    @DisplayName("신원 까닭: 연결하지 못한 것만 연결 실패다. 인증 거절과 오류 응답은 BMC 가 답한 것이다")
+    void checkIdentity_separatesNotConnectedFromAnswered() {
+        willThrow(new RedfishRequestException(RedfishError.CONNECT_FAILED, "연결 실패", null))
+                .given(updateService).chassis(any());
+        assertThat(provider.checkIdentity(TARGET, "QG260700082"))
+                .isEqualTo(IdentityCheck.unreachable(IdentityFailure.NOT_CONNECTED));
+
+        org.mockito.Mockito.reset(updateService);
+        willThrow(new RedfishRequestException(RedfishError.AUTH_FAILED, "거절", null))
+                .given(updateService).chassis(any());
+        assertThat(provider.checkIdentity(TARGET, "QG260700082"))
+                .isEqualTo(IdentityCheck.unreachable(IdentityFailure.RESPONDED_WITHOUT_IDENTITY));
+
+        org.mockito.Mockito.reset(updateService);
+        willThrow(new RedfishRequestException(RedfishError.PROTOCOL, "500", null))
+                .given(updateService).chassis(any());
+        assertThat(provider.checkIdentity(TARGET, "QG260700082"))
+                .isEqualTo(IdentityCheck.unreachable(IdentityFailure.RESPONDED_WITHOUT_IDENTITY));
+    }
+
+    @Test
+    @DisplayName("신원 까닭: 대조할 시리얼이 없으면 요청을 보내지 않고, 응답의 시리얼이 비었으면 답은 받은 것이다")
+    void checkIdentity_missingSerials() {
+        assertThat(provider.checkIdentity(TARGET, " "))
+                .isEqualTo(IdentityCheck.unreachable(IdentityFailure.NO_EXPECTED_SERIAL));
+        verify(updateService, never()).chassis(any());
+
+        given(updateService.chassis(any())).willReturn(JSON.readTree("{}"));
+        assertThat(provider.checkIdentity(TARGET, "QG260700082"))
+                .isEqualTo(IdentityCheck.unreachable(IdentityFailure.RESPONDED_WITHOUT_IDENTITY));
+    }
+
+    @Test
+    @DisplayName("신원 까닭: 맞음과 다른 장비의 답은 까닭이 없고, 기존 판정과 같은 결과다")
+    void checkIdentity_matchedAndMismatched() {
+        given(updateService.chassis(any())).willReturn(JSON.readTree("""
+                {"Oem":{"GBTChassisOemProperty":{"Board Serial Number":"QG260700082"}}}"""));
+
+        assertThat(provider.checkIdentity(TARGET, "QG260700082")).isEqualTo(IdentityCheck.matched());
+        assertThat(provider.checkIdentity(TARGET, "QG260700131")).isEqualTo(IdentityCheck.mismatched());
+        assertThat(provider.verifyIdentity(TARGET, "QG260700131")).isEqualTo(BmcIdentity.MISMATCHED);
+    }
+
+    @Test
+    @DisplayName("HF48-1 Task 판독: BMC 가 오류로 답한 것은 닿지 못한 것이 아니다. 기다리는 판정은 같고 접촉 기록만 다르다")
+    void pollTask_errorAnswerIsUnreadableNotUnreachable() {
+        willThrow(new RedfishRequestException(RedfishError.PROTOCOL, "서버 오류(503)", null))
+                .given(updateService).task(any(), any());
+        assertThat(provider.pollTask(TARGET, "/x")).isEqualTo(FlashTaskState.UNREADABLE);
+
+        willThrow(new RedfishRequestException(RedfishError.AUTH_FAILED, "인증 거절(401)", null))
+                .given(updateService).task(any(), any());
+        assertThat(provider.pollTask(TARGET, "/x")).isEqualTo(FlashTaskState.UNREADABLE);
+
+        assertThat(FlashTaskState.UNREADABLE.isTerminal()).isFalse();
+        assertThat(FlashTaskState.UNREADABLE.getReasonCode()).isEqualTo(FlashTaskState.UNREACHABLE.getReasonCode());
+        assertThat(FlashTaskState.UNREADABLE.getContactEffect())
+                .isEqualTo(com.example.serverprovision.execution.engine.firmware.BmcContactEffect.REACHED);
+        assertThat(FlashTaskState.UNREACHABLE.getContactEffect())
+                .isEqualTo(com.example.serverprovision.execution.engine.firmware.BmcContactEffect.UNREACHED);
     }
 }

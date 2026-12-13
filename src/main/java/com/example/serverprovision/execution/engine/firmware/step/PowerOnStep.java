@@ -35,6 +35,10 @@ public class PowerOnStep implements FlashStep {
     private final FlashTimeoutPolicy timeoutPolicy;
     private final FlashLedger ledger;
 
+    /** 복귀 시한 실패의 사유. 재사용 서버는 굽기 뒤 디스크의 OS 로 올라가 이 실패가 나므로 확인할 자리를 함께 적는다. */
+    public static final String RETURN_TIMEOUT_DETAIL =
+            "전원을 켠 뒤 시한 안에 서버가 돌아오지 않았습니다. 부팅 순서에서 PXE 부팅이 디스크보다 앞서는지 확인해야 합니다.";
+
     @Override
     public int order() {
         return 6;
@@ -49,7 +53,7 @@ public class PowerOnStep implements FlashStep {
     public void execute(FlashContext context) {
         if (timeoutPolicy.isExpired(context.returnWaitSince(), timeoutPolicy.returnLimit(), context.now())) {
             ledger.failAtCursor(context.server(), context.progress(), FlashLedger.RETURN_TIMEOUT,
-                    "전원을 넣은 뒤 시한 안에 돌아오지 않았습니다", context.now());
+                    RETURN_TIMEOUT_DETAIL, context.now());
             return;
         }
         if (!identityGuard.confirm(context, FirmwareAxis.of(context.progress().getCurrentStep()))) {

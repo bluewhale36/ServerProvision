@@ -1,5 +1,6 @@
 package com.example.serverprovision.execution.service;
 
+import com.example.serverprovision.execution.engine.firmware.step.PowerOnStep;
 import com.example.serverprovision.execution.engine.setting.BmcSettingItem;
 
 import com.example.serverprovision.global.exception.UserFacingMessage;
@@ -53,9 +54,11 @@ final class ScreenNote {
                     "$1 명령을 보냈습니다."),
             new Rewrite("(켜기|재시작|강제 끄기|정상 종료)\\((?:On|ForceRestart|ForceOff|GracefulShutdown|PowerCycle)\\) 명령이 전달되었습니다 — \\[상태 조회\\] 로 결과를 확인하세요\\.",
                     "$1 명령을 보냈습니다."),
-            new Rewrite("전원 차단\\(ForceOff\\) — 굽는 동안 꺼진 채 유지됩니다", "전원을 껐습니다. 굽는 동안 꺼진 채로 둡니다"),
+            new Rewrite("전원 차단\\(ForceOff\\) — 굽는 동안 꺼진 채 유지됩니다", "전원을 껐습니다. 굽는 동안 꺼진 채로 둡니다."),
             new Rewrite("전원이 켜졌습니다 \\(Reset\\(On\\) → PowerState 폴링 확인\\)\\.", "전원을 켰습니다."),
             new Rewrite("PowerCycle 폴백으로 전원이 켜졌습니다\\.", "전원을 껐다 켜서 켰습니다."),
+            // 복귀 시한 실패(옛 문장). 지금 문장은 재시도 전에 확인할 것을 함께 말한다.
+            new Rewrite("^전원을 넣은 뒤 시한 안에 돌아오지 않았습니다$", PowerOnStep.RETURN_TIMEOUT_DETAIL),
             // 펌웨어 굽기 결과
             new Rewrite("^전송 완료$", "굽기 완료"),
             new Rewrite("^목표 (\\S+) · 확인 (.+)$", "구운 뒤 다시 읽은 버전이 목표와 다릅니다(목표 $1, 읽은 값 $2)."),

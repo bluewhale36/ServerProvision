@@ -3,6 +3,7 @@ package com.example.serverprovision.execution.engine.firmware.step;
 import com.example.serverprovision.execution.engine.firmware.BmcIdentityGuard;
 import com.example.serverprovision.execution.engine.firmware.FirmwareAxis;
 import com.example.serverprovision.execution.engine.firmware.FlashLedger;
+import com.example.serverprovision.execution.repository.ProvisioningProgressRepository;
 import com.example.serverprovision.global.redfish.PowerControlResult;
 import com.example.serverprovision.global.redfish.RedfishResetType;
 import com.example.serverprovision.global.redfish.RedfishPowerService;
@@ -25,6 +26,7 @@ import org.springframework.stereotype.Component;
 public class BeginFlashStep implements FlashStep {
 
     private final BmcIdentityGuard identityGuard;
+    private final ProvisioningProgressRepository progressRepository;
     private final RedfishPowerService powerService;
     private final FlashLedger ledger;
 
@@ -45,6 +47,9 @@ public class BeginFlashStep implements FlashStep {
             return;
         }
         context.progress().positionAt(first.getStep(), context.now());
+        // 착수 전에는 운영자가 수동 실패 전환이나 회수로 그만둘 수 있다. 그쪽이 먼저 커밋했으면 여기서 버전 충돌로 멈춰
+        // 전원 차단이 나가지 않는다. 전원 차단은 되돌릴 수 없어 커밋까지 미루지 않고 지금 확인한다.
+        progressRepository.flush();
         PowerControlResult off = powerService.reset(context.target(), RedfishResetType.FORCE_OFF);
         if (off.kind() == PowerControlResult.Kind.SENT) {
             // 되돌릴 수 없는 일회 사건의 감사 기록(E2-4 Q4). detail 은 엔진 문구다 — 화면 경로의

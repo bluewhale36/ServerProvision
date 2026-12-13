@@ -72,6 +72,8 @@ class GuestServerQueryServiceTest {
     @Mock OsInstallCardAssemblers osInstallCardAssemblers;
     // 진행 정지는 이 파일의 시나리오와 무관하다. 적어 둔 실패가 없는 게시판(빈 값)으로 둔다.
     @Mock com.example.serverprovision.execution.engine.WorkerStallBoard workerStallBoard;
+    @Mock com.example.serverprovision.execution.engine.firmware.BmcContactBoard bmcContactBoard;
+    @Mock com.example.serverprovision.execution.engine.firmware.FirmwareUpdateProviders firmwareUpdateProviders;   // 기본 mock 은 빈 값이라 굽기 수단이 없는 서버로 본다
 
     @org.mockito.Spy tools.jackson.databind.ObjectMapper objectMapper = new tools.jackson.databind.ObjectMapper();
 

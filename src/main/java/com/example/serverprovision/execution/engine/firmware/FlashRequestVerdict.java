@@ -17,4 +17,8 @@ public interface FlashRequestVerdict {
 
     /** 아직 판정할 수 없다. 기록을 열어 둔 채 다음 주기에 다시 본다. */
     void keepWaiting();
+
+    /** 판정에 쓴 Task 조회의 결과를 알린다. BMC 에 닿았는지를 기록하는 쪽만 받는다. */
+    default void observed(FlashTaskLookup lookup) {
+    }
 }

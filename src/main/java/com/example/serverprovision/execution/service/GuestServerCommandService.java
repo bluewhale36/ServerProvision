@@ -1,5 +1,6 @@
 package com.example.serverprovision.execution.service;
 
+import com.example.serverprovision.execution.engine.phase.ProvisioningPhaseExecutor;
 import com.example.serverprovision.execution.dto.request.UpdateGuestServerRequest;
 import com.example.serverprovision.execution.engine.phase.PhaseCursorAdvancer;
 import com.example.serverprovision.execution.entity.GuestServer;
@@ -49,6 +50,7 @@ public class GuestServerCommandService {
     private final PhaseCursorAdvancer phaseCursorAdvancer;   // R13 — 개시 시 유보된 완주 판정의 소급 집행
     private final ApplicationEventPublisher eventPublisher;
     private final com.example.serverprovision.execution.engine.WorkerObservations workerObservations;   // E2-4 O-3
+    private final com.example.serverprovision.execution.engine.firmware.BmcContactBoard bmcContactBoard;
     private final com.example.serverprovision.execution.collection.service.BiosCollectionGuard biosCollectionGuard;
     private final com.example.serverprovision.execution.engine.phase.PhaseExecutorRegistry phaseExecutorRegistry;   // E4-1-a-3 — 수동 실패의 phase 뒷정리 훅
 
@@ -91,8 +93,12 @@ public class GuestServerCommandService {
                 .ifPresent(p -> { throw new DisruptiveActionRejectedException(id); });
         biosCollectionGuard.powerAndRecallBlockReason(id)
                 .ifPresent(reason -> { throw new DisruptiveActionRejectedException(id, reason); });
+        // 굽기 워커가 같은 때 착수해 전원을 끊지 않게 진행 기록의 버전을 올린다. 워커가 먼저 착수했으면 이 회수가 충돌로 거절된다.
+        progress.filter(ProvisioningProgress::isFirmwarePhaseInProgress)
+                .ifPresent(provisioningProgressRepository::forceVersionIncrement);
         // 회수 직전 인메모리 관측 파괴(E2-4 O-3 확정) — 재투입 화면이 지난 집행의 관측으로 거짓을 말하지 않게.
         workerObservations.clear(id);
+        bmcContactBoard.clear(id);
         server.decommission(LocalDateTime.now());
         // 회수 시각과 같은 now 로 닫아야 상세 카드가 그 행을 이번 회수의 결과로 집는다.
         progress.ifPresent(p -> phaseExecutorRegistry.notifyHalted(server, p, PhaseHaltCause.DECOMMISSIONED,
@@ -176,6 +182,9 @@ public class GuestServerCommandService {
     public void markFailedManually(UUID id) {
         ProvisioningProgress progress = requireProgress(id);
         GuestServer server = progress.getGuestServer();
+        if (progress.isDisruptionBlocked()) {
+            throw new DisruptiveActionRejectedException(id);
+        }
         if (!progress.isManualFailable(server.getDecommissionedAt())) {
             throw ProvisioningMarkFailedRejectedException.notProvisioning(id);
         }
@@ -206,11 +215,26 @@ public class GuestServerCommandService {
             throw ProvisioningRetryRejectedException.blocked(id, block);
         });
         // 되감기 지점은 phase 실행기가 정한다(HF15-2 · F-8) — RAID 는 인벤토리 재채집부터, 그 외는 실패 지점 그대로.
-        ProvisioningPhaseStep entry = phaseExecutorRegistry.find(progress.currentPhase())
-                .map(executor -> executor.retryEntryStep(progress))
+        Optional<ProvisioningPhaseExecutor> executor = phaseExecutorRegistry.find(progress.currentPhase());
+        ProvisioningPhaseStep entry = executor.map(found -> found.retryEntryStep(progress))
                 .orElse(progress.getCurrentStep());
-        progress.clearFailed(LocalDateTime.now(), entry);
+        LocalDateTime now = LocalDateTime.now();
+        progress.clearFailed(now, entry);
+        // 재시도한 사실을 원장에 남길 단계가 적는다. 실패가 걷힌 뒤라 커서는 되감은 자리다.
+        executor.ifPresent(found -> found.onRetried(progress.getGuestServer(), progress, now));
         publishChanged(id);
+    }
+
+    /**
+     * 재시도한 뒤 운영자가 전원을 켜려는 경우의 재시도. 펌웨어 업데이트 단계의 실패면 재시도하지 않고 거절한다.
+     * 그 단계는 재시도하자마자 워커가 전원을 끊고 굽기 시작하므로 운영자의 전원 켜기가 굽는 도중에 닿을 수 있다.
+     */
+    @Transactional
+    public void retryBeforePowerOn(UUID id) {
+        if (requireProgress(id).isRetryBootBlocked()) {
+            throw new DisruptiveActionRejectedException(id, ProvisioningProgress.RETRY_BOOT_BLOCK_REASON);
+        }
+        retry(id);
     }
 
     /** 실시간 스트림 신호(S7) — 운영자 액션은 다른 탭·다른 운영자 화면의 동기화 대상. AFTER_COMMIT 수신. */

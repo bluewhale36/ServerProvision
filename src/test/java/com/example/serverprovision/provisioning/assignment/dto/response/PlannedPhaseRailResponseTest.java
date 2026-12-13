@@ -182,4 +182,21 @@ class PlannedPhaseRailResponseTest {
         assertThat(rail.entries()).extracting(PlannedPhaseRailResponse.Entry::phase)
                 .containsExactly(ProvisioningPhase.BOOTSTRAPPING, ProvisioningPhase.DIAGNOSE_LINUX, ProvisioningPhase.RAID_CONFIGURATION);
     }
+
+
+    @Test
+    @DisplayName("HF48-3 단계의 끝 시각은 줄들 가운데 가장 늦은 끝 시각이다. 굽는 도중에 적힌 줄이 마지막 줄이어도 굽기가 닫힌 시각을 쓴다")
+    void finishedAt_isTheLatestEndNotTheLastRowsEnd() {
+        List<GuestServerDetailResponse.Step> steps = List.of(
+                step(ProvisioningPhase.FIRMWARE_UPDATING, ProvisioningPhaseStep.BMC_UPDATING, ProvisioningStatus.FAILED,
+                        T0.plusMinutes(10), T0.plusMinutes(40)),                       // 굽기 기록: 10분에 열려 40분에 실패로 닫힘
+                new GuestServerDetailResponse.Step(ProvisioningPhase.FIRMWARE_UPDATING, ProvisioningPhaseStep.BMC_UPDATING,
+                        ProvisioningStatus.SUCCEEDED, T0.plusMinutes(12), T0.plusMinutes(12), "BMC 에 닿지 못해 다시 시도합니다.", "BMC 연결 단절"));
+        PlannedPhaseRailResponse rail = PlannedPhaseRailResponse.of(
+                plan(), progress(ProvisioningPhase.FIRMWARE_UPDATING, T0.plusMinutes(40), null), steps);
+
+        PlannedPhaseRailResponse.Entry firmware = rail.entries().get(2);
+        assertThat(firmware.startedAt()).isEqualTo(T0.plusMinutes(10));
+        assertThat(firmware.finishedAt()).isEqualTo(T0.plusMinutes(40));
+    }
 }

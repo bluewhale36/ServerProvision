@@ -1,5 +1,6 @@
 package com.example.serverprovision.execution.entity;
 
+import com.example.serverprovision.execution.enums.GuestSilence;
 import com.example.serverprovision.execution.enums.ProvisioningMotion;
 import com.example.serverprovision.execution.enums.ProvisioningPhase;
 import com.example.serverprovision.execution.enums.ProvisioningPhaseStep;
@@ -170,7 +171,7 @@ public class ProvisioningProgress extends BaseTimeEntity {
         this.lastTransitionAt = now;
     }
 
-    /** 결손 해소(E2-1-b) — 재료가 돌아온 폴링에서 대기를 풀고 부팅 대기로 되돌린다. */
+    /** 결손 해소(E2-1-b) — 재료가 돌아오면 대기를 풀고 부팅 대기로 되돌린다. 게스트의 폴링이나 굽기 워커의 주기가 부른다. */
     public void resumeFromHold(LocalDateTime now) {
         if (motion != ProvisioningMotion.HOLD) {
             throw new IllegalStateException("결손 대기 상태가 아닙니다. motion=" + motion + ", id=" + id);
@@ -232,7 +233,7 @@ public class ProvisioningProgress extends BaseTimeEntity {
         markFailed(now);
     }
 
-    /** 수동 실패 전환 가능 판정 — 뷰 버튼 노출과 서비스 409 가드의 단일 SSOT. 굽는 중엔 불가(R13 후속). */
+    /** 수동 실패 전환 가능 판정 — 뷰 버튼 노출과 서비스 409 가드의 단일 SSOT. 펌웨어 업데이트 단계에서 장비에 명령(전원 차단)을 보낸 뒤엔 불가(R13 후속). */
     public boolean isManualFailable(LocalDateTime decommissionedAt) {
         return decommissionedAt == null && isStarted() && !isFailed() && !isCompleted()
                 && !isDisruptionBlocked();
@@ -277,12 +278,62 @@ public class ProvisioningProgress extends BaseTimeEntity {
         return isFailed() && isFirmwareStep();
     }
 
+    /** 펌웨어 업데이트 단계의 실패에 [재시도 후 전원 켜기] 를 직접 요청했을 때의 거절 사유. 화면은 그 버튼을 내지 않는다. */
+    public static final String RETRY_BOOT_BLOCK_REASON = "펌웨어 업데이트 단계에서는 재시도한 뒤 전원을 직접 켤 수 없습니다.";
+
     /**
-     * 펌웨어를 굽는 창인가 — 이 동안의 중단성 조작(전원 제어 · 수동 실패 전환 · 회수)은 벽돌 위험이라
-     * 전부 막는다(2026-08-25). UI 차단과 서버 가드가 함께 쓰는 SSOT. 결손 대기(HOLD)는 굽기 전이라 제외.
+     * 재시도와 함께 운영자가 전원을 켜는 것을 막는가. 펌웨어 업데이트 단계의 실패가 그렇다.
+     * 재시도하면 곧바로 {@link #isPowerControlBlocked} 구간이 되고 전원은 워커가 다룬다. 버튼 노출과 서버 가드가 함께 쓴다.
+     */
+    public boolean isRetryBootBlocked() {
+        return isFirmwarePhaseFailure();
+    }
+
+    /** 굽는 중이라 조작을 막을 때 화면에 보이는 사유. 전원 제어와 회수가 같은 문장을 쓴다. */
+    public static final String FLASHING_BLOCK_REASON = "펌웨어를 굽는 중에는 사용할 수 없습니다.";
+
+    /**
+     * 펌웨어 업데이트 단계에서 장비에 명령을 보낸 뒤인가. 이 동안의 수동 실패 전환과 회수는 벽돌 위험이라 막는다.
+     * UI 차단과 서버 가드가 함께 쓰는 SSOT 다. 착수 전(부팅 대기)과 결손 대기에는 보낸 명령이 없어 막지 않는다.
      */
     public boolean isDisruptionBlocked() {
+        return isFirmwarePhaseInProgress() && motion == ProvisioningMotion.STEP_RUNNING;
+    }
+
+    /**
+     * 운영자의 전원 제어를 막는가. 착수 전에도 막는다. 워커가 곧 전원을 끊고 굽기 시작하는데,
+     * 전원 제어는 진행 기록을 거치지 않고 BMC 로 바로 나가 그 사이에 켜면 켜진 채 굽게 된다. 결손 대기 중에는 막지 않는다.
+     */
+    public boolean isPowerControlBlocked() {
         return isFirmwarePhaseInProgress() && !isHolding();
+    }
+
+    /** 풀릴 수 있는 자원 대기인가. 회수한 서버의 대기는 자원이 돌아와도 풀리지 않으므로 대기로 보이지 않는다. */
+    public boolean isWaitingForResources(LocalDateTime decommissionedAt) {
+        return decommissionedAt == null && isHolding();
+    }
+
+    /**
+     * 게스트가 조용한 것이 설계인가, 그렇다면 까닭이 무엇인가. 펌웨어 업데이트 단계는 워커가 전원을 다루고 게스트가 할 일이 없다.
+     * 그 단계의 자원 대기도 워커가 서버와 상관없이 풀므로 조용한 것이 고장이 아니다. 조작을 막는 판정과는 뜻이 다르다.
+     */
+    public GuestSilence guestSilence(LocalDateTime decommissionedAt) {
+        // 회수한 서버는 워커가 다루지 않는다. 대기도 풀리지 않으므로 조용한 것이 설계가 아니다.
+        if (decommissionedAt != null || !isFirmwarePhaseInProgress()) {
+            return GuestSilence.NOT_EXPECTED;
+        }
+        return isWaitingForResources(decommissionedAt) ? GuestSilence.HOLDING : GuestSilence.WORKER_DRIVING;
+    }
+
+    /** 굽기를 준비하는 중이라 전원 제어를 막을 때 화면에 보이는 사유. */
+    public static final String PREPARING_BLOCK_REASON = "펌웨어 업데이트를 준비하는 중에는 사용할 수 없습니다.";
+
+    /** 운영자의 전원 제어를 막는 사유. 막지 않으면 null. 굽는 중이면 그 사유가 먼저다. */
+    public String powerControlBlockReason() {
+        if (isDisruptionBlocked()) {
+            return FLASHING_BLOCK_REASON;
+        }
+        return isPowerControlBlocked() ? PREPARING_BLOCK_REASON : null;
     }
 
     /**

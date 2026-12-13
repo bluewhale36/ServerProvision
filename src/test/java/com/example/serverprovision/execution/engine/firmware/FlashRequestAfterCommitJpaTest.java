@@ -268,10 +268,36 @@ class FlashRequestAfterCommitJpaTest {
             FlashContext context = new FlashContext(progress.getGuestServer(), progress, null, history, null, provider, now);
             FlashTimeoutPolicy timeoutPolicy = new FlashTimeoutPolicy(new MockEnvironment());
             PollFlashTaskStep row2 = new PollFlashTaskStep(timeoutPolicy, ledger, tokenRegistry, new WorkerObservations(),
-                    new FlashProgressBoard(), new FlashRequestConfirmation(timeoutPolicy, tokenRegistry));
+                    new FlashProgressBoard(), new FlashRequestConfirmation(timeoutPolicy, tokenRegistry),
+                    new BmcContactJournal(new BmcContactBoard(new MockEnvironment()), ledger));
             assertThat(row2.matches(context)).isTrue();
             row2.execute(context);
         });
+    }
+
+    @Test
+    @DisplayName("HF48-3 같은 주기에 쓴 사건 줄은 시작 시각이 같다. 세부 단계의 순서는 쓴 순서를 따른다")
+    void rowsOfTheSameCycleComeBackInTheOrderWritten() throws InterruptedException {
+        GuestServer server = GuestServer.builder().id(UUID.randomUUID()).systemUUID(UUID.randomUUID()).name("hf48-3").build();
+        ProvisioningProgress progress = ProvisioningProgress.builder().id(UUID.randomUUID()).guestServer(server)
+                .currentStep(ProvisioningPhaseStep.BMC_UPDATING).lastTransitionAt(T).build();
+        progress.start(T);
+        tx.executeWithoutResult(status -> {
+            em.persist(server);
+            em.persist(progress);
+        });
+        // 한 주기에 복구 줄, 반영 확인 줄을 차례로 쓴다. 다음 주기의 줄은 시작 시각이 늦다.
+        for (FlashEvent event : List.of(FlashEvent.BMC_RECOVERED, FlashEvent.VERIFIED)) {
+            tx.executeWithoutResult(status -> ledger.event(server, progress, event, event.name(), T));
+            Thread.sleep(5);   // 생성 시각이 갈리게 한다
+        }
+        tx.executeWithoutResult(status -> ledger.event(server, progress, FlashEvent.POWER_ON, "뒤 주기", T.plusSeconds(10)));
+        tx.executeWithoutResult(status -> ledger.event(server, progress, FlashEvent.POWER_OFF, "앞 주기", T.minusSeconds(10)));
+
+        List<ProvisioningHistory> rows = historyRepository.findAllByServerIdOrderByStartedAt(server.getId());
+
+        assertThat(rows).extracting(ProvisioningHistory::flashFailureReason)
+                .containsExactly(FlashLedger.POWER_OFF, FlashLedger.BMC_RECOVERED, FlashLedger.VERIFIED, FlashLedger.POWER_ON);
     }
 
     /** 굽기 행이 한 주기에 하는 일을 한다. 서버와 진행을 두고, 굽기 시작 기록을 열고, 그 기록의 요청을 커밋 뒤로 넘긴다. */

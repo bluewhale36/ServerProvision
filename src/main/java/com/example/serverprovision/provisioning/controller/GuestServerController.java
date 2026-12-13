@@ -339,7 +339,7 @@ public class GuestServerController {
     @PostMapping("/{id}/retry-boot")
     public String retryAndPowerOn(@PathVariable("id") UUID id,
                                       org.springframework.web.servlet.mvc.support.RedirectAttributes redirectAttributes) {
-        guestServerCommandService.retry(id);
+        guestServerCommandService.retryBeforePowerOn(id);
         com.example.serverprovision.global.redfish.PowerControlResult power =
                 redfishPowerService.powerOnOrRestart(guestServerQueryService.findDetail(id).redfishTarget());
         redirectAttributes.addFlashAttribute("flashMessage", power.retryBootNotice());
