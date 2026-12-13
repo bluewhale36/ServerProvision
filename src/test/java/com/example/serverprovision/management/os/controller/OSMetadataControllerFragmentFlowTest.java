@@ -57,7 +57,7 @@ class OSMetadataControllerFragmentFlowTest {
     }
 
     private static ISOResponse liveIso() {
-        return new ISOResponse(10L, "/mnt/iso/rocky-9.7.iso", "", true, false, false,
+        return new ISOResponse(10L, "Rocky 9.7", "/mnt/iso/rocky-9.7.iso", "", true, false, false,
                 LifecycleStage.of(false, false), true, true, List.of(), 0, IntegrityStatus.NOT_VERIFIED,
                 false, false, false, false, false, null);
     }
