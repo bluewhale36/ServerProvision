@@ -31,6 +31,7 @@ public class IsoOrphanRecoverySpi implements OrphanRecoverySpi {
 		IsoRegistrationService.PreparedIsoRegistration prepared = new IsoRegistrationService.PreparedIsoRegistration(
 				context.parentId(),
 				context.resolvedPath(),
+				payload.nameOr(context.resolvedPath()),
 				payload.description(),
 				context.originalFilename(),
 				context.uploadedFile(),

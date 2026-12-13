@@ -43,7 +43,7 @@ class OsRequestSizeValidationTest {
 	@Test
 	@DisplayName("ISOCreateRequest.description 1,025자 → @Size 위반 1건 + 한국어 메시지 (F-6 재현 차단)")
 	void isoCreate_descriptionOverLimit_violates() {
-		var request = new ISOCreateRequest("/opt/iso/dvd.iso", chars(1025), false);
+		var request = new ISOCreateRequest("/opt/iso/dvd.iso", "dvd.iso", chars(1025), false);
 
 		Set<ConstraintViolation<ISOCreateRequest>> violations = validator.validate(request);
 
@@ -56,7 +56,7 @@ class OsRequestSizeValidationTest {
 	@Test
 	@DisplayName("ISOCreateRequest.description 정확히 1,024자 → 위반 없음 (경계값 = 엔티티 length)")
 	void isoCreate_descriptionAtLimit_passes() {
-		var request = new ISOCreateRequest("/opt/iso/dvd.iso", chars(1024), false);
+		var request = new ISOCreateRequest("/opt/iso/dvd.iso", "dvd.iso", chars(1024), false);
 
 		assertThat(validator.validate(request)).isEmpty();
 	}
@@ -64,7 +64,7 @@ class OsRequestSizeValidationTest {
 	@Test
 	@DisplayName("ISOCreateRequest.isoPath 1,025자 → @Size 위반 (iso_path VARCHAR(1024))")
 	void isoCreate_isoPathOverLimit_violates() {
-		var request = new ISOCreateRequest("/" + chars(1024), null, false);
+		var request = new ISOCreateRequest("/" + chars(1024), "dvd.iso", null, false);
 
 		Set<ConstraintViolation<ISOCreateRequest>> violations = validator.validate(request);
 

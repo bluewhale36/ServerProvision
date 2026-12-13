@@ -317,6 +317,7 @@ CREATE TABLE `iso` (
   `is_enabled` bit(1) NOT NULL,
   `iso_path` varchar(1024) NOT NULL,
   `os_metadata_id` bigint(20) NOT NULL,
+  `name` varchar(128) NOT NULL,
   `extracted_at` datetime(6) DEFAULT NULL,
   `registration_failure` varchar(512) DEFAULT NULL,
   `manifest_hash` varchar(64) DEFAULT NULL,

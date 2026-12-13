@@ -20,7 +20,7 @@ class OrphanRecoveryPayloadConverterTest {
 	@Test
 	@DisplayName("IsoRecoveryPayload ↔ JSON 라운드트립 — 구체 타입·필드 보존")
 	void roundTrip_preservesConcreteTypeAndFields() {
-		IsoRecoveryPayload original = new IsoRecoveryPayload("Rocky Linux 9.5", "abc123def456hash");
+		IsoRecoveryPayload original = new IsoRecoveryPayload("Rocky Linux 9.5", "abc123def456hash", "dvd.iso");
 
 		String json = converter.convertToDatabaseColumn(original);
 		assertThat(json).isNotBlank();
@@ -34,6 +34,19 @@ class OrphanRecoveryPayloadConverterTest {
 		IsoRecoveryPayload iso = (IsoRecoveryPayload) restored;
 		assertThat(iso.description()).isEqualTo("Rocky Linux 9.5");
 		assertThat(iso.clientHash()).isEqualTo("abc123def456hash");
+		assertThat(iso.name()).isEqualTo("dvd.iso");
+	}
+
+	@Test
+	@DisplayName("이름 칼럼 전에 격리된 행 : JSON 에 name 이 없어도 읽고, 재시도 이름은 등록 경로의 파일 이름이다(MA9)")
+	void legacyJsonWithoutName_readsAndFallsBackToFileName() {
+		String legacy = "{\"@class\":\"com.example.serverprovision.management.os.service.iso.IsoRecoveryPayload\","
+				+ "\"description\":\"desc\",\"clientHash\":\"h\"}";
+
+		IsoRecoveryPayload restored = (IsoRecoveryPayload) converter.convertToEntityAttribute(legacy);
+
+		assertThat(restored.name()).isNull();
+		assertThat(restored.nameOr("/opt/iso/rocky/Rocky-9.5-dvd.iso")).isEqualTo("Rocky-9.5-dvd.iso");
 	}
 
 	@Test

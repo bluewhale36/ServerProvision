@@ -684,7 +684,6 @@ J3	com/example/serverprovision/management/os/dto/response/ISOResponse.java	ISORe
 J3	com/example/serverprovision/management/os/dto/response/IsoUploadIntentResponse.java	IsoUploadIntentResponse
 J3	com/example/serverprovision/management/os/dto/response/OSMetadataCreateResponse.java	OSMetadataCreateResponse
 J3	com/example/serverprovision/management/os/dto/response/OSMetadataResponse.java	OSMetadataResponse#ofAssembled(OSMetadata,List,List,List)
-J3	com/example/serverprovision/management/os/entity/ISO.java	ISO#displayName()
 J3	com/example/serverprovision/management/os/entity/ISO.java	ISO#getParentMarkable()
 J3	com/example/serverprovision/management/os/entity/ISO.java	ISO#markRegistrationFailed(String)
 J3	com/example/serverprovision/management/os/entity/ISO.java	ISO#registrationFailure

@@ -219,7 +219,7 @@ class OSMetadataServiceTest {
         Path target = tempDir.resolve("rocky95.iso");
         MockMultipartFile file = new MockMultipartFile(
                 "file", "rocky95.iso", "application/octet-stream", content);
-        ISOCreateRequest req = new ISOCreateRequest(target.toString(), "신규", false);
+        ISOCreateRequest req = new ISOCreateRequest(target.toString(), "dvd.iso", "신규", false);
 
         OSMetadata parent = OSMetadata.builder()
                 .id(1L).osName(OSName.ROCKY_LINUX_9).osVersion("9.5")
@@ -261,7 +261,7 @@ class OSMetadataServiceTest {
         Path target = tempDir.resolve("duplicate.iso");
         MockMultipartFile file = new MockMultipartFile(
                 "file", "duplicate.iso", "application/octet-stream", content);
-        ISOCreateRequest req = new ISOCreateRequest(target.toString(), "중복 시도", false);
+        ISOCreateRequest req = new ISOCreateRequest(target.toString(), "dvd.iso", "중복 시도", false);
 
         OSMetadata parent = OSMetadata.builder()
                 .id(1L).osName(OSName.ROCKY_LINUX_9).osVersion("9.5")
@@ -343,7 +343,7 @@ class OSMetadataServiceTest {
         Path target = tempDir.resolve("rocky.iso");
         MockMultipartFile file = new MockMultipartFile(
                 "file", "rocky.iso", "application/octet-stream", content);
-        ISOCreateRequest req = new ISOCreateRequest(target.toString(), "신규", false);
+        ISOCreateRequest req = new ISOCreateRequest(target.toString(), "dvd.iso", "신규", false);
 
         OSMetadata parent = OSMetadata.builder()
                 .id(1L).osName(OSName.ROCKY_LINUX_9).osVersion("9.5")
@@ -378,7 +378,7 @@ class OSMetadataServiceTest {
         Path target = tempDir.resolve("centos.iso");
         MockMultipartFile file = new MockMultipartFile(
                 "file", "centos.iso", "application/octet-stream", content);
-        ISOCreateRequest req = new ISOCreateRequest(target.toString(), "신규", false);
+        ISOCreateRequest req = new ISOCreateRequest(target.toString(), "dvd.iso", "신규", false);
 
         OSMetadata parent = OSMetadata.builder()
                 .id(1L).osName(OSName.ROCKY_LINUX_9).osVersion("9.5")
@@ -445,10 +445,13 @@ class OSMetadataServiceTest {
 
         osMetadataService.updateISO(1L, 3L,
                 new com.example.serverprovision.management.os.dto.request.ISOUpdateRequest(
-                        "/mnt/iso/old.iso", "수정된 설명"));
+                        "/mnt/iso/old.iso", "새 이름", "수정된 설명"));
 
         verify(fileSystemHardener, never()).applyDefaultPermissionsForFile(any());
         assertThat(iso.getDescription()).isEqualTo("수정된 설명");
+        // MA9 — 이름은 DB 표지라 바꿔도 경로는 그대로다.
+        assertThat(iso.getName()).isEqualTo("새 이름");
+        assertThat(iso.getIsoPath()).isEqualTo("/mnt/iso/old.iso");
     }
 
     private static String sha256Hex(byte[] bytes) throws Exception {
