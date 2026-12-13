@@ -338,7 +338,7 @@ class SettingControllerViewTest {
     @DisplayName("GET /new: 메인보드의 굽기 목표인 BIOS 선택지 하나에만 표지가 붙고, 템플릿 선택지가 기준과 호환 펌웨어의 id 를 싣는다")
     void newForm_marksFlashTargetAndTemplateFirmwares() throws Exception {
         var board = new com.example.serverprovision.provisioning.setting.dto.response.SettingBoardOptionResponse(
-                6L, "MS73-HB1", false, null, null, true,
+                6L, "MS73-HB1", true, null, false, null, null, true, "지원",
                 List.of(new com.example.serverprovision.provisioning.setting.dto.response.SettingBoardOptionResponse.FirmwareOption(9L, "F47", false, null, null),
                         new com.example.serverprovision.provisioning.setting.dto.response.SettingBoardOptionResponse.FirmwareOption(3L, "F46", false, null, null)),
                 List.of());
@@ -357,6 +357,60 @@ class SettingControllerViewTest {
         assertThat(html).containsPattern("<option[^>]*value=\"9\"[^>]*data-flash-target=\"true\"");
         assertThat(html).doesNotContainPattern("<option[^>]*value=\"3\"[^>]*data-flash-target");
         assertThat(html).containsPattern("data-board-model-name=\"MS73-HB1\"\\s+data-template-name=\"표준 BIOS\"\\s+data-firmware-ids=\"3,9\"");
+    }
+
+    private static com.example.serverprovision.provisioning.setting.dto.response.SettingBoardOptionResponse boardOption(
+            Long id, String name, boolean enabled, List<com.example.serverprovision.provisioning.setting.dto.response.SettingBoardOptionResponse.FirmwareOption> biosList) {
+        return new com.example.serverprovision.provisioning.setting.dto.response.SettingBoardOptionResponse(
+                id, name, enabled, enabled ? null : "비활성 메인보드는 고를 수 없습니다.", false, null, null, enabled, enabled ? "지원" : "미검증",
+                biosList, List.of());
+    }
+
+    @Test
+    @DisplayName("GET /new: 메인보드 고르기가 3 칸 Miller 로 그려지고, 비활성 메인보드는 체크박스가 막힌 채 상태와 함께 보인다(U11)")
+    void newForm_rendersBoardMillerWithDisabledBoardBlocked() throws Exception {
+        var firmware = new com.example.serverprovision.provisioning.setting.dto.response.SettingBoardOptionResponse.FirmwareOption(9L, "F33", false, null, null);
+        var blockedFirmware = new com.example.serverprovision.provisioning.setting.dto.response.SettingBoardOptionResponse.FirmwareOption(5L, "F05", false, null, null);
+        given(queryService.findBoardOptions()).willReturn(List.of(
+                new com.example.serverprovision.provisioning.setting.dto.response.SettingBoardOptionGroupResponse("Gigabyte", List.of(
+                        boardOption(9L, "MS74-HB0", true, List.of(firmware)),
+                        boardOption(10L, "MD72-HB3", false, List.of(blockedFirmware))))));
+        given(queryService.findOSOptions()).willReturn(List.of());
+
+        String html = mvc.perform(get("/provisioning/setting/new"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        // 컨테이너와 세 칸. 스크립트가 읽는 id 는 그대로다.
+        assertThat(html).contains("<div id=\"buBoardPanel\" class=\"n-miller\" data-board-miller>");
+        assertThat(html).containsPattern("<button type=\"button\" class=\"n-miller-item\" data-vendor=\"Gigabyte\">");
+        assertThat(html).contains("<div class=\"n-miller-col-header\">메인보드 정보</div>");
+        // 고를 수 있는 메인보드: checkbox 가 열려 있고 모델명 버튼을 이름으로 가리킨다. 버튼은 폼을 제출하지 않는다.
+        assertThat(html).containsPattern("<input type=\"checkbox\" value=\"9\"[^>]*data-board-name=\"MS74-HB0\"[^>]*aria-labelledby=\"buBoardName9\">");
+        assertThat(html).doesNotContainPattern("<input type=\"checkbox\" value=\"9\"[^>]*disabled");
+        assertThat(html).contains("<button type=\"button\" class=\"n-miller-choice\" id=\"buBoardName9\">");
+        assertThat(html).containsPattern("n-miller-status-tag n-miller-status-tag-on\"[^>]*>활성</span>");
+        // 고를 수 없는 메인보드: 빼지 않고 checkbox 를 막는다. 사유는 모델 목록 앞에 한 번만 나온다.
+        assertThat(html).containsPattern("class=\"n-miller-item n-miller-item-choice n-miller-item-disabled\"\\s+data-board-id=\"10\"");
+        assertThat(html).containsPattern("<input type=\"checkbox\" value=\"10\"[^>]*aria-labelledby=\"buBoardName10\" disabled=\"disabled\">");
+        assertThat(html).containsPattern("n-miller-status-tag n-miller-status-tag-off\"[^>]*>비활성</span>");
+        assertThat(html.split("비활성 메인보드는 고를 수 없습니다.", -1)).hasSize(2);
+        assertThat(html).containsPattern("<div class=\"n-miller-col-note\" data-board-block-note>\\s*<span class=\"n-miller-choice-reason\">비활성 메인보드는 고를 수 없습니다.</span>");
+        // 막힌 메인보드의 펌웨어는 셀렉트 선택지로 그리지 않는다.
+        assertThat(html).containsPattern("<option[^>]*value=\"9\"[^>]*data-board-id=\"9\"");
+        assertThat(html).doesNotContainPattern("<option[^>]*data-board-id=\"10\"");
+        // 상세 칸: 관리 화면과 같은 읽기 전용 행에 활성 상태, 펌웨어, 선택 여부가 붙는다.
+        assertThat(html).containsPattern("<div class=\"n-miller-detail-panel\" data-board-id=\"10\">");
+        assertThat(html).containsPattern("<th>활성 상태</th>\\s*<td>비활성</td>");
+        assertThat(html).containsPattern("<th>BIOS 펌웨어</th>\\s*<td>F33</td>");
+        assertThat(html).containsPattern("<th>지원 상태</th>\\s*<td><span class=\"n-badge n-badge-gray\">미검증</span></td>");
+        assertThat(html).contains("<td data-board-chosen-cell>미선택</td>");
+        // 검색칸, 요약 줄, 낡은 메인보드 안내가 숨은 채 서 있다.
+        assertThat(html).containsPattern("<input class=\"n-input\" type=\"text\" data-board-q autocomplete=\"off\"\\s+placeholder=\"입력 후 \\[Enter]\" aria-label=\"메인보드 모델명 검색\">");
+        assertThat(html).contains("<div class=\"n-hint\" data-board-chosen-summary data-summary-pattern=\"고른 메인보드 {count}개: {names}\" hidden></div>");
+        assertThat(html).contains("id=\"buBoardStaleHint\" hidden>골랐던 메인보드<span data-stale-boards></span>는 지금 고를 수 없습니다. "
+                + "<span data-stale-boards-only>저장하면 선택에서 빠집니다.</span>"
+                + "<span data-stale-with-templates hidden>저장하면 선택에서 빠지고, 그 메인보드의 BIOS 세팅 템플릿<span data-stale-templates></span>도 함께 빠집니다.</span></span>");
     }
 
     @Test
@@ -382,7 +436,7 @@ class SettingControllerViewTest {
         // BIOS 설정 카드에는 메인보드 칸이 없고 펌웨어 업데이트 단계의 선택을 따른다는 안내만 있다(U10).
         assertThat(html).contains("<div class=\"n-hint\" id=\"bsBoardFollowsHint\">메인보드는 펌웨어 업데이트 단계에서 고른 것을 따릅니다.</div>");
         // 보드를 고르지 않았을 때의 안내와 템플릿이 빠진 보드의 문장 틀은 서버의 상수에서 온다.
-        assertThat(html).contains("id=\"buBoardRequiredHint\" hidden>메인보드를 하나 이상 골라야 합니다.</span>");
+        assertThat(html).contains("<div class=\"n-hint n-hint-warn\" id=\"buBoardRequiredHint\" hidden>메인보드를 하나 이상 골라야 합니다.</div>");
         assertThat(html).contains("data-missing-pattern=\"고른 메인보드마다 BIOS 세팅 템플릿을 하나 이상 골라야 합니다. (빠진 메인보드: {0})\"");
     }
 
@@ -563,7 +617,7 @@ class SettingControllerViewTest {
     @DisplayName("GET /{id}/edit — initialSettingJson 이 저장된 지정 펌웨어의 버전을 싣는다(승인 취소된 지정도 이름을 알 수 있다)")
     void editForm_initialJsonCarriesFirmwareVersions() throws Exception {
         SettingDetailResponse base = detailWithPasswords(1L);
-        ReferenceNamesResponse names = new ReferenceNamesResponse(Map.of(), Map.of(3L, "F46"), Map.of(1L, "13.06.27"),
+        ReferenceNamesResponse names = new ReferenceNamesResponse(Map.of(10L, "MD72-HB3"), Map.of(3L, "F46"), Map.of(1L, "13.06.27"),
                 Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of());
         given(queryService.findDetail(1L)).willReturn(new SettingDetailResponse(base.id(), base.name(), false, true, false, 0L,
                 base.processList(), List.of(), List.of(), names, base.createdAt(), base.updatedAt()));
@@ -573,7 +627,9 @@ class SettingControllerViewTest {
         mvc.perform(get("/provisioning/setting/{id}/edit", 1L))
                 .andExpect(status().isOk())
                 .andExpect(model().attribute("initialSettingJson", containsString("\"3\":\"F46\"")))
-                .andExpect(model().attribute("initialSettingJson", containsString("\"1\":\"13.06.27\"")));
+                .andExpect(model().attribute("initialSettingJson", containsString("\"1\":\"13.06.27\"")))
+                // 저장된 메인보드의 이름도 싣는다. 더 고를 수 없게 된 메인보드의 이름을 폼이 안내에 쓴다(U11)
+                .andExpect(model().attribute("initialSettingJson", containsString("\"boardNames\":{\"10\":\"MD72-HB3\"}")));
     }
 
     // ==== 404 ========================================================

@@ -132,27 +132,7 @@
                     <!-- 기본 정보 테이블 -->
                     <table class="n-detail-table">
                         <tbody>
-                        <tr>
-                            <th>ID</th>
-                            <td th:text="${board.id}"></td>
-                        </tr>
-                        <tr>
-                            <th>제조사</th>
-                            <td class="n-strong" th:text="${group.displayName}"></td>
-                        </tr>
-                        <tr>
-                            <th>모델명</th>
-                            <td>
-                                <span th:text="${board.modelName}"></span>
-                                <span th:if="${board.isDeprecated}"
-                                      class="n-badge n-badge-yellow n-meta"
-                                     >사용 중단</span>
-                            </td>
-                        </tr>
-                        <tr>
-                            <th>설명</th>
-                            <td th:text="${board.description != null and !#strings.isEmpty(board.description)} ? ${board.description} : '-'"></td>
-                        </tr>
+                        <th:block th:replace="~{fragments/management/board/detail-rows :: info(${board.id}, ${group.displayName}, ${board.modelName}, ${board.isDeprecated}, ${board.description})}"></th:block>
                         <tr>
                             <th>상태</th>
                             <td th:with="lifecycleDenied=${editBlockReason != null}, lifecycleDeniedReason=${editBlockReason}">

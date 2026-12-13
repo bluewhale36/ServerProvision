@@ -56,6 +56,6 @@ class SettingFormFirmwareOptionTest {
     }
 
     private static SettingBoardOptionResponse boardOption(List<FirmwareOption> biosList) {
-        return new SettingBoardOptionResponse(6L, "MS73-HB1", false, null, null, true, biosList, List.of());
+        return new SettingBoardOptionResponse(6L, "MS73-HB1", true, null, false, null, null, true, "지원", biosList, List.of());
     }
 }

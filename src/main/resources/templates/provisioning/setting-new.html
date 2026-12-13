@@ -5,7 +5,7 @@
   ─────────────────────────────────────────────────────────
   Model:
     processTypes : List<SettingProcessType>            단계 추가 버튼 (name()/displayName)
-    boardOptions : List<SettingBoardOptionGroupResponse>  BASIC_UPDATE 선택지 — 제조사(Vendor) optgroup 단위
+    boardOptions : List<SettingBoardOptionGroupResponse>  BASIC_UPDATE 의 메인보드 고르기(Miller 3 칸) — 제조사 묶음 단위. 비활성 메인보드도 든다
     osOptions    : List<SettingOSOptionGroupResponse>      OS 선택지 — OS 유형(OSName) optgroup 단위
     biosTemplateOptions : List<BiosTemplateOptionResponse>  BASIC_SETTING 템플릿 선택지
                    (id/name/boardModelId/boardModelName — 체크 패널 + 보드 뱃지)
@@ -33,7 +33,7 @@
       레거시의 /api/validate 사전검증 흐름은 이식하지 않는다 (U2-3 재도입 예정).
     - 단계 카드 4종은 서버가 미리 렌더한 hidden <details> 아코디언이며,
       "단계 추가" 버튼이 표시를 토글한다 (타입당 1개 — 추가된 타입 버튼은 비활성).
-    - 자원 lifecycle : disabled 자원은 서버가 옵션에서 배제하고, deprecated 자원은
+    - 자원 lifecycle : disabled 자원은 서버가 옵션에서 배제하고(메인보드만 예외 — 막힌 checkbox 로 그린다, U11), deprecated 자원은
       data-deprecated / data-deprecated-at 메타로 렌더 — setting-form.js 가 선택 시
       확인 modal(deprecatedUse) 과 라벨 옆 '지원 중단' 뱃지로 안내한다 (저장은 막지 않음).
 -->
@@ -129,22 +129,98 @@
                                 -->
                                 <div class="n-form-group" data-error-field="boardModel">
                                     <label class="n-label strong">메인보드 모델</label>
-                                    <div id="buBoardPanel" class="n-check-panel">
-                                        <th:block th:each="group : ${boardOptions}">
-                                            <label class="n-checkbox" th:each="board : ${group.boards}">
-                                                <input type="checkbox" th:value="${board.boardModelId}"
-                                                       th:data-board-name="${board.name}"
-                                                       th:data-deprecated="${board.deprecated}"
-                                                       th:data-deprecated-at="${board.deprecatedAtDisplay}"
-                                                       th:data-description="${board.description}">
-                                                <span th:text="${board.supported} ? ${board.name} : |${board.name} (미검증)|">MS74-HB0</span>
-                                                <span class="n-badge n-badge-gray" th:text="${group.vendor}">GIGABYTE</span>
-                                                <span class="n-badge n-badge-yellow" th:if="${board.deprecated}">사용 중단</span>
-                                            </label>
-                                        </th:block>
+                                    <!--/* 고르기는 3 칸 Miller 다(제조사, 모델, 상세). 모델 곁의 checkbox 가 값을 고르고 모델명 자리는 상세만 연다.
+                                           고를 수 없는 메인보드(비활성)는 빼지 않고 checkbox 를 막는다. 사유는 모든 항목이 같아 모델 목록 앞에 한 번 둔다.
+                                           검색은 화면 안에서 거른다. 서버로 다시 보내면 쓰던 입력이 사라진다. */-->
+                                    <div class="n-filter-search">
+                                        <input class="n-input" type="text" data-board-q autocomplete="off"
+                                               th:placeholder="#{common.list.search-placeholder}" aria-label="메인보드 모델명 검색">
                                     </div>
+                                    <div id="buBoardPanel" class="n-miller" data-board-miller>
+                                        <div class="n-miller-col n-miller-col-names">
+                                            <div class="n-miller-col-header">제조사</div>
+                                            <button type="button" class="n-miller-item" th:each="group : ${boardOptions}" th:data-vendor="${group.vendor}">
+                                                <span th:text="${group.vendor}">GIGABYTE</span>
+                                                <span class="n-note" data-vendor-count hidden></span>
+                                            </button>
+                                            <div class="n-miller-empty hidden" data-board-no-match>검색어에 맞는 메인보드가 없습니다.</div>
+                                        </div>
+                                        <div class="n-miller-col n-miller-col-versions">
+                                            <div class="n-miller-col-header">모델</div>
+                                            <div class="n-miller-version-panel" th:each="group : ${boardOptions}" th:data-vendor="${group.vendor}"
+                                                 th:with="blocked=${group.boards.?[!selectable()]}">
+                                                <div class="n-miller-col-note" th:unless="${#lists.isEmpty(blocked)}" data-board-block-note>
+                                                    <span class="n-miller-choice-reason" th:text="${blocked[0].blockReason}">비활성 메인보드는 고를 수 없습니다.</span>
+                                                </div>
+                                                <div th:each="board : ${group.boards}"
+                                                     class="n-miller-item n-miller-item-choice"
+                                                     th:classappend="${!board.selectable()} ? 'n-miller-item-disabled'"
+                                                     th:data-board-id="${board.boardModelId}">
+                                                    <input type="checkbox" th:value="${board.boardModelId}"
+                                                           th:attr="aria-labelledby=|buBoardName${board.boardModelId}|"
+                                                           th:disabled="${!board.selectable()}"
+                                                           th:data-board-name="${board.name}"
+                                                           th:data-deprecated="${board.deprecated}"
+                                                           th:data-deprecated-at="${board.deprecatedAtDisplay}"
+                                                           th:data-description="${board.description}">
+                                                    <button type="button" class="n-miller-choice" th:id="|buBoardName${board.boardModelId}|">
+                                                        <span class="n-miller-item-split">
+                                                            <span class="n-miller-version-label" th:text="${board.name}" th:title="${board.name}">MS74-HB0</span>
+                                                            <span th:if="${board.deprecated}" class="n-deprecated-dot" title="사용 중단"></span>
+                                                            <span class="n-note" th:unless="${board.supported}">미검증</span>
+                                                            <span class="n-miller-status-tag"
+                                                                  th:classappend="${board.enabled} ? 'n-miller-status-tag-on' : 'n-miller-status-tag-off'"
+                                                                  th:text="${board.enabled} ? '활성' : '비활성'">활성</span>
+                                                        </span>
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div class="n-miller-col n-miller-col-detail">
+                                            <div class="n-miller-col-header">메인보드 정보</div>
+                                            <div class="n-miller-empty" data-board-empty>모델 선택</div>
+                                            <th:block th:each="group : ${boardOptions}">
+                                                <div th:each="board : ${group.boards}" class="n-miller-detail-panel" th:data-board-id="${board.boardModelId}">
+                                                    <table class="n-detail-table">
+                                                        <tbody>
+                                                        <th:block th:replace="~{fragments/management/board/detail-rows :: info(${board.boardModelId}, ${group.vendor}, ${board.name}, ${board.deprecated}, ${board.description})}"></th:block>
+                                                        <tr>
+                                                            <th>활성 상태</th>
+                                                            <td th:text="${board.enabled} ? '활성' : '비활성'">활성</td>
+                                                        </tr>
+                                                        <tr>
+                                                            <th>사용 중단 권고</th>
+                                                            <td th:text="${board.deprecatedAtDisplay != null} ? ${board.deprecatedAtDisplay} : '-'">-</td>
+                                                        </tr>
+                                                        <tr>
+                                                            <th>지원 상태</th>
+                                                            <td><span th:replace="~{fragments/management/board/support-row :: badge(${board.supportLabel}, ${board.supported})}"></span></td>
+                                                        </tr>
+                                                        <tr>
+                                                            <th>BIOS 펌웨어</th>
+                                                            <td th:text="${#lists.isEmpty(board.biosList)} ? '-' : ${#strings.listJoin(board.biosList.![version], ', ')}">F33, F32</td>
+                                                        </tr>
+                                                        <tr>
+                                                            <th>BMC 펌웨어</th>
+                                                            <td th:text="${#lists.isEmpty(board.bmcList)} ? '-' : ${#strings.listJoin(board.bmcList.![version], ', ')}">13.06.31</td>
+                                                        </tr>
+                                                        <tr>
+                                                            <th>선택 여부</th>
+                                                            <td data-board-chosen-cell>미선택</td>
+                                                        </tr>
+                                                        </tbody>
+                                                    </table>
+                                                </div>
+                                            </th:block>
+                                        </div>
+                                    </div>
+                                    <!--/* 고른 메인보드는 다른 제조사에 있거나 검색에 가려 안 보일 수 있어 이름을 늘 보인다. 스크립트가 틀의 {count} 와 {names} 를 채운다.
+                                           판 아래의 힌트는 div 로 둔다. span 은 인라인이라 n-hint 의 위아래 여백이 걸리지 않아 판에 붙는다. */-->
+                                    <div class="n-hint" data-board-chosen-summary data-summary-pattern="고른 메인보드 {count}개: {names}" hidden></div>
+                                    <!--/* 저장돼 있던 메인보드를 더 고를 수 없을 때(수정 화면). 체크하지 않고 이름을 알린다. 그 메인보드의 템플릿이 함께 빠지면 둘째 문장으로 바꿔 보인다. */-->
+                                    <span class="n-hint n-hint-warn-panel" id="buBoardStaleHint" hidden>골랐던 메인보드<span data-stale-boards></span>는 지금 고를 수 없습니다. <span data-stale-boards-only>저장하면 선택에서 빠집니다.</span><span data-stale-with-templates hidden>저장하면 선택에서 빠지고, 그 메인보드의 BIOS 세팅 템플릿<span data-stale-templates></span>도 함께 빠집니다.</span></span>
                                     <!--/* 보드를 하나도 고르지 않았을 때(새 폼, 옛 '자동 감지' 정의서의 수정 화면) 보인다. 저장 검증과 같은 문장이다. */-->
-                                    <span class="n-hint n-hint-warn" id="buBoardRequiredHint" hidden th:text="${noBoardChosen}">메인보드를 하나 이상 골라야 합니다.</span>
+                                    <div class="n-hint n-hint-warn" id="buBoardRequiredHint" hidden th:text="${noBoardChosen}">메인보드를 하나 이상 골라야 합니다.</div>
                                 </div>
                                 <div class="n-row" data-error-field="firmwareSelectionCoherent">
                                     <div class="n-form-group" data-error-field="bios">
@@ -155,7 +231,7 @@
                                             <select id="buBios" class="n-select" disabled>
                                                 <option value="LATEST" selected>최신 버전</option>
                                                 <th:block th:each="group : ${boardOptions}">
-                                                <th:block th:each="board : ${group.boards}">
+                                                <th:block th:each="board : ${group.boards}" th:if="${board.selectable()}">
                                                     <option th:each="fw : ${board.biosList}"
                                                             th:value="${fw.id}"
                                                             th:text="${fw.version}"
@@ -188,7 +264,7 @@
                                             <select id="buBmc" class="n-select" disabled>
                                                 <option value="LATEST" selected>최신 버전</option>
                                                 <th:block th:each="group : ${boardOptions}">
-                                                <th:block th:each="board : ${group.boards}">
+                                                <th:block th:each="board : ${group.boards}" th:if="${board.selectable()}">
                                                     <option th:each="fw : ${board.bmcList}"
                                                             th:value="${fw.id}"
                                                             th:text="${fw.version}"

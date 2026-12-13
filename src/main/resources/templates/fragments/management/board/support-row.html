@@ -5,14 +5,14 @@
   support : BoardSupportResponse (statusLabel, supported, changedAt, changedBy, actionBlockReason)
   boardId : 보드 id
   상태를 바꾸는 조작은 그 상태가 보이는 행에 둔다(상태 · 사용 중단 권고 행과 같은 방식). 막힌 사유는 감싸개가 버튼 아래 글자로 그린다.
+  badge(label, supported) : 지원 상태의 배지만. 조작이 없는 화면(세팅 정의서 폼의 메인보드 고르기)이 함께 쓴다.
 -->
 <body>
 <tr th:fragment="row(support, boardId)">
     <th>지원 상태</th>
     <td>
         <div class="n-actions">
-            <span class="n-badge" th:classappend="${support.supported} ? 'n-badge-green' : 'n-badge-gray'"
-                  th:text="${support.statusLabel}">미검증</span>
+            <span th:replace="~{fragments/management/board/support-row :: badge(${support.statusLabel}, ${support.supported})}"></span>
             <th:block th:with="actionUrl=${support.supported} ? @{/management/board/{id}/support/revoke(id=${boardId})} : @{/management/board/{id}/support/approve(id=${boardId})},
                                actionLabel=${support.supported} ? '미검증으로 되돌리기' : '지원으로 승인',
                                actionClass=${support.supported} ? 'n-btn-outline' : 'n-btn-outline-success'">
@@ -27,5 +27,7 @@
         <div class="n-note" th:if="${support.changedAt != null}" th:text="|${support.changedAt} ${support.changedBy}|">2026-11-21 14:00 sbxadmin</div>
     </td>
 </tr>
+<span th:fragment="badge(label, supported)" class="n-badge" th:classappend="${supported} ? 'n-badge-green' : 'n-badge-gray'"
+      th:text="${label}">미검증</span>
 </body>
 </html>

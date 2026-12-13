@@ -77,6 +77,9 @@ class JpaSettingQueryServiceTest {
     @Mock WindowsImageCatalog windowsImageCatalog;
     @Mock OsInstallTargetPolicy osInstallTargetPolicy;   // E4-1-b-2 — 옵션 차단 사유는 계열 검사기로 가는 정책 빈
     @Mock FirmwareStepWarnings firmwareStepWarnings;   // 기본 mock 은 빈 목록이라 펌웨어 쪽 경고가 없다
+    // 판정은 실제 정책으로 지난다. 화면이 받는 막힌 사유가 정책의 문장과 같은지 본다.
+    @org.mockito.Spy com.example.serverprovision.provisioning.setting.service.reference.BoardSelectionPolicy boardSelectionPolicy =
+            new com.example.serverprovision.provisioning.setting.service.reference.BoardSelectionPolicy();
     @InjectMocks JpaSettingQueryService service;
 
     /** 저장 순서를 선언 순의 역(BASIC_SETTING → BASIC_UPDATE)으로 구성 — 재조립이 정렬함을 검증한다. */
@@ -321,6 +324,7 @@ class JpaSettingQueryServiceTest {
         given(board.isEnabled()).willReturn(true);
         given(board.isDeprecated()).willReturn(true); // deprecated 메타 전달 검증 겸용
         given(board.getDeprecatedAt()).willReturn(java.time.Instant.parse("2026-07-01T03:00:00Z"));
+        given(board.getSupport()).willReturn(com.example.serverprovision.management.board.vo.BoardSupport.initial());
         given(boardModelRepository.findAllByIsDeletedFalseOrderByVendorAscCreatedAtDesc())
                 .willReturn(List.of(board));
         BoardBIOS bios = Mockito.mock(BoardBIOS.class);
@@ -351,19 +355,17 @@ class JpaSettingQueryServiceTest {
         // deprecated 메타 — 화면 modal/뱃지의 데이터 소스 (KST 표기).
         assertThat(groups.get(0).boards().get(0).deprecated()).isTrue();
         assertThat(groups.get(0).boards().get(0).deprecatedAtDisplay()).isEqualTo("2026-07-01 12:00");
+        // 활성 메인보드는 고를 수 있고, 지원 상태 표기는 메인보드 모델 관리와 같은 출처에서 온다.
+        assertThat(groups.get(0).boards().get(0).enabled()).isTrue();
+        assertThat(groups.get(0).boards().get(0).selectable()).isTrue();
+        assertThat(groups.get(0).boards().get(0).supportLabel()).isEqualTo("미검증");
     }
 
     @Test
-    @DisplayName("findBoardOptions — 비활성 보드와 쓸 수 없는 BIOS 펌웨어(비활성, 미검증)는 옵션에서 뺀다")
-    void findBoardOptions_excludesDisabledResources() {
-        BoardModel disabledBoard = Mockito.mock(BoardModel.class);
-        given(disabledBoard.isEnabled()).willReturn(false);
-        BoardModel enabledBoard = Mockito.mock(BoardModel.class);
-        given(enabledBoard.getId()).willReturn(6L);
-        given(enabledBoard.getModelName()).willReturn("MS73-HB1");
-        given(enabledBoard.getVendor()).willReturn(com.example.serverprovision.management.board.enums.Vendor.GIGABYTE);
-        given(enabledBoard.isEnabled()).willReturn(true);
-        given(enabledBoard.isDeprecated()).willReturn(false);
+    @DisplayName("findBoardOptions: 비활성 메인보드는 후보에 들되 막힌 사유를 싣고, 쓸 수 없는 BIOS 펌웨어(비활성, 미검증)는 뺀다")
+    void findBoardOptions_keepsDisabledBoardBlocked_andExcludesUnusableBios() {
+        BoardModel disabledBoard = boardOf(10L, "MD72-HB3", false);
+        BoardModel enabledBoard = boardOf(6L, "MS73-HB1", true);
         given(boardModelRepository.findAllByIsDeletedFalseOrderByVendorAscCreatedAtDesc())
                 .willReturn(List.of(disabledBoard, enabledBoard));
         // 실제 엔티티로 판정을 지나게 한다: 비활성인 승인 펌웨어와 활성인 미검증 펌웨어 모두 굽기 목표가 아니다.
@@ -372,14 +374,29 @@ class JpaSettingQueryServiceTest {
         BoardBIOS enabledUnverified = BoardBIOS.builder().id(2L).name("b2").version("F32").isEnabled(true).isDeleted(false).build();
         given(biosRepository.findAllByBoardModel_IdAndIsDeletedFalseOrderByVersionRankAsc(6L))
                 .willReturn(List.of(disabledApproved, enabledUnverified));
-        given(bmcRepository.findAllByBoardModel_IdAndIsDeletedFalseOrderByVersionRankAsc(6L))
-                .willReturn(List.of());
+        given(biosRepository.findAllByBoardModel_IdAndIsDeletedFalseOrderByVersionRankAsc(10L)).willReturn(List.of());
 
         List<SettingBoardOptionGroupResponse> groups = service.findBoardOptions();
 
-        assertThat(groups).hasSize(1); // disabled 보드는 그룹 자체에 미포함
-        assertThat(groups.get(0).boards()).hasSize(1);
-        assertThat(groups.get(0).boards().get(0).biosList()).isEmpty(); // 비활성 펌웨어와 미검증 펌웨어 모두 배제
+        assertThat(groups).hasSize(1);
+        List<SettingBoardOptionResponse> boards = groups.get(0).boards();
+        assertThat(boards).extracting(SettingBoardOptionResponse::name).containsExactly("MD72-HB3", "MS73-HB1");
+        assertThat(boards.get(0).enabled()).isFalse();
+        assertThat(boards.get(0).selectable()).isFalse();
+        assertThat(boards.get(0).blockReason()).isEqualTo("비활성 메인보드는 고를 수 없습니다.");
+        assertThat(boards.get(1).selectable()).isTrue();
+        assertThat(boards.get(1).blockReason()).isNull();
+        assertThat(boards.get(1).biosList()).isEmpty(); // 비활성 펌웨어와 미검증 펌웨어 모두 배제
+    }
+
+    private static BoardModel boardOf(Long id, String modelName, boolean enabled) {
+        BoardModel board = Mockito.mock(BoardModel.class);
+        given(board.getId()).willReturn(id);
+        given(board.getModelName()).willReturn(modelName);
+        given(board.getVendor()).willReturn(com.example.serverprovision.management.board.enums.Vendor.GIGABYTE);
+        given(board.isEnabled()).willReturn(enabled);
+        given(board.getSupport()).willReturn(com.example.serverprovision.management.board.vo.BoardSupport.initial());
+        return board;
     }
 
     @Test

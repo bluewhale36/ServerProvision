@@ -2,6 +2,7 @@ package com.example.serverprovision.provisioning.setting.service;
 
 import com.example.serverprovision.management.board.entity.BoardModel;
 import com.example.serverprovision.management.board.repository.BoardModelRepository;
+import com.example.serverprovision.provisioning.setting.service.reference.BoardSelectionPolicy;
 import com.example.serverprovision.provisioning.setting.service.reference.os.OsInstallTargetPolicy;
 import com.example.serverprovision.execution.wininstall.catalog.InstallSourceSnapshot;
 import com.example.serverprovision.execution.wininstall.catalog.WindowsImageCatalog;
@@ -102,6 +103,7 @@ public class JpaSettingQueryService implements SettingQueryService {
 
     // E4-1-b-2 — OS 옵션 차단 사유의 SSOT(계열 검사기에 넘긴다). 1단 검사기(서버 가드)와 같은 빈이다.
     private final OsInstallTargetPolicy osInstallTargetPolicy;
+    private final BoardSelectionPolicy boardSelectionPolicy;
 
     /** deprecatedAt(Instant) 의 화면 표기 — 프로젝트 표기 관례(KST yyyy-MM-dd HH:mm)를 따른다. */
     private static final DateTimeFormatter DEPRECATED_AT_FORMAT =
@@ -386,34 +388,50 @@ public class JpaSettingQueryService implements SettingQueryService {
                 .toList();
     }
 
-    /** 제조사(Vendor) 그룹 — repository 의 vendor asc 정렬을 그대로 승계한다(LinkedHashMap). */
+    /**
+     * 폼의 메인보드 후보를 제조사로 묶어 낸다. 휴지통에 없는 메인보드는 비활성이어도 들고, 고를 수 있는지는
+     * {@link BoardSelectionPolicy} 가 정한다. 묶음의 순서는 repository 의 제조사 오름차순을 따른다.
+     */
     @Override
     public List<SettingBoardOptionGroupResponse> findBoardOptions() {
         Map<String, List<SettingBoardOptionResponse>> groups = new LinkedHashMap<>();
-        // disabled(effective) 자원은 렌더 배제(사용자 지시) — 상태 분기는 Service 레이어 관례(repository 주석 SSOT).
-        boardModelRepository.findAllByIsDeletedFalseOrderByVendorAscCreatedAtDesc().stream()
-                .filter(LifecycleEntity::isEnabled)
-                .forEach(board ->
+        boardModelRepository.findAllByIsDeletedFalseOrderByVendorAscCreatedAtDesc().forEach(board ->
                 groups.computeIfAbsent(board.getVendor().getDisplayName(), k -> new ArrayList<>())
-                        .add(new SettingBoardOptionResponse(
-                                board.getId(),
-                                board.getModelName(),
-                                board.isDeprecated(),
-                                deprecatedAtDisplay(board),
-                                board.getDescription(),
-                                board.isSupported(),
-                                biosRepository.findAllByBoardModel_IdAndIsDeletedFalseOrderByVersionRankAsc(board.getId()).stream()
-                                        .filter(BoardBIOS::isUsable)   // 승인된 펌웨어만 굽기 목표가 된다
-                                        .map(b -> new SettingBoardOptionResponse.FirmwareOption(
-                                                b.getId(), b.getVersion(), b.isDeprecated(), deprecatedAtDisplay(b), b.getDescription()))
-                                        .toList(),
-                                bmcRepository.findAllByBoardModel_IdAndIsDeletedFalseOrderByVersionRankAsc(board.getId()).stream()
-                                        .filter(LifecycleEntity::isEnabled)
-                                        .map(b -> new SettingBoardOptionResponse.FirmwareOption(
-                                                b.getId(), b.getVersion(), b.isDeprecated(), deprecatedAtDisplay(b), b.getDescription()))
-                                        .toList())));
+                        .add(boardOptionOf(board)));
         return groups.entrySet().stream()
                 .map(e -> new SettingBoardOptionGroupResponse(e.getKey(), List.copyOf(e.getValue())))
+                .toList();
+    }
+
+    private SettingBoardOptionResponse boardOptionOf(BoardModel board) {
+        return new SettingBoardOptionResponse(
+                board.getId(),
+                board.getModelName(),
+                board.isEnabled(),
+                boardSelectionPolicy.blockReason(board).orElse(null),
+                board.isDeprecated(),
+                deprecatedAtDisplay(board),
+                board.getDescription(),
+                board.isSupported(),
+                board.getSupport().getStatus().label(),
+                usableBiosOptions(board.getId()),
+                enabledBmcOptions(board.getId()));
+    }
+
+    /** 승인된 BIOS 펌웨어만 굽기 목표가 되므로 그것만 낸다. 순위 순이다. */
+    private List<SettingBoardOptionResponse.FirmwareOption> usableBiosOptions(Long boardModelId) {
+        return biosRepository.findAllByBoardModel_IdAndIsDeletedFalseOrderByVersionRankAsc(boardModelId).stream()
+                .filter(BoardBIOS::isUsable)
+                .map(b -> new SettingBoardOptionResponse.FirmwareOption(
+                        b.getId(), b.getVersion(), b.isDeprecated(), deprecatedAtDisplay(b), b.getDescription()))
+                .toList();
+    }
+
+    private List<SettingBoardOptionResponse.FirmwareOption> enabledBmcOptions(Long boardModelId) {
+        return bmcRepository.findAllByBoardModel_IdAndIsDeletedFalseOrderByVersionRankAsc(boardModelId).stream()
+                .filter(LifecycleEntity::isEnabled)
+                .map(b -> new SettingBoardOptionResponse.FirmwareOption(
+                        b.getId(), b.getVersion(), b.isDeprecated(), deprecatedAtDisplay(b), b.getDescription()))
                 .toList();
     }
 
@@ -426,7 +444,7 @@ public class JpaSettingQueryService implements SettingQueryService {
 
     /**
      * OS 설치 단계 폼의 RAID 카드 선택지(U4-1-1) — 제조사 그룹, repository 의 vendor asc 정렬 승계.
-     * disabled(effective) 는 렌더 배제 · deprecated 는 포함 + 메타({@link #findBoardOptions} 와 같은 lifecycle 규칙).
+     * 비활성 카드는 후보에서 빼고, 사용 중단 권고 카드는 넣되 권고 일자를 함께 싣는다.
      */
     @Override
     public List<SettingRaidCardOptionGroupResponse> findRaidCardOptions() {
