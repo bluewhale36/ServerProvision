@@ -1,5 +1,7 @@
 package com.example.serverprovision.execution.engine.firmware;
 
+import com.example.serverprovision.global.exception.UserFacingMessage;
+
 /**
  * 한 축(BIOS · BMC)의 해석 결과(E2-1-b). 선택됐으면 무엇이 선택됐는지를, 아니면 왜 그런지를 든다.
  *
@@ -54,6 +56,30 @@ public record AxisResolution(AxisOutcome outcome, Long firmwareId, String resour
 
     public boolean isBlocked() {
         return outcome == AxisOutcome.BLOCKED;
+    }
+
+    /**
+     * 굽지 못하는 원인의 문장. 판정한 쪽이 지은 문장이 있으면 그것이고, 없으면 사유의 원인 문장(결과를 말하지 않는 쪽)이다.
+     * 원장의 줄에 쓴다. 그 줄은 건너뛰었는지 기다리는지를 앞 칸이 말한다. 굽기로 정해진 쪽에는 부르지 않는다.
+     */
+    public String cause() {
+        return UserFacingMessage.sentence(explanation != null ? explanation : reason.getCause());
+    }
+
+    /**
+     * 자원 대기에 들어간 까닭을 적을 때의 한 마디. 사유의 원인 문장에는 어느 펌웨어인지를 앞에 붙인다.
+     * 판정한 쪽이 지은 문장은 스스로 그 펌웨어를 말하므로 그대로 쓴다. 붙이면 같은 이름이 한 줄에 되풀이된다.
+     */
+    public String labeledCause(String axisLabel) {
+        return explanation != null ? cause() : axisLabel + ": " + cause();
+    }
+
+    /**
+     * 굽지 못해 실패로 닫는 줄의 사유 문장. 이 사유는 펌웨어 이름이 없는 실패 띠에도 그대로 나간다.
+     * 사유의 고정 문장에는 어느 펌웨어인지를 앞에 붙이고, 판정한 쪽이 지은 문장은 스스로 말하므로 그대로 쓴다.
+     */
+    public String failureSentence(String axisLabel) {
+        return UserFacingMessage.sentence(explanation != null ? explanation : axisLabel + ": " + reason.getUserMessage());
     }
 
     /** 화면 · 스크립트가 쓰는 한 줄 — 선택이면 "이름 (버전)" 표기(E2-4 R7). */

@@ -53,8 +53,8 @@ public final class IpxeScripts {
     }
 
     /**
-     * 자원 결손 대기(E2-1-b, D1 사다리) — 진입에 필요한 재료가 무너진 게스트. 폴링이 공짜 재시도라
-     * 운영자가 자원을 되살리면 다음 폴링에서 저절로 풀린다. 시한(TTL)이 지나면 실패로 전환된다.
+     * 자원 결손 대기(E2-1-b, D1 사다리) — 진입에 필요한 재료가 무너진 게스트. 운영자가 자원을 되살리면
+     * 다음 폴링이나 굽기 워커의 주기에서 저절로 풀린다. 시한(TTL)이 지나면 실패로 전환된다.
      */
     public static String shortageHold(String summary, String reentryUrl) {
         return waitAndChain("waiting for resources: " + summary, reentryUrl);

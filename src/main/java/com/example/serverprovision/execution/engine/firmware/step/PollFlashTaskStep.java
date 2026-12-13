@@ -39,6 +39,7 @@ public class PollFlashTaskStep implements FlashStep {
     private final com.example.serverprovision.execution.engine.WorkerObservations observations;
     private final com.example.serverprovision.execution.engine.firmware.FlashProgressBoard progressBoard;
     private final FlashRequestConfirmation confirmation;
+    private final com.example.serverprovision.execution.engine.firmware.BmcContactJournal contactJournal;
 
     @Override
     public int order() {
@@ -63,6 +64,14 @@ public class PollFlashTaskStep implements FlashStep {
         }
 
         FlashTaskState state = context.provider().pollTask(context.target(), taskPath);
+        // 아직 굽는 중이거나 BMC 가 재기동 중이면 시한이 그 창을 덮는다. 시한이 지난 주기는 이 기록을 실패로 닫는다.
+        java.time.Duration limit = timeoutPolicy.limitFor(axis);
+        boolean expired = !state.isTerminal() && timeoutPolicy.isExpired(row.getStartedAt(), limit, context.now());
+        if (expired) {
+            contactJournal.recordClosing(context, state.getContactEffect());
+        } else {
+            contactJournal.record(context, state.getContactEffect());
+        }
         // 관측값은 저장하지 않는다(E2-4 Q2) — 마지막 관측만 인메모리에 남겨 화면이 "돌고 있음" 을 안다.
         // 굽는 중이면 AMI 확장의 진행률(FlashPercentage)을 같은 줄에 붙인다(2026-09-17) — 화면의 하트비트가 "BIOS 37%" 를 보인다.
         String note = "BMC Task 확인: " + state.getUserDetail();
@@ -85,9 +94,7 @@ public class PollFlashTaskStep implements FlashStep {
             }
             return;
         }
-        // 아직 굽는 중이거나 BMC 가 재기동 중이다 — 시한이 그 창을 덮는다.
-        java.time.Duration limit = timeoutPolicy.limitFor(axis);
-        if (timeoutPolicy.isExpired(row.getStartedAt(), limit, context.now())) {
+        if (expired) {
             tokenRegistry.revoke(context.server().getId(), axis);
             // 화면의 사유는 시한을 말하지 않는다(S22-3 사용자 판정, SD-074). 시한의 값은 이 로그가 남긴다.
             log.warn("[flash] {} — {} 굽기 시한 만료 : 시한 {}분, 시작 {}", context.server().getId(), axis.label(),
@@ -108,6 +115,11 @@ public class PollFlashTaskStep implements FlashStep {
         private final FlashContext context;
         private final FirmwareAxis axis;
         private final ProvisioningHistory row;
+
+        @Override
+        public void observed(com.example.serverprovision.execution.engine.firmware.FlashTaskLookup lookup) {
+            contactJournal.record(context, lookup.contactEffect());
+        }
 
         @Override
         public void resumeWith(String taskPath) {

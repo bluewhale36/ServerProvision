@@ -64,7 +64,7 @@ public class ReconnectReadbackStep implements SettingStep {
             return;
         }
         if (identity == BmcIdentity.UNREACHABLE) {
-            waitOrExpire(context, row, bondAt, "BMC 에 닿지 못했고 새 주소도 찾지 못했습니다");
+            waitOrExpire(context, row, bondAt, identityProbe.unreachableDetail(context.detail()));
             return;
         }
 

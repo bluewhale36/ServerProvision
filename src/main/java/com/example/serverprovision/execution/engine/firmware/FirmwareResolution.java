@@ -35,6 +35,14 @@ public record FirmwareResolution(AxisResolution bios, AxisResolution bmc) {
         return List.copyOf(notes);
     }
 
+    /** 막힌 쪽마다 그 까닭을 이은 글. 막힌 쪽이 없으면 빈 글이다. 자원 대기에 들어간 까닭을 원장에 적을 때 쓴다. */
+    public String blockedCauses() {
+        return java.util.Arrays.stream(FirmwareAxis.values())
+                .filter(axis -> axis.resolutionOf(this).isBlocked())
+                .map(axis -> axis.resolutionOf(this).labeledCause(axis.label()))
+                .collect(java.util.stream.Collectors.joining(" "));
+    }
+
     public PhaseReadiness toReadiness() {
         return PhaseReadiness.of(grade(), notes(), wireSummary());
     }

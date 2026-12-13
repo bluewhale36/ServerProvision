@@ -1,5 +1,8 @@
 package com.example.serverprovision.execution.dto.response;
 
+import com.example.serverprovision.execution.engine.firmware.BmcContactStatus;
+import com.example.serverprovision.execution.engine.firmware.FlashWaitKind;
+import com.example.serverprovision.global.util.RemainingTimeText;
 import com.example.serverprovision.execution.engine.firmware.AxisFlashState;
 import com.example.serverprovision.execution.engine.osinstall.OsInstallFailure;
 import com.example.serverprovision.execution.engine.osinstall.InstallConfirmation;
@@ -7,6 +10,7 @@ import com.example.serverprovision.execution.engine.raid.PlannedVolumeRole;
 import com.example.serverprovision.execution.enums.DiscoveryStage;
 import com.example.serverprovision.execution.engine.phase.ReadinessGrade;
 import com.example.serverprovision.execution.enums.GuestServerStatus;
+import com.example.serverprovision.execution.enums.GuestSilence;
 import com.example.serverprovision.execution.enums.IpSource;
 import com.example.serverprovision.execution.enums.ProvisioningPhase;
 import com.example.serverprovision.execution.enums.ProvisioningPhaseStep;
@@ -92,7 +96,27 @@ public record GuestServerDetailResponse(
      * 개요와 단계 패널이 같은 사실을 같은 말로 보여야 한다.
      */
     public String currentStageText() {
+        StageLine line = currentStage();
+        return line == null ? null : line.text();
+    }
+
+    /** 국면 한 줄에서 남은 시간을 뺀 구. 같은 화면에 남은 시간이 이미 보이는 자리(진행 경로)가 쓴다. */
+    public String currentStagePhrase() {
+        StageLine line = currentStage();
+        return line == null ? null : line.phrase();
+    }
+
+    /** 국면의 구와 그 뒤에 쉼표로 잇는 남은 시간. 시한을 재지 않는 구간은 남은 시간이 null 이다. */
+    private record StageLine(String phrase, String remaining) {
+
+        String text() {
+            return remaining == null ? phrase : phrase + ", " + remaining;
+        }
+    }
+
+    private StageLine currentStage() {
         if (firmwareFlash != null && firmwareFlash.running()) {
+            String remaining = firmwareFlash.timedWait() == null ? null : firmwareFlash.timedWait().remainingText();
             for (AxisFlash axis : firmwareFlash.axes()) {
                 if (axis.state() == AxisFlashState.RUNNING) {
                     // 구간 문장이 이미 축 이름으로 시작하면 그것만 쓴다 — "BIOS 굽는 중 · BIOS 굽는 중" 반복 제거(S22-3 SD-103).
@@ -103,12 +127,11 @@ public record GuestServerDetailResponse(
                     if (stage != null && !stage.startsWith(axis.label())) {
                         text.append(", ").append(stage);
                     }
-                    appendRemaining(text, firmwareFlash.stageRemainingMinutes());
-                    return text.toString();
+                    return new StageLine(text.toString(), remaining);
                 }
             }
             if (firmwareFlash.stageText() != null) {
-                return firmwareFlash.stageText();
+                return new StageLine(firmwareFlash.stageText(), remaining);
             }
         }
         if (firmwareSetting != null) {
@@ -120,26 +143,16 @@ public record GuestServerDetailResponse(
                     if (axis.itemsProgress() != null) {
                         text.append(", ").append(axis.itemsProgress());
                     }
-                    appendRemaining(text, axis.stageRemainingMinutes());
-                    return text.toString();
+                    return new StageLine(text.toString(), axis.stageRemainingText());
                 }
             }
         }
         if (osInstall != null && osInstall.served()) {
-            StringBuilder text = new StringBuilder("설치 중, 재부팅 ")
-                    .append(osInstall.reentries()).append('/').append(osInstall.maxReentries());
-            if (osInstall.remainingMinutes() != null) {
-                text.append(", 남은 시간 ").append(osInstall.remainingMinutes()).append('분');
-            }
-            return text.toString();
+            String phrase = "설치 중, 재부팅 " + osInstall.reentries() + '/' + osInstall.maxReentries();
+            return new StageLine(phrase, osInstall.remainingMinutes() == null
+                    ? null : RemainingTimeText.ofMinutes(osInstall.remainingMinutes()));
         }
         return null;
-    }
-
-    private static void appendRemaining(StringBuilder text, Long remainingMinutes) {
-        if (remainingMinutes != null && remainingMinutes > 0) {
-            text.append(" (잔여 ").append(remainingMinutes).append("분)");
-        }
     }
 
     /**
@@ -148,17 +161,34 @@ public record GuestServerDetailResponse(
      * BMC 계정 실패 문장이 사유로 뜬다(S22-2 collect2 O-A1b-1) — 경보 띠가 이 값을 크게 보이므로 단계를 맞춘다.
      */
     public String failedStepNote() {
+        return failedRow().map(Step::note).orElse(null);
+    }
+
+    /**
+     * 실패 지점의 이름. 그 실패의 줄이 세부 단계 표의 첫 칸에 보이는 이름과 같다. 개요의 실패 행, 진행 경로, 단계 패널의 실패 띠가 쓴다.
+     * 운영자가 실패로 바꾼 것이면 실패 세부 단계가 없어 null 이다.
+     */
+    public String failurePointName() {
         ProvisioningPhaseStep failedStep = progress == null ? null : progress.failedStepCode();
         if (failedStep == null) {
             return null;
         }
+        return failedRow().map(Step::displayName).orElse(failedStep.getDescription());
+    }
+
+    /** 실패한 세부 단계의 원장 줄 가운데 가장 최근 것. */
+    private java.util.Optional<Step> failedRow() {
+        ProvisioningPhaseStep failedStep = progress == null ? null : progress.failedStepCode();
+        if (failedStep == null) {
+            return java.util.Optional.empty();
+        }
         for (int i = steps.size() - 1; i >= 0; i--) {
             Step step = steps.get(i);
             if (step.status() == ProvisioningStatus.FAILED && step.step() == failedStep) {
-                return step.note();
+                return java.util.Optional.of(step);
             }
         }
-        return null;
+        return java.util.Optional.empty();
     }
 
     /**
@@ -307,7 +337,6 @@ public record GuestServerDetailResponse(
      *
      * @param running          집행이 진행 중인가
      * @param axes             축별 진행 — 순서는 집행 순서와 같다
-     * @param remainingMinutes 지금 걸려 있는 시한의 잔여 분 (없으면 0)
      * @param poweredOff       집행이 멈춘 채 전원이 꺼져 있는가 — 실패했을 때 운영자가 알아야 한다(D-10)
      */
     public record FirmwareFlash(
@@ -316,12 +345,58 @@ public record GuestServerDetailResponse(
             java.util.List<AxisFlash> axes,
             /** 구간 문구(E2-4 §3 진리표) — 축 상태 너머 "지금 어디쯤인가". null 이면 표시 생략. */
             String stageText,
-            /** 구간 잔여 분 — 시한이 걸린 구간(굽는 중 · 복귀 대기)만. null 이면 표시 생략. */
-            Long stageRemainingMinutes,
+            /** 엔진이 지금 재고 있는 시한. 재는 시한이 없으면 null. */
+            FlashWait timedWait,
+            /** BMC 접촉 상황. 엔진이 BMC 를 부르지 않는 구간(자원 대기, 실패, 완료)에서는 null. */
+            BmcContactView bmcContact,
+            /** 대조할 보드 시리얼이 없어 신원 확인을 보내지 못하고 있는가. 이대로 첫 접촉 한도가 지나면 실패로 닫힌다. */
+            boolean identitySerialMissing,
             /** 워커 하트비트(E2-4 Q2) — "HH:mm:ss 확인 — …". 인메모리 최신값이라 재기동 직후엔 null. */
             String lastObservation,
             boolean poweredOff
     ) {
+        /** BMC 에 닿지 못해 다시 시도하는 중인가. 접촉 상황이 없는 구간에서는 거짓이다. */
+        public boolean contactLost() {
+            return bmcContact != null && bmcContact.lost();
+        }
+
+        /** 닿지 못하는 것이 이어져 운영자가 연결을 확인해야 하는가. */
+        public boolean contactWarning() {
+            return bmcContact != null && bmcContact.warning();
+        }
+    }
+
+    /**
+     * 엔진이 재고 있는 시한 하나. 남은 시간의 표기는 응답을 만들 때의 시각으로 계산해 둔다.
+     *
+     * @param deadline      시한이 끝나는 시각. 지나면 실패로 닫힌다
+     * @param remainingText 화면 표기({@link RemainingTimeText#until})
+     * @param expired       시한이 이미 지났는가. 워커의 다음 주기가 실패로 닫기 전의 짧은 사이다
+     */
+    public record FlashWait(FlashWaitKind kind, LocalDateTime deadline, String remainingText, boolean expired) {
+
+        public static FlashWait of(FlashWaitKind kind, LocalDateTime deadline, LocalDateTime now) {
+            return new FlashWait(kind, deadline, RemainingTimeText.until(deadline, now), RemainingTimeText.isOver(deadline, now));
+        }
+    }
+
+    /**
+     * 굽기 단계의 BMC 접촉 상황.
+     *
+     * @param lastReachedAt    마지막으로 닿은 시각. 앱이 켜진 뒤 닿은 적이 없으면 null
+     * @param unreachableSince 지금 대기에서 닿지 못하기 시작한 시각. 다시 시도 중이거나 경고일 때만 채워진다
+     */
+    public record BmcContactView(BmcContactStatus status, LocalDateTime lastReachedAt, LocalDateTime unreachableSince) {
+
+        /** 닿지 못해 다시 시도하는 중인가. 화면이 접촉 한 줄을 보이고 진행률을 마지막으로 읽은 값으로 다룬다. */
+        public boolean lost() {
+            return status.lost();
+        }
+
+        /** 운영자가 연결을 확인해야 할 만큼 이어졌는가. */
+        public boolean warning() {
+            return status == BmcContactStatus.WARNING;
+        }
     }
 
     /**
@@ -347,6 +422,11 @@ public record GuestServerDetailResponse(
             /** 사유 · 요약(원장 detail 우선) — 정상 진행이면 null. */
             String note
     ) {
+        /** 세부 국면의 남은 시간 표기. 시한을 재지 않거나 다 지났으면 null. */
+        public String stageRemainingText() {
+            return stageRemainingMinutes != null && stageRemainingMinutes > 0
+                    ? RemainingTimeText.ofMinutes(stageRemainingMinutes) : null;
+        }
     }
 
     /**
@@ -401,10 +481,14 @@ public record GuestServerDetailResponse(
             /** 재시도를 막는 사유. 막지 않으면 null(E4-1-b-7, 서버 가드와 같은 {@code RetryPolicy.blockOf}). */
             RetryBlock retryBlock,
             /**
-             * 펌웨어를 굽는 창 — 중단성 조작(전원 · 회수 등) 버튼 차단 플래그(서버 가드와 SSOT, R13 후속).
+             * 펌웨어 업데이트 단계에서 장비에 명령을 보낸 뒤인가. 수동 실패 전환과 회수의 차단 플래그다(서버 가드와 SSOT, R13 후속).
              * 개시를 막는 사유(미할당 · 보드 · 네트워크)는 여기 싣지 않고 {@code ProvisioningStartBlocks} 가 따로 준다(S23-2-3).
              */
-            boolean disruptionBlocked
+            boolean disruptionBlocked,
+            /** [재시도 후 전원 켜기] 를 내지 않는가. 서버 가드와 같은 {@code ProvisioningProgress.isRetryBootBlocked}. */
+            boolean retryBootBlocked,
+            /** 게스트가 조용한 것이 설계인가와 그 까닭. 연결 표지가 '연결 단절' 대신 이 까닭을 보인다. */
+            GuestSilence guestSilence
     ) {
         /** 차단 여부만 아는 호출부(E4-1-b-7 이전 테스트 고정물). 그때 차단 사유는 펌웨어 하나였다. */
         public Progress(ProvisioningPhase currentPhase, LocalDateTime lastTransitionAt, LocalDateTime startedAt,
@@ -413,11 +497,17 @@ public record GuestServerDetailResponse(
                         boolean disruptionBlocked) {
             this(currentPhase, lastTransitionAt, startedAt, failedAt, failedStepCode, completedAt,
                     startable, markFailable, retryable, retryBlocked ? RetryBlock.FIRMWARE_FLASH : null,
-                    disruptionBlocked);
+                    disruptionBlocked, false, disruptionBlocked ? GuestSilence.WORKER_DRIVING : GuestSilence.NOT_EXPECTED);
         }
 
         public boolean retryBlocked() {
             return retryBlock != null;
+        }
+
+        /** 굽는 중이라 회수를 막을 때의 사유. 막지 않으면 null. */
+        public String disruptionBlockReason() {
+            return disruptionBlocked
+                    ? com.example.serverprovision.execution.entity.ProvisioningProgress.FLASHING_BLOCK_REASON : null;
         }
     }
 
@@ -435,6 +525,11 @@ public record GuestServerDetailResponse(
             boolean holding,
             long holdRemainingMinutes
     ) {
+        /** 대기 시한까지 남은 시간의 화면 표기. */
+        public String holdRemainingText() {
+            return RemainingTimeText.ofMinutes(holdRemainingMinutes);
+        }
+
         /** 축 하나의 표시값 — 선택됐으면 버전, 아니면 사유 문구(사유 enum 이 문구를 보유한다). */
         public record Axis(boolean selected, String display, String message) {
         }
@@ -467,6 +562,11 @@ public record GuestServerDetailResponse(
             /** 계열에만 있는 내용 — 카드 조각 이름을 스스로 밝힌다. */
             OsInstallCardDetail detail
     ) {
+        /** 대기 시한까지 남은 시간의 화면 표기. */
+        public String holdRemainingText() {
+            return RemainingTimeText.ofMinutes(holdRemainingMinutes);
+        }
+
         /** 설치 중(열린 서빙 행) — 완료 · 실패 뒤에는 false. */
         public boolean served() {
             return servedAt != null && completedAt == null && failedReason == null;
@@ -569,7 +669,27 @@ public record GuestServerDetailResponse(
             LocalDateTime startedAt,
             LocalDateTime finishedAt,
             /** 사유 · 요약(E2-4 R5) — meta 의 detail 우선, 없으면 origin 코드. meta 없으면 null. */
-            String note
+            String note,
+            /** 이 줄이 단계 전체에서 일어난 사건이면 그 이름. 작업의 줄(굽기 기록, 다른 단계의 줄)이면 null 이다. */
+            String eventName
     ) {
+        /** 사건이 아닌 줄(작업의 줄). 사건 이름 없이 만든다. */
+        public Step(ProvisioningPhase phase, ProvisioningPhaseStep step, ProvisioningStatus status,
+                    LocalDateTime startedAt, LocalDateTime finishedAt, String note) {
+            this(phase, step, status, startedAt, finishedAt, note, null);
+        }
+
+        /** 표의 첫 칸. 사건 줄이면 사건의 이름이고 아니면 세부 단계의 이름이다. */
+        public String displayName() {
+            if (eventName != null) {
+                return eventName;
+            }
+            return step == null ? null : step.getDescription();
+        }
+
+        /** 표의 상태 칸. 사건은 작업이 아니라서 실패로 닫힌 것만 상태를 보인다. */
+        public ProvisioningStatus shownStatus() {
+            return eventName != null && status != ProvisioningStatus.FAILED ? null : status;
+        }
     }
 }

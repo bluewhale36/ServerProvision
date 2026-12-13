@@ -90,6 +90,11 @@ public class GuestServerDetail extends BaseTimeEntity {
      * {@link DiscoveryStage#DIAGNOSTIC_ENRICHED} 로 승급한다. 재수집 보고는 최신값으로 덮는다
      * (관용 파서가 null 로 거른 필드는 기존 값을 지우지 않는다 — 부분 적재 보호).
      */
+    /** 대조할 보드 시리얼이 있는가. 비어 있으면 굽기 엔진이 신원 확인을 보내지 않는다({@code IdentityFailure.NO_EXPECTED_SERIAL} 과 같은 기준). */
+    public boolean hasBoardSerial() {
+        return boardSerial != null && !boardSerial.isBlank();
+    }
+
     public void enrich(String boardSerial, String hardwareSpec, String softwareSpec,
                        com.example.serverprovision.execution.vo.IpAddressVO bmcIp,
                        com.example.serverprovision.execution.vo.MacAddressVO bmcMac) {

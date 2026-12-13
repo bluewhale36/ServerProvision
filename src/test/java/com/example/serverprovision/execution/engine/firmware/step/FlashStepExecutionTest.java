@@ -74,11 +74,14 @@ class FlashStepExecutionTest {
     @Mock FirmwareImageTokenRegistry tokenRegistry;
     @Mock PhaseCursorAdvancer cursorAdvancer;
     @Mock org.springframework.context.ApplicationEventPublisher events;
+    @Mock com.example.serverprovision.execution.repository.ProvisioningProgressRepository progressRepository;
 
     private FlashLedger ledger;
     private FlashTimeoutPolicy timeoutPolicy;
     private final com.example.serverprovision.execution.engine.WorkerObservations observations = new com.example.serverprovision.execution.engine.WorkerObservations();
     private final com.example.serverprovision.execution.engine.firmware.FlashProgressBoard progressBoard = new com.example.serverprovision.execution.engine.firmware.FlashProgressBoard();
+    private final com.example.serverprovision.execution.engine.firmware.BmcContactBoard contactBoard =
+            new com.example.serverprovision.execution.engine.firmware.BmcContactBoard(new MockEnvironment());
     private BmcIdentityGuard guard;
     private FlashRequestConfirmation confirmation;
     /** 굽기 행이 연 시작 기록. 작업 경로는 요청이 받아들여진 뒤에 다른 자리에서 적힌다. */
@@ -99,8 +102,10 @@ class FlashStepExecutionTest {
         // 기본은 BMC 가 조회에 답하지 않는 상태다. 결과를 모르는 요청은 굽기 시한까지 기다린다.
         given(provider.findActiveFlashTask(any())).willReturn(FlashTaskLookup.undetermined());
         // E3-1 — 판정 · 주소 재발견은 Probe 로 옮겨졌다. mock 재발견을 실물 Probe 로 감싸면 행동은 종전과 같다.
-        guard = new BmcIdentityGuard(new BmcIdentityProbe(rediscovery), timeoutPolicy, ledger);
+        guard = new BmcIdentityGuard(new BmcIdentityProbe(rediscovery), timeoutPolicy, ledger, new com.example.serverprovision.execution.engine.firmware.BmcContactJournal(contactBoard, ledger));
         given(provider.verifyIdentity(any(), any())).willReturn(BmcIdentity.MATCHED);
+        // 까닭을 함께 주는 확인은 인터페이스의 기본 구현을 탄다. 이 테스트들이 정해 둔 verifyIdentity 의 답을 그대로 감싼다.
+        given(provider.checkIdentity(any(), any())).willCallRealMethod();
         given(tokenRegistry.issue(any(), any(), any())).willReturn(UUID.randomUUID());
         given(tokenRegistry.urlFor(any())).willReturn("http://server/api/pxe/v1/firmware/tok");
         given(powerService.reset(any(), any())).willReturn(PowerControlResult.sent(RedfishPowerState.OFF, "차단"));
@@ -114,7 +119,7 @@ class FlashStepExecutionTest {
         ProvisioningProgress progress = started();
         FlashContext ctx = context(progress, List.of(), ready());
 
-        new BeginFlashStep(guard, powerService, ledger).execute(ctx);
+        new BeginFlashStep(guard, progressRepository, powerService, ledger).execute(ctx);
 
         assertThat(progress.getCurrentStep()).isEqualTo(ProvisioningPhaseStep.BIOS_UPDATING);
         verify(powerService).reset(any(), eq(RedfishResetType.FORCE_OFF));
@@ -126,7 +131,7 @@ class FlashStepExecutionTest {
         given(provider.verifyIdentity(any(), any())).willReturn(BmcIdentity.MISMATCHED);
         ProvisioningProgress progress = started();
 
-        new BeginFlashStep(guard, powerService, ledger).execute(context(progress, List.of(), ready()));
+        new BeginFlashStep(guard, progressRepository, powerService, ledger).execute(context(progress, List.of(), ready()));
 
         verify(powerService, never()).reset(any(), any());
         assertThat(progress.isFailed()).isTrue();
@@ -141,7 +146,7 @@ class FlashStepExecutionTest {
         GuestServerDetail detail = detail();
 
         FlashContext ctx = new FlashContext(server(), started(), detail, List.of(), ready(), provider, T);
-        new BeginFlashStep(guard, powerService, ledger).execute(ctx);
+        new BeginFlashStep(guard, progressRepository, powerService, ledger).execute(ctx);
 
         assertThat(detail.getBmcIp()).isEqualTo(IpAddressVO.of("10.10.0.77"));
         verify(powerService, never()).reset(any(), any());
@@ -155,7 +160,7 @@ class FlashStepExecutionTest {
         ProvisioningProgress progress = started();
 
         FlashContext ctx = context(progress, List.of(), ready());
-        new BeginFlashStep(guard, powerService, ledger).execute(
+        new BeginFlashStep(guard, progressRepository, powerService, ledger).execute(
                 new FlashContext(ctx.server(), progress, ctx.detail(), List.of(), ready(), provider, T.plusHours(1)));
 
         assertThat(progress.isFailed()).isTrue();
@@ -196,7 +201,9 @@ class FlashStepExecutionTest {
         verify(recorder, never()).recordInstant(any(), any(), eq(ProvisioningStatus.SKIPPED), any(), any());
         verify(recorder).recordInstant(any(), eq(ProvisioningPhaseStep.BIOS_UPDATING),
                 eq(ProvisioningStatus.FAILED), any(), any());
-        assertThat(metaOf(ProvisioningStatus.FAILED)).contains(FlashLedger.RESOLVE_BLOCKED).contains("BIOS: " + sentence);
+        // 판정이 지은 문장은 스스로 BIOS 를 말한다. 펌웨어 이름을 덧붙이지 않는다(HF48-3).
+        assertThat(metaOf(ProvisioningStatus.FAILED)).contains(FlashLedger.RESOLVE_BLOCKED)
+                .contains("\"detail\":\"" + sentence + "\"");
     }
 
     @Test
@@ -209,7 +216,7 @@ class FlashStepExecutionTest {
 
         ProvisioningHistory row = ProvisioningHistory.instant(server(), ProvisioningPhaseStep.BIOS_UPDATING,
                 ProvisioningStatus.FAILED, metaOf(ProvisioningStatus.FAILED), T);
-        assertThat(row.displayNote()).isEqualTo("BIOS: " + sentence);
+        assertThat(row.displayNote()).isEqualTo(sentence);
         assertThat(row.flashFailureReason()).isEqualTo(FlashLedger.RESOLVE_BLOCKED);
     }
 
@@ -487,7 +494,7 @@ class FlashStepExecutionTest {
         FlashContext ctx = context(progress, List.of(row), ready());
         progressBoard.note(ctx.server().getId(), new com.example.serverprovision.execution.engine.firmware.FlashProgress(90, "Flashing", "BIOS"));
 
-        new PollFlashTaskStep(timeoutPolicy, ledger, tokenRegistry, observations, progressBoard, confirmation).execute(ctx);
+        new PollFlashTaskStep(timeoutPolicy, ledger, tokenRegistry, observations, progressBoard, confirmation, new com.example.serverprovision.execution.engine.firmware.BmcContactJournal(contactBoard, ledger)).execute(ctx);
 
         assertThat(row.getStatus()).isEqualTo(ProvisioningStatus.SUCCEEDED);
         assertThat(progress.isFailed()).isFalse();
@@ -496,6 +503,25 @@ class FlashStepExecutionTest {
         assertThat(progressBoard.latestOf(ctx.server().getId())).isEmpty();   // 종결이면 막대 재료도 지운다(2026-09-17)
         // 무엇을 구웠는지는 지워지지 않는다 — 반영 확인이 대조할 기준이다(CP5 F-1).
         assertThat(row.flashTargetVersion()).isEqualTo("F29");
+    }
+
+    @Test
+    @DisplayName("HF48-1 폴링 — BMC 가 오류로 답해 상태를 읽지 못하면 닫지 않고 기다리되 닿은 것으로 적는다")
+    void poll_unreadableWaitsButCountsAsReached() {
+        ProvisioningProgress progress = flashing(FirmwareAxis.BIOS);
+        ProvisioningHistory row = openFlashRow(FirmwareAxis.BIOS);
+        given(provider.pollTask(any(), any())).willReturn(FlashTaskState.UNREADABLE);
+        FlashContext ctx = context(progress, List.of(row), ready());
+
+        new PollFlashTaskStep(timeoutPolicy, ledger, tokenRegistry, observations, progressBoard, confirmation, new com.example.serverprovision.execution.engine.firmware.BmcContactJournal(contactBoard, ledger)).execute(ctx);
+
+        assertThat(row.getStatus()).isEqualTo(ProvisioningStatus.RUNNING);
+        assertThat(progress.isFailed()).isFalse();
+        assertThat(contactBoard.of(ctx.server().getId())).get()
+                .satisfies(contact -> {
+                    assertThat(contact.consecutiveFailures()).isZero();
+                    assertThat(contact.lastReachedAt()).isNotNull();
+                });
     }
 
     @Test
@@ -508,7 +534,7 @@ class FlashStepExecutionTest {
                 new com.example.serverprovision.execution.engine.firmware.FlashProgress(37, "Flashing", "BIOS")));
 
         FlashContext ctx = context(progress, List.of(row), ready());
-        new PollFlashTaskStep(timeoutPolicy, ledger, tokenRegistry, observations, progressBoard, confirmation).execute(ctx);
+        new PollFlashTaskStep(timeoutPolicy, ledger, tokenRegistry, observations, progressBoard, confirmation, new com.example.serverprovision.execution.engine.firmware.BmcContactJournal(contactBoard, ledger)).execute(ctx);
 
         assertThat(row.getStatus()).isEqualTo(ProvisioningStatus.RUNNING);
         assertThat(observations.latestOf(ctx.server().getId())).isPresent()
@@ -526,7 +552,7 @@ class FlashStepExecutionTest {
         ProvisioningHistory row = openFlashRow(FirmwareAxis.BIOS);
         given(provider.pollTask(any(), any())).willReturn(FlashTaskState.FAILED);
 
-        new PollFlashTaskStep(timeoutPolicy, ledger, tokenRegistry, observations, progressBoard, confirmation).execute(context(progress, List.of(row), ready()));
+        new PollFlashTaskStep(timeoutPolicy, ledger, tokenRegistry, observations, progressBoard, confirmation, new com.example.serverprovision.execution.engine.firmware.BmcContactJournal(contactBoard, ledger)).execute(context(progress, List.of(row), ready()));
 
         assertThat(row.getStatus()).isEqualTo(ProvisioningStatus.FAILED);
         assertThat(row.getStatusMeta()).contains(FlashLedger.FLASH_EXCEPTION);
@@ -540,7 +566,7 @@ class FlashStepExecutionTest {
         ProvisioningHistory row = openFlashRow(FirmwareAxis.BIOS);
         given(provider.pollTask(any(), any())).willReturn(FlashTaskState.UNREACHABLE);
 
-        new PollFlashTaskStep(timeoutPolicy, ledger, tokenRegistry, observations, progressBoard, confirmation).execute(context(progress, List.of(row), ready()));
+        new PollFlashTaskStep(timeoutPolicy, ledger, tokenRegistry, observations, progressBoard, confirmation, new com.example.serverprovision.execution.engine.firmware.BmcContactJournal(contactBoard, ledger)).execute(context(progress, List.of(row), ready()));
 
         assertThat(row.getFinishedAt()).isNull();
         assertThat(progress.isFailed()).isFalse();
@@ -555,7 +581,7 @@ class FlashStepExecutionTest {
 
         FlashContext late = new FlashContext(server(), progress, detail(), List.of(row), ready(), provider,
                 T.plusMinutes(16));   // BIOS 기본 시한 15분
-        new PollFlashTaskStep(timeoutPolicy, ledger, tokenRegistry, observations, progressBoard, confirmation).execute(late);
+        new PollFlashTaskStep(timeoutPolicy, ledger, tokenRegistry, observations, progressBoard, confirmation, new com.example.serverprovision.execution.engine.firmware.BmcContactJournal(contactBoard, ledger)).execute(late);
 
         assertThat(row.getStatus()).isEqualTo(ProvisioningStatus.FAILED);
         assertThat(row.getStatusMeta()).contains(FlashLedger.BMC_UNREACHABLE);
@@ -584,7 +610,207 @@ class FlashStepExecutionTest {
         new PowerOnStep(guard, powerService, timeoutPolicy, ledger).execute(late);
 
         assertThat(progress.isFailed()).isTrue();
+        assertThat(metaOf(ProvisioningStatus.FAILED)).contains(FlashLedger.RETURN_TIMEOUT)
+                // 재사용 서버는 디스크의 OS 로 올라가 이 실패가 난다. 확인할 자리를 사유가 말한다.
+                .contains("전원을 켠 뒤 시한 안에 서버가 돌아오지 않았습니다.")
+                .contains("부팅 순서에서 PXE 부팅이 디스크보다 앞서는지 확인해야 합니다.");
+    }
+
+    @Test
+    @DisplayName("HF48-2 복귀 기점: 전원을 다시 켜도 기점은 첫 전원 투입에 머문다. 둘째 투입이 시한을 뒤로 밀지 않는다")
+    void returnWaitSince_staysAtTheFirstPowerOn() {
+        java.util.List<ProvisioningHistory> rows = new java.util.ArrayList<>(closedBoth());
+        rows.add(powerOnAt(T.plusMinutes(9)));
+        rows.add(powerOnAt(T.plusMinutes(15)));
+        rows.add(powerOnAt(T.plusMinutes(27)));
+        ProvisioningProgress progress = flashing(FirmwareAxis.BMC);
+        FlashContext beforeLimit = new FlashContext(server(), progress, detail(), rows, ready(), provider, T.plusMinutes(28));
+
+        assertThat(beforeLimit.returnWaitSince()).isEqualTo(T.plusMinutes(9));
+
+        // 첫 투입에서 20 분이 지나면, 방금 다시 켰어도 복귀 시한 실패로 닫는다.
+        FlashContext afterLimit = new FlashContext(server(), progress, detail(), rows, ready(), provider, T.plusMinutes(30));
+        new PowerOnStep(guard, powerService, timeoutPolicy, ledger).execute(afterLimit);
+
+        assertThat(progress.isFailed()).isTrue();
         assertThat(metaOf(ProvisioningStatus.FAILED)).contains(FlashLedger.RETURN_TIMEOUT);
+        verify(powerService, never()).powerOnAndVerify(any());
+    }
+
+    @Test
+    @DisplayName("HF48-2 복귀 기점: 전원 투입이 아직 없으면 마지막 굽기 결과가 닫힌 시각이고, 단계 사건 기록은 밑 시각에 들지 않는다")
+    void returnWaitSince_withoutPowerOnIsTheLastAxisResult() {
+        java.util.List<ProvisioningHistory> rows = new java.util.ArrayList<>(closedBoth());
+        // 굽기 결과가 아닌 기록(전원 차단)이 더 늦게 적혀 있어도 기점을 옮기지 않는다.
+        rows.add(ProvisioningHistory.instant(server(), FirmwareAxis.BIOS.getStep(), ProvisioningStatus.SUCCEEDED,
+                ProvisioningHistory.flashOutcomeMeta(FlashLedger.POWER_OFF, "차단"), T.plusMinutes(5)));
+        FlashContext ctx = new FlashContext(server(), flashing(FirmwareAxis.BMC), detail(), rows, ready(), provider, T.plusMinutes(6));
+
+        assertThat(ctx.returnWaitSince()).isEqualTo(T.plusMinutes(1));
+    }
+
+    @Test
+    @DisplayName("HF48-2 복귀 기점: 재시도한 뒤에는 앞 시도의 전원 투입이 아니라 재시도 시각부터다")
+    void returnWaitSince_afterRetryIgnoresEarlierPowerOn() {
+        java.util.List<ProvisioningHistory> rows = new java.util.ArrayList<>(closedBoth());
+        rows.add(powerOnAt(T.plusMinutes(9)));
+        ProvisioningProgress progress = flashing(FirmwareAxis.BMC);
+        progress.markFailed(T.plusMinutes(29));
+        progress.clearFailed(T.plusMinutes(40));
+        FlashContext ctx = new FlashContext(server(), progress, detail(), rows, ready(), provider, T.plusMinutes(41));
+
+        assertThat(ctx.returnWaitSince()).isEqualTo(T.plusMinutes(40));
+    }
+
+    private static ProvisioningHistory powerOnAt(LocalDateTime at) {
+        return ProvisioningHistory.instant(server(), FirmwareAxis.BMC.getStep(), ProvisioningStatus.SUCCEEDED,
+                ProvisioningHistory.flashOutcomeMeta(FlashLedger.POWER_ON, "투입"), at);
+    }
+
+    // ---- HF48-2 — 워커가 자원 대기의 사다리를 집행한다 -----------------------------
+
+    private com.example.serverprovision.execution.engine.boot.PhaseEntryGate gateWith(com.example.serverprovision.execution.engine.phase.PhaseReadiness verdict) {
+        var executor = org.mockito.Mockito.mock(com.example.serverprovision.execution.engine.phase.ProvisioningPhaseExecutor.class);
+        given(executor.phase()).willReturn(com.example.serverprovision.execution.enums.ProvisioningPhase.FIRMWARE_UPDATING);
+        given(executor.readiness(any(), any())).willReturn(verdict);
+        return new com.example.serverprovision.execution.engine.boot.PhaseEntryGate(new com.example.serverprovision.execution.engine.phase.PhaseExecutorRegistry(List.of(executor)), recorder,
+                new com.example.serverprovision.execution.engine.phase.HoldTtlPolicy(java.time.Duration.ofHours(48)));
+    }
+
+    private static com.example.serverprovision.execution.engine.phase.PhaseReadiness shortage() {
+        return com.example.serverprovision.execution.engine.phase.PhaseReadiness.of(
+                com.example.serverprovision.execution.engine.phase.ReadinessGrade.BLOCKED,
+                List.of("BMC: 무결성 표식이 없습니다"), "BMC=MARKER_MISSING");
+    }
+
+    private static FirmwareResolution blockedResolution() {
+        return new FirmwareResolution(
+                AxisResolution.of(FirmwareAxisReason.NOT_APPROVED, "건너뜁니다."),
+                AxisResolution.of(FirmwareAxisReason.MARKER_MISSING, "표식이 없습니다."));
+    }
+
+    @Test
+    @DisplayName("HF48-2 자원이 막힌 착수 전 서버: 서버가 물어 오지 않아도 이 행이 자원 대기로 들인다")
+    void skipUnready_entersHoldWithoutBoot() {
+        ProvisioningProgress progress = started();
+        FlashContext ctx = context(progress, List.of(), blockedResolution());
+        SkipUnreadyStep step = new SkipUnreadyStep(gateWith(shortage()));
+
+        assertThat(step.matches(ctx)).isTrue();
+        step.execute(ctx);
+
+        assertThat(progress.isHolding()).isTrue();
+        assertThat(progress.getLastTransitionAt()).isEqualTo(T);   // 대기 시한이 지금부터 돈다
+    }
+
+    @Test
+    @DisplayName("HF48-2 자원 대기 중 자원이 돌아오면 워커의 주기가 대기를 풀고, 다음 주기에 착수 행이 맞는다")
+    void skipUnready_resumesWhenResourcesReturn() {
+        ProvisioningProgress progress = started();
+        progress.holdForShortage(T);
+        FlashContext holding = new FlashContext(server(), progress, detail(), List.of(), ready(), provider, T.plusMinutes(3));
+        SkipUnreadyStep step = new SkipUnreadyStep(gateWith(com.example.serverprovision.execution.engine.phase.PhaseReadiness.ready()));
+
+        assertThat(step.matches(holding)).isTrue();
+        step.execute(holding);
+
+        assertThat(progress.isHolding()).isFalse();
+        // 같은 주기에는 착수하지 않는다. 다음 주기의 판정에서 이 행은 맞지 않고 착수 행이 맞는다.
+        FlashContext next = new FlashContext(server(), progress, detail(), List.of(), ready(), provider, T.plusMinutes(3).plusSeconds(10));
+        assertThat(step.matches(next)).isFalse();
+        assertThat(new BeginFlashStep(guard, progressRepository, powerService, ledger).matches(next)).isTrue();
+    }
+
+    @Test
+    @DisplayName("HF48-2 자원 대기의 시한이 지나면 서버가 물어 오지 않아도 워커의 주기가 실패로 닫고 원장에 시한 만료를 남긴다")
+    void skipUnready_expiresHoldWithoutBoot() {
+        ProvisioningProgress progress = started();
+        progress.holdForShortage(T);
+        FlashContext late = new FlashContext(server(), progress, detail(), List.of(), blockedResolution(), provider, T.plusHours(49));
+
+        new SkipUnreadyStep(gateWith(shortage())).execute(late);
+
+        assertThat(progress.isFailed()).isTrue();
+        assertThat(metaOf(ProvisioningStatus.FAILED)).contains(ProvisioningHistory.HOLD_TTL_ORIGIN);
+    }
+
+    @Test
+    @DisplayName("HF48-2 굽기 수단이 없고 자원은 준비된 서버: 이 행이 받지만 게이트가 준비됨으로 보아 아무것도 바뀌지 않는다")
+    void skipUnready_withoutProviderAndReadyChangesNothing() {
+        ProvisioningProgress progress = started();
+        FlashContext ctx = new FlashContext(server(), progress, detail(), List.of(), ready(), null, T);
+        SkipUnreadyStep step = new SkipUnreadyStep(gateWith(com.example.serverprovision.execution.engine.phase.PhaseReadiness.ready()));
+
+        assertThat(step.matches(ctx)).isTrue();
+        step.execute(ctx);
+
+        assertThat(progress.isHolding()).isFalse();
+        assertThat(progress.isFailed()).isFalse();
+    }
+
+    @Test
+    @DisplayName("HF48-2 굽기 수단이 없어도 자원이 막혔으면 자원 대기로 들어간다. 게이트의 준비도는 굽기 수단을 보지 않는다")
+    void skipUnready_withoutProviderButShortageEntersHold() {
+        ProvisioningProgress progress = started();
+        FlashContext ctx = new FlashContext(server(), progress, detail(), List.of(), blockedResolution(), null, T);
+
+        new SkipUnreadyStep(gateWith(shortage())).execute(ctx);
+
+        assertThat(progress.isHolding()).isTrue();
+    }
+
+    /** 워커의 한 주기를 실제 게이트로 돈다. 처음 맞는 행 하나만 실행하고 그 행을 돌려준다. */
+    private FlashStep cycleWithGate(FlashContext ctx, com.example.serverprovision.execution.engine.boot.PhaseEntryGate gate) {
+        var matched = new FlashStepRegistry(List.of(
+                new SkipOutOfWindowStep(),
+                new PollFlashTaskStep(timeoutPolicy, ledger, tokenRegistry, observations, progressBoard, confirmation, new com.example.serverprovision.execution.engine.firmware.BmcContactJournal(contactBoard, ledger)),
+                new SkipUnreadyStep(gate),
+                new BeginFlashStep(guard, progressRepository, powerService, ledger),
+                new FlashAxisStep(guard, ledger, events),
+                new PowerOnStep(guard, powerService, timeoutPolicy, ledger),
+                new VerifyFlashStep(guard, cursorAdvancer, ledger))).firstMatching(ctx);
+        matched.ifPresent(found -> found.execute(ctx));
+        return matched.orElse(null);
+    }
+
+    @Test
+    @DisplayName("HF48-2 주기 단위: 자원이 막힌 서버의 주기는 대기로 들이기만 하고 BMC 와 전원을 건드리지 않는다. 자원이 돌아온 주기는 풀기만 하고, 그다음 주기에 착수한다")
+    void cycle_holdThenResumeThenBeginAcrossThreeCycles() {
+        given(powerService.reset(any(), any())).willReturn(PowerControlResult.sent(RedfishPowerState.OFF, "차단"));
+        ProvisioningProgress progress = started();
+
+        // 주기 1: 자원이 막혀 있다. 대기로 들어간다.
+        FlashContext blocked = new FlashContext(server(), progress, detail(), List.of(), blockedResolution(), provider, T);
+        assertThat(cycleWithGate(blocked, gateWith(shortage()))).isInstanceOf(SkipUnreadyStep.class);
+        assertThat(progress.isHolding()).isTrue();
+        verify(provider, never()).checkIdentity(any(), any());
+        verify(powerService, never()).reset(any(), any());
+
+        // 주기 2: 자원이 돌아왔다. 대기를 풀기만 한다. 같은 주기에 착수하지 않는다.
+        FlashContext back = new FlashContext(server(), progress, detail(), List.of(), ready(), provider, T.plusSeconds(10));
+        assertThat(cycleWithGate(back, gateWith(com.example.serverprovision.execution.engine.phase.PhaseReadiness.ready()))).isInstanceOf(SkipUnreadyStep.class);
+        assertThat(progress.isHolding()).isFalse();
+        assertThat(progress.getMotion()).isEqualTo(com.example.serverprovision.execution.enums.ProvisioningMotion.AWAITING_BOOT);
+        verify(powerService, never()).reset(any(), any());
+
+        // 주기 3: 착수 행이 맞아 신원을 확인하고 전원을 끊는다.
+        FlashContext next = new FlashContext(server(), progress, detail(), List.of(), ready(), provider, T.plusSeconds(20));
+        assertThat(cycleWithGate(next, gateWith(com.example.serverprovision.execution.engine.phase.PhaseReadiness.ready()))).isInstanceOf(BeginFlashStep.class);
+        verify(powerService).reset(any(), eq(RedfishResetType.FORCE_OFF));
+        assertThat(progress.getMotion()).isEqualTo(com.example.serverprovision.execution.enums.ProvisioningMotion.STEP_RUNNING);
+    }
+
+    @Test
+    @DisplayName("HF48-2 복귀 기점: 운영자의 실패 전환과 대기 시한 만료 기록도 밑 시각에 들지 않는다")
+    void returnWaitSince_ignoresOperatorAndHoldTtlRows() {
+        java.util.List<ProvisioningHistory> rows = new java.util.ArrayList<>(closedBoth());
+        rows.add(ProvisioningHistory.instant(server(), FirmwareAxis.BMC.getStep(), ProvisioningStatus.FAILED,
+                ProvisioningHistory.OPERATOR_ORIGIN_META, T.plusMinutes(4)));
+        rows.add(ProvisioningHistory.instant(server(), FirmwareAxis.BMC.getStep(), ProvisioningStatus.FAILED,
+                ProvisioningHistory.holdTtlMeta("BMC=MARKER_MISSING", java.time.Duration.ofHours(48)), T.plusMinutes(5)));
+        FlashContext ctx = new FlashContext(server(), flashing(FirmwareAxis.BMC), detail(), rows, ready(), provider, T.plusMinutes(6));
+
+        assertThat(ctx.returnWaitSince()).isEqualTo(T.plusMinutes(1));
     }
 
     @Test
@@ -681,9 +907,9 @@ class FlashStepExecutionTest {
     private void runCycle(FlashContext ctx) {
         new FlashStepRegistry(List.of(
                 new SkipOutOfWindowStep(),
-                new PollFlashTaskStep(timeoutPolicy, ledger, tokenRegistry, observations, progressBoard, confirmation),
-                new SkipUnreadyStep(),
-                new BeginFlashStep(guard, powerService, ledger),
+                new PollFlashTaskStep(timeoutPolicy, ledger, tokenRegistry, observations, progressBoard, confirmation, new com.example.serverprovision.execution.engine.firmware.BmcContactJournal(contactBoard, ledger)),
+                new SkipUnreadyStep(org.mockito.Mockito.mock(com.example.serverprovision.execution.engine.boot.PhaseEntryGate.class)),
+                new BeginFlashStep(guard, progressRepository, powerService, ledger),
                 new FlashAxisStep(guard, ledger, events),
                 new PowerOnStep(guard, powerService, timeoutPolicy, ledger),
                 new VerifyFlashStep(guard, cursorAdvancer, ledger)))
@@ -835,7 +1061,7 @@ class FlashStepExecutionTest {
     @Test
     @DisplayName("착수 — 전원 차단 사건이 원장에 남는다(SUCCEEDED · power-off · 결과 메시지)")
     void begin_recordsPowerOffEvent() {
-        new BeginFlashStep(guard, powerService, ledger).execute(context(started(), List.of(), ready()));
+        new BeginFlashStep(guard, progressRepository, powerService, ledger).execute(context(started(), List.of(), ready()));
 
         ArgumentCaptor<String> meta = ArgumentCaptor.forClass(String.class);
         verify(recorder).recordInstant(any(), eq(ProvisioningPhaseStep.BIOS_UPDATING),
@@ -921,5 +1147,202 @@ class FlashStepExecutionTest {
         assertThat(progress.getCurrentStep()).isEqualTo(FirmwareAxis.BMC.getStep());
         verify(recorder).recordInstant(any(), eq(FirmwareAxis.BMC.getStep()),
                 eq(ProvisioningStatus.SKIPPED), any(), any());
+    }
+
+
+    // ---- HF48-3 — 사건 줄 ---------------------------------------------------------
+
+    @Test
+    @DisplayName("HF48-3 반영 확인: 확인한 버전을 실은 줄을 이 단계의 자리에 남기고 다음 단계로 넘긴다")
+    void verify_writesTheVerifiedEventBeforeAdvancing() {
+        given(provider.readVersion(any(), eq(FirmwareAxis.BIOS))).willReturn(Optional.of("F29"));
+        given(provider.readVersion(any(), eq(FirmwareAxis.BMC))).willReturn(Optional.of("13.06.27"));
+        ProvisioningProgress progress = flashing(FirmwareAxis.BMC);
+
+        new VerifyFlashStep(guard, cursorAdvancer, ledger).execute(context(progress, closedWithTargets(), ready()));
+
+        ArgumentCaptor<String> meta = ArgumentCaptor.forClass(String.class);
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(recorder, cursorAdvancer);
+        order.verify(recorder).recordInstant(any(), eq(ProvisioningPhaseStep.BMC_UPDATING), eq(ProvisioningStatus.SUCCEEDED),
+                meta.capture(), any());
+        order.verify(cursorAdvancer).advanceOrComplete(eq(progress), any(), any());
+        assertThat(meta.getValue()).contains("\"origin\":\"verify-completed\"")
+                .contains("읽은 버전이 목표 버전과 같습니다(BIOS F29, BMC 13.06.27).");
+    }
+
+    @Test
+    @DisplayName("HF48-3 반영 확인: 구운 펌웨어가 없으면 대조할 것이 없었다고 적는다. 이 줄이 단계의 끝 시각이 된다")
+    void verify_nothingFlashedStillWritesTheEvent() {
+        ProvisioningProgress progress = flashing(FirmwareAxis.BMC);
+        List<ProvisioningHistory> skippedBoth = List.of(skipped(FirmwareAxis.BIOS), skipped(FirmwareAxis.BMC));
+
+        new VerifyFlashStep(guard, cursorAdvancer, ledger).execute(context(progress, skippedBoth, ready()));
+
+        assertThat(metaOf(ProvisioningStatus.SUCCEEDED)).contains("\"origin\":\"verify-completed\"")
+                .contains("구운 펌웨어가 없어 확인할 것이 없습니다.");
+        verify(cursorAdvancer).advanceOrComplete(eq(progress), any(), any());
+    }
+
+    @Test
+    @DisplayName("HF48-3 반영이 어긋나면 반영 확인 줄을 쓰지 않는다")
+    void verify_mismatchWritesNoVerifiedEvent() {
+        given(provider.readVersion(any(), eq(FirmwareAxis.BIOS))).willReturn(Optional.of("F28"));
+        ProvisioningProgress progress = flashing(FirmwareAxis.BMC);
+
+        new VerifyFlashStep(guard, cursorAdvancer, ledger).execute(context(progress, closedWithTargets(), ready()));
+
+        verify(recorder, never()).recordInstant(any(), any(), eq(ProvisioningStatus.SUCCEEDED), any(), any());
+    }
+
+    @Test
+    @DisplayName("HF48-3 건너뛴 펌웨어의 줄에는 원인만 적는다. 어느 펌웨어를 건너뛰었는지는 표의 앞 칸이 말한다")
+    void axis_skipWritesTheCauseOnly() {
+        ProvisioningProgress progress = flashing(FirmwareAxis.BIOS);
+        FirmwareResolution biosNotApproved = new FirmwareResolution(
+                AxisResolution.of(FirmwareAxisReason.NOT_APPROVED),
+                AxisResolution.selected(2L, "13.06.27", "/opt/fw/bmc/image.ima_enc"));
+
+        new FlashAxisStep(guard, ledger, events).execute(context(progress, List.of(), biosNotApproved));
+
+        assertThat(metaOf(ProvisioningStatus.SKIPPED)).contains("\"detail\":\"정의서가 지정한 펌웨어가 승인되지 않았습니다.\"");
+    }
+
+    @Test
+    @DisplayName("HF48-3 구울 펌웨어가 정해지지 않은 줄에도 마침표가 붙는다")
+    void axis_undecidedSkipIsASentence() {
+        ProvisioningProgress progress = flashing(FirmwareAxis.BIOS);
+        FlashContext ctx = new FlashContext(server(), progress, detail(), List.of(closed(FirmwareAxis.BIOS, "F29")), null,
+                provider, T.plusMinutes(3));
+
+        new FlashAxisStep(guard, ledger, events).execute(ctx);
+
+        assertThat(metaOf(ProvisioningStatus.SKIPPED)).contains("\"detail\":\"구울 펌웨어가 정해지지 않았습니다.\"");
+    }
+
+    @Test
+    @DisplayName("HF48-3 구울 수 없어 실패로 닫는 줄: 판정이 지은 문장은 스스로 펌웨어를 말하므로 이름을 덧붙이지 않고 마침표만 붙인다")
+    void axis_blockedFailureUsesTheResolversSentenceAsIs() {
+        ProvisioningProgress progress = flashing(FirmwareAxis.BIOS);
+
+        new FlashAxisStep(guard, ledger, events).execute(
+                context(progress, List.of(), biosSettingBlocked("할당된 BIOS 세팅 템플릿이 삭제되어 호환을 확인할 수 없습니다")));
+
+        assertThat(metaOf(ProvisioningStatus.FAILED)).contains(FlashLedger.RESOLVE_BLOCKED)
+                .contains("\"detail\":\"할당된 BIOS 세팅 템플릿이 삭제되어 호환을 확인할 수 없습니다.\"");
+    }
+
+    @Test
+    @DisplayName("HF48-3 게이트는 대기로 들일 때와 풀 때 그 단계의 실행기에 알린다. 이미 대기 중인 주기에는 알리지 않는다")
+    void gate_tellsTheExecutorOnEnterAndRelease() {
+        var executor = org.mockito.Mockito.mock(com.example.serverprovision.execution.engine.phase.ProvisioningPhaseExecutor.class);
+        given(executor.phase()).willReturn(com.example.serverprovision.execution.enums.ProvisioningPhase.FIRMWARE_UPDATING);
+        given(executor.readiness(any(), any())).willReturn(shortage());
+        var gate = new com.example.serverprovision.execution.engine.boot.PhaseEntryGate(
+                new com.example.serverprovision.execution.engine.phase.PhaseExecutorRegistry(List.of(executor)), recorder,
+                new com.example.serverprovision.execution.engine.phase.HoldTtlPolicy(java.time.Duration.ofHours(48)));
+        ProvisioningProgress progress = started();
+        com.example.serverprovision.execution.entity.GuestServer server = server();
+
+        gate.evaluate(server, progress, T);
+        gate.evaluate(server, progress, T.plusSeconds(10));   // 이미 대기 중
+
+        verify(executor).onHoldEntered(server, progress, T);
+        verify(executor, never()).onHoldReleased(any(), any(), any());
+
+        given(executor.readiness(any(), any())).willReturn(com.example.serverprovision.execution.engine.phase.PhaseReadiness.ready());
+        gate.evaluate(server, progress, T.plusSeconds(20));
+        gate.evaluate(server, progress, T.plusSeconds(30));   // 풀린 뒤
+
+        verify(executor).onHoldReleased(server, progress, T.plusSeconds(20));
+        verify(executor).onHoldEntered(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("HF48-3 사건 줄은 어느 펌웨어의 결과도 아니다. 대기와 재시도와 단절을 거친 서버도 손대지 않은 펌웨어부터 굽는다")
+    void eventRowsDoNotMarkAnAxisAsHandled() {
+        List<ProvisioningHistory> events = java.util.stream.Stream.of(FlashLedger.HOLD_ENTERED, FlashLedger.HOLD_RELEASED,
+                        FlashLedger.RETRIED, FlashLedger.BMC_LOST, FlashLedger.BMC_RECOVERED, FlashLedger.VERIFIED)
+                .map(origin -> ProvisioningHistory.instant(server(), FirmwareAxis.BIOS.getStep(), ProvisioningStatus.SUCCEEDED,
+                        ProvisioningHistory.flashOutcomeMeta(origin, "사건"), T.plusMinutes(1)))
+                .toList();
+        FlashContext ctx = context(started(), events, ready());
+
+        assertThat(ctx.nextUntouchedAxis()).contains(FirmwareAxis.BIOS);
+        assertThat(ctx.nextAxisToFlash()).contains(FirmwareAxis.BIOS);
+        assertThat(ctx.openRowOf(FirmwareAxis.BIOS)).isEmpty();
+        assertThat(ctx.returnWaitSince()).isEqualTo(T);   // 복귀 대기의 기점도 사건 줄에 밀리지 않는다
+    }
+
+    private static ProvisioningHistory skipped(FirmwareAxis axis) {
+        return ProvisioningHistory.instant(server(), axis.getStep(), ProvisioningStatus.SKIPPED,
+                ProvisioningHistory.flashOutcomeMeta(FlashLedger.RESOLVE_SKIPPED, "정의서가 지정한 펌웨어가 승인되지 않았습니다."), T.plusMinutes(1));
+    }
+
+
+    // ---- HF48-3 — 굽는 중의 접촉 사건 ------------------------------------------------
+
+    private PollFlashTaskStep pollStep() {
+        return new PollFlashTaskStep(timeoutPolicy, ledger, tokenRegistry, observations, progressBoard, confirmation,
+                new com.example.serverprovision.execution.engine.firmware.BmcContactJournal(contactBoard, ledger));
+    }
+
+    private static ProvisioningHistory lostRow() {
+        return ProvisioningHistory.instant(server(), FirmwareAxis.BMC.getStep(), ProvisioningStatus.SUCCEEDED,
+                ProvisioningHistory.flashOutcomeMeta(FlashLedger.BMC_LOST, "BMC 에 닿지 못해 다시 시도합니다."), T.plusMinutes(1));
+    }
+
+    @Test
+    @DisplayName("HF48-3 굽는 중에 처음 닿지 못하면 단절 한 줄을 남긴다. BMC 를 굽는 중이라 재기동 문장이다. 굽기 기록은 열린 채다")
+    void poll_firstMissWhileFlashingWritesLost() {
+        ProvisioningProgress progress = flashing(FirmwareAxis.BMC);
+        ProvisioningHistory row = ProvisioningHistory.openRunning(server(), FirmwareAxis.BMC.getStep(), T,
+                ProvisioningHistory.flashTargetMeta("13.06.27", 2L, "/redfish/v1/TaskService/Tasks/2"));
+        given(provider.pollTask(any(), any())).willReturn(FlashTaskState.UNREACHABLE);
+
+        pollStep().execute(new FlashContext(server(), progress, detail(), List.of(row), ready(), provider, T.plusMinutes(2)));
+
+        assertThat(metaOf(ProvisioningStatus.SUCCEEDED)).contains("\"origin\":\"bmc-lost\"")
+                .contains("BMC 를 구운 뒤 재기동하는 중이라 닿지 않습니다. 다시 시도합니다.");
+        assertThat(row.getStatus()).isEqualTo(ProvisioningStatus.RUNNING);
+    }
+
+    @Test
+    @DisplayName("HF48-3 굽기 시한이 지난 주기에 닿지 못하면 단절 줄 없이 굽기 기록만 실패로 닫는다")
+    void poll_missAtTheLimitWritesNoLost() {
+        ProvisioningProgress progress = flashing(FirmwareAxis.BMC);
+        ProvisioningHistory row = openFlashRow(FirmwareAxis.BMC);
+        given(provider.pollTask(any(), any())).willReturn(FlashTaskState.UNREACHABLE);
+
+        pollStep().execute(new FlashContext(server(), progress, detail(), List.of(row), ready(), provider, T.plusMinutes(31)));
+
+        verify(recorder, never()).recordInstant(any(), any(), any(), any(), any());
+        assertThat(row.getStatus()).isEqualTo(ProvisioningStatus.FAILED);
+        assertThat(progress.isFailed()).isTrue();
+    }
+
+    @Test
+    @DisplayName("HF48-3 끊겼던 BMC 가 굽기 시한이 지난 주기에 답하면 복구 한 줄을 남기고 굽기 기록을 실패로 닫는다")
+    void poll_reachAtTheLimitAfterLossWritesRecovered() {
+        ProvisioningProgress progress = flashing(FirmwareAxis.BMC);
+        ProvisioningHistory row = openFlashRow(FirmwareAxis.BMC);
+        given(provider.pollTask(any(), any())).willReturn(FlashTaskState.RUNNING);
+
+        pollStep().execute(new FlashContext(server(), progress, detail(), List.of(row, lostRow()), ready(), provider, T.plusMinutes(31)));
+
+        assertThat(metaOf(ProvisioningStatus.SUCCEEDED)).contains("\"origin\":\"bmc-recovered\"");
+        assertThat(row.getStatus()).isEqualTo(ProvisioningStatus.FAILED);
+    }
+
+    @Test
+    @DisplayName("HF48-3 끊겼던 BMC 가 굽는 중에 다시 답하면 복구 한 줄을 남긴다")
+    void poll_reachAfterLossWritesRecovered() {
+        ProvisioningProgress progress = flashing(FirmwareAxis.BMC);
+        ProvisioningHistory row = openFlashRow(FirmwareAxis.BMC);
+        given(provider.pollTask(any(), any())).willReturn(FlashTaskState.RUNNING);
+
+        pollStep().execute(new FlashContext(server(), progress, detail(), List.of(row, lostRow()), ready(), provider, T.plusMinutes(3)));
+
+        assertThat(metaOf(ProvisioningStatus.SUCCEEDED)).contains("\"origin\":\"bmc-recovered\"").contains("BMC 에 다시 닿았습니다.");
+        assertThat(row.getStatus()).isEqualTo(ProvisioningStatus.RUNNING);
     }
 }

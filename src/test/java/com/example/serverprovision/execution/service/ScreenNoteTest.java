@@ -20,6 +20,9 @@ class ScreenNoteTest {
     @DisplayName("저장된 엔진 · 에이전트 문장(옛 문장 포함)을 사람 말로 바꾼다")
     void rewritesStoredSentences() {
         assertThat(ScreenNote.of("no raid-class pci device")).isEqualTo("RAID 카드(PCI)를 찾지 못했습니다");
+        // 복귀 시한 실패의 옛 문장은 재시도 전에 확인할 것을 말하는 지금 문장으로 보인다(HF48-2)
+        assertThat(ScreenNote.of("전원을 넣은 뒤 시한 안에 돌아오지 않았습니다"))
+                .isEqualTo("전원을 켠 뒤 시한 안에 서버가 돌아오지 않았습니다. 부팅 순서에서 PXE 부팅이 디스크보다 앞서는지 확인해야 합니다.");
         assertThat(ScreenNote.of("no family driver bound (server hint: mpt3sas megaraid_sas)"))
                 .isEqualTo("RAID 카드 드라이버가 올라오지 않았습니다(기대한 드라이버: mpt3sas megaraid_sas)");
         assertThat(ScreenNote.of("다음 부팅 PXE 강제 : 반영 확인 · 재시작(ForceRestart) 발행 — 게스트가 PXE 로 돌아오면 이어서 진행합니다."))
@@ -50,5 +53,28 @@ class ScreenNoteTest {
         assertThat(ScreenNote.of("raid(unparsable)=진단 보고에 PCI 장치 목록이 없습니다"))
                 .isEqualTo("RAID 정보를 해석하지 못했습니다: 진단 보고에 PCI 장치 목록이 없습니다");
         assertThat(ScreenNote.of("진단 보고에 PCI 장치 목록이 없습니다")).isEqualTo("진단 보고에 PCI 장치 목록이 없습니다");
+    }
+
+
+    @Test
+    @DisplayName("HF48-3 원장에 새로 적는 원인 문장과 사건 문장은 화면 변환을 거쳐도 그대로다")
+    void newLedgerSentencesPassThroughUnchanged() {
+        for (com.example.serverprovision.execution.engine.firmware.FirmwareAxisReason reason
+                : com.example.serverprovision.execution.engine.firmware.FirmwareAxisReason.values()) {
+            assertThat(ScreenNote.of(reason.getCause())).as(reason.name()).isEqualTo(reason.getCause());
+        }
+        for (String sentence : java.util.List.of(
+                "BMC: 펌웨어 파일의 무결성 표식이 없습니다.",
+                "BIOS: 펌웨어 파일이 변조됐거나 손상됐습니다. BMC: 펌웨어 파일의 무결성 표식이 없습니다.",
+                "자원이 갖춰져 다시 진행합니다.",
+                "운영자가 재시도했습니다.",
+                "읽은 버전이 목표 버전과 같습니다(BIOS F29, BMC 13.06.27).",
+                "구운 펌웨어가 없어 확인할 것이 없습니다.",
+                "BMC 에 닿지 못해 다시 시도합니다.",
+                "BMC 를 구운 뒤 재기동하는 중이라 닿지 않습니다. 다시 시도합니다.",
+                "BMC 에 다시 닿았습니다.",
+                "구울 펌웨어가 정해지지 않았습니다.")) {
+            assertThat(ScreenNote.of(sentence)).isEqualTo(sentence);
+        }
     }
 }

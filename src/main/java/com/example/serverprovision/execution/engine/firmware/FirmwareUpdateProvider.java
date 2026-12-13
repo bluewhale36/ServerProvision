@@ -43,6 +43,11 @@ public interface FirmwareUpdateProvider {
      */
     BmcIdentity verifyIdentity(RedfishTarget target, String expectedBoardSerial);
 
+    /** 신원 확인의 결과에 확인하지 못한 까닭을 더해 돌려준다. 까닭을 가르지 못하는 흐름은 닿지 못한 것을 연결 실패로 본다. */
+    default IdentityCheck checkIdentity(RedfishTarget target, String expectedBoardSerial) {
+        return IdentityCheck.of(verifyIdentity(target, expectedBoardSerial));
+    }
+
     /**
      * 한 펌웨어의 굽기를 요청한다. 결과는 접수, 거절, 미수신 셋이다.
      * 응답을 받지 못했거나 응답에 작업 경로가 없으면 미수신이다. 그때 요청을 다시 보내지 않는다.

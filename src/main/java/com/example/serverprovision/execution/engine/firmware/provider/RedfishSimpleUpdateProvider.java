@@ -1,6 +1,8 @@
 package com.example.serverprovision.execution.engine.firmware.provider;
 
 import com.example.serverprovision.execution.engine.firmware.BmcIdentity;
+import com.example.serverprovision.execution.engine.firmware.IdentityCheck;
+import com.example.serverprovision.execution.engine.firmware.IdentityFailure;
 import com.example.serverprovision.execution.engine.firmware.FirmwareAxis;
 import com.example.serverprovision.execution.engine.firmware.FirmwareUpdateProvider;
 import com.example.serverprovision.execution.engine.firmware.FlashProgress;
@@ -57,22 +59,28 @@ public class RedfishSimpleUpdateProvider implements FirmwareUpdateProvider {
 
     @Override
     public BmcIdentity verifyIdentity(RedfishTarget target, String expectedBoardSerial) {
+        return checkIdentity(target, expectedBoardSerial).identity();
+    }
+
+    @Override
+    public IdentityCheck checkIdentity(RedfishTarget target, String expectedBoardSerial) {
         if (expectedBoardSerial == null || expectedBoardSerial.isBlank()) {
             // 대조할 기준이 없다 — 확인했다고 말할 수 없으므로 도달 불가와 같이 다룬다(굽지 않는다).
-            return BmcIdentity.UNREACHABLE;
+            return IdentityCheck.unreachable(IdentityFailure.NO_EXPECTED_SERIAL);
         }
         try {
             String actual = boardSerialOf(updateService.chassis(target));
             if (actual == null || actual.isBlank()) {
-                return BmcIdentity.UNREACHABLE;
+                return IdentityCheck.unreachable(IdentityFailure.RESPONDED_WITHOUT_IDENTITY);
             }
             return expectedBoardSerial.trim().equalsIgnoreCase(actual.trim())
-                    ? BmcIdentity.MATCHED
-                    : BmcIdentity.MISMATCHED;
+                    ? IdentityCheck.matched()
+                    : IdentityCheck.mismatched();
         } catch (RedfishRequestException e) {
             // 태그가 [flash] 가 아닌 이유: 신원 판정은 E3-1 부터 설정 phase 도 지나는 공유 자리다(CP5 F-2).
             log.info("[bmc] {} — 신원 확인 응답 없음 : {}", target.bmcIp(), e.getMessage());
-            return BmcIdentity.UNREACHABLE;
+            return IdentityCheck.unreachable(e.unanswered()
+                    ? IdentityFailure.NOT_CONNECTED : IdentityFailure.RESPONDED_WITHOUT_IDENTITY);
         }
     }
 
@@ -124,8 +132,13 @@ public class RedfishSimpleUpdateProvider implements FirmwareUpdateProvider {
                 return latestUpdateTaskState(target, taskPath, ownTaskNumber(taskPath));
             }
             // BMC 가 굽기를 마친 직후 스스로 재기동하는 구간이다 — 즉시 실패로 보면 정상 완료를 뒤집는다.
-            return FlashTaskState.UNREACHABLE;
+            return unreadOf(e);
         }
+    }
+
+    /** 조회가 실패한 까닭을 접촉으로 가른다. 답을 받지 못했으면 닿지 못한 것이고, 오류로 답했으면 닿은 것이다. */
+    private static FlashTaskState unreadOf(RedfishRequestException e) {
+        return e.unanswered() ? FlashTaskState.UNREACHABLE : FlashTaskState.UNREADABLE;
     }
 
     private static final String TASK_COLLECTION_PATH = "/redfish/v1/TaskService/Tasks";
@@ -142,7 +155,7 @@ public class RedfishSimpleUpdateProvider implements FirmwareUpdateProvider {
         } catch (RedfishRequestException sameNumber) {
             if (sameNumber.getError() != RedfishError.NOT_FOUND) {
                 log.warn("[flash] {} — TaskMonitor 소멸 후 Task 최종 상태 판독 실패 : {}", target.bmcIp(), sameNumber.getMessage());
-                return FlashTaskState.UNREACHABLE;
+                return unreadOf(sameNumber);
             }
         }
         // TaskMonitor 의 번호는 Task 의 번호와 어긋날 수 있어 번호로 거르지 않는다.
@@ -160,19 +173,19 @@ public class RedfishSimpleUpdateProvider implements FirmwareUpdateProvider {
             Optional<String> latest = latestMemberPath(updateService.task(target, TASK_COLLECTION_PATH))
                     .filter(path -> taskNumberOf(path) >= atLeast);
             if (latest.isEmpty()) {
-                return FlashTaskState.UNREACHABLE;
+                return FlashTaskState.UNREADABLE;
             }
             JsonNode task = updateService.task(target, latest.get());
             if (!isUpdateTask(task)) {
                 log.warn("[flash] {} — 최신 Task 가 펌웨어 갱신이 아니다 : {}", target.bmcIp(), latest.get());
-                return FlashTaskState.UNREACHABLE;
+                return FlashTaskState.UNREADABLE;
             }
             log.info("[flash] {} — 읽던 경로가 사라져 컬렉션 최신 Task 로 판정 : 읽던 경로={}, task={}",
                     target.bmcIp(), gonePath, latest.get());
             return stateOf(task);
         } catch (RedfishRequestException e) {
             log.warn("[flash] {} — Task 컬렉션 판독 실패 : {}", target.bmcIp(), e.getMessage());
-            return FlashTaskState.UNREACHABLE;
+            return unreadOf(e);
         }
     }
 
@@ -232,7 +245,7 @@ public class RedfishSimpleUpdateProvider implements FirmwareUpdateProvider {
             return allFinished ? FlashTaskLookup.noneActive() : FlashTaskLookup.undetermined();
         } catch (RedfishRequestException e) {
             log.info("[flash] {} — 진행 중인 갱신 Task 조회 실패 : {}", target.bmcIp(), e.getMessage());
-            return FlashTaskLookup.undetermined();
+            return e.unanswered() ? FlashTaskLookup.notConnected() : FlashTaskLookup.undetermined();
         }
     }
 

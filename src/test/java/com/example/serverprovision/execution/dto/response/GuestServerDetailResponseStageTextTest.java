@@ -47,24 +47,30 @@ class GuestServerDetailResponseStageTextTest {
         var flash = new GuestServerDetailResponse.FirmwareFlash(true, List.of(
                 new GuestServerDetailResponse.AxisFlash("BIOS", AxisFlashState.SUCCEEDED, "F29", null),
                 new GuestServerDetailResponse.AxisFlash("BMC", AxisFlashState.RUNNING, "13.06.26", null)),
-                "전원 투입: 게스트 복귀 대기", 12L, null, true);
+                "전원 투입: 게스트 복귀 대기",
+                new GuestServerDetailResponse.FlashWait(com.example.serverprovision.execution.engine.firmware.FlashWaitKind.FLASHING,
+                        LocalDateTime.of(2026, 12, 13, 14, 7), "남은 시간 12분(14:07 까지)", false),
+                null, false, null, true);
 
         assertThat(detail(flash, null, null, List.of()).currentStageText())
-                .isEqualTo("BMC 굽는 중, 전원 투입: 게스트 복귀 대기 (잔여 12분)");
+                .isEqualTo("BMC 굽는 중, 전원 투입: 게스트 복귀 대기, 남은 시간 12분(14:07 까지)");
+        // 진행 경로는 구만 쓴다. 남은 시간은 같은 화면의 현재 상황 표에 있다.
+        assertThat(detail(flash, null, null, List.of()).currentStagePhrase())
+                .isEqualTo("BMC 굽는 중, 전원 투입: 게스트 복귀 대기");
     }
 
     @Test
     @DisplayName("굽기가 끝난 뒤(running=false)에는 굽기 문구를 내지 않는다 — 다음 단계의 것으로 넘어간다")
     void flashDone_fallsThroughToSetting() {
         var flash = new GuestServerDetailResponse.FirmwareFlash(false, List.of(
-                new GuestServerDetailResponse.AxisFlash("BIOS", AxisFlashState.SUCCEEDED, "F29", null)), null, null, null, false);
+                new GuestServerDetailResponse.AxisFlash("BIOS", AxisFlashState.SUCCEEDED, "F29", null)), null, null, null, false, null, false);
         var setting = new GuestServerDetailResponse.FirmwareSetting(List.of(
                 new GuestServerDetailResponse.AxisSetting("BIOS", AxisFlashState.SUCCEEDED, null, null, null, null),
                 new GuestServerDetailResponse.AxisSetting("BMC", AxisFlashState.RUNNING, "재부팅: 게스트 복귀 대기", 3L, "2/4 적용", null)),
                 null);
 
         assertThat(detail(flash, setting, null, List.of()).currentStageText())
-                .isEqualTo("BMC 재부팅: 게스트 복귀 대기, 2/4 적용 (잔여 3분)");
+                .isEqualTo("BMC 재부팅: 게스트 복귀 대기, 2/4 적용, 남은 시간 3분");
     }
 
     @Test
@@ -105,5 +111,44 @@ class GuestServerDetailResponseStageTextTest {
                 new GuestServerDetailResponse.Progress(ProvisioningPhase.RAID_CONFIGURATION, T0, T0,
                         T0.plusMinutes(8), failedStep, null, false, false, true, false, false),
                 null, null, null, null, null, List.of(), steps);
+    }
+
+
+    @Test
+    @DisplayName("HF48-3 세부 단계의 줄: 사건 줄은 첫 칸이 사건 이름이고 실패가 아니면 상태를 보이지 않는다. 작업의 줄은 종전대로다")
+    void stepRow_displayNameAndShownStatus() {
+        var flash = new GuestServerDetailResponse.Step(ProvisioningPhase.FIRMWARE_UPDATING, ProvisioningPhaseStep.BMC_UPDATING,
+                ProvisioningStatus.SUCCEEDED, T0, T0.plusMinutes(5), "굽기 완료");
+        var powerOn = new GuestServerDetailResponse.Step(ProvisioningPhase.FIRMWARE_UPDATING, ProvisioningPhaseStep.BMC_UPDATING,
+                ProvisioningStatus.SUCCEEDED, T0, T0, "전원을 켰습니다.", "전원 투입");
+        var returnFailed = new GuestServerDetailResponse.Step(ProvisioningPhase.FIRMWARE_UPDATING, ProvisioningPhaseStep.BMC_UPDATING,
+                ProvisioningStatus.FAILED, T0, T0, "돌아오지 않았습니다.", "서버 복귀");
+
+        assertThat(flash.displayName()).isEqualTo("BMC 굽기");
+        assertThat(flash.shownStatus()).isEqualTo(ProvisioningStatus.SUCCEEDED);
+        assertThat(powerOn.displayName()).isEqualTo("전원 투입");
+        assertThat(powerOn.shownStatus()).isNull();
+        assertThat(returnFailed.displayName()).isEqualTo("서버 복귀");
+        assertThat(returnFailed.shownStatus()).isEqualTo(ProvisioningStatus.FAILED);
+    }
+
+    @Test
+    @DisplayName("HF48-3 실패 지점의 이름은 그 실패 줄의 첫 칸과 같다. 줄이 없으면 세부 단계 이름, 운영자의 실패 전환이면 없다")
+    void failurePointName_followsTheFailedRow() {
+        List<GuestServerDetailResponse.Step> steps = List.of(
+                new GuestServerDetailResponse.Step(ProvisioningPhase.FIRMWARE_UPDATING, ProvisioningPhaseStep.BMC_UPDATING,
+                        ProvisioningStatus.SUCCEEDED, T0, T0, "전원을 켰습니다.", "전원 투입"),
+                new GuestServerDetailResponse.Step(ProvisioningPhase.FIRMWARE_UPDATING, ProvisioningPhaseStep.BMC_UPDATING,
+                        ProvisioningStatus.FAILED, T0.plusMinutes(20), T0.plusMinutes(20), "돌아오지 않았습니다.", "서버 복귀"));
+        List<GuestServerDetailResponse.Step> flashFailed = List.of(
+                new GuestServerDetailResponse.Step(ProvisioningPhase.FIRMWARE_UPDATING, ProvisioningPhaseStep.BMC_UPDATING,
+                        ProvisioningStatus.FAILED, T0, T0.plusMinutes(30), "펌웨어 업데이트가 실패했습니다."));
+
+        assertThat(failedAt(ProvisioningPhaseStep.BMC_UPDATING, steps).failurePointName()).isEqualTo("서버 복귀");
+        assertThat(failedAt(ProvisioningPhaseStep.BMC_UPDATING, steps).failedStepNote()).isEqualTo("돌아오지 않았습니다.");
+        assertThat(failedAt(ProvisioningPhaseStep.BMC_UPDATING, flashFailed).failurePointName()).isEqualTo("BMC 굽기");
+        assertThat(failedAt(ProvisioningPhaseStep.RAID_APPLYING, List.of()).failurePointName())
+                .isEqualTo(ProvisioningPhaseStep.RAID_APPLYING.getDescription());
+        assertThat(failedAt(null, steps).failurePointName()).isNull();
     }
 }

@@ -62,7 +62,7 @@ public record SettingContext(
 
     /**
      * 이번 시도의 시한 기점(HF25) — 마지막 진행 전이와 이 축의 마지막 닫힌 행 중 늦은 쪽. 자동 재시도한 시도도 BMC 미응답 시한을
-     * 새로 받는다({@code FlashContext.returnWaitSince} 와 같은 결).
+     * 새로 받는다.
      */
     public LocalDateTime attemptSince() {
         SettingAxis axis = axis();

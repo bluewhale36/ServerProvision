@@ -1,5 +1,6 @@
 package com.example.serverprovision.execution.dto.response;
 
+import com.example.serverprovision.execution.enums.GuestSilence;
 import com.example.serverprovision.execution.enums.GuestServerStatus;
 import com.example.serverprovision.execution.enums.ProvisioningPhase;
 import com.example.serverprovision.execution.vo.IpAddressVO;
@@ -36,8 +37,8 @@ public record GuestServerSummaryResponse(
         LocalDateTime lastSeenAt,
         boolean contactActive,
         Long contactRemainingSeconds,
-        /** 펌웨어를 굽는 창(E2-4 Q6) — 연결 배지가 '집행 중 · 전원 꺼짐' 으로 바꿔 말할 조건 재료. */
-        boolean disruptionBlocked,
+        /** 게스트가 조용한 것이 설계인가와 그 까닭. 연결 표지가 '연결 단절' 대신 이 까닭을 보인다. */
+        GuestSilence guestSilence,
         SpecGroupKey specGroupKey,
         String specLabel
 ) {

@@ -98,14 +98,35 @@
             <div class="n-block-gap-sm" th:text="${biosCollection.current.closedSentence}">BIOS 굽기가 실패했습니다.</div>
             <div class="n-block-gap-sm" th:text="${biosCollection.lockedReason()}">서버를 회수한 뒤 다시 등록해야 합니다.</div>
         </div>
+        <!--/* 실패로 가는 정체: BMC 에 계속 닿지 못한다. 다시 시도는 이어지지만 이대로 시한이 지나면 실패로 닫힌다(HF48-1). */-->
+        <div th:if="${server.firmwareFlash != null and server.firmwareFlash.contactWarning()}"
+             th:with="ff=${server.firmwareFlash}" class="n-alert n-alert-warning" role="status">
+            <strong th:text="#{provisioning.firmware.flash.contact.warning.title}">BMC 연결 확인 필요</strong>
+            <div class="n-block-gap-sm" th:text="#{provisioning.firmware.flash.contact.warning}">BMC 에 지속적으로 닿지 못했습니다. 연결 상태 확인이 필요합니다.</div>
+            <div class="n-block-gap-sm" th:text="#{provisioning.firmware.flash.contact.retrying(${#temporals.format(ff.bmcContact.unreachableSince, 'HH:mm')})}">BMC 에 14:02 부터 닿지 못해 다시 시도하고 있습니다.</div>
+            <div class="n-block-gap-sm" th:if="${ff.timedWait != null and !ff.timedWait.expired}" th:text="#{provisioning.firmware.flash.wait.expires(${ff.timedWait.remainingText})}">시한이 지나면 실패로 바뀝니다. 남은 시간 3분(14:07 까지)</div>
+            <!--/* 그만둘 수 있을 때만 다음 행동으로 잇는다. 굽는 중에는 할 수 있는 조작이 없다. */-->
+            <div class="n-block-gap-sm" th:if="${server.progress != null and server.progress.markFailable}"><a href="#overview">다음 행동 보기</a></div>
+        </div>
+        <!--/* 보드 시리얼이 없어 신원 확인을 보내지 못한다. 접촉 경고가 뜨지 않은 채 첫 접촉 한도에 실패로 닫히므로 따로 알린다. */-->
+        <div th:if="${server.firmwareFlash != null and server.firmwareFlash.identitySerialMissing}"
+             class="n-alert n-alert-warning" role="status">
+            <strong th:text="#{provisioning.firmware.flash.identity.serial-missing.title}">BMC 신원 확인 불가</strong>
+            <div class="n-block-gap-sm" th:text="#{provisioning.firmware.flash.identity.serial-missing}">보드 시리얼이 없어 BMC 신원을 대조할 수 없습니다. 진단을 다시 수집해야 합니다.</div>
+            <div class="n-block-gap-sm" th:if="${server.firmwareFlash.timedWait != null and !server.firmwareFlash.timedWait.expired}" th:text="#{provisioning.firmware.flash.wait.expires(${server.firmwareFlash.timedWait.remainingText})}">시한이 지나면 실패로 바뀝니다. 남은 시간 4분(14:07 까지)</div>
+            <!--/* 그만둘 수 있을 때만 다음 행동으로 잇는다. 굽는 중에는 할 수 있는 조작이 없다. */-->
+            <div class="n-block-gap-sm" th:if="${server.progress != null and server.progress.markFailable}"><a href="#overview">다음 행동 보기</a></div>
+        </div>
         <!-- 자원 결손 대기 — 사람이 자원을 되살려야 풀리고 시한이 지나면 실패한다(S22-3 SD-198 ~ 200 · 356). -->
         <div th:with="fwHold=${server.firmwarePlan != null and server.firmwarePlan.holding},
                       osHold=${server.osInstall != null and server.osInstall.holding}">
-            <div th:if="${fwHold or osHold}" th:with="remain=${fwHold ? server.firmwarePlan.holdRemainingMinutes : server.osInstall.holdRemainingMinutes}"
+            <div th:if="${fwHold or osHold}" th:with="remain=${fwHold ? server.firmwarePlan.holdRemainingMinutes : server.osInstall.holdRemainingMinutes},
+                          remainText=${fwHold ? ((server.firmwareFlash != null and server.firmwareFlash.timedWait != null) ? server.firmwareFlash.timedWait.remainingText : server.firmwarePlan.holdRemainingText())
+                                              : server.osInstall.holdRemainingText()}"
                  class="n-alert n-alert-warning" role="status">
                 <strong th:text="${fwHold} ? #{provisioning.firmware.plan.holding.title} : #{provisioning.os.install.holding.title}">자원 대기</strong>
                 <div class="n-block-gap-sm" th:if="${remain > 0}"
-                     th:text="|#{provisioning.firmware.plan.holding} #{provisioning.firmware.plan.remaining} ${remain}분|">자원이 갖춰지기를 기다리는 중입니다.</div>
+                     th:text="|#{provisioning.firmware.plan.holding} ${remainText}|">자원이 갖춰지기를 기다리는 중입니다.</div>
                 <div class="n-block-gap-sm" th:unless="${remain > 0}" th:text="#{provisioning.firmware.plan.expired}">대기 시한이 지났습니다.</div>
                 <div class="n-block-gap-sm"><a href="#provisioning">대기 중인 단계 보기</a></div>
             </div>
@@ -193,9 +214,9 @@
                                       th:text="${server.progress.currentPhase != null} ? ${server.progress.currentPhase.description} : '실패'">RAID 구성</span>
                                 <!-- failedStepCode null = 운영자 수동 전환 (E1-2, plan Q6) -->
                                 <!-- 세부 단계 이름이 단계 이름과 같으면(OS 설치) 되풀이하지 않는다 -->
-                                <span th:if="${server.progress.failedStepCode == null or server.progress.currentPhase == null
-                                               or server.progress.failedStepCode.description != server.progress.currentPhase.description}"
-                                      th:text="${server.progress.failedStepCode != null} ? ${server.progress.failedStepCode.description} : '운영자가 실패 처리'">RAID 구성 적용</span>
+                                <span th:if="${server.failurePointName() == null or server.progress.currentPhase == null
+                                               or server.failurePointName() != server.progress.currentPhase.description}"
+                                      th:text="${server.failurePointName() != null} ? ${server.failurePointName()} : '운영자가 실패 처리'">RAID 구성 적용</span>
                                 <span class="n-meta n-muted" th:text="${#temporals.format(server.progress.failedAt, 'yyyy-MM-dd HH:mm:ss')}">-</span>
                                 <!-- 실패 사유는 경보 띠로 옮겼다(S22-3) — 이 행은 어느 단계 · 어디서 · 언제만 말한다. -->
                             </td>
@@ -213,8 +234,9 @@
                                 <span th:if="${server.progress.currentPhase != null}" class="n-badge n-badge-blue"
                                       th:text="${server.progress.currentPhase.description}">펌웨어 업데이트</span>
                                 <span th:unless="${server.progress.currentPhase != null}" class="n-muted">-</span>
-                                <span th:if="${openStep != null}" th:text="${openStep.step.description}">BMC 굽기</span>
-                                <span class="n-meta n-muted" th:if="${stage != null}" th:text="${stage}">BMC 굽는 중(남은 시간 12분)</span>
+                                <!--/* 구간 문구가 있으면 그것만 보인다. 세부 단계 이름과 함께 두면 같은 말이 두 번 나온다(진행 경로와 같은 규칙). */-->
+                                <span th:if="${openStep != null and stage == null}" th:text="${openStep.step.description}">BMC 굽기</span>
+                                <span class="n-meta" th:if="${stage != null}" th:text="${stage}">BMC 굽는 중, 남은 시간 12분(14:07 까지)</span>
                             </td>
                         </tr>
                         <tr>
@@ -304,7 +326,8 @@
                                     <button type="submit" class="n-btn n-btn-primary">재시도</button>
                                 </form>
                                 <!-- HF15-1 (O-10) · HF24 — 재시도는 전원 중립. BMC 가 있으면 "재시도 + On/ForceRestart" 를 한 번에 잇는 선택지를 준다(다음 부팅 무장 없음). -->
-                                <form th:if="${server.progress.retryable and server.inventory != null and server.inventory.bmcIp != null}"
+                                <!--/* 펌웨어 업데이트 단계에서는 재시도가 전원을 다루므로 내지 않는다. 곁 안내가 그 사실을 말한다. */-->
+                                <form th:if="${server.progress.retryable and !server.progress.retryBootBlocked and server.inventory != null and server.inventory.bmcIp != null}"
                                       th:action="@{/provisioning/server/{id}/retry-boot(id=${server.id})}" method="post">
                                     <button type="submit" class="n-btn n-btn-secondary"
                                             title="재시도를 접수한 뒤 BMC 로 전원을 켭니다. 꺼져 있으면 켜고, 켜져 있으면 재시작합니다.">재시도 후 전원 켜기</button>
@@ -448,14 +471,14 @@
                         th:classappend="|is-${#strings.toLowerCase(entry.runState.name())}|"
                         th:with="startHm=${entry.startedAt != null ? #temporals.format(entry.startedAt, 'HH:mm') : null},
                                  endHm=${entry.finishedAt != null ? #temporals.format(entry.finishedAt, 'HH:mm') : null},
-                                 stage=${server.currentStageText()},
+                                 stage=${server.currentStagePhrase()},
                                  openStep=${entry.openStep()}">
                         <span class="n-step-no" th:text="${entry.runState.name() == 'DONE'} ? '✓' : ${it.count}">1</span>
                         <span class="n-step-name" th:text="${entry.description}">부트스트래핑</span>
                         <span class="n-step-sub" th:switch="${entry.runState.name()}">
                             <th:block th:case="'DONE'" th:text="${startHm != null} ? |${startHm} → ${endHm != null ? endHm : '-'}| : '완료'">09:21 → 09:21</th:block>
                             <th:block th:case="'CURRENT'" th:text="${stage != null} ? ${stage} : (${openStep != null} ? ${openStep.step.description} : '진행 중')">진행 중</th:block>
-                            <th:block th:case="'FAILED'" th:text="${server.progress != null and server.progress.failedStepCode != null} ? ${server.progress.failedStepCode.description} + ' 실패' : '실패'">실패</th:block>
+                            <th:block th:case="'FAILED'" th:text="${server.failurePointName() != null} ? ${server.failurePointName()} + ' 실패' : '실패'">실패</th:block>
                             <th:block th:case="'STOPPED'" th:text="${startHm != null} ? '회수로 중단' : '미진행'">회수로 중단</th:block>
                             <th:block th:case="*">예정</th:block>
                         </span>
@@ -884,8 +907,8 @@
                     <th:block th:with="osFailed=${phaseName == 'OS_INSTALLING' and server.osInstall != null and server.osInstall.failedReason != null},
                                        panelFailed=${entry.runState.name() == 'FAILED'}">
                     <div th:if="${panelFailed or osFailed}" class="n-alert n-alert-danger" role="alert">
-                        <strong th:text="${server.progress != null and server.progress.failedStepCode != null}
-                                         ? |${server.progress.failedStepCode.description} 실패|
+                        <strong th:text="${server.failurePointName() != null}
+                                         ? |${server.failurePointName()} 실패|
                                          : (${panelFailed} ? '운영자가 실패 처리했습니다' : |${entry.description} 실패|)">OS 설치 실패</strong>
                         <!-- 계열이 화면 문구를 남긴 실패는 원장 사유와 같은 문장이라 아래 한 줄만 둔다(b-4-2 CP5 F-1). -->
                         <div class="n-block-gap-sm" th:if="${panelFailed and server.failedStepNote() != null and !(osFailed and server.osInstall.failedMessage != null)}" th:text="${server.failedStepNote()}">사유</div>
@@ -925,7 +948,8 @@
                             <th:block th:if="${server.firmwareFlash != null}">
                                 <div class="n-section" th:text="#{provisioning.firmware.flash.title}">펌웨어 집행</div>
                                 <!-- 축마다 한 줄 — 한 축이 실패해도 다른 축이 어떻게 됐는지가 그대로 읽힌다(E2-2 D-2). -->
-                                <ul class="n-firmware-axes">
+                                <ul class="n-firmware-axes"
+                                    th:with="stale=${server.firmwareFlash.contactLost()}">
                                     <li th:each="axis : ${server.firmwareFlash.axes}"
                                         th:classappend="${axis.state.name() == 'SUCCEEDED'} ? 'is-selected'
                                                       : (${axis.state.name() == 'RUNNING'} ? 'is-running'
@@ -934,18 +958,26 @@
                                         <span th:if="${axis.targetVersion != null}" th:text="${axis.targetVersion}">F29</span>
                                         <span class="n-firmware-state" th:text="${axis.state.label}">굽는 중</span>
                                         <!-- 굽는 동안의 BMC 진행률(2026-09-17) — 인메모리 게시판 값이라 없으면 그리지 않는다. -->
-                                        <progress th:if="${axis.progressPercent != null}" class="n-flash-progress"
-                                                  th:value="${axis.progressPercent}" max="100">37%</progress>
+                                        <!-- BMC 에 닿지 못하는 동안의 값은 마지막으로 읽은 것이다. 흐리게 하고 읽은 시각을 붙인다(HF48-1). -->
+                                        <progress th:if="${axis.progressPercent != null}" class="n-flash-progress" th:classappend="${stale} ? 'is-stale'"
+                                                  th:value="${axis.progressPercent}" max="100" th:text="|${axis.progressPercent}%|">37%</progress>
                                         <span th:if="${axis.progressPercent != null}" class="n-flash-percent"
-                                              th:text="|${axis.progressPercent}%|">37%</span>
+                                              th:text="${stale and server.firmwareFlash.bmcContact.lastReachedAt != null}
+                                                       ? |${axis.progressPercent}%(${#temporals.format(server.firmwareFlash.bmcContact.lastReachedAt, 'HH:mm')} 기준)|
+                                                       : |${axis.progressPercent}%|">37%</span>
                                         <span th:if="${axis.detail != null}" class="n-firmware-detail" th:text="${axis.detail}"></span>
                                     </li>
                                 </ul>
-                                <!-- E2-4 R3 — 구간 문구(§3 진리표) · 잔여 분 · 워커 하트비트. 기점 · 시한은 엔진과 같은 식(D-3). -->
-                                <p th:if="${server.firmwareFlash.stageText != null}" class="n-firmware-hold">
-                                    <span th:text="${server.firmwareFlash.stageText}">전원을 곧 켭니다</span>
-                                    <span th:if="${server.firmwareFlash.stageRemainingMinutes != null and server.firmwareFlash.stageRemainingMinutes > 0}"
-                                          th:text="|(잔여 ${server.firmwareFlash.stageRemainingMinutes}분)|">(잔여 12분)</span>
+                                <!-- E2-4 R3 — 구간 문구(§3 진리표)와 그 구간의 남은 시간. 기점 · 시한은 엔진과 같은 식(D-3).
+                                     BMC 에 닿지 못해 다시 시도하는 중이면 그 사실을 한 줄로 잇는다(HF48-1). -->
+                                <p th:if="${server.firmwareFlash.stageText != null}" class="n-firmware-hold"
+                                   th:with="ff=${server.firmwareFlash}, contactLost=${ff.contactLost()}">
+                                    <span th:text="${ff.stageText}">BMC 신원을 확인하는 중</span><span th:if="${ff.timedWait != null}" th:text="|, ${ff.timedWait.remainingText}|">, 남은 시간 4분(14:07 까지)</span>
+                                    <span th:if="${contactLost}" class="n-firmware-detail"
+                                          th:classappend="${ff.contactWarning()} ? 'n-hint-warn'"
+                                          th:text="#{provisioning.firmware.flash.contact.retrying(${#temporals.format(ff.bmcContact.unreachableSince, 'HH:mm')})}">BMC 에 14:02 부터 닿지 못해 다시 시도하고 있습니다.</span>
+                                    <span th:if="${ff.identitySerialMissing}" class="n-firmware-detail n-hint-warn"
+                                          th:text="#{provisioning.firmware.flash.identity.serial-missing}">보드 시리얼이 없어 BMC 신원을 대조할 수 없습니다. 진단을 다시 수집해야 합니다.</span>
                                 </p>
                                 <div th:if="${server.firmwareFlash.poweredOff}" class="n-alert n-alert-warning"
                                      th:text="#{provisioning.firmware.flash.powered-off}">펌웨어 업데이트가 끝나지 않은 채 서버가 꺼져 있고, 자동으로 켜지지 않습니다.</div>
@@ -968,8 +1000,8 @@
                                         <span th:if="${axis.itemsProgress != null}" th:text="${axis.itemsProgress}">2/4 적용</span>
                                         <span th:if="${axis.stageText != null}" class="n-firmware-detail">
                                             <span th:text="${axis.stageText}">재부팅 뒤 복귀를 기다리는 중</span>
-                                            <span th:if="${axis.stageRemainingMinutes != null and axis.stageRemainingMinutes > 0}"
-                                                  th:text="|(잔여 ${axis.stageRemainingMinutes}분)|">(잔여 12분)</span>
+                                            <span th:if="${axis.stageRemainingText() != null}"
+                                                  th:text="|, ${axis.stageRemainingText()}|">, 남은 시간 12분</span>
                                         </span>
                                         <span th:if="${axis.note != null}" class="n-firmware-detail" th:text="${axis.note}"></span>
                                     </li>
@@ -1155,8 +1187,8 @@
                                 </thead>
                                 <tbody>
                                 <tr th:each="step : ${entry.steps}">
-                                    <td th:text="${step.step != null} ? ${step.step.description} : '-'">네트워크 주소 할당</td>
-                                    <td><span th:replace="~{fragments/provisioning/server-badges :: stepStatusBadge(${step.status})}"></span></td>
+                                    <td th:text="${step.displayName() != null} ? ${step.displayName()} : '-'">네트워크 주소 할당</td>
+                                    <td><span th:replace="~{fragments/provisioning/server-badges :: stepStatusBadge(${step.shownStatus()})}"></span></td>
                                     <td class="n-muted n-ledger-note" th:text="${step.note != null} ? ${step.note} : '-'" th:title="${step.note}">-</td>
                                     <td th:text="${step.startedAt != null} ? ${#temporals.format(step.startedAt, 'yyyy-MM-dd HH:mm:ss')} : '-'">-</td>
                                     <td th:text="${step.finishedAt != null} ? ${#temporals.format(step.finishedAt, 'yyyy-MM-dd HH:mm:ss')} : '-'">-</td>
@@ -1194,8 +1226,8 @@
                             <tbody>
                             <tr th:each="step : ${server.steps}">
                                 <td th:text="${step.phase != null} ? ${step.phase.description} : '-'">부트스트래핑</td>
-                                <td th:text="${step.step != null} ? ${step.step.description} : '-'">네트워크 주소 할당</td>
-                                <td><span th:replace="~{fragments/provisioning/server-badges :: stepStatusBadge(${step.status})}"></span></td>
+                                <td th:text="${step.displayName() != null} ? ${step.displayName()} : '-'">네트워크 주소 할당</td>
+                                <td><span th:replace="~{fragments/provisioning/server-badges :: stepStatusBadge(${step.shownStatus()})}"></span></td>
                                 <td class="n-muted n-ledger-note" th:text="${step.note != null} ? ${step.note} : '-'" th:title="${step.note}">-</td>
                                 <td th:text="${step.startedAt != null} ? ${#temporals.format(step.startedAt, 'yyyy-MM-dd HH:mm:ss')} : '-'">-</td>
                                 <td th:text="${step.finishedAt != null} ? ${#temporals.format(step.finishedAt, 'yyyy-MM-dd HH:mm:ss')} : '-'">-</td>
@@ -1299,7 +1331,7 @@
                             <span class="n-badge n-badge-gray" id="powerStateBadge">미조회</span>
                             <span class="n-hint" id="powerMessage"></span>
                         </div>
-                        <!-- 회수됨(U6) · 펌웨어를 굽는 중(R13 후속)에는 상태 조회 외 전원 조작 전부 차단 —
+                        <!-- 회수됨(U6) · 펌웨어 업데이트를 준비하거나 굽는 중에는 상태 조회 외 전원 조작 전부 차단 —
                              사유는 GuestServer.powerControlBlockReason 하나(서버 가드와 같은 SSOT). 버튼 넷의 사유는 아래 한 줄이 말한다(R21-1) -->
                         <div class="n-power-actions">
                             <button type="button" class="n-btn n-btn-sm" id="powerRefreshBtn">상태 조회</button>
@@ -1331,13 +1363,13 @@
                         <form th:unless="${server.decommissionedAt != null}"
                               th:action="@{/provisioning/server/{id}/decommission(id=${server.id})}" method="post"
                               data-confirm-decommission
-                              th:with="flashing=${server.progress != null and server.progress.disruptionBlocked},
+                              th:with="flashingBlock=${server.progress != null ? server.progress.disruptionBlockReason() : null},
                                        recallBlock=${biosCollection.powerAndRecallBlockReason()}">
                             <!-- 펌웨어를 굽는 중의 회수는 벽돌 위험(R13 후속) — 서버 가드와 같은 SSOT 플래그 -->
                             <span class="n-btn-tooltip-wrap"
-                                  th:attr="data-tooltip=${flashing} ? '펌웨어를 굽는 중에는 사용할 수 없습니다.' : ${recallBlock}">
+                                  th:attr="data-tooltip=${flashingBlock != null} ? ${flashingBlock} : ${recallBlock}">
                             <button type="submit" class="n-btn n-btn-danger"
-                                    th:disabled="${flashing or recallBlock != null}">이 서버 회수</button>
+                                    th:disabled="${flashingBlock != null or recallBlock != null}">이 서버 회수</button>
                             </span>
                         </form>
                     </div>

@@ -28,6 +28,11 @@ HF45 가 더한 것. 굽기 요청의 응답을 앱이 받지 못하는 경우�
   /__mode 바디의 taskDelaySeconds 로 Task 가 목록에 나타나기까지의 시간을 준다(기본 0). 그동안 목록에 없고 이미지도 당겨 가지 않는다.
   wrong-device   : Chassis 가 다른 보드 시리얼을 답한다 (주소가 남의 장비로 바뀐 경우)
 
+HF48-2 가 더한 것. 켠 뒤 스스로 꺼지기를 되풀이하는 장비의 재현:
+  power-drop     : Reset(On) 으로 켜지지만 powerDropSeconds(기본 15) 뒤의 전원 조회부터 다시 Off 를 답한다.
+                   앱이 다시 켤 때마다 같은 일이 되풀이된다(복귀 시한의 기점이 밀리지 않는지 보는 데 쓴다).
+  /__mode 바디의 powerDropSeconds 로 꺼지기까지의 시간을 바꾼다.
+
 E1.6 이 더한 것 — 계정 표준화 경로의 실측 재현:
   AccountService 트리(Accounts 컬렉션 · 계정별 GET + ETag · If-Match PATCH 204/412).
   유효 비밀번호가 정적이 아니라 상태다 — PATCH 가 실제로 admin 비밀번호를 갈아끼운다.
@@ -124,6 +129,7 @@ STATE = {
     'taskSeq': 1,
     'tasks': {},                                       # HF45: 번호 -> {Name, runUntil}. runUntil 이 없으면 상태를 모드로 정한다
     'taskRunSeconds': 30,
+    'powerOnAt': None, 'powerDropSeconds': 15,         # HF48-2: power-drop 모드에서 켠 시각과 꺼지기까지의 시간
     'taskDelaySeconds': 0,                             # HF45: 굽기 요청 뒤 Task 가 나타나기까지의 시간
     'pendingPulls': [],                                # 늦게 시작하는 굽기가 Task 와 함께 당겨 갈 이미지
     'silentAfterFlash': False,                         # flash-then-silent: 굽기 요청을 받은 뒤 침묵
@@ -322,6 +328,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self._json(200, {'Members@odata.count': len(members), 'Members': members})
             return
         if self.path == '/redfish/v1/Systems/Self':
+            if (STATE['mode'] == 'power-drop' and STATE['power'] == 'On' and STATE['powerOnAt'] is not None
+                    and time.time() - STATE['powerOnAt'] >= STATE['powerDropSeconds']):
+                STATE['power'] = 'Off'     # 켠 뒤 스스로 꺼진 장비
             boot = dict(STATE['boot'])
             boot['BootOrder'] = list(STATE['bootOrder'])   # HF20
             boot.update({
@@ -729,6 +738,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             STATE['mode'] = body.get('mode', 'normal')
             STATE['taskRunSeconds'] = int(body.get('taskRunSeconds', TASK_RUN_SECONDS))
             STATE['taskDelaySeconds'] = int(body.get('taskDelaySeconds', 0))
+            STATE['powerDropSeconds'] = int(body.get('powerDropSeconds', 15))
+            STATE['powerOnAt'] = None      # 앞 모드에서 켠 시각으로 곧바로 꺼지지 않게 한다
             STATE['silentAfterFlash'] = False
             STATE['web']['dropSeconds'] = int(body.get('dropSeconds', BOND_DROP_SECONDS))
             STATE['web']['pciNotReadyLeft'] = int(body.get('pciNotReadyLeft', 0))
@@ -740,7 +751,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                           'inventory': {'BIOS': 'F27', 'BMC': '13.06.26'}, 'flash': [],
                           'pulled': [], 'pullErrors': [], 'taskSeq': 1,
                           'tasks': {}, 'taskRunSeconds': TASK_RUN_SECONDS, 'silentAfterFlash': False,
-                          'taskDelaySeconds': 0, 'pendingPulls': [],
+                          'taskDelaySeconds': 0, 'pendingPulls': [], 'powerOnAt': None, 'powerDropSeconds': 15,
                           'passwords': ['standard-pw', 'QG260700082'], 'accountEtag': 1000,
                           'accountPatches': [],
                           'bios': {'SETUP004_BootupNumLockState': 'On', 'BirchStream0058_SpeedStepPstates': 'Enable',
@@ -813,9 +824,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
             elif reset == 'On':
                 if STATE['mode'] != 'on-noop':
                     STATE['power'] = 'On'      # on-noop: 202 만 주고 전원 불변(실측 실패 모드)
+                    STATE['powerOnAt'] = time.time()
                     self._reboot_post()        # 꺼진 장비를 켜는 것도 POST 를 지난다 — pending 반영(E3-1) + 무장 소비
             elif reset in ('PowerCycle', 'ForceRestart'):
                 STATE['power'] = 'On'
+                STATE['powerOnAt'] = time.time()
                 self._reboot_post()     # 재부팅 = POST 재연: pending 을 현재값에 반영하고 비운다 · 무장 소비
             else:
                 self._json(400, {'error': 'unknown ResetType ' + str(reset)})

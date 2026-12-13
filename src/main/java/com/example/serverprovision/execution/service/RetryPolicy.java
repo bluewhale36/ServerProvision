@@ -75,13 +75,21 @@ public class RetryPolicy {
     /**
      * 실패 시각에 닫힌 실패 행으로 실패의 종류를 읽는다. 행이 여럿이면 가장 엄한 종류를 따르고,
      * 행을 찾지 못하면 굽는 중의 실패로 본다. 재시도를 여는 판정이라 모르면 막는다.
+     * 굽기 기록이 열린 채 남아 있으면 실패 행이 무엇이든 굽는 중의 실패다.
      */
     private FirmwareFailureKind failureKindOf(ProvisioningProgress progress, List<ProvisioningHistory> history) {
+        if (history.stream().anyMatch(RetryPolicy::isOpenFlashRecord)) {
+            return FirmwareFailureKind.FLASH_UNCERTAIN;
+        }
         return history.stream()
                 .filter(row -> row.getStatus() == ProvisioningStatus.FAILED)
                 .filter(row -> progress.getFailedAt().equals(row.getFinishedAt()))
                 .map(FlashLedger::failureKindOf)
                 .max(Comparator.naturalOrder())
                 .orElse(FirmwareFailureKind.FLASH_UNCERTAIN);
+    }
+
+    private static boolean isOpenFlashRecord(ProvisioningHistory row) {
+        return row.isFlashRecord() && row.isOpen();
     }
 }

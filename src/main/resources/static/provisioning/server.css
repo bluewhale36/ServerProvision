@@ -605,6 +605,7 @@
     margin-left: 4px;
     font-variant-numeric: tabular-nums;
     color: var(--n-text-muted);
+    white-space: nowrap;
 }
 .n-firmware-hold {
     margin: 12px 0 0;
@@ -626,6 +627,14 @@
     margin-top: 2px;
     font-size: 13px;
     color: var(--n-text-muted);
+}
+/* 굽는 중 BMC 에 닿지 못하는 동안의 진행률은 마지막으로 읽은 값이라 흐리게 보인다 */
+.n-flash-progress.is-stale {
+    opacity: 0.45;
+}
+/* 구간 문구 아래 접촉 한 줄의 주의색. .n-firmware-detail 이 전역 .n-hint-warn 과 명시도가 같고 뒤에 실려 색을 덮으므로 두 클래스를 함께 건다 */
+.n-firmware-detail.n-hint-warn {
+    color: var(--n-yellow);
 }
 
 /* ---- E1.5 : 전원 제어 카드 ------------------------------------------------ */

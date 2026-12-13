@@ -34,9 +34,9 @@ class FlashStepMatchingTest {
 
     private final FlashStepRegistry registry = new FlashStepRegistry(List.of(
             new SkipOutOfWindowStep(),
-            new PollFlashTaskStep(null, null, null, null, null, null),
-            new SkipUnreadyStep(),
-            new BeginFlashStep(null, null, null),
+            new PollFlashTaskStep(null, null, null, null, null, null, null),
+            new SkipUnreadyStep(null),
+            new BeginFlashStep(null, null, null, null),
             new FlashAxisStep(null, null, null),
             new PowerOnStep(null, null, null, null),
             new VerifyFlashStep(null, null, null)));
@@ -67,6 +67,19 @@ class FlashStepMatchingTest {
         List<ProvisioningHistory> history = List.of(openFlashRow(FirmwareAxis.BIOS, null));
 
         assertThat(matched(context(progress, history, ready()))).isInstanceOf(PollFlashTaskStep.class);
+    }
+
+    @Test
+    @DisplayName("HF48-2 1행: 회수한 서버는 자원 대기 중이든 착수 전에 막혔든 1행이 받는다. 3행이 대기를 풀거나 들이지 않는다")
+    void decommissionedServerNeverReachesTheShortageLadder() {
+        GuestServer recalled = server();
+        recalled.decommission(T);
+
+        FlashContext recalledHolding = new FlashContext(recalled, holding(), detail(), List.of(), ready(), provider(), T);
+        FlashContext recalledBlocked = new FlashContext(recalled, awaitingBoot(), detail(), List.of(), blocked(), provider(), T);
+
+        assertThat(matched(recalledHolding)).isInstanceOf(SkipOutOfWindowStep.class);
+        assertThat(matched(recalledBlocked)).isInstanceOf(SkipOutOfWindowStep.class);
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.example.serverprovision.execution.entity;
 
+import com.example.serverprovision.execution.engine.firmware.FlashWaitKind;
 import com.example.serverprovision.execution.enums.ProvisioningPhase;
 import com.example.serverprovision.execution.enums.ProvisioningPhaseStep;
 import com.example.serverprovision.execution.enums.ProvisioningStatus;
@@ -54,11 +55,13 @@ public class ProvisioningHistory extends BaseTimeEntity {
     @Column(name = "finished_at")
     private LocalDateTime finishedAt;
 
+    /** 운영자 수동 실패 전환 줄의 사유 코드. 판독과 펌웨어 업데이트 단계의 사건 목록이 함께 쓴다. */
+    public static final String OPERATOR_ORIGIN = "operator";
     /**
      * 운영자 수동 실패 전환 행의 statusMeta(ES-2 D-5) — 옛 {@code failed_step_code} null 표식을 대체하는
      * 원장 기록. 작성(GuestServerCommandService)과 판독({@link #isOperatorOrigin})이 이 상수 하나를 공유한다.
      */
-    public static final String OPERATOR_ORIGIN_META = "{\"origin\":\"operator\"}";
+    public static final String OPERATOR_ORIGIN_META = "{\"origin\":\"" + OPERATOR_ORIGIN + "\"}";
 
     /** 소속 Phase — stepCode 에서 도출(별도 저장 없음, §D7). */
     public ProvisioningPhase phase() {
@@ -113,6 +116,11 @@ public class ProvisioningHistory extends BaseTimeEntity {
      */
     public static String flashOutcomeMeta(String reason, String detail) {
         return written(outcomeOf(reason, detail));
+    }
+
+    /** 실패가 닫은 대기를 함께 싣는 변형. 같은 사유가 여러 대기에서 나므로 적을 때 아는 것을 남긴다. */
+    public static String flashOutcomeMeta(String reason, String detail, FlashWaitKind closedWait) {
+        return written(outcomeOf(reason, detail).put("wait", closedWait.name()));
     }
 
     private static tools.jackson.databind.node.ObjectNode outcomeOf(String reason, String detail) {
@@ -197,6 +205,11 @@ public class ProvisioningHistory extends BaseTimeEntity {
         return id != null && id.chars().allMatch(Character::isDigit) && !id.isEmpty() ? Long.valueOf(id) : null;
     }
 
+    /** 아직 닫히지 않은 기록인가. 시작만 적혀 있고 끝난 시각이 없다. */
+    public boolean isOpen() {
+        return status == ProvisioningStatus.RUNNING && finishedAt == null;
+    }
+
     /** 이 행이 굽기 기록인가. 굽기 기록은 닫힌 뒤에도 목표 버전을 갖고, 그 자리에서 적는 단발 행에는 없다. */
     public boolean isFlashRecord() {
         return flashTargetVersion() != null;
@@ -211,6 +224,11 @@ public class ProvisioningHistory extends BaseTimeEntity {
     /** 이 행의 사유 코드 — 화면이 무엇 때문에 멈췄는지 가릴 때 읽는다(E2-2). */
     public String flashFailureReason() {
         return extractMeta("origin");
+    }
+
+    /** 이 실패 줄이 닫은 대기. 적지 않은 줄이면 비어 있다. */
+    public java.util.Optional<FlashWaitKind> flashClosedWait() {
+        return FlashWaitKind.ofName(extractMeta("wait"));
     }
 
     /** 이 행이 굽기 기록이면 그 자원 이름(E2-4 R7) — 없으면 null(구 행 호환 · 화면은 버전만 표기). */
@@ -293,7 +311,7 @@ public class ProvisioningHistory extends BaseTimeEntity {
 
     /** 이 행이 운영자 액션의 기록인가(ES-2 D-5) — 화면의 '운영자 전환' 구분이 이 판정을 파생한다. */
     public boolean isOperatorOrigin() {
-        return statusMeta != null && statusMeta.contains("\"origin\":\"operator\"");
+        return statusMeta != null && statusMeta.contains("\"origin\":\"" + OPERATOR_ORIGIN + "\"");
     }
 
     /**
