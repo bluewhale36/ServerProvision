@@ -3,6 +3,7 @@ package com.example.serverprovision.management.os.service.metadata;
 import com.example.serverprovision.global.marker.Markable;
 import com.example.serverprovision.global.marker.MarkableScanner;
 import com.example.serverprovision.global.marker.ResourceType;
+import com.example.serverprovision.management.os.entity.ISO;
 import com.example.serverprovision.management.os.repository.OSMetadataRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -124,7 +125,7 @@ public class OSMetadataMarkableScanner implements MarkableScanner {
 		return osMetadataRepository.findById(resourceId)
 				.map(image -> image.getIsos().stream()
 						.filter(iso -> iso.isDeleted())
-						.map(iso -> iso.getIsoPath().replaceAll(".*/", ""))
+						.map(ISO::getName)
 						.collect(Collectors.toList()))
 				.orElse(Collections.emptyList());
 	}

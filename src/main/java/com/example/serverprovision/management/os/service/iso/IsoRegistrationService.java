@@ -151,6 +151,7 @@ public class IsoRegistrationService {
 		return new PreparedIsoRegistration(
 				osMetadataId,
 				resolvedPath,
+				request.name(),
 				request.description(),
 				originalName != null ? originalName : "",
 				hasFile,
@@ -197,6 +198,7 @@ public class IsoRegistrationService {
 		ISO saved = isoRepository.save(ISO.builder()
 											   .osMetadata(parent)
 											   .isoPath(prepared.resolvedPath())
+											   .name(prepared.name())
 											   .checksum(manifestHash)
 											   .manifestHash(manifestHash)
 											   .markerSignature(null)
@@ -365,21 +367,12 @@ public class IsoRegistrationService {
 	public record PreparedIsoRegistration(
 			Long osMetadataId,
 			String resolvedPath,
+			String name,
 			String description,
 			String originalFilename,
 			boolean uploadedFile,
 			/* MK2 WAVE 3 — intent 시 client 가 보낸 SHA-256. nullable. server-side 재계산 후 비교. */
 			String clientHash
 	) {
-
-		/**
-		 * WAVE 3 이전 호출자 호환 — clientHash 없이 생성.
-		 */
-		public PreparedIsoRegistration(
-				Long osMetadataId, String resolvedPath, String description,
-				String originalFilename, boolean uploadedFile
-		) {
-			this(osMetadataId, resolvedPath, description, originalFilename, uploadedFile, null);
-		}
 	}
 }

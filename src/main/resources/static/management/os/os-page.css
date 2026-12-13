@@ -84,7 +84,8 @@
 }
 
 .n-env-card-providers li {
-    word-break: break-all;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
 }
 
 /* ---- 업로드 진행 카드 / 에러 박스 (iso-new.html) -------------- */

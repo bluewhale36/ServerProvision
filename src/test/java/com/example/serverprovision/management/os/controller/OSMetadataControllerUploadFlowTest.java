@@ -31,7 +31,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.data.jpa.mapping.JpaMetamodelMappingContext;
 import org.springframework.http.MediaType;
-import org.springframework.mock.web.MockMultipartFile;
+import com.example.serverprovision.management.os.dto.request.ISOCreateRequest; import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -46,7 +46,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content; import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.model;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
@@ -213,6 +213,7 @@ class OSMetadataControllerUploadFlowTest {
 
             mvc.perform(post("/management/os/1/iso")
                             .param("isoPath", "/opt/iso/dvd.iso")
+                            .param("name", "dvd.iso")
                             .param("description", "가".repeat(1025))
                             .param("allowCreateDirectory", "false"))
                     .andExpect(status().isOk())
@@ -228,15 +229,130 @@ class OSMetadataControllerUploadFlowTest {
         @DisplayName("description 정확히 1,024자 → 검증 통과, 302 redirect (경계값)")
         void formPost_descriptionAtLimit_passes() throws Exception {
             given(isoRegistrationService.prepare(eq(1L), any(), any()))
-                    .willReturn(new IsoRegistrationService.PreparedIsoRegistration(
-                            1L, "/opt/iso/dvd.iso", "", "dvd.iso", false));
+                    .willReturn(new IsoRegistrationService.PreparedIsoRegistration(1L, "/opt/iso/dvd.iso", "dvd.iso", "", "dvd.iso", false, null));
             given(isoRegistrationLauncher.startRegistration(any())).willReturn("job-1");
 
             mvc.perform(post("/management/os/1/iso")
                             .param("isoPath", "/opt/iso/dvd.iso")
+                            .param("name", "dvd.iso")
                             .param("description", "가".repeat(1024))
                             .param("allowCreateDirectory", "false"))
                     .andExpect(status().is3xxRedirection());
+        }
+    }
+
+    // ========= MA9 — ISO 이름(필수 · 128 자) =========
+
+    @Nested
+    @DisplayName("MA9 — ISO 등록의 이름 칸")
+    class RegisterName {
+
+        void stubFormContext() {
+            given(osMetadataService.findById(1L)).willReturn(
+                    new com.example.serverprovision.management.os.dto.response.OSMetadataResponse(
+                            1L, com.example.serverprovision.management.os.enums.OSName.ROCKY_LINUX, "9.6", null,
+                            true, false, false, com.example.serverprovision.global.lifecycle.LifecycleStage.ACTIVE,
+                            java.util.List.of(), java.util.List.of(), java.util.List.of()));
+        }
+
+        @Test
+        @DisplayName("SSR 등록 : 파일 이름과 다른 이름으로 302, 서비스가 사용자가 쓴 이름을 받는다")
+        void formPost_withName_passesNameToService() throws Exception {
+            given(isoRegistrationService.prepare(eq(1L), any(), any()))
+                    .willReturn(new IsoRegistrationService.PreparedIsoRegistration(1L, "/opt/iso/dvd.iso", "Rocky 9.6 설치본", "", "dvd.iso", false, null));
+            given(isoRegistrationLauncher.startRegistration(any())).willReturn("job-1");
+
+            mvc.perform(post("/management/os/1/iso")
+                            .param("isoPath", "/opt/iso/dvd.iso")
+                            .param("name", "Rocky 9.6 설치본")
+                            .param("allowCreateDirectory", "false"))
+                    .andExpect(status().is3xxRedirection());
+
+            org.mockito.ArgumentCaptor<ISOCreateRequest> captor = org.mockito.ArgumentCaptor.forClass(ISOCreateRequest.class);
+            org.mockito.Mockito.verify(isoRegistrationService).prepare(eq(1L), captor.capture(), any());
+            org.assertj.core.api.Assertions.assertThat(captor.getValue().name()).isEqualTo("Rocky 9.6 설치본");
+        }
+
+        @Test
+        @DisplayName("SSR 등록 : 이름을 비우면 iso-new 재렌더 + name 필드 오류, 등록 작업을 시작하지 않는다")
+        void formPost_blankName_rerendersWithFieldError() throws Exception {
+            stubFormContext();
+
+            mvc.perform(post("/management/os/1/iso")
+                            .param("isoPath", "/opt/iso/dvd.iso")
+                            .param("name", "")
+                            .param("allowCreateDirectory", "false"))
+                    .andExpect(status().isOk())
+                    .andExpect(view().name("management/os/iso-new"))
+                    .andExpect(model().attributeHasFieldErrorCode("isoForm", "name", "NotBlank"))
+                    .andExpect(content().string(containsString("이름을 입력해야 합니다.")));
+
+            org.mockito.Mockito.verify(isoRegistrationService, org.mockito.Mockito.never())
+                    .prepare(org.mockito.ArgumentMatchers.anyLong(), any(), any());
+        }
+
+        @Test
+        @DisplayName("SSR 등록 : 이름 129 자 → name 필드 오류")
+        void formPost_nameOverLimit_fieldError() throws Exception {
+            stubFormContext();
+
+            mvc.perform(post("/management/os/1/iso")
+                            .param("isoPath", "/opt/iso/dvd.iso")
+                            .param("name", "가".repeat(129))
+                            .param("allowCreateDirectory", "false"))
+                    .andExpect(status().isOk())
+                    .andExpect(model().attributeHasFieldErrorCode("isoForm", "name", "Size"))
+                    .andExpect(content().string(containsString("이름은 128자 이하로 입력해야 합니다.")));
+        }
+
+        @Test
+        @DisplayName("SSR 등록 : name 필드를 뺀 direct POST 도 name 필드 오류로 거절한다(조용한 200 아님)")
+        void formPost_missingNameParam_rejected() throws Exception {
+            stubFormContext();
+
+            mvc.perform(post("/management/os/1/iso")
+                            .param("isoPath", "/opt/iso/dvd.iso")
+                            .param("allowCreateDirectory", "false"))
+                    .andExpect(status().isOk())
+                    .andExpect(model().attributeHasFieldErrorCode("isoForm", "name", "NotBlank"));
+
+            org.mockito.Mockito.verify(isoRegistrationLauncher, org.mockito.Mockito.never()).startRegistration(any());
+        }
+
+        @Test
+        @DisplayName("XHR 업로드 : 이름이 없으면 400 + fieldErrors[name], 화면이 이름 칸 아래에 문구를 보인다")
+        void upload_missingName_returns400WithFieldError() throws Exception {
+            mvc.perform(multipart("/management/os/1/iso/upload")
+                            .file(new MockMultipartFile("file", "dvd.iso", "application/octet-stream", new byte[] {1}))
+                            .param("isoPath", "/mnt/iso/dvd.iso")
+                            .param("allowCreateDirectory", "false")
+                            .header("X-Upload-Token", "valid-token"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.fieldErrors[0].field").value("name"))
+                    .andExpect(jsonPath("$.fieldErrors[0].message").value("이름을 입력해야 합니다."));
+
+            org.mockito.Mockito.verify(isoUploadIntentService, org.mockito.Mockito.never()).consume(any(), any());
+        }
+
+        @Test
+        @DisplayName("XHR 업로드 : 고쳐 쓴 이름이 서비스로 간다(파일 이름 dvd.iso 와 다름)")
+        void upload_withName_passesNameToService() throws Exception {
+            given(isoRegistrationService.prepare(eq(1L), any(), any(), any()))
+                    .willReturn(new IsoRegistrationService.PreparedIsoRegistration(1L, "/mnt/iso/dvd.iso", "운영 설치본", "", "dvd.iso", true, null));
+            given(isoRegistrationLauncher.startRegistration(any())).willReturn("job-iso-9");
+
+            mvc.perform(multipart("/management/os/1/iso/upload")
+                            .file(new MockMultipartFile("file", "dvd.iso", "application/octet-stream", new byte[] {1}))
+                            .param("isoPath", "/mnt/iso/")
+                            .param("name", "운영 설치본")
+                            .param("allowCreateDirectory", "false")
+                            .header("X-Upload-Token", "valid-token"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.jobId").value("job-iso-9"));
+
+            org.mockito.ArgumentCaptor<ISOCreateRequest> captor = org.mockito.ArgumentCaptor.forClass(ISOCreateRequest.class);
+            org.mockito.Mockito.verify(isoRegistrationService).prepare(eq(1L), captor.capture(), any(), any());
+            org.assertj.core.api.Assertions.assertThat(captor.getValue().name()).isEqualTo("운영 설치본");
         }
     }
 
@@ -254,13 +370,13 @@ class OSMetadataControllerUploadFlowTest {
         @DisplayName("정상 경로 — 200 + jobId/redirect 필드")
         void success() throws Exception {
             given(isoRegistrationService.prepare(eq(1L), any(), any(), any()))
-                    .willReturn(new IsoRegistrationService.PreparedIsoRegistration(
-                            1L, "/mnt/iso/dvd.iso", "", "dvd.iso", true));
+                    .willReturn(new IsoRegistrationService.PreparedIsoRegistration(1L, "/mnt/iso/dvd.iso", "dvd.iso", "", "dvd.iso", true, null));
             given(isoRegistrationLauncher.startRegistration(any())).willReturn("job-iso-1");
 
             mvc.perform(multipart("/management/os/1/iso/upload")
                             .file(buildFile())
                             .param("isoPath", "/mnt/iso/dvd.iso")
+                            .param("name", "dvd.iso")
                             .param("description", "")
                             .param("allowCreateDirectory", "false")
                             .header("X-Upload-Token", "valid-token"))
@@ -278,6 +394,7 @@ class OSMetadataControllerUploadFlowTest {
             mvc.perform(multipart("/management/os/1/iso/upload")
                             .file(buildFile())
                             .param("isoPath", "/mnt/iso/dvd.iso")
+                            .param("name", "dvd.iso")
                             .param("allowCreateDirectory", "false"))
                     .andExpect(status().isConflict())
                     .andExpect(jsonPath("$.message").value(containsString("토큰")));
@@ -293,6 +410,7 @@ class OSMetadataControllerUploadFlowTest {
             mvc.perform(multipart("/management/os/1/iso/upload")
                             .file(buildFile())
                             .param("isoPath", "/mnt/iso/dvd.iso")
+                            .param("name", "dvd.iso")
                             .param("allowCreateDirectory", "false")
                             .header("X-Upload-Token", "t"))
                     .andExpect(status().isConflict())
@@ -308,6 +426,7 @@ class OSMetadataControllerUploadFlowTest {
             mvc.perform(multipart("/management/os/1/iso/upload")
                             .file(buildFile())
                             .param("isoPath", "/mnt/iso/dvd.iso") // bean 검증 통과만 되면 됨
+                            .param("name", "dvd.iso")
                             .param("allowCreateDirectory", "false")
                             .header("X-Upload-Token", "t"))
                     .andExpect(status().isConflict())
@@ -323,6 +442,7 @@ class OSMetadataControllerUploadFlowTest {
             mvc.perform(multipart("/management/os/1/iso/upload")
                             .file(buildFile())
                             .param("isoPath", "/mnt/iso/dvd.iso")
+                            .param("name", "dvd.iso")
                             .param("allowCreateDirectory", "false")
                             .header("X-Upload-Token", "t"))
                     .andExpect(status().isConflict())
@@ -338,6 +458,7 @@ class OSMetadataControllerUploadFlowTest {
             mvc.perform(multipart("/management/os/1/iso/upload")
                             .file(buildFile())
                             .param("isoPath", "/mnt/iso/dvd.iso")
+                            .param("name", "dvd.iso")
                             .param("allowCreateDirectory", "false")
                             .header("X-Upload-Token", "t"))
                     .andExpect(status().isConflict())
@@ -353,6 +474,7 @@ class OSMetadataControllerUploadFlowTest {
             mvc.perform(multipart("/management/os/999/iso/upload")
                             .file(buildFile())
                             .param("isoPath", "/mnt/iso/dvd.iso")
+                            .param("name", "dvd.iso")
                             .param("allowCreateDirectory", "false")
                             .header("X-Upload-Token", "t"))
                     .andExpect(status().isNotFound());
@@ -588,6 +710,7 @@ class OSMetadataControllerUploadFlowTest {
             mvc.perform(multipart("/management/os/1/iso/upload")
                             .file(new MockMultipartFile("file", "dvd.iso", "application/octet-stream", new byte[]{1, 2, 3}))
                             .param("isoPath", "/opt/iso/dvd.iso")
+                            .param("name", "dvd.iso")
                             .param("allowCreateDirectory", "false")
                             .header("X-Upload-Token", "tok"))
                     .andExpect(status().isBadRequest())

@@ -40,6 +40,10 @@ public class ISO extends LifecycleEntity implements Markable {
 	@JoinColumn(name = "os_metadata_id", nullable = false)
 	private OSMetadata osMetadata;
 
+	/** 화면에서 이 ISO 를 부르는 이름. DB 에만 있는 표지라 바꿔도 파일 이름과 마커는 그대로다. */
+	@Column(name = "name", nullable = false, length = 128)
+	private String name;
+
 	@Column(name = "iso_path", nullable = false, length = 1024)
 	private String isoPath;
 
@@ -134,8 +138,9 @@ public class ISO extends LifecycleEntity implements Markable {
 
 	// ---- 도메인 메서드 -------------------------------------------------
 
-	public void update(String isoPath, String description) {
+	public void update(String isoPath, String name, String description) {
 		this.isoPath = isoPath;
+		this.name = name;
 		this.description = description;
 	}
 
@@ -210,13 +215,10 @@ public class ISO extends LifecycleEntity implements Markable {
 		this.markerSignature = markerSignature;
 	}
 
-	/**
-	 * S5-2 — typed-name 검증 + modal 표시 기준. 부모 OSMetadata 의 displayName + 파일명.
-	 */
+	/** 영구 삭제 때 입력할 자원명이자 확인 창 · 휴지통의 표시 이름. 부모 OS 표시 이름 뒤에 ISO 이름을 붙인다. */
 	@Override
 	public String displayName() {
-		String basename = isoPath != null ? isoPath.replaceAll(".*/", "") : "";
-		return osMetadata.displayName() + " " + basename;
+		return osMetadata.displayName() + " " + name;
 	}
 
 	/**

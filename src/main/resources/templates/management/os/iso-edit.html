@@ -4,7 +4,7 @@
   A1. ISO 수정 폼 (OSMetadata 서브 리소스)
   ─────────────────────────────────────────────────────────
   Model:
-    isoForm      : ISOUpdateRequest   @ModelAttribute (isoPath, description)
+    isoForm      : ISOUpdateRequest   @ModelAttribute (isoPath, name, description)
     osId, isoId  : Long               경로 파라미터
     contextLabel : String             화면 표시용 ("Rocky Linux 9.6" 등)
 -->
@@ -53,6 +53,16 @@
 
                     <!-- 경로 브라우저 패널 — iso-new 와 동일 fragment 재사용 -->
                     <div th:replace="~{fragments/management/directory-browse-panel :: browsePanel('browse', 'directory', '이 경로로 적용')}"></div>
+                </div>
+
+                <div class="n-form-group">
+                    <label class="n-label strong" for="name">이름</label>
+                    <input id="name" type="text" th:field="*{name}"
+                           class="n-input"
+                           data-error-field="name"
+                           th:classappend="${#fields.hasErrors('name')} ? 'is-invalid'">
+                    <div class="n-error" th:if="${#fields.hasErrors('name')}"
+                         th:errors="*{name}"></div>
                 </div>
 
                 <div class="n-form-group">

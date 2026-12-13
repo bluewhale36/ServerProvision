@@ -32,6 +32,33 @@
 
     const RETRY_MSG = '요청을 처리하지 못했습니다. 다시 시도해야 합니다.';
 
+    // ---- 이름 기본값 — 이름 칸이 비어 있을 때만 고른 파일 이름을 채운다. 사용자가 쓴 이름은 덮지 않는다. ------
+    // 이름은 DB 에만 있는 표지라 채운 뒤 고쳐 써도 파일 이름은 바뀌지 않는다. 128 은 ISOCreateRequest 의 이름 길이 상한이다.
+    const NAME_MAX_LENGTH = 128;
+    const nameInput = form.querySelector('input[name="name"]');
+    const isoPathField = form.querySelector('input[name="isoPath"]');
+
+    function fillNameIfEmpty(fileName) {
+        if (!nameInput || !fileName || nameInput.value.trim() !== '') return;
+        nameInput.value = fileName.slice(0, NAME_MAX_LENGTH);
+    }
+
+    function fileNameOfPath(path) {
+        const trimmed = (path || '').trim();
+        if (trimmed === '' || trimmed.endsWith('/')) return '';
+        return trimmed.replace(/.*\//, '');
+    }
+
+    const fileField = form.querySelector('input[type="file"]');
+    if (fileField) {
+        fileField.addEventListener('change', () => {
+            if (fileField.files[0]) fillNameIfEmpty(fileField.files[0].name);
+        });
+    }
+    if (isoPathField) {
+        isoPathField.addEventListener('change', () => fillNameIfEmpty(fileNameOfPath(isoPathField.value)));
+    }
+
     // ---- 서버 경로 탐색 — PathBrowser 공통 헬퍼에 위임 (iso-edit 와 동일 진입점). ------
     if (window.PathBrowser) {
         window.PathBrowser.attach({
@@ -39,7 +66,11 @@
             browseBtnId: 'browseBtn',
             panelPrefix: 'browse',
             includeFiles: true,
-            fileHighlight: (entry) => entry.name.toLowerCase().endsWith('.iso')
+            fileHighlight: (entry) => entry.name.toLowerCase().endsWith('.iso'),
+            onPickFile: (path) => {
+                isoPathField.value = path;
+                fillNameIfEmpty(fileNameOfPath(path));
+            }
         });
     }
 
@@ -62,6 +93,13 @@
         // S4 — submit 시작 시 폼 에러 초기화.
         if (window.FormError && typeof window.FormError.clear === 'function') {
             window.FormError.clear(form);
+        }
+        // 파일 업로드는 해시 계산과 전송이 끝난 뒤에야 서버 검증을 받으므로, 빈 이름은 여기서 먼저 알린다.
+        // 문구는 ISOCreateRequest 의 @NotBlank 와 같다. 서버 검증은 그대로 안전망으로 남는다.
+        if (nameInput && nameInput.value.trim() === '' && window.FormError) {
+            window.FormError.renderResponse({fieldErrors: [{field: 'name', message: '이름을 입력해야 합니다.'}]}, {root: form});
+            nameInput.focus();
+            return;
         }
         const fileInput = form.querySelector('input[type="file"]');
         const file = fileInput && fileInput.files[0] ? fileInput.files[0] : null;
