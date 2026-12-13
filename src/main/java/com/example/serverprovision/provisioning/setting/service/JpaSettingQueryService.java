@@ -279,13 +279,6 @@ public class JpaSettingQueryService implements SettingQueryService {
                 .toList();
     }
 
-    /** ISO 표시명 — 경로의 파일명 세그먼트(버전 필드가 없어 파일명이 식별자). */
-    private static String isoDisplayName(ISO iso) {
-        String path = iso.getIsoPath();
-        int idx = path == null ? -1 : path.lastIndexOf('/');
-        return path == null ? "" : (idx >= 0 ? path.substring(idx + 1) : path);
-    }
-
     /**
      * 참조 id → 표시명 해석(상세 렌더용, 사용자 지시). payload 스캔은 화면 계약 조립의 관심사라
      * 여기 두고, 이름 해석이 계열 축으로 갈라지기 시작하면 inspector SPI 로 승격을 검토한다(§8).
@@ -327,7 +320,7 @@ public class JpaSettingQueryService implements SettingQueryService {
                                 os.getOsName().getDisplayName() + " " + os.getOsVersion()));
                 if (install.getIsoId() != null) {
                     isoRepository.findById(install.getIsoId())
-                            .ifPresent(iso -> isos.put(iso.getId(), isoDisplayName(iso)));
+                            .ifPresent(iso -> isos.put(iso.getId(), iso.getName()));
                 }
                 if (install instanceof RHELInstallationRequest rhel) {
                     osEnvironmentRepository.findById(rhel.getEnvironmentId())
@@ -514,7 +507,7 @@ public class JpaSettingQueryService implements SettingQueryService {
                 .map(com.example.serverprovision.management.os.entity.OSPackageGroup::getId)
                 .collect(java.util.stream.Collectors.toSet());
         return new SettingOSOptionResponse.IsoOption(
-                iso.getId(), isoDisplayName(iso), iso.getIsoPath(), iso.isDeprecated(), deprecatedAtDisplay(iso),
+                iso.getId(), iso.getName(), iso.getIsoPath(), iso.isDeprecated(), deprecatedAtDisplay(iso),
                 iso.getDescription(),
                 iso.getCreatedAt() == null ? null : DEPRECATED_AT_FORMAT.format(iso.getCreatedAt().atZone(ZoneId.systemDefault())),
                 iso.getLastIntegrityStatus() != null ? iso.getLastIntegrityStatus() : com.example.serverprovision.global.marker.IntegrityStatus.NOT_VERIFIED,

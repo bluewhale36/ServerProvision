@@ -43,7 +43,7 @@ class IsoRegistrationRunnerDispatchTest {
 	@InjectMocks IsoRegistrationRunner runner;
 
 	private static final PreparedIsoRegistration PREPARED =
-			new PreparedIsoRegistration(7L, "/opt/iso/rocky.iso", "rocky", "rocky.iso", true, "hash123");
+			new PreparedIsoRegistration(7L, "/opt/iso/rocky.iso", "dvd.iso", "rocky", "rocky.iso", true, "hash123");
 
 	@Test
 	@DisplayName("CLEANUP — 콘텐츠 실패는 격리 없이 fail (record 미호출, ORPHAN prefix 없음)")

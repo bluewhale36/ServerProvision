@@ -1,0 +1,1082 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MA9 Plan : ISO 이름</title>
+<style>
+  :root {
+    --bg:#f6f8fa; --card:#fff; --text:#1f2328; --text-muted:#57606a;
+    --border:#d0d7de; --border-soft:#eaecef;
+    --blue:#0075de; --blue-bg:#e6f0ff; --orange:#dd5b00; --orange-bg:rgba(221,91,0,0.10);
+    --yellow:#C29343; --yellow-bg:#FAF3DD; --green:#1aae39; --green-bg:rgba(26,174,57,0.10);
+    --red:#bf2626; --red-bg:rgba(191,38,38,0.10); --purple:#6f4cdd; --purple-bg:rgba(111,76,221,0.10);
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  }
+  html { -webkit-text-size-adjust:100%; -moz-text-size-adjust:100%; text-size-adjust:100%; }
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif;
+    margin:0; background:var(--bg); color:var(--text); line-height:1.65; font-size:14px; }
+
+  header.page-header { background:linear-gradient(180deg,var(--card) 0%,var(--bg) 100%);
+    border-bottom:1px solid var(--border); padding:18px 24px; position:sticky; top:0; z-index:100; }
+  header h1 { margin:0 0 6px; font-size:20px; font-weight:700; letter-spacing:-0.2px; }
+  .meta { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--text-muted); }
+  .meta strong { color:var(--text); font-weight:600; }
+  .meta a { color:var(--blue); }
+  .v2-badge { background:var(--blue-bg); color:var(--blue); font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; }
+
+  .layout { display:grid; grid-template-columns:240px 1fr; gap:24px; max-width:1300px; margin:0 auto; padding:24px; }
+  main { min-width:0; }
+  nav.toc { position:sticky; top:108px; align-self:start; background:var(--card); border:1px solid var(--border); border-radius:8px; padding:14px 16px; font-size:12px; max-height:calc(100vh - 130px); overflow-y:auto; }
+  nav.toc strong { display:block; margin-bottom:6px; font-size:11px; text-transform:uppercase; color:var(--text-muted); letter-spacing:0.5px; }
+  nav.toc ol { list-style:none; padding:0; margin:0 0 12px; }
+  nav.toc li { padding:3px 0; }
+  nav.toc a { color:var(--text-muted); text-decoration:none; display:block; padding:3px 6px; border-radius:4px; }
+  nav.toc a:hover { background:var(--bg); color:var(--blue); }
+  nav.toc a.preview { color:var(--orange); font-weight:600; }
+  nav.toc .toc-actions { display:flex; gap:6px; flex-wrap:wrap; }
+  nav.toc button { border:1px solid var(--border); background:var(--card); padding:4px 8px; font-size:11px; border-radius:4px; cursor:pointer; flex:1; }
+
+  .filter-box { width:100%; padding:9px 12px; font-size:13px; border:1px solid var(--border); border-radius:6px; margin-bottom:14px; background:var(--card); }
+  .filter-box:focus { outline:2px solid var(--blue); outline-offset:-1px; border-color:var(--blue); }
+
+  details.section { background:var(--card); border:1px solid var(--border); border-radius:8px; margin-bottom:14px; overflow:hidden; }
+  details.section > summary { cursor:pointer; padding:14px 18px; font-size:15px; font-weight:600; list-style:none; user-select:none; display:flex; align-items:center; gap:10px; }
+  details.section > summary::-webkit-details-marker { display:none; }
+  details.section > summary::before { content:'›'; color:var(--text-muted); font-size:18px; transition:transform 0.15s; display:inline-block; width:14px; }
+  details.section[open] > summary::before { transform:rotate(90deg); color:var(--blue); }
+  details.section .body { padding:0 18px 18px; border-top:1px solid var(--border-soft); padding-top:14px; }
+  details.section.preview > summary { background:linear-gradient(90deg,var(--orange-bg) 0%,transparent 60%); }
+
+  h4 { margin:16px 0 6px; font-size:13.5px; color:var(--blue); }
+  h4:first-child { margin-top:0; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; font-size:13px; }
+  th,td { border-bottom:1px solid var(--border-soft); padding:7px 9px; text-align:left; vertical-align:top; }
+  th { background:var(--bg); font-weight:600; font-size:12px; color:var(--text-muted); }
+  tr:last-child td { border-bottom:none; }
+  code { background:var(--bg); padding:1px 5px; border-radius:3px; font-size:0.92em; font-family:var(--mono); }
+  pre { background:var(--bg); padding:12px 14px; border-radius:6px; overflow-x:auto; font-size:12px; font-family:var(--mono); line-height:1.5; }
+  pre code { background:none; padding:0; }
+  ul,ol { padding-left:22px; } li { padding:2px 0; }
+  .mono { font-family:var(--mono); font-size:0.92em; }
+
+  .chip { display:inline-block; padding:1px 7px; border-radius:9px; font-size:11px; font-weight:600; letter-spacing:0.3px; }
+  .chip.cp1{background:var(--blue-bg);color:var(--blue);}  .chip.cp2{background:var(--green-bg);color:var(--green);}
+  .chip.cp3{background:var(--yellow-bg);color:var(--yellow);} .chip.cp4{background:var(--orange-bg);color:var(--orange);}
+  .chip.cp5{background:var(--red-bg);color:var(--red);} .chip.cp6{background:var(--purple-bg);color:var(--purple);}
+  .chip.cp7{background:var(--bg);color:var(--text-muted);}
+  .chip.new,.chip.add{background:var(--green-bg);color:var(--green);} .chip.mod{background:var(--yellow-bg);color:var(--yellow);}
+  .chip.move{background:var(--blue-bg);color:var(--blue);} .chip.del{background:var(--red-bg);color:var(--red);}
+  .chip.keep{background:var(--bg);color:var(--text-muted);} .chip.force{background:var(--red-bg);color:var(--red);}
+  .chip.opt{background:var(--blue-bg);color:var(--blue);}
+
+  .callout { border-left:3px solid var(--blue); background:var(--blue-bg); padding:10px 14px; border-radius:0 6px 6px 0; margin:10px 0; font-size:13px; }
+  .callout.warn { border-color:var(--yellow); background:var(--yellow-bg); }
+  .callout.success { border-color:var(--green); background:var(--green-bg); }
+  .callout.danger { border-color:var(--red); background:var(--red-bg); }
+
+  ul.check-list { list-style:none; padding:0; }
+  ul.check-list li { padding:4px 0; }
+  ul.check-list label { cursor:pointer; display:inline-flex; align-items:flex-start; gap:8px; }
+  ul.check-list input[type="checkbox"] { margin-top:4px; cursor:pointer; }
+  ul.check-list label.done span { color:var(--text-muted); text-decoration:line-through; }
+  .hidden { display:none !important; }
+
+  .split-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:12px; margin:12px 0; }
+  .split-card { background:var(--card); border:1px solid var(--border-soft); border-radius:6px; padding:14px; min-width:0; overflow:hidden; }
+  .split-card h4 { margin:0 0 8px; font-size:13px; font-family:var(--mono); }
+  .split-card.before { border-color:var(--red); border-width:2px; background:var(--red-bg); }
+  .split-card.before h4 { color:var(--red); }
+  .split-card.after { border-color:var(--green); border-width:2px; background:var(--green-bg); }
+  .split-card.after h4 { color:var(--green); }
+  .split-card code { overflow-wrap:anywhere; }
+  .diff-add { background:var(--green-bg); color:var(--green); padding:0 3px; border-radius:3px; }
+  .diff-del { background:var(--red-bg); color:var(--red); padding:0 3px; border-radius:3px; text-decoration:line-through; }
+
+  .ux-wrap { border:1px solid var(--border); border-radius:8px; background:var(--bg); padding:16px; margin:12px 0; }
+  .ux-toolbar { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px; align-items:center; }
+  .ux-toolbar .group-label { font-size:11px; color:var(--text-muted); margin-right:4px; min-width:118px; }
+  .ux-toolbar .seg { padding:5px 12px; font-size:12px; font-weight:600; border:1px solid var(--border); background:var(--card); border-radius:6px; cursor:pointer; font-family:var(--mono); }
+  .ux-toolbar .seg:hover { background:var(--blue-bg); }
+  .ux-toolbar .seg.active { background:var(--blue); color:var(--card); border-color:var(--blue); }
+  .ux-row { display:flex; align-items:center; gap:10px; padding:9px 12px; background:var(--card); border:1px solid var(--border-soft); border-radius:6px; margin-bottom:6px; font-size:13px; flex-wrap:wrap; }
+  .ux-row.muted { opacity:0.6; } .ux-row.child { margin-left:26px; }
+  .ux-row .label { flex:1; min-width:0; }
+  .ux-row .badge { font-size:10px; padding:2px 7px; border-radius:8px; font-weight:600; }
+  .ux-row .badge.on { background:var(--green-bg); color:var(--green); } .ux-row .badge.off { background:var(--bg); color:var(--text-muted); }
+  .ux-row .badge.dep { background:var(--yellow-bg); color:var(--yellow); } .ux-row .badge.del { background:var(--red-bg); color:var(--red); }
+  .n-demo-btn { padding:4px 11px; font-size:12px; border:1px solid var(--blue); color:var(--blue); background:var(--card); border-radius:5px; cursor:pointer; font-weight:600; }
+  .n-demo-btn:hover:not(:disabled) { background:var(--blue-bg); }
+  .n-demo-btn:disabled { opacity:1; cursor:not-allowed; background:var(--bg); border-color:transparent; color:var(--text-muted); }
+  .tip { position:relative; display:inline-block; }
+  .tip[data-tip]:hover::after { content:attr(data-tip); position:absolute; bottom:calc(100% + 7px); left:50%; transform:translateX(-50%);
+    background:var(--text); color:var(--card); font-size:11px; line-height:1.4; padding:7px 10px; border-radius:6px; width:240px; z-index:5; }
+  .tip[data-tip]:hover::before { content:''; position:absolute; bottom:calc(100% + 1px); left:50%; transform:translateX(-50%); border:6px solid transparent; border-top-color:var(--text); z-index:5; }
+  .ux-caps { font-family:var(--mono); font-size:11.5px; background:var(--card); border:1px solid var(--border-soft); border-radius:6px; padding:10px 12px; margin-top:10px; white-space:pre; overflow-x:auto; }
+  .ux-caps .t { color:var(--red); font-weight:700; } .ux-caps .f { color:var(--green); font-weight:700; }
+  .ux-message { padding:10px 12px; border-radius:6px; font-size:12.5px; min-height:20px; border:1px solid var(--border-soft); background:var(--card); margin-top:10px; }
+  .ux-message.error { background:var(--red-bg); border-color:var(--red); color:var(--red); }
+  .ux-message.success { background:var(--green-bg); border-color:var(--green); color:var(--green); }
+
+  @media (max-width:1024px){
+    .layout { grid-template-columns:1fr; gap:16px; padding:16px; }
+    header.page-header { position:static; }
+    nav.toc { position:static; max-height:none; top:auto; }
+    .split-grid { grid-template-columns:1fr; }
+    code { overflow-wrap:break-word; }
+    .seq { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  }
+  @media (max-width:600px){
+    body { font-size:13.5px; line-height:1.6; }
+    header.page-header { padding:14px 16px; }
+    header h1 { font-size:17px; line-height:1.35; }
+    .meta { gap:6px 12px; font-size:11px; }
+    .layout { padding:12px; gap:12px; }
+    details.section > summary { padding:12px 14px; font-size:14px; }
+    pre { font-size:11.5px; }
+    .ux-toolbar .group-label { min-width:0; width:100%; margin:0 0 2px; }
+    table { display:block; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    th, td { padding:9px 13px; }
+    th:first-child, td:first-child { white-space:nowrap; }
+    th:not(:first-child), td:not(:first-child) { min-width:15em; }
+    table code { font-size:11px; padding:1px 4px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="page-header">
+  <h1>MA9 : ISO 이름 <span class="v2-badge">MA9</span></h1>
+  <div class="meta">
+    <span><strong>브랜치</strong> feat/MA9_iso-name (origin/dev e3962b9)</span>
+    <span><strong>작성</strong> 2026-11-19 KST</span>
+    <span><strong>Notion</strong> <a href="https://app.notion.com/p/41def0e868f981f285a9c58a8c1cdc0b">MA9 단계 페이지</a></span>
+    <span><strong>CP1</strong> 사용자 승인 대기</span>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc">
+    <strong>목차</strong>
+    <ol id="toc-list">
+      <li><a href="#s1">§1 현재 상태</a></li>
+      <li><a href="#s2">§2 요구사항 + 비목표</a></li>
+      <li><a href="#s2-preview" class="preview">🎬 미리보기</a></li>
+      <li><a href="#s3">§3 URL / 데이터 흐름</a></li>
+      <li><a href="#s4">§4 도메인 모델</a></li>
+      <li><a href="#s5">§5 12단계 + CP</a></li>
+      <li><a href="#s6">§6 Step 8 테스트</a></li>
+      <li><a href="#s7">§7 예외 계층</a></li>
+      <li><a href="#s8">§8 결정 / 주의 / Open Questions</a></li>
+      <li><a href="#s9">§9 Verification</a></li>
+      <li><a href="#s10">§10 Critical Files</a></li>
+      <li><a href="#s11">§11 다음 마일스톤</a></li>
+    </ol>
+    <div class="toc-actions">
+      <button id="btn-expand">전부 펴기</button>
+      <button id="btn-collapse">전부 접기</button>
+    </div>
+  </nav>
+
+  <main>
+    <input type="text" class="filter-box" placeholder="섹션 / 단어 검색" id="filter">
+
+    <!-- ===== §1 ===== -->
+    <details class="section" id="s1" open>
+      <summary>§1. 현재 상태 (진단)</summary>
+      <div class="body">
+        <table>
+          <thead><tr><th>자리</th><th>지금</th><th>문제</th></tr></thead>
+          <tbody>
+            <tr><td><code>ISO</code> 엔티티</td><td><code>iso_path</code>(1024) · <code>description</code> 만. 이름 칼럼 없음</td><td>사람이 부를 이름이 없다</td></tr>
+            <tr><td>OS 상세 ISO 아코디언 머리 (<code>management/os/list.html:226</code>)</td><td><code>&lt;code class="n-accordion-title"&gt;</code> 에 전체 경로</td><td>393 폭에서 일곱 줄로 꺾이고 ISO 둘을 구별하기 어렵다 (R21-1 CP6 사용자 지적, SPV_Design 전달)</td></tr>
+            <tr><td><code>ISO.displayName()</code> (<code>ISO.java:217-219</code>)</td><td>OS 표시 이름 + " " + 파일 이름</td><td>영구 삭제 확인 입력값 · 휴지통 목록 · 중복 확인 창 후보 제목 · reconciliation 스냅샷이 모두 이 값</td></tr>
+            <tr><td>확인 창 라벨 (<code>list.html:184,268,336,353,365</code>)</td><td>템플릿 안에서 <code>isoPath.replaceAll('.*/', '')</code> 로 파일 이름을 다시 계산</td><td>같은 계산이 다섯 곳</td></tr>
+            <tr><td>정의서 ISO 목록 (<code>JpaSettingQueryService.isoDisplayName</code>, <code>:300-305</code>)</td><td>경로 마지막 조각. 주석 "버전 필드가 없어 파일명이 식별자"</td><td>이름이 없어 생긴 대용품</td></tr>
+            <tr><td>OS 상세 '제공 ISO' 카드 (<code>list.html:435,471</code>, <code>IsoProvisionView</code>)</td><td>전체 경로</td><td>같은 문제</td></tr>
+            <tr><td>마커 attributes</td><td><code>osMetadataId</code> · <code>originalFilename</code> 두 키. 읽는 코드 0 (쓰기만)</td><td>-</td></tr>
+            <tr><td>생성 지점</td><td><code>ISO.builder()</code> 는 메인에 한 곳 (<code>IsoRegistrationService.java:197</code>). 고아 재시도는 <code>PreparedIsoRegistration</code> 을 다시 만들어 같은 <code>finalize</code> 로 들어감</td><td>이름을 넣을 곳이 하나라 단순</td></tr>
+            <tr><td>로컬 DB 3306</td><td>iso 행 0 건</td><td>백필이 실제로 바뀌는 곳은 운영 · 스테이징</td></tr>
+          </tbody>
+        </table>
+        <div class="callout warn"><b>진단</b> : ISO 에는 사람이 부를 이름이 없어서, 화면마다 경로 전체나 경로의 파일 이름을 이름 대신 쓰고 있다. 그 계산이 템플릿 다섯 곳 · <code>ISO.displayName()</code> · <code>JpaSettingQueryService.isoDisplayName</code> 에 흩어져 있다.</div>
+      </div>
+    </details>
+
+    <!-- ===== §2 ===== -->
+    <details class="section" id="s2" open>
+      <summary>§2. 요구사항 (확정) + 비목표</summary>
+      <div class="body">
+        <p>요구 (사용자 결정 2026-11-19):</p>
+        <ol>
+          <li><b>R1</b> ISO 가 이름을 갖는다. <b>필수</b>.</li>
+          <li><b>R2</b> 아코디언 머리 줄에는 이름이 보인다.</li>
+          <li><b>R3</b> 펼치면 그 아래에 경로가 보인다.</li>
+          <li><b>R4</b> 기존 ISO 는 경로의 파일 이름으로 채운다 (DDL · DML). 운영 · 스테이징 적용은 배포 때 사용자 지시.</li>
+          <li><b>R5</b> (디자인 세션 R21 기준 360) 640 이하에서 이름은 말줄임 없이 줄을 바꾸고, 펼친 경로는 휴대폰 폭에서 넘치지 않는다.</li>
+        </ol>
+        <div class="callout warn"><b>비 목표</b> :
+          <ul>
+            <li>휴대폰 폭 레이아웃 전반, OS 목록 Miller 1024 절 = R21.</li>
+            <li>BIOS · BMC · 드라이버 이름 체계는 바꾸지 않는다.</li>
+            <li>마커 파일 형식은 바꾸지 않는다 (D4).</li>
+            <li>작업 알림 · JS 식별 키는 경로 그대로 (D9).</li>
+          </ul>
+        </div>
+      </div>
+    </details>
+
+    <!-- ===== 🎬 ===== -->
+    <details class="section preview" id="s2-preview" open>
+      <summary>🎬 미리보기 : 이름이 생긴 뒤의 ISO 목록 · 등록 폼 · 영구 삭제 · 기존 행 채우기</summary>
+      <div class="body">
+        <p style="margin-top:0;">시나리오 버튼을 누르거나 화면 · 전후 · 폭을 직접 바꿔 본다. 목록과 등록 폼은 실제 <code>management/os/list.html</code> ISO 섹션과 <code>iso-new.html</code> 마크업, <code>static/css/accordion.css</code> 규칙을 토큰만 바꿔 옮긴 근사 화면이다. 줄 수 · 넘침은 렌더된 무대에서 그 자리에서 잰다.</p>
+
+        <div class="ux-wrap">
+          <div class="ux-toolbar">
+            <span class="group-label">시나리오</span>
+            <button class="n-demo-btn" onclick="demoPreset(1)">P1 지금: 393 폭에서 경로가 꺾인다</button>
+            <button class="n-demo-btn" onclick="demoPreset(2)">P2 바뀐 뒤: 이름만, 펼치면 경로</button>
+            <button class="n-demo-btn" onclick="demoPreset(3)">P3 파일 고르면 이름이 채워진다</button>
+            <button class="n-demo-btn" onclick="demoPreset(4)">P4 이름을 비우고 등록</button>
+            <button class="n-demo-btn" onclick="demoPreset(5)">P5 영구 삭제 확인 입력값 변화</button>
+            <button class="n-demo-btn" onclick="demoPreset(6)">P6 기존 ISO 채우기 미리보기</button>
+          </div>
+          <div class="ux-toolbar">
+            <span class="group-label">화면</span>
+            <button class="seg" data-g="stage" data-v="list" onclick="demoSet('stage','list')">ISO 목록</button>
+            <button class="seg" data-g="stage" data-v="form" onclick="demoSet('stage','form')">등록 폼</button>
+            <button class="seg" data-g="stage" data-v="purge" onclick="demoSet('stage','purge')">영구 삭제 확인</button>
+            <button class="seg" data-g="stage" data-v="backfill" onclick="demoSet('stage','backfill')">기존 행 채우기</button>
+          </div>
+          <div class="ux-toolbar">
+            <span class="group-label">전후</span>
+            <button class="seg" data-g="mode" data-v="before" onclick="demoSet('mode','before')">변경 전</button>
+            <button class="seg" data-g="mode" data-v="after" onclick="demoSet('mode','after')">변경 후</button>
+          </div>
+          <div class="ux-toolbar" id="width-bar">
+            <span class="group-label">폭 (목록 · 등록 폼)</span>
+            <button class="seg" data-g="width" data-v="1400" onclick="demoSet('width',1400)">1400</button>
+            <button class="seg" data-g="width" data-v="393" onclick="demoSet('width',393)">393</button>
+            <button class="seg" data-g="width" data-v="360" onclick="demoSet('width',360)">360</button>
+            <span class="tip" data-tip="이름 칸에 129 자를 넣어 길이 검증을 본다. 등록 폼 · 변경 후에서만 쓴다." id="long-name-wrap"><button class="n-demo-btn" id="long-name-btn" onclick="demoLongName()">이름 129자 넣기</button></span>
+          </div>
+
+          <!-- 목록 · 등록 폼 무대 (Shadow DOM 으로 제품 근사 CSS 를 문서 CSS 와 격리) -->
+          <div id="panel-screen">
+            <div id="demo-holder"><div id="demo-host"></div></div>
+          </div>
+
+          <!-- 영구 삭제 확인 -->
+          <div id="panel-purge" class="hidden">
+            <div class="ux-row"><strong>ISO</strong><span class="label"><select id="purge-select" onchange="demoPurgePick(this.value)" style="max-width:100%;"></select></span></div>
+            <div class="split-grid">
+              <div class="split-card before"><h4>변경 전 입력해야 할 자원명</h4><code id="purge-before"></code></div>
+              <div class="split-card after"><h4>변경 후 입력해야 할 자원명</h4><code id="purge-after"></code></div>
+            </div>
+            <div class="ux-row"><strong>입력</strong><span class="label"><input id="purge-typed" type="text" oninput="demoTyped(this.value)" placeholder="자원명을 입력" style="width:100%;"></span><span id="purge-btn"></span></div>
+            <div class="ux-row"><strong>이름 수정</strong><span class="label"><input id="purge-rename" type="text" placeholder="새 이름 (POST /iso/{isoId}/edit)" style="width:100%;"></span><button class="n-demo-btn" onclick="demoRename()">저장</button></div>
+          </div>
+
+          <!-- 기존 행 채우기 -->
+          <div id="panel-backfill" class="hidden">
+            <div class="ux-toolbar">
+              <span class="group-label">ddl/MA9_iso_name.sql</span>
+              <span id="bf-buttons"></span>
+              <button class="n-demo-btn" onclick="demoBackfillReset()">처음으로</button>
+            </div>
+            <table>
+              <thead><tr><th>id</th><th>os_metadata_id</th><th>iso_path</th><th>name (현재)</th><th>채워질 이름</th><th>길이</th></tr></thead>
+              <tbody id="bf-rows"></tbody>
+            </table>
+          </div>
+
+          <div class="ux-caps" id="demo-caps"></div>
+          <div class="ux-message" id="demo-message">시나리오 버튼을 눌러 시작한다.</div>
+        </div>
+
+        <h4>데모 판정 규칙 (서버와 같은 규칙)</h4>
+        <table>
+          <thead><tr><th>규칙</th><th>데모 JS</th><th>서버 자리</th></tr></thead>
+          <tbody>
+            <tr><td>파일 이름</td><td><code>path.replace(/.*\//, '')</code></td><td>경로 마지막 조각</td></tr>
+            <tr><td>displayName 변경 후</td><td><code>os.displayName + ' ' + iso.name</code></td><td><code>ISO.displayName()</code></td></tr>
+            <tr><td>displayName 변경 전</td><td><code>os.displayName + ' ' + basename(iso.path)</code></td><td>현행 <code>ISO.displayName()</code></td></tr>
+            <tr><td>이름 빈 값</td><td>앞뒤 공백 제거 뒤 빔 → "이름을 입력해야 합니다."</td><td><code>@NotBlank</code></td></tr>
+            <tr><td>이름 길이</td><td>128 자 초과 → "이름은 128자 이하여야 합니다."</td><td><code>@Size(max=128)</code></td></tr>
+            <tr><td>백필</td><td><code>basename(path)</code> 를 128 자로 자름</td><td><code>LEFT(SUBSTRING_INDEX(iso_path, '/', -1), 128)</code></td></tr>
+            <tr><td>등록 폼 기본값</td><td>이름이 비어 있을 때만 고른 파일 이름을 채움</td><td><code>iso-new.js</code> (D5)</td></tr>
+          </tbody>
+        </table>
+        <div class="callout warn">검증 문구 두 줄은 CP2 에서 <code>DESIGN.md</code> 7절 · <code>new-user-copy.md</code> 로 최종 확인한다.</div>
+      </div>
+    </details>
+
+    <!-- ===== §3 ===== -->
+    <details class="section" id="s3">
+      <summary>§3. URL / 데이터 흐름</summary>
+      <div class="body">
+        <p>URL 은 새로 만들지 않는다. 기존 엔드포인트에 <code>name</code> 이 실린다.</p>
+        <table>
+          <thead><tr><th>Method</th><th>URL</th><th>바뀌는 것</th></tr></thead>
+          <tbody>
+            <tr><td>GET</td><td><code>/management/os/{osId}/iso/new</code></td><td>폼에 이름 입력란. 초기값 빈 문자열</td></tr>
+            <tr><td>POST</td><td><code>/management/os/{osId}/iso</code> (SSR, 경로 지정 · 파일 첨부)</td><td><code>ISOCreateRequest.name</code> 검증 (<code>@NotBlank</code> · <code>@Size(max=128)</code>)</td></tr>
+            <tr><td>POST</td><td><code>/management/os/{osId}/iso/upload-intent</code> (JSON)</td><td>바뀌지 않음. 사전 검증은 경로 · 내용 기준이라 이름이 필요 없다</td></tr>
+            <tr><td>POST</td><td><code>/management/os/{osId}/iso/upload</code> (XHR, <code>FormData(form)</code>)</td><td>폼에 name 이 생기면 자동으로 실린다. 검증 실패는 기존 JSON 필드 오류 경로</td></tr>
+            <tr><td>GET · POST</td><td><code>/management/os/{osId}/iso/{isoId}/edit</code></td><td>이름 수정</td></tr>
+            <tr><td>GET</td><td><code>/management/os</code></td><td>아코디언 머리 = 이름, 몸통 첫 필드 = 경로</td></tr>
+          </tbody>
+        </table>
+        <h4>등록 흐름</h4>
+<pre><code>폼
+ └▶ ISOCreateRequest(name)
+     └▶ IsoRegistrationService.prepare
+         └▶ PreparedIsoRegistration(name)
+             └▶ 배경 작업
+                 └▶ finalize
+                     └▶ ISO.builder().name(...)
+                         └▶ 저장
+
+실패 격리
+ └▶ IsoRecoveryPayload(description, clientHash, name)
+     └▶ 재시도 IsoOrphanRecoverySpi.relaunch
+         └▶ 같은 finalize</code></pre>
+      </div>
+    </details>
+
+    <!-- ===== §4 ===== -->
+    <details class="section" id="s4">
+      <summary>§4. 도메인 모델</summary>
+      <div class="body">
+        <h4>ISO 엔티티 필드</h4>
+        <table>
+          <thead><tr><th>필드</th><th>타입 · 제약</th><th>비고</th></tr></thead>
+          <tbody>
+            <tr><td><code>ISO.name</code> <span class="chip new">신규</span></td><td><code>@Column(name = "name", nullable = false, length = 128) String</code></td><td>길이 = <code>BoardBIOS</code> · <code>BoardBMC</code> · <code>Subprogram</code> 의 name 128</td></tr>
+            <tr><td>타입 판단</td><td><code>String</code> (Value Object 만들지 않음)</td><td>자유 표지. 경로 · 버전 같은 형식 있는 값이 아님. 다른 자원 name 과 같음</td></tr>
+          </tbody>
+        </table>
+        <h4>도메인 메서드 · DTO · 기록</h4>
+<pre><code>ISO.displayName()          = osMetadata.displayName() + " " + name
+ISO.update(String isoPath, String name, String description)
+
+ISOCreateRequest(isoPath, name, description, allowCreateDirectory)
+ISOUpdateRequest(isoPath, name, description)
+PreparedIsoRegistration    + name  (5 인자 호환 생성자도 정리)
+IsoRecoveryPayload(description, clientHash, name)
+ISOResponse.name
+IsoProvisionView           표시 값 = name
+SettingOSOptionResponse.IsoOption.name = ISO name</code></pre>
+        <div class="callout">옛 격리 행 JSON 에 <code>name</code> 이 없으면 <code>IsoRecoveryPayload.name</code> 은 null 로 읽히고, <code>IsoOrphanRecoverySpi.relaunch</code> 가 <code>originalFilename</code> 으로 채운다.</div>
+        <h4>DDL <code>ddl/MA9_iso_name.sql</code></h4>
+<pre><code>ALTER TABLE iso ADD COLUMN name VARCHAR(128) NULL AFTER os_metadata_id;
+UPDATE iso SET name = LEFT(SUBSTRING_INDEX(iso_path, '/', -1), 128) WHERE name IS NULL;
+ALTER TABLE iso MODIFY COLUMN name VARCHAR(128) NOT NULL;</code></pre>
+        <ul>
+          <li>세 단계로 나눈다. MariaDB 는 기본값 없는 NOT NULL 칼럼을 한 번에 더하면 기존 행을 빈 문자열('')로 채우고 실패하지 않는다. 그러면 이름 없는 행이 필수 칼럼을 통과한 채 남으므로, NULL 로 더하고 채운 뒤 NOT NULL 로 바꾼다. 3 단계는 채우지 못한 행이 있으면 실패해 빈 이름을 막는다.</li>
+          <li><code>ddl/schema.sql</code> 의 iso 정의도 고친다.</li>
+          <li>로컬 3306 은 Step 9 에 적용 (행 0).</li>
+          <li>운영 · 스테이징은 <code>docs/deploy/pending/MA9.md</code> 에 등록하고 배포 때 사용자 지시로 적용.</li>
+          <li>점검 SQL: 파일 이름이 128 자를 넘는 행 수, 같은 OS 안 같은 파일 이름 수.</li>
+        </ul>
+      </div>
+    </details>
+
+    <!-- ===== §5 ===== -->
+    <details class="section" id="s5">
+      <summary>§5. 수직 슬라이스 12 단계 + CP</summary>
+      <div class="body">
+        <table>
+          <thead><tr><th>Step</th><th>내용</th><th>CP</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td>이 plan</td><td><span class="chip cp1">CP1</span> 승인</td></tr>
+            <tr><td>2</td><td><code>list.html</code> 아코디언 · <code>iso-new.html</code> · <code>iso-edit.html</code> 이름 입력란 (오류 배너 제외 목록 <code>'isoPath','description'</code> 에 name 추가), <code>iso-new.js</code> 기본값 채우기</td><td><span class="chip cp2">CP2</span></td></tr>
+            <tr><td>3</td><td><code>IsoUploadController</code> · <code>IsoLifecycleController</code> 초기값 · rejectValue 영향 확인</td><td><span class="chip cp2">CP2</span></td></tr>
+            <tr><td>4</td><td><code>ISOCreateRequest</code> · <code>ISOUpdateRequest</code> · <code>ISOResponse</code> · <code>IsoProvisionView</code> · <code>IsoOption</code></td><td><span class="chip cp2">CP2</span></td></tr>
+            <tr><td>5</td><td><code>PreparedIsoRegistration</code> · <code>IsoRecoveryPayload</code> 시그니처</td><td><span class="chip cp2">CP2</span></td></tr>
+            <tr><td>6</td><td>Repository 변경 없음</td><td><span class="chip cp3">CP3</span></td></tr>
+            <tr><td>7</td><td><code>ISO.name</code> · <code>displayName</code> · <code>update</code></td><td><span class="chip cp3">CP3</span></td></tr>
+            <tr><td>8</td><td>서비스 본체 (prepare · finalize · relaunch · updateISO · isoDisplayName 제거 · <code>OSMetadataMarkableScanner</code> 라벨 · ofPath) + 테스트</td><td><span class="chip cp4">CP4</span></td></tr>
+            <tr><td>9</td><td><code>ddl/MA9_iso_name.sql</code> · <code>schema.sql</code> · 로컬 3306 적용 · <code>SHOW CREATE TABLE</code></td><td><span class="chip cp4">CP4</span> 승인</td></tr>
+            <tr><td>10</td><td>샌드박스 브라우저 검증 (<code>cp5-verifier</code>)</td><td><span class="chip cp5">CP5</span></td></tr>
+            <tr><td>11</td><td>report</td><td><span class="chip cp6">CP6</span> 승인</td></tr>
+            <tr><td>12</td><td>사용자 E2E</td><td><span class="chip cp7">CP7</span> 승인</td></tr>
+          </tbody>
+        </table>
+        <div class="callout">승인 게이트는 <b>CP1 · CP4 (main + 테스트, CH11 규약 검사 포함 전체 테스트 green) · CP6 · CP7</b> 넷이다. 무중단 구간은 둘이다. ① CP1 승인에서 CP4 게이트까지 ② CP4 승인에서 CP6 제출까지.</div>
+      </div>
+    </details>
+
+    <!-- ===== §6 ===== -->
+    <details class="section" id="s6">
+      <summary>§6. Step 8 테스트 시나리오</summary>
+      <div class="body">
+        <h4>단위 (7)</h4>
+        <ul>
+          <li><code>ISO.displayName()</code> = OS 표시 이름 + 이름</li>
+          <li><code>IsoRegistrationService</code> prepare → finalize 가 name 을 저장</li>
+          <li><code>IsoOrphanRecoverySpi.relaunch</code>: payload name 있음 → 그 이름 / null (옛 행) → <code>originalFilename</code></li>
+          <li><code>OrphanRecoveryPayloadConverter</code>: name 없는 옛 JSON 을 읽는다</li>
+          <li><code>OSMetadataService.updateISO</code> 가 name 을 바꾼다</li>
+          <li><code>JpaSettingQueryService</code> IsoOption.name · 상세 참조 이름 = ISO name (기존 basename 기대 <code>:451,454</code> 를 고침)</li>
+          <li><code>NudgeConflictEntryTest</code> ofPath name 인자</li>
+        </ul>
+        <h4>통합 (MockMvc, 컨트롤러별 파일)</h4>
+        <table>
+          <thead><tr><th>범주</th><th>시나리오</th><th>수</th></tr></thead>
+          <tbody>
+            <tr><td>2xx</td><td>SSR 등록 name 포함 → 302 + 저장값 name / XHR 업로드 name 포함 → 성공 바디 / 수정 name 변경 → 302</td><td>3</td></tr>
+            <tr><td>400</td><td>SSR 등록 name 빈 값 → 필드 오류 <code>name</code> / 129 자 → 필드 오류 / XHR 업로드 name 없음 → JSON 필드 오류 / 수정 name 빈 값 → 필드 오류</td><td>4</td></tr>
+            <tr><td>404</td><td>새 예외 없음. 기존 시나리오는 픽스처에 name 을 더해 그대로 통과</td><td>0 (신규)</td></tr>
+            <tr><td>409</td><td>새 예외 없음. 기존 시나리오는 픽스처에 name 을 더해 그대로 통과</td><td>0 (신규)</td></tr>
+            <tr><td>500</td><td>해당 없음</td><td>0</td></tr>
+          </tbody>
+        </table>
+        <p>500 행: CLAUDE.md 테스트 규율의 필수 범주는 2xx · 400 · 409 · 404 넷이고, 이 슬라이스는 새 예외 · 새 실패 경로를 더하지 않는다. 수는 위에 열거한 항목을 센 값이다.</p>
+        <h4>픽스처</h4>
+        <ul>
+          <li><code>ISO.builder()</code> 테스트 16 파일 28 호출. 저장 · displayName 기대값을 쓰는 곳만 name 이 필요하다.</li>
+          <li>레코드 시그니처가 바뀌는 곳은 모두 고친다: <code>new ISOCreateRequest</code> 3 파일, <code>PreparedIsoRegistration</code> 3 파일, <code>new IsoRecoveryPayload</code> 3 파일.</li>
+          <li><code>new IsoUploadIntentRequest</code> 는 바뀌지 않는다.</li>
+        </ul>
+      </div>
+    </details>
+
+    <!-- ===== §7 ===== -->
+    <details class="section" id="s7">
+      <summary>§7. 예외 계층</summary>
+      <div class="body">
+        <table>
+          <thead><tr><th>경로</th><th>HTTP</th><th>구분</th></tr></thead>
+          <tbody>
+            <tr><td>이름 검증 (<code>@Valid</code> + <code>BindingResult</code> 필드 오류)</td><td>400</td><td><span class="chip keep">재사용</span></td></tr>
+            <tr><td>기존 409 · 404 매핑</td><td>409 · 404</td><td><span class="chip keep">변화 없음</span></td></tr>
+          </tbody>
+        </table>
+        <div class="callout">새 예외 없음.</div>
+      </div>
+    </details>
+
+    <!-- ===== §8 ===== -->
+    <details class="section" id="s8">
+      <summary>§8. 결정 / 주의 / Open Questions</summary>
+      <div class="body">
+        <h4>결정</h4>
+        <table>
+          <thead><tr><th>#</th><th>쟁점</th><th>채택</th><th>비채택 대안</th><th>탈락 사유</th></tr></thead>
+          <tbody>
+            <tr><td>D1</td><td>길이</td><td>128</td><td>255</td><td>다른 자원 name 과 어긋남</td></tr>
+            <tr><td>D2</td><td>이름 중복</td><td><b>검사 없음</b> (권고, 사용자 확인 Q1)</td><td>B 같은 OS 의 삭제 안 된 ISO 사이 중복 거절 / C DB UNIQUE</td><td>B: 새 409 와 휴지통 확인 창 · 동시 등록 경합 처리가 따라온다. 식별은 이미 경로가 맡는다. C: 휴지통 행과 부딪쳐 재등록이 막힌다</td></tr>
+            <tr><td>D3</td><td>displayName</td><td>OS 표시 이름 + 이름</td><td>파일 이름 유지</td><td>화면에 보이는 이름과 영구 삭제 때 입력할 값이 달라진다</td></tr>
+            <tr><td>D4</td><td>마커에 이름</td><td>넣지 않음</td><td>attributes 에 name 추가</td><td>읽는 코드가 0. 넣으면 이름 수정마다 마커 재서명 파일 IO 가 생긴다</td></tr>
+            <tr><td>D5</td><td>등록 화면 기본값</td><td>이름이 비어 있을 때만 고른 파일 이름을 채움 (JS)</td><td>서버가 빈 이름을 파일 이름으로 대체</td><td>필수 결정과 모순 (빈 값이 통과). 사용자가 무엇이 저장되는지 모른다</td></tr>
+            <tr><td>D6</td><td>고아 재시도</td><td>payload 에 name, 없으면 <code>originalFilename</code></td><td>payload 그대로 두고 재시도 때 파일 이름</td><td>사용자가 쓴 이름이 재시도에서 사라진다</td></tr>
+            <tr><td>D7</td><td>정의서 · 제공 ISO 카드 표시</td><td>이름으로</td><td>경로 · 파일 이름 유지</td><td>같은 ISO 가 화면마다 다른 이름으로 불린다</td></tr>
+            <tr><td>D8</td><td>중복 확인 창 ISO 후보</td><td><code>ofPath(c, c.getName(), path)</code>. 제목은 displayName 이라 자동으로 새 이름, 보조 글자는 경로 그대로</td><td>OS 버전 유지</td><td>name 자리에 OS 버전이 남아 뜻이 어긋난다</td></tr>
+            <tr><td>D9</td><td>경로로 남기는 것</td><td><code>data-iso-path</code> · 작업 subtitle (식별 키), 같은 경로 충돌 문구, <code>DuplicateISOContentException</code> 문구, 정의서 ISO 정보 패널 경로</td><td>모두 이름으로</td><td>키를 바꾸면 <code>os-list.js</code> 행 찾기 · 추출 판정이 깨진다. 충돌 문구는 위치를 알려야 한다</td></tr>
+            <tr><td>D10</td><td>아코디언 마크업</td><td>제목 <code>&lt;code&gt;</code> → <code>&lt;span class="n-accordion-title"&gt;</code> (이름은 코드가 아님). 몸통 첫 <code>n-accordion-field</code> 에 '경로' + <code>&lt;code&gt;</code></td><td>제목 줄에 이름 + 작은 경로 두 줄</td><td>요청은 "펼치면 경로". 머리 줄이 다시 길어진다</td></tr>
+            <tr><td>D11</td><td>CSS</td><td>새 규칙 없이 시작. 펼친 경로가 넘치면 <code>accordion.css</code> 끝 640 블록 <b>앞</b>에 <code>overflow-wrap: anywhere</code> 한 줄 (디자인 검수)</td><td>공용 <code>.n-accordion-title</code> 의 <code>word-break</code> 변경</td><td>그 클래스를 템플릿 4 곳 (server-picker · server-list · setting-new · os/list) 이 같이 쓴다</td></tr>
+          </tbody>
+        </table>
+
+        <h4>Open Questions (CP1 결정)</h4>
+        <table>
+          <thead><tr><th>Q</th><th>질문</th><th>권고</th></tr></thead>
+          <tbody>
+            <tr><td>Q1</td><td>같은 OS 버전 안에서 이름이 겹쳐도 되는가</td><td>허용 (D2). 등록 화면이 파일 이름을 기본값으로 채워 대개 다르게 시작한다</td></tr>
+            <tr><td>Q2</td><td>등록 진행 중 자리 표시 행 (작업 subtitle 로 만듦) 의 제목</td><td>경로 유지 (잔존 비대칭). 등록이 끝나면 이름 행으로 바뀐다. 이름을 싣으려면 작업 메타에 이름을 더해야 해 범위가 커진다</td></tr>
+            <tr><td>Q3</td><td>영구 삭제 확인 입력값이 "OS 표시 이름 + 이름" 으로 바뀌는 것</td><td>바꾼다 (D3). 파일 이름으로 채운 기존 ISO 는 입력값이 전과 같다(파일 이름이 128 자를 넘어 잘린 행만 다름). 달라지는 것은 이름을 고쳐 쓴 ISO 뿐. 기존 purge_log · drift 스냅샷은 그때 값 그대로</td></tr>
+          </tbody>
+        </table>
+
+        <h4>주의</h4>
+        <ul>
+          <li>R21 (디자인 세션, 미커밋) 이 <code>accordion.css</code> 끝에 640 이하 블록, <code>style.css</code> 버튼 사유 정렬, <code>miller.css</code> 1024 절을 고친다. MA9 는 <code>list.html</code> · <code>iso-new.html</code> · <code>iso-edit.html</code> 을 고치고, CSS 를 더하면 640 블록 앞에 둔다. 커밋 전 diff 를 디자인 검수에 보낸다.</li>
+          <li>매뉴얼 ISO 등록 절이 바뀐다 → 병합 뒤 docs 세션 통지.</li>
+          <li>다른 화면의 휴지통 · reconciliation 표시는 displayName 을 거치므로 코드 변경 없이 바뀐다.</li>
+        </ul>
+      </div>
+    </details>
+
+    <!-- ===== §9 ===== -->
+    <details class="section" id="s9">
+      <summary>§9. Verification (CP5 계획 초안)</summary>
+      <div class="body">
+        <table>
+          <thead><tr><th>ID</th><th>확인</th></tr></thead>
+          <tbody>
+            <tr><td>A1</td><td>경로 지정 등록 + 이름 → 머리 줄 이름, 펼치면 경로</td></tr>
+            <tr><td>A2</td><td>파일 업로드: 파일을 고르면 빈 이름에 파일 이름이 채워지고, 고쳐 쓴 이름으로 저장</td></tr>
+            <tr><td>A3</td><td>이름 수정 → 머리 줄 · 확인 창 라벨 · 정의서 ISO 목록이 새 이름</td></tr>
+            <tr><td>A4</td><td>정의서 등록 화면 ISO Miller 목록과 정의서 상세 '설치 ISO' 가 이름</td></tr>
+            <tr><td>A5</td><td>영구 삭제 확인 입력값 = OS 표시 이름 + 이름. 휴지통 목록 표시도 같음</td></tr>
+            <tr><td>A6</td><td>중복 확인 창 ISO 후보 제목 = 새 displayName, 보조 글자 = 경로</td></tr>
+            <tr><td>A7</td><td>샌드박스 DB 에 이름 없는 옛 스키마 행을 두고 <code>ddl/MA9_iso_name.sql</code> 적용 → 이름 = 파일 이름</td></tr>
+            <tr><td>B1</td><td>이름 비우고 등록 → 필드 아래 오류</td></tr>
+            <tr><td>B2</td><td>129 자 → 필드 오류</td></tr>
+            <tr><td>B3</td><td>이름 필드를 지운 direct POST → 400 필드 오류 (silent 200 아님)</td></tr>
+            <tr><td>C1</td><td>393 · 360 폭: 이름이 말줄임 없이 줄바꿈, 펼친 경로가 카드 밖으로 넘치지 않음 (상자 scrollWidth 포함)</td></tr>
+            <tr><td>C2</td><td>design-audit 문구 · 겹친 선 점검, 콘솔 오류 0</td></tr>
+          </tbody>
+        </table>
+        <h4>빌드 · 회귀</h4>
+        <ul class="check-list" data-storage="MA9-verify">
+          <li><label><input type="checkbox" data-key="build"> <span><code>./gradlew compileJava compileTestJava</code> 통과</span></label></li>
+          <li><label><input type="checkbox" data-key="test"> <span><code>./gradlew test</code> 전체 통과 (CH11 규약 검사 포함)</span></label></li>
+          <li><label><input type="checkbox" data-key="ddl"> <span>로컬 3306 <code>SHOW CREATE TABLE iso</code> 에 <code>name varchar(128) NOT NULL</code></span></label></li>
+          <li><label><input type="checkbox" data-key="sandbox"> <span>CP5 A1 ~ C2 항목별 스크린샷</span></label></li>
+        </ul>
+      </div>
+    </details>
+
+    <!-- ===== §10 ===== -->
+    <details class="section" id="s10">
+      <summary>§10. Critical Files</summary>
+      <div class="body">
+        <table>
+          <thead><tr><th>분류</th><th>파일</th><th>변경</th></tr></thead>
+          <tbody>
+            <tr><td><span class="chip mod">수정</span></td><td><code>management/os/entity/ISO.java</code></td><td>name · displayName · update</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>management/os/dto/request/ISOCreateRequest.java</code>, <code>ISOUpdateRequest.java</code></td><td>name + 검증</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>management/os/dto/response/ISOResponse.java</code>, <code>IsoProvisionView.java</code></td><td>name / 표시 값 = name</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>management/os/controller/IsoUploadController.java</code>, <code>IsoLifecycleController.java</code></td><td>초기값 · rejectValue 영향 확인</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>management/os/service/iso/IsoRegistrationService.java</code> (<code>PreparedIsoRegistration</code> 포함)</td><td>prepare · finalize 에 name</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>management/os/service/iso/IsoRegistrationRunner.java</code></td><td>-</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>management/os/service/iso/IsoRecoveryPayload.java</code>, <code>IsoOrphanRecoverySpi.java</code></td><td>payload name · relaunch</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>management/os/service/iso/IsoUploadIntentService.java</code></td><td>ofPath</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>management/os/service/metadata/OSMetadataService.java</code>, <code>OSMetadataMarkableScanner.java</code></td><td>updateISO / 라벨</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>provisioning/setting/service/JpaSettingQueryService.java</code></td><td>isoDisplayName 제거 · IsoOption.name</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>templates/management/os/list.html</code>, <code>iso-new.html</code>, <code>iso-edit.html</code></td><td>아코디언 · 이름 입력란</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>static/management/os/iso-new.js</code></td><td>기본값 채우기</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td>메시지 키</td><td>이름 검증 문구</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>ddl/schema.sql</code></td><td>iso 정의</td></tr>
+            <tr><td><span class="chip new">신규</span></td><td><code>ddl/MA9_iso_name.sql</code></td><td>세 단계 DDL · DML</td></tr>
+            <tr><td><span class="chip new">신규</span></td><td><code>docs/deploy/pending/MA9.md</code></td><td>운영 · 스테이징 적용 대기</td></tr>
+            <tr><td><span class="chip keep">유지</span></td><td><code>static/management/os/os-list.js</code></td><td>경로 키</td></tr>
+            <tr><td><span class="chip keep">유지</span></td><td><code>background-jobs.js</code></td><td>-</td></tr>
+            <tr><td><span class="chip keep">유지</span></td><td><code>IsoRegistrationLauncher</code></td><td>subtitle = 경로</td></tr>
+            <tr><td><span class="chip keep">유지</span></td><td><code>IsoUploadIntentRequest</code></td><td>-</td></tr>
+            <tr><td><span class="chip keep">유지</span></td><td>마커 쓰기 코드</td><td>D4</td></tr>
+          </tbody>
+        </table>
+        <p>수정 21 (메시지 키 포함, 묶음 행을 풀어 셈) · 신규 2 · 유지 5.</p>
+      </div>
+    </details>
+
+    <!-- ===== §11 ===== -->
+    <details class="section" id="s11">
+      <summary>§11. 다음 마일스톤</summary>
+      <div class="body">
+        <ul class="check-list" data-storage="MA9-milestone">
+          <li><label><input type="checkbox" data-key="cp1"> <span>CP1 승인 (Q1 ~ Q3 답)</span></label></li>
+          <li><label><input type="checkbox" data-key="cp2-4"> <span>CP2 ~ CP4 구현 · 테스트 green · 로컬 DDL</span></label></li>
+          <li><label><input type="checkbox" data-key="design"> <span>CP4 제출 전 디자인 세션에 화면 diff 검수</span></label></li>
+          <li><label><input type="checkbox" data-key="cp5-6"> <span>CP5 · CP6</span></label></li>
+          <li><label><input type="checkbox" data-key="cp7"> <span>CP7 뒤 PR, 배포 때 운영 · 스테이징 DDL · DML (사용자 지시)</span></label></li>
+          <li><label><input type="checkbox" data-key="docs"> <span>병합 뒤 docs 세션 매뉴얼 통지</span></label></li>
+        </ul>
+      </div>
+    </details>
+
+  </main>
+</div>
+
+<script>
+  // ① ToC 클릭 → 섹션 open + smooth scroll
+  document.querySelectorAll('nav.toc a[href^="#"]').forEach(a => {
+    a.addEventListener('click', e => {
+      const target = document.querySelector(a.getAttribute('href'));
+      if (!target) return;
+      e.preventDefault();
+      target.open = true;
+      window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - 108, behavior: 'smooth' });
+    });
+  });
+  // ② 전부 펴기 / 접기
+  document.getElementById('btn-expand').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = true));
+  document.getElementById('btn-collapse').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = false));
+  // ③ filter
+  document.getElementById('filter').addEventListener('input', e => {
+    const q = e.target.value.trim().toLowerCase();
+    document.querySelectorAll('details.section').forEach(d => {
+      if (!q) { d.classList.remove('hidden'); return; }
+      if (d.textContent.toLowerCase().includes(q)) { d.classList.remove('hidden'); d.open = true; }
+      else d.classList.add('hidden');
+    });
+    demoFit();
+  });
+  // ④ check-list localStorage
+  document.querySelectorAll('ul.check-list[data-storage]').forEach(ul => {
+    const key = ul.dataset.storage;
+    let stored = {};
+    try { stored = JSON.parse(localStorage.getItem(key) || '{}'); } catch (err) { stored = {}; }
+    ul.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      cb.checked = !!stored[cb.dataset.key];
+      cb.closest('label').classList.toggle('done', cb.checked);
+      cb.addEventListener('change', () => {
+        stored[cb.dataset.key] = cb.checked;
+        try { localStorage.setItem(key, JSON.stringify(stored)); } catch (err) { /* sandbox iframe */ }
+        cb.closest('label').classList.toggle('done', cb.checked);
+      });
+    });
+  });
+
+  // ─────────────────────────────────────────────────────────────
+  //  🎬 데모. 판정 함수는 브리프 규칙만 쓴다 (서버와 같은 규칙).
+  // ─────────────────────────────────────────────────────────────
+  const OS = { id: 1, displayName: 'Ubuntu 24.04' };
+  const NAME_MAX = 128;
+  const MSG = {
+    nameBlank: '이름을 입력해야 합니다.',
+    nameTooLong: '이름은 128자 이하여야 합니다.',
+    pathBlank: 'ISO 경로를 입력해야 합니다.'   // 기존 ISOCreateRequest.isoPath 문구
+  };
+  const PATH_A = '/Users/operator/ServerProvision/sandbox/s22/storage/c2b/iso/s22-c2b-ubuntu2404-a.iso';
+  const PATH_B = '/Users/operator/ServerProvision/sandbox/s22/storage/c2b/iso/s22-c2b-ubuntu2404-b.iso';
+  const DIR = '/Users/operator/ServerProvision/sandbox/s22/storage/c2b/iso/';
+  const FAKE_FILES = ['s22-c2b-ubuntu2404-c.iso', 'ubuntu-24.04.1-live-server-amd64.iso'];
+  const FAKE_BROWSE = [DIR, DIR + 's22-c2b-ubuntu2404-c.iso'];
+  const LONG_FILE = ('ubuntu-24.04-server-amd64-custom-build-'.repeat(4)).slice(0, 126) + '.iso'; // 130 자
+
+  function basename(path) { return path.replace(/.*\//, ''); }
+  function displayNameBefore(os, iso) { return os.displayName + ' ' + basename(iso.path); }
+  function displayNameAfter(os, iso) { return os.displayName + ' ' + iso.name; }
+  // @NotBlank(앞뒤 공백 제거 뒤 빔) · @Size(max=128)
+  function validateName(name) {
+    if (name == null || name.trim() === '') return MSG.nameBlank;
+    if (name.length > NAME_MAX) return MSG.nameTooLong;
+    return null;
+  }
+  function backfillName(path) { return basename(path).slice(0, NAME_MAX); }
+
+  function initialIsos() {
+    return [
+      { id: 1, path: PATH_A, name: backfillName(PATH_A), desc: '', enabled: true },
+      { id: 2, path: PATH_B, name: backfillName(PATH_B), desc: '', enabled: true }
+    ];
+  }
+  function initialBackfill() {
+    return { step: 0, rows: [
+      { id: 1, os: 1, path: PATH_A, name: undefined },
+      { id: 2, os: 1, path: PATH_B, name: undefined },
+      { id: 3, os: 1, path: DIR + LONG_FILE, name: undefined },
+      { id: 4, os: 1, path: '/Users/operator/ServerProvision/sandbox/s22/storage/old/iso/s22-c2b-ubuntu2404-a.iso', name: undefined }
+    ] };
+  }
+  function emptyForm() { return { path: '', file: '', name: '', desc: '', errors: {} }; }
+
+  const S = {
+    stage: 'list', mode: 'before', width: 393,
+    open: {}, isos: initialIsos(), nextId: 3,
+    form: emptyForm(),
+    purgeId: 1, typed: '',
+    bf: initialBackfill(),
+    msg: { text: '시나리오 버튼을 눌러 시작한다.', cls: '' }
+  };
+
+  // 서버 판정 묶음 (등록 검증 · 영구 삭제 입력값 · DDL 3단계 진행 가능 여부)
+  function demoBlocks(s) {
+    const iso = s.isos.find(i => i.id === s.purgeId) || s.isos[0];
+    const nullRows = s.bf.rows.filter(r => r.name === null).length;
+    return {
+      pathError: s.form.path.trim() === '' ? MSG.pathBlank : null,
+      nameError: s.mode === 'after' ? validateName(s.form.name) : null,
+      purgeBefore: iso ? displayNameBefore(OS, iso) : '',
+      purgeAfter: iso ? displayNameAfter(OS, iso) : '',
+      step3Blocked: s.bf.step < 2 || nullRows > 0
+    };
+  }
+
+  function esc(v) {
+    return String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  function setMsg(text, cls) { S.msg = { text: text, cls: cls || '' }; }
+
+  // ── 무대: Shadow DOM. accordion.css 는 그대로 옮기고 --n-* 토큰만 문서 :root 토큰에 대응 ──
+  const STAGE_CSS = `
+:host{--n-border:var(--border);--n-surface:var(--card);--n-sunken:var(--bg);--n-row-hover:var(--bg);--n-text-muted:var(--text-muted);--n-radius-lg:8px;display:block;}
+*{box-sizing:border-box;}
+.frame{background:var(--bg);padding:12px;font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif;font-size:14px;line-height:1.5;color:var(--text);border:1px dashed var(--border);}
+.frame-cap{font-size:11px;color:var(--text-muted);margin-bottom:8px;font-family:var(--mono);}
+.n-card{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:14px;}
+.n-label{display:block;font-size:13px;margin:0 0 4px;color:var(--text-muted);}
+.n-label.strong{color:var(--text);font-weight:600;}
+.n-lead{font-size:15px;margin-bottom:10px;}
+.n-accordion{display:flex;flex-direction:column;gap:8px;}
+.n-accordion-item{border:1px solid var(--n-border);border-radius:var(--n-radius-lg);background:var(--n-surface);overflow:hidden;}
+.n-accordion-head{display:flex;align-items:center;gap:10px;padding:12px 14px;cursor:pointer;list-style:none;user-select:none;}
+.n-accordion-head::-webkit-details-marker{display:none;}
+.n-accordion-head::marker{content:"";}
+.n-accordion-item:hover > .n-accordion-head{background:var(--n-row-hover);}
+.n-accordion-chevron{display:inline-block;width:10px;height:10px;border-right:2px solid var(--n-text-muted);border-bottom:2px solid var(--n-text-muted);transform:rotate(-45deg);transition:transform 150ms ease;flex-shrink:0;margin-left:2px;}
+.n-accordion-item[open] > .n-accordion-head .n-accordion-chevron{transform:rotate(45deg);}
+.n-accordion-title{flex:1;font-size:14px;word-break:break-all;}
+.n-accordion-badge{flex-shrink:0;}
+.n-accordion-body{border-top:1px solid var(--n-border);padding:14px 18px 16px;background:var(--n-surface);}
+.n-accordion-fields{margin:0;display:grid;grid-template-columns:100px 1fr;row-gap:10px;column-gap:16px;}
+.n-accordion-field{display:contents;}
+.n-accordion-field dt{font-size:13px;color:var(--n-text-muted);padding-top:3px;}
+.n-accordion-field dd{margin:0;font-size:14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0;overflow-wrap:anywhere;}
+.n-accordion-field dd > *{min-width:0;max-width:100%;}
+.n-accordion-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px;padding-top:12px;border-top:1px dashed var(--n-border);}
+.n-accordion-empty{padding:20px;text-align:center;color:var(--n-text-muted);font-size:14px;border:1px dashed var(--n-border);border-radius:var(--n-radius-lg);}
+code{font-family:var(--mono);font-size:0.92em;background:var(--bg);padding:1px 4px;border-radius:3px;}
+.n-badge{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap;}
+.n-badge-green{background:var(--green-bg);color:var(--green);}
+.n-btn{display:inline-block;padding:5px 10px;border:1px solid var(--border);border-radius:6px;background:var(--card);font:inherit;font-size:13px;cursor:pointer;color:var(--text);}
+.n-btn-sm{padding:3px 9px;font-size:12px;}
+.n-btn-primary{background:var(--blue);border-color:var(--blue);color:var(--card);}
+.n-btn-outline-danger{border-color:var(--red);color:var(--red);}
+.n-alert{padding:8px 12px;border-radius:6px;background:var(--bg);border:1px solid var(--border-soft);margin-bottom:12px;font-size:13px;}
+.n-form-group{margin-bottom:12px;}
+.n-input,.n-textarea{width:100%;padding:6px 8px;border:1px solid var(--border);border-radius:6px;font:inherit;font-size:13px;background:var(--card);color:var(--text);}
+.n-input.is-invalid{border-color:var(--red);}
+.n-field-row{display:flex;gap:6px;}
+.n-field-row .n-input{flex:1;min-width:0;}
+.n-error{color:var(--red);font-size:12.5px;margin-top:4px;}
+.n-hint{color:var(--text-muted);font-size:12px;margin-top:4px;}
+.n-form-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:12px;}
+.changed{outline:2px dashed var(--orange);outline-offset:2px;}
+`;
+  const host = document.getElementById('demo-host');
+  const holder = document.getElementById('demo-holder');
+  const root = host.attachShadow({ mode: 'open' });
+  root.innerHTML = '<style>' + STAGE_CSS + '</style><div class="frame" id="frame"></div>';
+  const frame = root.getElementById('frame');
+
+  function isoItemHtml(iso) {
+    const after = S.mode === 'after';
+    const open = S.open[iso.id] ? ' open' : '';
+    const title = after
+      ? '<span class="n-accordion-title changed">' + esc(iso.name) + '</span>'
+      : '<code class="n-accordion-title">' + esc(iso.path) + '</code>';
+    const pathField = after
+      ? '<div class="n-accordion-field"><dt>경로</dt><dd class="changed"><code data-path="' + iso.id + '">' + esc(iso.path) + '</code></dd></div>'
+      : '';
+    return '<details class="n-accordion-item" data-iso-id="' + iso.id + '"' + open + '>' +
+      '<summary class="n-accordion-head"><span class="n-accordion-chevron" aria-hidden="true"></span>' + title +
+      '<span class="n-badge n-badge-green n-accordion-badge">활성</span></summary>' +
+      '<div class="n-accordion-body"><dl class="n-accordion-fields">' + pathField +
+      '<div class="n-accordion-field"><dt>ID</dt><dd>' + iso.id + '</dd></div>' +
+      '<div class="n-accordion-field"><dt>설명</dt><dd>' + (iso.desc ? esc(iso.desc) : '-') + '</dd></div>' +
+      '<div class="n-accordion-field"><dt>상태</dt><dd><span class="n-badge n-badge-green">활성</span></dd></div>' +
+      '</dl><div class="n-accordion-actions"><button type="button" class="n-btn n-btn-sm">수정</button>' +
+      '<button type="button" class="n-btn n-btn-sm n-btn-outline-danger">삭제</button></div></div></details>';
+  }
+
+  function listHtml() {
+    const items = S.isos.length
+      ? '<div class="n-accordion">' + S.isos.map(isoItemHtml).join('') + '</div>'
+      : '<div class="n-accordion-empty">등록된 ISO 가 없습니다.</div>';
+    return '<div class="frame-cap">무대 폭 ' + S.width + 'px · ' + (S.mode === 'after' ? '변경 후' : '변경 전') + ' · OS ' + esc(OS.displayName) + '</div>' +
+      '<div class="n-card"><h3 class="n-label strong n-lead">ISO 목록</h3>' + items + '</div>';
+  }
+
+  function formHtml() {
+    const f = S.form, after = S.mode === 'after';
+    const opt = (list, cur, ph) => '<option value="">' + ph + '</option>' +
+      list.map(v => '<option value="' + esc(v) + '"' + (v === cur ? ' selected' : '') + '>' + esc(v) + '</option>').join('');
+    const nameGroup = after
+      ? '<div class="n-form-group changed"><label class="n-label strong" for="f-name">이름</label>' +
+        '<input id="f-name" data-in="name" class="n-input' + (f.errors.name ? ' is-invalid' : '') + '" value="' + esc(f.name) + '">' +
+        (f.errors.name ? '<div class="n-error">' + esc(f.errors.name) + '</div>' : '') + '</div>'
+      : '';
+    return '<div class="frame-cap">무대 폭 ' + S.width + 'px · ' + (after ? '변경 후' : '변경 전') + ' · ISO 등록</div>' +
+      '<div class="n-card"><div class="n-alert">대상 OS: <strong>' + esc(OS.displayName) + '</strong></div>' +
+      '<div class="n-form-group"><label class="n-label strong" for="f-path">ISO 경로</label>' +
+      '<div class="n-field-row"><input id="f-path" data-in="path" class="n-input' + (f.errors.path ? ' is-invalid' : '') + '" value="' + esc(f.path) + '" placeholder="예: /mnt/iso/rocky9/DVD.iso">' +
+      '<select class="n-input" data-sel="browse">' + opt(FAKE_BROWSE, '', '탐색 결과 고르기') + '</select></div>' +
+      (f.errors.path ? '<div class="n-error">' + esc(f.errors.path) + '</div>' : '') +
+      '<div class="n-hint">디렉토리를 고르면 업로드한 파일명이 경로 뒤에 붙습니다.</div></div>' +
+      '<div class="n-form-group"><label class="n-label" for="f-file">ISO 파일 업로드 (선택)</label>' +
+      '<select id="f-file" class="n-input" data-sel="file">' + opt(FAKE_FILES, f.file, '파일 고르기') + '</select></div>' +
+      nameGroup +
+      '<div class="n-form-group"><label class="n-label" for="f-desc">설명 (선택)</label>' +
+      '<textarea id="f-desc" data-in="desc" class="n-textarea" rows="2">' + esc(f.desc) + '</textarea></div>' +
+      '<div class="n-form-actions"><button type="button" class="n-btn">취소</button>' +
+      '<button type="button" class="n-btn n-btn-primary" data-act="submit">등록</button></div></div>';
+  }
+
+  // 이름이 비어 있을 때만 고른 파일 이름을 채운다 (D5)
+  function autofillName(candidate) {
+    if (S.mode !== 'after') return false;
+    if (S.form.name === '' && candidate !== '') { S.form.name = candidate; return true; }
+    return false;
+  }
+  function storedPath() {
+    const f = S.form;
+    return (f.file && f.path.endsWith('/')) ? f.path + f.file : f.path;
+  }
+  function demoSubmit() {
+    const b = demoBlocks(S);
+    S.form.errors = {};
+    if (b.pathError) S.form.errors.path = b.pathError;
+    if (b.nameError) S.form.errors.name = b.nameError;
+    if (b.pathError || b.nameError) {
+      setMsg('등록 거절 (400 필드 오류): ' + [b.pathError, b.nameError].filter(Boolean).join(' / '), 'error');
+      demoRender(); return;
+    }
+    const path = storedPath();
+    const name = S.mode === 'after' ? S.form.name : backfillName(path);
+    const iso = { id: S.nextId++, path: path, name: name, desc: S.form.desc, enabled: true };
+    S.isos.push(iso);
+    S.open = {}; S.open[iso.id] = true;
+    S.form = emptyForm();
+    setMsg('등록 성공: ISO #' + iso.id + ' 이 목록에 추가되었다. displayName = "' + (S.mode === 'after' ? displayNameAfter(OS, iso) : displayNameBefore(OS, iso)) + '". 화면을 ISO 목록으로 바꿔 확인한다.', 'success');
+    demoRender();
+  }
+
+  root.addEventListener('click', e => {
+    const t = e.target.closest('[data-act]');
+    if (t && t.dataset.act === 'submit') demoSubmit();
+  });
+  root.addEventListener('input', e => {
+    const k = e.target.dataset && e.target.dataset.in;
+    if (!k) return;
+    S.form[k] = e.target.value;
+    renderCaps();
+  });
+  root.addEventListener('change', e => {
+    const sel = e.target.dataset && e.target.dataset.sel;
+    if (!sel || !e.target.value) return;
+    const v = e.target.value;
+    let filled;
+    if (sel === 'browse') { S.form.path = v; filled = autofillName(basename(v)); }
+    else { S.form.file = v; filled = autofillName(v); }
+    setMsg((sel === 'browse' ? '탐색 결과 "' + v + '" 를 골랐다. ' : '파일 "' + v + '" 를 골랐다. ') +
+      (S.mode !== 'after' ? '변경 전에는 이름 칸이 없다.' : filled ? '이름이 비어 있어 파일 이름으로 채웠다.' : '이름이 이미 있거나 고른 값에 파일 이름이 없어 이름을 그대로 두었다.'), filled ? 'success' : '');
+    demoRender();
+  });
+  root.addEventListener('toggle', e => {
+    const d = e.target;
+    if (!d || !d.dataset || !d.dataset.isoId) return;
+    S.open[d.dataset.isoId] = d.open;
+    renderCaps(); demoFit();
+  }, true);
+
+  function demoFit() {
+    if (S.stage !== 'list' && S.stage !== 'form') return;
+    const W = S.width;
+    host.style.width = W + 'px';
+    host.style.transformOrigin = '0 0';
+    const avail = holder.clientWidth || W;
+    const sc = Math.min(1, avail / W);
+    host.style.transform = 'scale(' + sc + ')';
+    holder.style.overflow = 'hidden';
+    holder.style.height = Math.ceil(host.offsetHeight * sc) + 'px';
+  }
+  window.addEventListener('resize', demoFit);
+
+  function lineCount(el) {
+    if (!el) return 0;
+    const cs = getComputedStyle(el);
+    let lh = parseFloat(cs.lineHeight);
+    if (isNaN(lh)) lh = parseFloat(cs.fontSize) * 1.5;
+    return Math.max(1, Math.round(el.offsetHeight / lh));
+  }
+
+  function renderCaps() {
+    const caps = document.getElementById('demo-caps');
+    const b = demoBlocks(S);
+    const T = v => '<span class="t">' + esc(v) + '</span>';
+    const F = v => '<span class="f">' + esc(v) + '</span>';
+    let out = '';
+    if (S.stage === 'list') {
+      out += '규칙: 머리 줄 = ' + (S.mode === 'after' ? 'iso.name' : 'iso.path (전체 경로)') + '\n';
+      frame.querySelectorAll('details.n-accordion-item').forEach(d => {
+        const id = d.dataset.isoId;
+        const title = d.querySelector('.n-accordion-title');
+        const n = lineCount(title);
+        out += 'ISO #' + id + ' 머리 줄 줄 수 = ' + (n > 2 ? T(String(n)) : F(String(n)));
+        const code = d.querySelector('code[data-path]');
+        if (code && d.open) {
+          const dd = code.parentElement;
+          const over = dd.scrollWidth > dd.clientWidth + 1 || d.scrollWidth > d.clientWidth + 1;
+          out += '   펼친 경로 넘침 = ' + (over ? T('있음') : F('없음')) + ' (dd scrollWidth ' + dd.scrollWidth + ' / clientWidth ' + dd.clientWidth + ')';
+        } else if (S.mode === 'after') {
+          out += '   펼치면 경로 줄이 보인다';
+        }
+        out += '\n';
+      });
+    } else if (S.stage === 'form') {
+      if (S.mode === 'after') {
+        out += '규칙: 이름이 비어 있을 때만 고른 파일 이름을 채운다 (D5)\n';
+        out += '이름 = "' + esc(S.form.name.length > 40 ? S.form.name.slice(0, 40) + '...' : S.form.name) + '" (길이 ' + S.form.name.length + ')\n';
+        out += 'validateName → ' + (b.nameError ? T(b.nameError) : F('통과')) + '\n';
+        out += '경로 검사 → ' + (b.pathError ? T(b.pathError) : F('통과')) + '\n';
+        out += '저장될 경로 = ' + esc(storedPath() || '-') + '\n';
+        out += '저장될 displayName = ' + esc(OS.displayName + ' ' + S.form.name);
+      } else {
+        out += '변경 전: 이름 칸 없음. 저장 뒤 displayName = OS 표시 이름 + 경로의 파일 이름\n';
+        out += '경로 검사 → ' + (b.pathError ? T(b.pathError) : F('통과')) + '\n';
+        out += '저장될 경로 = ' + esc(storedPath() || '-');
+      }
+    } else if (S.stage === 'purge') {
+      const expected = S.mode === 'after' ? b.purgeAfter : b.purgeBefore;
+      out += '변경 전 = "' + esc(b.purgeBefore) + '"\n';
+      out += '변경 후 = "' + esc(b.purgeAfter) + '"\n';
+      out += '전후 같음 = ' + (b.purgeBefore === b.purgeAfter ? '예 (이름이 경로의 파일 이름과 같다)' : T('아니오')) + '\n';
+      out += '지금 기준 (' + (S.mode === 'after' ? '변경 후' : '변경 전') + ') 입력 일치 = ' + (S.typed === expected ? F('예 → 영구 삭제 가능') : T('아니오 → 영구 삭제 버튼 비활성'));
+    } else {
+      const rows = S.bf.rows;
+      const over = rows.filter(r => basename(r.path).length > NAME_MAX).length;
+      const groups = {};
+      rows.forEach(r => { const k = r.os + '|' + basename(r.path); groups[k] = (groups[k] || 0) + 1; });
+      const dupGroups = Object.values(groups).filter(c => c > 1);
+      const dupRows = dupGroups.reduce((a, c) => a + c, 0);
+      out += '단계 = ' + S.bf.step + ' / 3\n';
+      out += '점검 1: 파일 이름이 128 자를 넘는 행 수 = ' + (over ? T(String(over)) : F('0')) + '\n';
+      out += '점검 2: 같은 OS 안 같은 파일 이름 = ' + (dupGroups.length ? T(dupGroups.length + ' 묶음 ' + dupRows + ' 행') : F('0')) + '\n';
+      out += 'NOT NULL 변경 가능 = ' + (b.step3Blocked ? T('아니오') : F('예'));
+    }
+    caps.innerHTML = out;
+  }
+
+  function renderPurge() {
+    const b = demoBlocks(S);
+    const sel = document.getElementById('purge-select');
+    sel.innerHTML = S.isos.map(i => '<option value="' + i.id + '"' + (i.id === S.purgeId ? ' selected' : '') + '>#' + i.id + ' ' + esc(S.mode === 'after' ? i.name : i.path) + '</option>').join('');
+    document.getElementById('purge-before').textContent = b.purgeBefore;
+    document.getElementById('purge-after').textContent = b.purgeAfter;
+    const typed = document.getElementById('purge-typed');
+    if (typed.value !== S.typed) typed.value = S.typed;
+    const expected = S.mode === 'after' ? b.purgeAfter : b.purgeBefore;
+    const blocked = S.typed !== expected;
+    document.getElementById('purge-btn').innerHTML =
+      '<span class="tip"' + (blocked ? ' data-tip="입력한 자원명이 일치하지 않는다."' : '') + '><button class="n-demo-btn"' + (blocked ? ' disabled' : '') +
+      ' onclick="demoPurge()">영구 삭제</button></span>';
+  }
+
+  function renderBackfill() {
+    const st = S.bf.step;
+    const btn = (n, label, blocked, tip) => '<span class="tip"' + (blocked ? ' data-tip="' + esc(tip) + '"' : '') + '><button class="n-demo-btn"' + (blocked ? ' disabled' : '') + ' onclick="demoBackfillStep(' + n + ')">' + label + '</button></span> ';
+    const b = demoBlocks(S);
+    document.getElementById('bf-buttons').innerHTML =
+      btn(1, '1 ADD COLUMN name NULL', st !== 0, st > 0 ? '이미 적용했다.' : '') +
+      btn(2, '2 UPDATE name = 파일 이름', st !== 1, st < 1 ? '칼럼이 아직 없다.' : '이미 적용했다.') +
+      btn(3, '3 MODIFY name NOT NULL', st !== 2 || b.step3Blocked, st < 2 ? 'name 이 NULL 인 행이 남아 있다.' : '이미 적용했다.');
+    document.getElementById('bf-rows').innerHTML = S.bf.rows.map(r => {
+      const cur = st === 0 ? '(칼럼 없음)' : (r.name === null ? 'NULL' : r.name);
+      const fill = backfillName(r.path);
+      const cut = basename(r.path).length > NAME_MAX;
+      return '<tr><td>' + r.id + '</td><td>' + r.os + '</td><td><code>' + esc(r.path) + '</code></td><td>' +
+        (st >= 2 ? '<span class="diff-add">' + esc(cur) + '</span>' : esc(cur)) + '</td><td><code>' + esc(fill) + '</code>' +
+        (cut ? ' <span class="chip mod">' + basename(r.path).length + ' → 128 자</span>' : '') + '</td><td>' + fill.length + '</td></tr>';
+    }).join('');
+  }
+
+  function demoRender() {
+    document.querySelectorAll('.ux-toolbar .seg[data-g]').forEach(s => {
+      s.classList.toggle('active', String(S[s.dataset.g]) === s.dataset.v);
+    });
+    const screen = S.stage === 'list' || S.stage === 'form';
+    document.getElementById('panel-screen').classList.toggle('hidden', !screen);
+    document.getElementById('panel-purge').classList.toggle('hidden', S.stage !== 'purge');
+    document.getElementById('panel-backfill').classList.toggle('hidden', S.stage !== 'backfill');
+    document.getElementById('width-bar').classList.toggle('hidden', !screen);
+    const longOk = S.stage === 'form' && S.mode === 'after';
+    document.getElementById('long-name-btn').disabled = !longOk;
+    document.getElementById('long-name-wrap').classList.toggle('hidden', S.stage !== 'form');
+    if (S.stage === 'list') frame.innerHTML = listHtml();
+    if (S.stage === 'form') frame.innerHTML = formHtml();
+    if (S.stage === 'purge') renderPurge();
+    if (S.stage === 'backfill') renderBackfill();
+    demoFit();
+    renderCaps();
+    const m = document.getElementById('demo-message');
+    m.className = 'ux-message' + (S.msg.cls ? ' ' + S.msg.cls : '');
+    m.textContent = S.msg.text;
+  }
+
+  function demoSet(g, v) {
+    S[g] = v;
+    if (g === 'stage' || g === 'mode') { S.form.errors = {}; }
+    setMsg('', '');
+    demoRender();
+  }
+  function demoLongName() {
+    S.form.name = 'a'.repeat(129);
+    S.form.errors = {};
+    setMsg('이름 칸에 129 자를 넣었다. [등록] 을 누르면 길이 검증에 걸린다.', '');
+    demoRender();
+  }
+  function demoPurgePick(v) { S.purgeId = Number(v); S.typed = ''; setMsg('', ''); demoRender(); }
+  function demoTyped(v) { S.typed = v; renderPurge(); renderCaps(); }
+  function demoPurge() {
+    const iso = S.isos.find(i => i.id === S.purgeId);
+    if (!iso) return;
+    S.isos = S.isos.filter(i => i.id !== iso.id);
+    S.purgeId = S.isos.length ? S.isos[0].id : 0;
+    S.typed = '';
+    setMsg('ISO #' + iso.id + ' 영구 삭제 (데모). 처음 상태로 돌리려면 P1 또는 P2 를 누른다.', 'success');
+    demoRender();
+  }
+  function demoRename() {
+    const input = document.getElementById('purge-rename');
+    const iso = S.isos.find(i => i.id === S.purgeId);
+    if (!iso) return;
+    const err = validateName(input.value);
+    if (err) { setMsg('이름 수정 거절 (400 필드 오류): ' + err, 'error'); demoRender(); return; }
+    iso.name = input.value;
+    input.value = '';
+    S.typed = '';
+    setMsg('ISO #' + iso.id + ' 이름을 "' + iso.name + '" 로 바꿨다. 변경 후 입력값이 따라 바뀐다.', 'success');
+    demoRender();
+  }
+  function demoBackfillStep(n) {
+    const bf = S.bf;
+    if (n === 1 && bf.step === 0) { bf.rows.forEach(r => r.name = null); bf.step = 1; setMsg('1 단계: name 칼럼을 NULL 허용으로 더했다. 모든 행이 NULL 이다.', ''); }
+    else if (n === 2 && bf.step === 1) { bf.rows.forEach(r => { if (r.name === null) r.name = backfillName(r.path); }); bf.step = 2; setMsg('2 단계: NULL 인 행을 경로의 파일 이름으로 채웠다. 130 자 파일 이름은 128 자로 잘렸다.', 'success'); }
+    else if (n === 3 && bf.step === 2 && !demoBlocks(S).step3Blocked) { bf.step = 3; setMsg('3 단계: name 을 NOT NULL 로 바꿨다.', 'success'); }
+    demoRender();
+  }
+  function demoBackfillReset() { S.bf = initialBackfill(); setMsg('DDL 적용 전 상태로 돌렸다.', ''); demoRender(); }
+
+  function resetBase() {
+    S.isos = initialIsos(); S.nextId = 3; S.open = {}; S.form = emptyForm(); S.typed = ''; S.purgeId = 1;
+  }
+  function demoPreset(n) {
+    resetBase();
+    if (n === 1) {
+      Object.assign(S, { stage: 'list', mode: 'before', width: 393 });
+      setMsg('P1: 지금 화면. 머리 줄이 전체 경로라 393 폭에서 여러 줄로 꺾인다. 줄 수는 아래 판정에 나온다.', '');
+    } else if (n === 2) {
+      Object.assign(S, { stage: 'list', mode: 'after', width: 393 });
+      S.open[1] = true;
+      setMsg('P2: 바뀐 뒤. 머리 줄은 이름, 첫 항목을 펼치면 첫 필드에 경로가 보인다. 기존 행 이름은 경로의 파일 이름으로 채워진 값이다.', '');
+    } else if (n === 3) {
+      Object.assign(S, { stage: 'form', mode: 'after', width: 393 });
+      S.form.path = DIR;
+      S.form.file = FAKE_FILES[0];
+      autofillName(FAKE_FILES[0]);
+      setMsg('P3: 이름이 빈 채 파일 "' + FAKE_FILES[0] + '" 를 골라 이름이 채워졌다. 이름을 고쳐 쓴 뒤 다른 파일을 골라도 덮지 않는다.', 'success');
+    } else if (n === 4) {
+      Object.assign(S, { stage: 'form', mode: 'after', width: 393 });
+      S.form.path = FAKE_BROWSE[1];
+      S.form.name = '';
+      demoRender();
+      demoSubmit();
+      setMsg('P4: 경로만 넣고 이름을 비운 채 등록했다. 이름 칸 아래에 "' + MSG.nameBlank + '" 가 보인다.', 'error');
+      demoRender();
+      return;
+    } else if (n === 5) {
+      Object.assign(S, { stage: 'purge', mode: 'after' });
+      S.isos[1].name = 'c2b 설치용 B';
+      S.purgeId = 2;
+      setMsg('P5: ISO #2 의 이름을 "c2b 설치용 B" 로 바꾼 상태. 영구 삭제 때 입력할 값이 "' + displayNameBefore(OS, S.isos[1]) + '" 에서 "' + displayNameAfter(OS, S.isos[1]) + '" 로 바뀐다. ISO #1 처럼 이름이 파일 이름과 같으면 전후 값이 같다.', '');
+    } else if (n === 6) {
+      Object.assign(S, { stage: 'backfill' });
+      S.bf = initialBackfill();
+      setMsg('P6: 운영 가상 행 넷. "채워질 이름" 이 UPDATE 결과다. 1 → 2 → 3 단계를 차례로 누른다. 3 번 행은 130 자 파일 이름이라 128 자로 잘린다.', '');
+    }
+    demoRender();
+  }
+
+  demoRender();   // 파일 끝에서 1회 호출
+</script>
+</body>
+</html>

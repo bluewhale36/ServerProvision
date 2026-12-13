@@ -14,6 +14,7 @@ import java.util.List;
  */
 public record ISOResponse(
 		Long id,
+		String name,
 		String isoPath,
 		String description,
 		boolean isEnabled,
@@ -49,6 +50,7 @@ public record ISOResponse(
 		boolean pBlocksUndeprecate = parent != null && parent.blocksChildUndeprecate();
 		return new ISOResponse(
 				entity.getId(),
+				entity.getName(),
 				entity.getIsoPath(),
 				entity.getDescription(),
 				entity.isEnabled(),
@@ -73,9 +75,11 @@ public record ISOResponse(
 	 * S5-12 — 진행 중 ISO_REGISTRATION background job 의 placeholder. DB 영속 전이라 id 는 null,
 	 * state 는 영속 후 의도된 ACTIVE 로 두고 시각 분리는 {@link #inProgress} 가 책임진다.
 	 * 액션 버튼 / 무결성 검증 등은 list.html 에서 {@code iso.inProgress} 분기로 모두 비활성화.
+	 * 배경 작업 정보에는 이름이 없어 name 은 null 이고, 화면은 이 행의 제목으로 경로를 보인다.
 	 */
 	public static ISOResponse inProgress(String isoPath) {
 		return new ISOResponse(
+				null,
 				null,
 				isoPath,
 				null,
@@ -103,7 +107,7 @@ public record ISOResponse(
 	 */
 	public ISOResponse withExtractionInProgress(boolean value) {
 		return new ISOResponse(
-				id, isoPath, description, isEnabled, isDeleted, isDeprecated,
+				id, name, isoPath, description, isEnabled, isDeleted, isDeprecated,
 				state, extracted, extractable, providedEnvironmentCodes, providedPackageGroupCount,
 				integrityStatus, inProgress, value,
 				parentBlocksEnable, parentBlocksRestore, parentBlocksUndeprecate, registrationFailure

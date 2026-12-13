@@ -61,7 +61,7 @@ class OrphanQuarantineServiceTest {
 	private OrphanQuarantineRequest request(String resolvedPath, boolean uploaded, OrphanFailureClass fc) {
 		return new OrphanQuarantineRequest(
 				ResourceType.OS_ISO, 7L, resolvedPath, uploaded, "rocky.iso",
-				new IsoRecoveryPayload("rocky", "hash123"), fc, "boom", "job-1");
+				new IsoRecoveryPayload("rocky", "hash123", "dvd.iso"), fc, "boom", "job-1");
 	}
 
 	@Test
@@ -127,7 +127,7 @@ class OrphanQuarantineServiceTest {
 		Files.createDirectories(resolved); // IN_TREE 자원은 디렉토리
 		OrphanQuarantineRequest req = new OrphanQuarantineRequest(
 				ResourceType.BIOS_BUNDLE, 3L, resolved.toString(), true, "bios-v1",
-				new IsoRecoveryPayload("bios", "h"), OrphanFailureClass.MARKER_WRITE, "boom", "job-2");
+				new IsoRecoveryPayload("bios", "h", "dvd.iso"), OrphanFailureClass.MARKER_WRITE, "boom", "job-2");
 
 		service.record(req);
 
@@ -140,7 +140,7 @@ class OrphanQuarantineServiceTest {
 	void record_blankFilename_fallback() {
 		OrphanQuarantineRequest req = new OrphanQuarantineRequest(
 				ResourceType.OS_ISO, 1L, "/", false, "   ",
-				new IsoRecoveryPayload("x", "y"), OrphanFailureClass.UNEXPECTED, "boom", "job-3");
+				new IsoRecoveryPayload("x", "y", "dvd.iso"), OrphanFailureClass.UNEXPECTED, "boom", "job-3");
 
 		service.record(req);
 

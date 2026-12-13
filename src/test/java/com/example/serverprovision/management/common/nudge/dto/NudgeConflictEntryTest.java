@@ -60,14 +60,16 @@ class NudgeConflictEntryTest {
 	}
 
 	@Test
-	@DisplayName("ofPath : ISO 는 버전 대신 등록 경로를 보인다")
+	@DisplayName("ofPath : ISO 후보 제목은 OS 표시 이름 + ISO 이름, 보조 글자는 등록 경로다(MA9)")
 	void ofPath_detailIsPath() {
 		OSMetadata os = OSMetadata.builder().osName(OSName.ROCKY_LINUX).osVersion("9.4").build();
-		ISO iso = ISO.builder().id(55L).osMetadata(os).isoPath("/opt/iso/rocky/9/dvd.iso").manifestHash("h55")
-				.isDeleted(true).isDeprecated(false).trashedAt(TRASHED_AT).build();
+		ISO iso = ISO.builder().id(55L).osMetadata(os).name("Rocky 9.4 설치본").isoPath("/opt/iso/rocky/9/dvd.iso")
+				.manifestHash("h55").isDeleted(true).isDeprecated(false).trashedAt(TRASHED_AT).build();
 
-		NudgeConflictEntry entry = NudgeConflictEntry.ofPath(iso, "9.4", iso.getIsoPath());
+		NudgeConflictEntry entry = NudgeConflictEntry.ofPath(iso, iso.getName(), iso.getIsoPath());
 
+		assertThat(entry.name()).isEqualTo("Rocky 9.4 설치본");
+		assertThat(entry.displayName()).isEqualTo(os.displayName() + " Rocky 9.4 설치본");
 		assertThat(entry.detail()).isEqualTo("/opt/iso/rocky/9/dvd.iso");
 		assertThat(entry.trashedAtText()).isEqualTo(expectedTime(TRASHED_AT));
 	}

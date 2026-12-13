@@ -400,6 +400,7 @@ class JpaSettingQueryServiceTest {
         Mockito.lenient().when(usableIso.isEnabled()).thenReturn(true);
         Mockito.lenient().when(usableIso.isDeprecated()).thenReturn(false);
         Mockito.lenient().when(usableIso.getIsoPath()).thenReturn("/isos/rocky-9.4.iso");
+        Mockito.lenient().when(usableIso.getName()).thenReturn("Rocky 9.4 DVD");
         var providedGroup = Mockito.mock(com.example.serverprovision.management.os.entity.OSPackageGroup.class);
         Mockito.lenient().when(providedGroup.getId()).thenReturn(10L);
         Mockito.lenient().when(providedGroup.getDisplayName()).thenReturn("Development Tools");
@@ -426,6 +427,7 @@ class JpaSettingQueryServiceTest {
         Mockito.lenient().when(winIso.isEnabled()).thenReturn(true);
         Mockito.lenient().when(winIso.isDeprecated()).thenReturn(false);
         Mockito.lenient().when(winIso.getIsoPath()).thenReturn("/isos/win2025.iso");
+        Mockito.lenient().when(winIso.getName()).thenReturn("Windows 2025 표준");
         Mockito.lenient().when(winIso.getProvidedEnvironments()).thenReturn(List.of());
         Mockito.lenient().when(winIso.getProvidedPackageGroups()).thenReturn(List.of());
         given(windows.getIsos()).willReturn(List.of(winIso));
@@ -451,10 +453,10 @@ class JpaSettingQueryServiceTest {
         var windowsOption = groups.get(1).osList().get(0);
         assertThat(windowsOption.osFamily()).isEqualTo(OSFamily.WINDOWS);
         assertThat(windowsOption.installBlockReason()).isEqualTo(sourceReason);
-        assertThat(windowsOption.isoList()).singleElement().extracting(i -> i.name()).isEqualTo("win2025.iso");
-        // ISO 선택지 — 파일명 표시(U2-4) + 환경/그룹은 ISO 제공 스코프.
+        assertThat(windowsOption.isoList()).singleElement().extracting(i -> i.name()).isEqualTo("Windows 2025 표준");
+        // ISO 선택지 — 파일 이름이 아니라 ISO 이름을 보인다(MA9). 환경/그룹은 ISO 제공 스코프.
         var isoOption = groups.get(0).osList().get(0).isoList().get(0);
-        assertThat(isoOption.name()).isEqualTo("rocky-9.4.iso");
+        assertThat(isoOption.name()).isEqualTo("Rocky 9.4 DVD");
         assertThat(isoOption.packageGroups()).singleElement()
                 .extracting(o -> o.id()).isEqualTo(10L);
         // 환경의 groupIds = 환경 허용(10,99) ∩ ISO 제공(10) = [10].
@@ -637,7 +639,7 @@ class JpaSettingQueryServiceTest {
         long isoId = id * 100;
         for (String path : isoPaths) {
             var iso = com.example.serverprovision.management.os.entity.ISO.builder()
-                    .osMetadata(os).isoPath(path).isEnabled(true).isDeleted(false).build();
+                    .osMetadata(os).isoPath(path).name(path.replaceAll(".*/", "")).isEnabled(true).isDeleted(false).build();
             org.springframework.test.util.ReflectionTestUtils.setField(iso, "id", isoId++);
             os.getIsos().add(iso);
         }
