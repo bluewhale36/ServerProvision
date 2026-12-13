@@ -13,10 +13,10 @@ import com.example.serverprovision.provisioning.setting.dto.request.FirmwareSele
 import com.example.serverprovision.provisioning.setting.enums.BoardModelSelectionMode;
 import com.example.serverprovision.provisioning.setting.enums.FirmwareSelectionMode;
 import com.example.serverprovision.provisioning.setting.exception.DisabledResourceReferenceException;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -40,7 +40,14 @@ class BasicUpdateReferenceInspectorTest {
     @Mock BoardModelRepository boardModelRepository;
     @Mock BiosRepository biosRepository;
     @Mock BmcRepository bmcRepository;
-    @InjectMocks BasicUpdateReferenceInspector inspector;
+    BasicUpdateReferenceInspector inspector;
+
+    @BeforeEach
+    void setUp() {
+        inspector = new BasicUpdateReferenceInspector(
+                new ChosenBoardReader(boardModelRepository, new BoardSelectionPolicy()),
+                boardModelRepository, biosRepository, bmcRepository);
+    }
 
     private static BasicUpdateRequest specified(Long boardId, Long biosId) {
         return new BasicUpdateRequest(

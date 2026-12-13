@@ -2,7 +2,6 @@ package com.example.serverprovision.provisioning.setting.service.reference;
 
 import com.example.serverprovision.global.trash.ResourceKey;
 import com.example.serverprovision.global.entity.LifecycleEntity;
-import com.example.serverprovision.management.board.exception.BoardModelNotFoundException;
 import com.example.serverprovision.management.bios.entity.BoardBIOS;
 import com.example.serverprovision.management.bios.repository.BiosRepository;
 import com.example.serverprovision.management.board.repository.BoardModelRepository;
@@ -13,7 +12,6 @@ import com.example.serverprovision.provisioning.setting.dto.request.AbstractProc
 import com.example.serverprovision.provisioning.setting.dto.request.BasicSettingRequest;
 import com.example.serverprovision.provisioning.setting.dto.request.BoardModelSelectionRequest;
 import com.example.serverprovision.provisioning.setting.enums.SettingProcessType;
-import com.example.serverprovision.provisioning.setting.exception.DisabledResourceReferenceException;
 import com.example.serverprovision.provisioning.setting.exception.InvalidBiosTemplateSelectionException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -37,6 +35,7 @@ import java.util.Map;
 public class BasicSettingReferenceInspector implements ProcessReferenceInspector {
 
     private final BiosSettingTemplateRepository biosSettingTemplateRepository;
+    private final ChosenBoardReader chosenBoardReader;
     private final BoardModelRepository boardModelRepository;
     private final BiosRepository biosRepository;
 
@@ -69,19 +68,14 @@ public class BasicSettingReferenceInspector implements ProcessReferenceInspector
         byBoard.values().forEach(this::rejectOverlap);
     }
 
-    /** 고른 보드마다 실존 · 활성을 확인하고 이름을 돌려준다. 옛 자동 감지는 고른 보드가 없다. */
+    /** 고른 보드마다 고를 수 있는 보드인지 확인하고 이름을 돌려준다. 옛 자동 감지는 고른 보드가 없다. */
     private Map<Long, String> chosenBoards(BoardModelSelectionRequest selection) {
         Map<Long, String> names = new LinkedHashMap<>();
         if (selection == null || selection.isAuto()) {
             return names;
         }
         for (Long boardId : selection.boardModelIds()) {
-            var board = boardModelRepository.findByIdAndIsDeletedFalse(boardId)
-                    .orElseThrow(() -> new BoardModelNotFoundException(boardId));
-            if (!board.isEnabled()) {
-                throw new DisabledResourceReferenceException("boardModel", "메인보드 " + board.getModelName());
-            }
-            names.put(boardId, board.getModelName());
+            names.put(boardId, chosenBoardReader.require(boardId).getModelName());
         }
         return names;
     }

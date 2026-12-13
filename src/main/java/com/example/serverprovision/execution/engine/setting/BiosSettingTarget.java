@@ -3,9 +3,10 @@ package com.example.serverprovision.execution.engine.setting;
 import java.util.Map;
 
 /**
- * 이 게스트에 적용할 BIOS 속성 목표(E3-1 D-3) — 할당 스냅샷의 동결 템플릿 중 감지 보드와 일치하는 것만 병합한
- * 결과. 키는 AMI 속성명, 값은 JSON 원시값 — Redfish PATCH {@code Attributes} 와 구조 동형이라 무변환 소비한다.
- * provisioning 의 VO 를 들지 않는 이유는 execution → provisioning 참조 방향을 만들지 않기 위해서다(U3-1 원칙).
+ * 이 게스트에 적용할 BIOS 속성 목표다. 할당 때 얼려 둔 감지 보드의 템플릿 가운데 하나의 값이다. 구운 BIOS 펌웨어를 알면 그것을 선언한
+ * 템플릿이고, 모르면 템플릿이 하나일 때만 그것이다. 하나로 정할 수 없으면 값 없이 막힌 사유를 든다.
+ * 키는 AMI 속성명, 값은 JSON 원시값이라 Redfish PATCH {@code Attributes} 에 그대로 싣는다.
+ * provisioning 의 VO 를 들지 않는다. execution 이 provisioning 을 참조하는 방향을 만들지 않기 위해서다.
  */
 public record BiosSettingTarget(Map<String, Object> attributes, String blockReason) {
 

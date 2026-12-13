@@ -15,7 +15,6 @@ import com.example.serverprovision.provisioning.setting.exception.InvalidBiosTem
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -41,7 +40,14 @@ class BasicSettingReferenceInspectorTest {
     @Mock BiosSettingTemplateRepository repository;
     @Mock BoardModelRepository boardModelRepository;
     @Mock BiosRepository biosRepository;
-    @InjectMocks BasicSettingReferenceInspector inspector;
+    BasicSettingReferenceInspector inspector;
+
+    @org.junit.jupiter.api.BeforeEach
+    void setUp() {
+        inspector = new BasicSettingReferenceInspector(
+                repository, new ChosenBoardReader(boardModelRepository, new BoardSelectionPolicy()),
+                boardModelRepository, biosRepository);
+    }
 
     private BiosSettingTemplate template(Long boardId, String boardName) {
         BiosSettingTemplate template = Mockito.mock(BiosSettingTemplate.class);

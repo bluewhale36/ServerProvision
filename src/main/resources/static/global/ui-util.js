@@ -69,5 +69,28 @@
         if (banner) banner.hidden = true;
     }
 
-    global.UiUtil = Object.freeze({escapeHtml, formatBytes, cssEscape, toast, showBanner, hideBanner});
+    /**
+     * 검색 입력칸의 Enter 로 apply 를 부른다. Enter 의 기본 동작은 늘 막는다(폼 안이면 막지 않을 때 폼이 제출된다).
+     * 한글 조합 중의 Enter 는 조합이 끝난 뒤 한 틱 늦춰 부른다. 조합이 끝난 직후에는 입력값이 아직 확정 전일 수 있다.
+     */
+    function onSearchEnter(input, apply) {
+        if (!input) return;
+        let applyAfterComposition = false;
+        input.addEventListener('keydown', function (e) {
+            if (e.key !== 'Enter') return;
+            e.preventDefault();
+            if (e.isComposing || e.keyCode === 229) {
+                applyAfterComposition = true;
+                return;
+            }
+            apply(input.value);
+        });
+        input.addEventListener('compositionend', function () {
+            if (!applyAfterComposition) return;
+            applyAfterComposition = false;
+            setTimeout(function () { apply(input.value); }, 0);
+        });
+    }
+
+    global.UiUtil = Object.freeze({escapeHtml, formatBytes, cssEscape, toast, showBanner, hideBanner, onSearchEnter});
 })(window);

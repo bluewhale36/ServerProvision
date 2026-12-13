@@ -46,6 +46,7 @@ class ReferencedResourcesTest {
 
 	private static BasicUpdateReferenceInspector basicUpdateInspector() {
 		return new BasicUpdateReferenceInspector(
+				Mockito.mock(ChosenBoardReader.class),
 				Mockito.mock(BoardModelRepository.class),
 				Mockito.mock(BiosRepository.class),
 				Mockito.mock(BmcRepository.class));
@@ -82,6 +83,7 @@ class ReferencedResourcesTest {
 	void basicSettingReferencesNoFileBackedResource() {
 		BasicSettingReferenceInspector inspector = new BasicSettingReferenceInspector(
 				Mockito.mock(com.example.serverprovision.provisioning.biossetting.repository.BiosSettingTemplateRepository.class),
+				Mockito.mock(ChosenBoardReader.class),
 				Mockito.mock(BoardModelRepository.class),
 				Mockito.mock(com.example.serverprovision.management.bios.repository.BiosRepository.class));
 

@@ -83,7 +83,7 @@
                    사유는 도메인이 만든 문구 그대로라 direct POST 를 거절하는 서버 가드와 같은 말이다. */-->
             <div class="n-label strong n-block-gap-sm">멤버별 적용</div>
             <div class="n-table-scroll">
-                <table class="n-table">
+                <table class="n-table n-picker-members">
                     <thead>
                     <tr>
                         <th>서버</th>
@@ -94,15 +94,15 @@
                     </thead>
                     <tbody>
                     <tr th:each="member : ${item.preview.members()}">
-                        <td th:text="${member.serverName != null} ? ${member.serverName} : '(이름 미지정)'">srv-01</td>
-                        <td th:text="${member.server.boardModelName != null} ? ${member.server.boardModelName} : '수집 전'">
+                        <td class="n-break" th:text="${member.serverName != null} ? ${member.serverName} : '(이름 미지정)'">srv-01</td>
+                        <td class="n-break" th:text="${member.server.boardModelName != null} ? ${member.server.boardModelName} : '수집 전'">
                             MS03-CE0</td>
                         <td>
                             <span class="n-badge" th:classappend="${member.outcome.badgeClass}"
                                   th:text="${member.outcome.displayName}">할당 예정</span>
                         </td>
                         <td>
-                            <span th:if="${member.reason != null}" class="n-muted n-small"
+                            <span th:if="${member.reason != null}" class="n-muted n-small n-break"
                                   th:text="${member.reason}">사유</span>
                             <span th:unless="${member.reason != null}" class="n-muted">-</span>
                         </td>

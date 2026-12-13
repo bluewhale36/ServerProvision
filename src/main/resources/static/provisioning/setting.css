@@ -435,6 +435,98 @@
     padding: 48px 0;
 }
 
+/* U11. 펌웨어 업데이트 카드의 메인보드 고르기(Miller 3 열). 폼 안 자리의 치수만 덮는다(DESIGN.md Miller 절).
+   메인보드는 수가 늘 수 있어 넓은 폭에서는 높이를 고정하고 칸 안에서 스크롤한다. 바탕의 min-height 를 풀어야 고정 높이가 적용된다.
+   폼 카드 안은 관리 화면보다 좁다. 1025 폭에서 Miller 안쪽이 약 650px 라, 두 목록 칸과 상세 표의 라벨 열을 줄여 값 칸의 자리를 남긴다. */
+.n-miller[data-board-miller] {
+    height: 420px;
+    min-height: 0;
+    max-height: none;
+}
+
+.n-miller[data-board-miller] .n-miller-col-names {
+    width: 160px;
+}
+
+.n-miller[data-board-miller] .n-miller-col-versions {
+    width: 240px;
+}
+
+.n-miller[data-board-miller] .n-miller-detail-panel {
+    padding: 20px 18px;
+}
+
+.n-miller[data-board-miller] .n-detail-table th {
+    width: 112px;
+}
+
+/* 빈 안내는 칸 머리와 함께 선다. 바탕의 height: 100% 를 그대로 두면 머리만큼 칸이 넘친다(ISO 고르기와 같은 덮기). */
+.n-miller[data-board-miller] .n-miller-empty {
+    height: auto;
+    padding: 48px 18px;
+}
+
+/* 이 선택자가 miller.css 의 좁은 폭 규칙(.n-miller { height: auto })보다 명시도가 높다. 되돌리지 않으면 아래로 쌓인 상세 칸이 420px 밖으로 잘린다. */
+@media (max-width: 1024px) {
+    .n-miller[data-board-miller] {
+        height: auto;
+    }
+
+    .n-miller[data-board-miller] .n-miller-col-names,
+    .n-miller[data-board-miller] .n-miller-col-versions {
+        width: auto;
+    }
+}
+
+/* 휴대폰 폭에서는 두 목록 칸이 약 230px 를 나눠 갖는다. 제조사 칸을 좁히고 항목의 좌우 여백을 줄여 모델명의 자리를 남긴다. */
+@media (max-width: 640px) {
+    .n-miller[data-board-miller] .n-miller-col-names {
+        flex: 0 0 92px;
+    }
+
+    .n-miller[data-board-miller] .n-miller-col-names .n-miller-item,
+    .n-miller[data-board-miller] .n-miller-col-header {
+        padding-left: 10px;
+        padding-right: 10px;
+    }
+
+    .n-miller[data-board-miller] .n-miller-item-choice {
+        padding-left: 10px;
+    }
+
+    .n-miller[data-board-miller] .n-miller-item-choice > input {
+        margin-right: 8px;
+    }
+
+    .n-miller[data-board-miller] .n-miller-choice {
+        padding-right: 8px;
+    }
+
+    /* 위의 라벨 열 112px 가 전역 640 규칙보다 명시도가 높다. 휴대폰 폭의 라벨 열(--n-label-w)로 되돌린다 */
+    .n-miller[data-board-miller] .n-detail-table th {
+        width: var(--n-label-w);
+    }
+}
+
+/* 판 아래에는 힌트 셋(요약, 낡은 메인보드 안내, 필수 안내)이 형제로 서고 그때그때 일부만 보인다. 전역 규칙은 연달아 온 힌트의
+   위 여백을 지우는데 앞의 힌트가 숨겨져 있어도 걸려, 보이는 첫 힌트가 판에 붙는다. 규약의 값(입력 아래 힌트 4px)을 다시 준다.
+   둘이 함께 보일 때는 앞 힌트의 아래 여백과 겹쳐 6px 가 된다. */
+.n-miller[data-board-miller] ~ .n-hint {
+    margin-top: 4px;
+}
+
+/* 검색칸은 조회 띠의 것을 폼 안에 단독으로 쓴다. Miller 와의 간격을 두고, 좁은 폭에서 입력이 줄어들게 한다(조회 창과 같은 값). */
+.n-form-group > .n-filter-search {
+    max-width: 100%;
+    margin-bottom: 10px;
+}
+
+/* 감싸개가 inline-flex 라 폭이 내용으로 정해진다. 입력의 폭은 그대로 두고 줄어들 수만 있게 한다. */
+.n-form-group > .n-filter-search .n-input {
+    flex: 0 1 auto;
+    min-width: 0;
+}
+
 /* 편집 표(고정 레이아웃)는 휴대폰 폭에서 칸이 버튼보다 좁아져 [삭제] 가 판 밖으로 나가고 머리 글자가 세로로 쌓였다(E4-1-b-7 CP5 O-4).
    표를 감싸개(.n-table-scroll, DESIGN.md 4절)에 넣고 이 폭에서만 최소 폭을 주어 찌그러지는 대신 감싸개 안에서 가로로 민다. */
 @media (max-width: 640px) {

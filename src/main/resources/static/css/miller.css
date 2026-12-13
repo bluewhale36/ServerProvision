@@ -23,8 +23,8 @@
    .n-miller-empty           아무것도 선택되지 않았을 때 안내 문구
    .n-rank-handle            버전 순서 드래그 핸들 (E2-1-a, 조작은 global/row-drag.js 공용)
    .n-miller-latest          버전 옆 'latest' 병기 표시 (순위 1위 활성 항목)
-   .n-miller-item-choice     폼 안 고르기 항목(div · 맨 앞 radio 가 값, 나머지 자리는 상세만 엶 · E4-1-b-2)
-     .n-miller-choice          고르기 항목에서 상세를 여는 버튼(radio 의 형제)
+   .n-miller-item-choice     폼 안 고르기 항목(div · 맨 앞 radio 나 checkbox 가 값, 나머지 자리는 상세만 엶 · E4-1-b-2, U11)
+     .n-miller-choice          고르기 항목에서 상세를 여는 버튼(입력의 형제)
      .n-miller-choice-reason   고를 수 없는 항목의 사유 줄
    .n-miller-status-tag-danger 막는 실패 표지 (빨강, 전역 .n-badge-red 와 같은 값)
    ============================================================ */
@@ -260,8 +260,9 @@
 .n-subprogram-section + .n-subprogram-section { margin-top: 32px; }
 
 /* ---- 고르기 항목 (폼 안 Miller, E4-1-b-2) ----
-   radio 는 값을 고르고, 나머지 자리(.n-miller-choice 버튼)는 상세만 연다. 두 조작이 한 항목에 있어 항목을 button 이 아닌 div 로 두고
-   radio 와 버튼을 형제로 놓는다(조작 요소 중첩 금지). 상세를 보는 중 = .n-miller-selected(파랑 면), 고른 것 = radio checked(왼쪽 파랑 띠). */
+   radio 또는 checkbox 가 값을 고르고(하나를 고르면 radio, 여럿을 고르면 checkbox), 나머지 자리(.n-miller-choice 버튼)는 상세만 연다.
+   두 조작이 한 항목에 있어 항목을 button 이 아닌 div 로 두고 입력과 버튼을 형제로 놓는다(조작 요소 중첩 금지).
+   상세를 보는 중 = .n-miller-selected(파랑 면), 고른 것 = 입력 checked(왼쪽 파랑 띠). */
 .n-miller-item-choice {
     display: flex;
     align-items: flex-start;
@@ -270,13 +271,13 @@
     cursor: default;
 }
 
-.n-miller-item-choice > input[type="radio"] {
+.n-miller-item-choice > input:is([type="radio"], [type="checkbox"]) {
     flex-shrink: 0;
     margin: 16px 10px 0 0;
     cursor: pointer;
 }
 
-.n-miller-item-choice > input[type="radio"]:disabled {
+.n-miller-item-choice > input:is([type="radio"], [type="checkbox"]):disabled {
     cursor: not-allowed;
 }
 
@@ -292,11 +293,11 @@
     cursor: pointer;
 }
 
-.n-miller-item-choice:has(> input[type="radio"]:checked) {
+.n-miller-item-choice:has(> input:is([type="radio"], [type="checkbox"]):checked) {
     box-shadow: inset 3px 0 0 var(--n-blue);
 }
 
-.n-miller-item-choice:has(> input[type="radio"]:checked) .n-miller-version-label {
+.n-miller-item-choice:has(> input:is([type="radio"], [type="checkbox"]):checked) .n-miller-version-label {
     font-weight: 600;
 }
 
@@ -311,6 +312,12 @@
 
 .n-miller-item-choice .n-deprecated-dot {
     flex-shrink: 0;
+}
+
+/* 이름이 길어도 곁의 표지 글자('미검증')가 눌려 글자 단위로 끊기지 않게 한다 */
+.n-miller-item-choice .n-miller-item-split > .n-note {
+    flex-shrink: 0;
+    white-space: nowrap;
 }
 
 .n-miller-item-choice .n-miller-status-tag {
@@ -331,6 +338,9 @@
     line-height: 1.5;
     color: var(--n-text-sec);
 }
+
+/* 칸 위 노트에 든 사유는 노트의 위 여백이 띄우므로 항목 안 사유의 위 여백을 뺀다 */
+.n-miller-col-note > .n-miller-choice-reason { margin-top: 0; }
 
 /* 막는 실패(등록 실패) — 전역 .n-badge-red 와 같은 값 */
 .n-miller-status-tag-danger {
@@ -387,5 +397,25 @@
     /* 쌓임 배치에서는 상세 열의 윗선이 목록과의 경계다 — 열 마지막 항목의 아랫선을 지워 경계 하나에 선 하나(DESIGN.md 5절) */
     .n-miller-col .n-miller-item:last-child {
         border-bottom: none;
+    }
+}
+
+/* 목록 칸이 둘인 고르기 Miller 의 항목은 휴대폰 폭에서 이름이 한 줄을 다 쓰고 표지는 다음 줄로 내린다.
+   두 목록 칸이 첫 줄을 나눠 가지면 입력과 표지를 빼고 이름에 남는 폭이 없다(U11 검토, 360 폭).
+   목록 칸이 하나인 고르기(ISO)는 그 칸이 한 줄을 혼자 써서 해당하지 않는다. */
+@media (max-width: 640px) {
+    .n-miller-col-names ~ .n-miller-col-versions .n-miller-item-choice .n-miller-item-split {
+        flex-wrap: wrap;
+        row-gap: 4px;
+    }
+
+    .n-miller-col-names ~ .n-miller-col-versions .n-miller-item-choice .n-miller-version-label {
+        flex: 1 0 100%;
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+
+    .n-miller-col-names ~ .n-miller-col-versions .n-miller-item-choice .n-miller-status-tag {
+        margin-left: 0;
     }
 }
