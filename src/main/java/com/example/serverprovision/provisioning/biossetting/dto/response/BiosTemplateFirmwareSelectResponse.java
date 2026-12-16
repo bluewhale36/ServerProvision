@@ -2,7 +2,6 @@ package com.example.serverprovision.provisioning.biossetting.dto.response;
 
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Objects;
 
 /**
  * 기준 펌웨어 선택 화면. 한 메인보드의 휴지통이 아닌 BIOS 펌웨어를 순위 순으로 든다.
@@ -34,10 +33,5 @@ public record BiosTemplateFirmwareSelectResponse(
 
     public boolean copying() {
         return copy != null;
-    }
-
-    /** 고를 수 없는 행들의 사유를 겹치지 않게 모은 것. 화면은 표 아래에서 한 번씩만 보인다. */
-    public List<String> blockReasons() {
-        return options.stream().map(Option::blockReason).filter(Objects::nonNull).distinct().toList();
     }
 }

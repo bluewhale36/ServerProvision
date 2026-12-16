@@ -91,7 +91,12 @@ class OSMetadataListCopyRenderTest {
                 .andExpect(content().string(containsString("<code>" + path + "</code>")))
                 .andExpect(content().string(containsString("ISO &#39;Ubuntu 설치본 A&#39;")))
                 .andExpect(content().string(not(containsString("ISO &#39;s22-c2b-ubuntu2404-a.iso&#39;"))))
-                .andExpect(content().string(containsString("<code class=\"n-accordion-title\">/Users/operator/storage/c2b/iso/new-upload.iso</code>")));
+                .andExpect(content().string(containsString("<code class=\"n-accordion-title\">/Users/operator/storage/c2b/iso/new-upload.iso</code>")))
+                // MA11: OS 상세 칸은 기본 정보와 상태 정보 두 구획이고, ISO 본문의 라벨도 '활성 상태' 다. OS 토글은 확인 창 표지를 단다(이 ISO 는 휴지통이라 토글이 없다)
+                .andExpect(content().string(org.hamcrest.Matchers.matchesPattern("(?s).*<div class=\"n-section\">기본 정보</div>.*<dt>OS 버전</dt>.*"
+                        + "<div class=\"n-section\">상태 정보</div>.*<dt>활성 상태</dt>.*ISO 목록.*<dt>활성 상태</dt>.*")))
+                .andExpect(content().string(org.hamcrest.Matchers.matchesPattern("(?s).*data-confirm-toggle=\"(enable|disable)\" data-resource-label=\"OS 버전 &#39;[^&]*9\\.6&#39;\".*")))
+                .andExpect(content().string(not(containsString("<dt>상태</dt>"))));
     }
 
     @Test

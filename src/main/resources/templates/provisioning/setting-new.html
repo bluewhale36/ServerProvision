@@ -181,35 +181,34 @@
                                             <div class="n-miller-empty" data-board-empty>모델 선택</div>
                                             <th:block th:each="group : ${boardOptions}">
                                                 <div th:each="board : ${group.boards}" class="n-miller-detail-panel" th:data-board-id="${board.boardModelId}">
-                                                    <table class="n-detail-table">
-                                                        <tbody>
+                                                    <!--/* 고르기 상세는 구획 없이 dl 하나다. 메인보드 관리 화면과 같은 필드 조각을 쓴다. */-->
+                                                    <dl class="n-accordion-fields">
                                                         <th:block th:replace="~{fragments/management/board/detail-rows :: info(${board.boardModelId}, ${group.vendor}, ${board.name}, ${board.deprecated}, ${board.description})}"></th:block>
-                                                        <tr>
-                                                            <th>활성 상태</th>
-                                                            <td th:text="${board.enabled} ? '활성' : '비활성'">활성</td>
-                                                        </tr>
-                                                        <tr>
-                                                            <th>사용 중단 권고</th>
-                                                            <td th:text="${board.deprecatedAtDisplay != null} ? ${board.deprecatedAtDisplay} : '-'">-</td>
-                                                        </tr>
-                                                        <tr>
-                                                            <th>지원 상태</th>
-                                                            <td><span th:replace="~{fragments/management/board/support-row :: badge(${board.supportLabel}, ${board.supported})}"></span></td>
-                                                        </tr>
-                                                        <tr>
-                                                            <th>BIOS 펌웨어</th>
-                                                            <td th:text="${#lists.isEmpty(board.biosList)} ? '-' : ${#strings.listJoin(board.biosList.![version], ', ')}">F33, F32</td>
-                                                        </tr>
-                                                        <tr>
-                                                            <th>BMC 펌웨어</th>
-                                                            <td th:text="${#lists.isEmpty(board.bmcList)} ? '-' : ${#strings.listJoin(board.bmcList.![version], ', ')}">13.06.31</td>
-                                                        </tr>
-                                                        <tr>
-                                                            <th>선택 여부</th>
-                                                            <td data-board-chosen-cell>미선택</td>
-                                                        </tr>
-                                                        </tbody>
-                                                    </table>
+                                                        <div class="n-accordion-field">
+                                                            <dt>활성 상태</dt>
+                                                            <dd th:text="${board.enabled} ? '활성' : '비활성'">활성</dd>
+                                                        </div>
+                                                        <div class="n-accordion-field">
+                                                            <dt>사용 중단 권고</dt>
+                                                            <dd th:text="${board.deprecatedAtDisplay != null} ? ${board.deprecatedAtDisplay} : '-'">-</dd>
+                                                        </div>
+                                                        <div class="n-accordion-field">
+                                                            <dt>지원 상태</dt>
+                                                            <dd><span th:replace="~{fragments/management/board/support-row :: badge(${board.supportLabel}, ${board.supported})}"></span></dd>
+                                                        </div>
+                                                        <div class="n-accordion-field">
+                                                            <dt>BIOS 펌웨어</dt>
+                                                            <dd th:text="${#lists.isEmpty(board.biosList)} ? '-' : ${#strings.listJoin(board.biosList.![version], ', ')}">F33, F32</dd>
+                                                        </div>
+                                                        <div class="n-accordion-field">
+                                                            <dt>BMC 펌웨어</dt>
+                                                            <dd th:text="${#lists.isEmpty(board.bmcList)} ? '-' : ${#strings.listJoin(board.bmcList.![version], ', ')}">13.06.31</dd>
+                                                        </div>
+                                                        <div class="n-accordion-field">
+                                                            <dt>선택 여부</dt>
+                                                            <dd data-board-chosen-cell>미선택</dd>
+                                                        </div>
+                                                    </dl>
                                                 </div>
                                             </th:block>
                                         </div>

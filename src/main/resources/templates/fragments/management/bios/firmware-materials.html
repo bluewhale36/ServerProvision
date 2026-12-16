@@ -2,7 +2,7 @@
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <!--
   BIOS 펌웨어 목록 셋째 칸의 BIOS 자료 필드(속성 JSON, 메뉴 XML, 자료 대조).
-  materials     : BiosMaterialsResponse (registry, setupData: 없으면 null. coverageNote: 두 자료가 다 있을 때만)
+  materials     : BiosMaterialsResponse (registry, setupData: 없으면 null. coverageLines: 두 자료가 다 있을 때만 줄이 있다)
   boardId       : 지우기 요청의 주소 조각
   firmwareLabel : 지우기 확인 창에 보일 펌웨어 이름("BIOS F31")
   [삭제] 는 지울 수 있는 자료에만 그린다. 막힌 사유(등급, 승인 잠금)는 동작 줄의 [자료 올리기] 에 한 번만 둔다.
@@ -17,9 +17,11 @@
         <dt>메뉴 XML</dt>
         <dd th:replace="~{:: value(cell=${materials.setupData}, label=|${firmwareLabel} 메뉴 XML|, boardId=${boardId}, biosId=${materials.boardBiosId})}"></dd>
     </div>
-    <div class="n-accordion-field" th:if="${materials.coverageNote != null}">
+    <div class="n-accordion-field" th:unless="${materials.coverageLines.isEmpty()}">
         <dt>자료 대조</dt>
-        <dd th:text="${materials.coverageNote}">메뉴 XML 에 놓인 속성 4100개, 편집 화면에 덧붙이는 속성 221개</dd>
+        <dd class="n-accordion-lines">
+            <span th:each="line : ${materials.coverageLines}" th:text="${line}">메뉴 XML 에 놓인 속성 4100개</span>
+        </dd>
     </div>
 </th:block>
 

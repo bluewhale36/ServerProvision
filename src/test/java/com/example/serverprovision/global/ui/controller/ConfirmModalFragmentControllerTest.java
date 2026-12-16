@@ -70,6 +70,31 @@ class ConfirmModalFragmentControllerTest {
     }
 
     @Test
+    @DisplayName("활성화 확인 창: 자원을 찾지 않고 200 으로 제목과 초록 확인 버튼을 준다")
+    void renders_enable_modal() throws Exception {
+        mvc.perform(get("/ui/confirm-modal/ENABLE")
+                        .param("resourceType", "OS_IMAGE")
+                        .param("resourceId", "0"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("<h2 class=\"cm-title\">활성화</h2>")))
+                .andExpect(content().string(containsString("n-btn-outline-success\" data-modal-confirm>활성화</button>")))
+                .andExpect(content().string(containsString("data-modal-message")))
+                .andExpect(content().string(containsString("data-modal-active")));
+    }
+
+    @Test
+    @DisplayName("비활성화 확인 창: 자원을 찾지 않고 200 으로 제목과 중립 확인 버튼을 준다")
+    void renders_disable_modal() throws Exception {
+        mvc.perform(get("/ui/confirm-modal/DISABLE")
+                        .param("resourceType", "OS_IMAGE")
+                        .param("resourceId", "0"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("<h2 class=\"cm-title\">비활성화</h2>")))
+                .andExpect(content().string(containsString("n-btn-outline\" data-modal-confirm>비활성화</button>")))
+                .andExpect(content().string(containsString("다시 활성화할 수 있습니다.")));
+    }
+
+    @Test
     @DisplayName("잘못된 modalType — 400")
     void returns_400_for_unknown_modalType() throws Exception {
         mvc.perform(get("/ui/confirm-modal/UNKNOWN_TYPE")

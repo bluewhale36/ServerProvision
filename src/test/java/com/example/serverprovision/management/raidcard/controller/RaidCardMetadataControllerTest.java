@@ -406,4 +406,21 @@ class RaidCardMetadataControllerTest {
 				.andExpect(content().string(org.hamcrest.Matchers.not(containsString("cacheWarn"))))
 				.andExpect(content().string(org.hamcrest.Matchers.not(containsString("data-requires-cache"))));
 	}
+
+	@Test
+	@DisplayName("GET /management/raidcard: 상세 칸은 기본 정보, 상태 정보, 사양 세 구획의 dl 이다. 활성 토글 폼은 확인 창 표지를 단다")
+	void list_detailSections() throws Exception {
+		given(raidCardService.findAllGrouped(ResourceListQuery.unfiltered(false))).willReturn(List.of(
+				RaidCardVendorGroupResponse.of(RaidCardVendor.GIGABYTE, List.of(activeCard("1458:0011")))));
+
+		mvc.perform(get("/management/raidcard"))
+				.andExpect(status().isOk())
+				.andExpect(content().string(org.hamcrest.Matchers.matchesPattern("(?s).*<div class=\"n-section\">기본 정보</div>.*<dt>설명</dt>.*"
+						+ "<div class=\"n-section\">상태 정보</div>.*<dt>활성 상태</dt>.*"
+						+ "<div class=\"n-section\">사양</div>.*<dt>지원 RAID 레벨</dt>.*<dt>캐시</dt>.*<dt>PCI Subsystem ID</dt>.*")))
+				.andExpect(content().string(containsString("data-confirm-toggle=\"disable\" data-resource-label=\"RAID 카드 &#39;")))
+				.andExpect(content().string(org.hamcrest.Matchers.not(containsString("class=\"n-detail-table\""))))
+				// 상세 dl 의 격자는 accordion.css 가 그린다. 이 화면은 n-detail-table 을 쓰던 화면이라 시트를 싣지 않았다(CP4 디자인 검수)
+				.andExpect(content().string(containsString("href=\"/css/accordion.css\"")));
+	}
 }

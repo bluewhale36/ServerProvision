@@ -99,6 +99,44 @@ public enum ConfirmModalType {
 	},
 
 	/**
+	 * 활성화 확인 창. 자원을 찾지 않고, 대상 이름은 JS 가 폼의 data 속성으로 채운다.
+	 */
+	ENABLE {
+		@Override
+		public void resolveModel(
+				ResourceType resourceType, Long resourceId,
+				TypedNameVerifier verifier, Model model
+		) {
+			model.addAttribute("resourceType", resourceType.name());
+			model.addAttribute("resourceId", resourceId);
+		}
+
+		@Override
+		public String fragmentView() {
+			return "fragments/management/confirm-toggle :: enableCard";
+		}
+	},
+
+	/**
+	 * 비활성화 확인 창. 활성화 창과 제목, 확인 버튼만 다르다.
+	 */
+	DISABLE {
+		@Override
+		public void resolveModel(
+				ResourceType resourceType, Long resourceId,
+				TypedNameVerifier verifier, Model model
+		) {
+			model.addAttribute("resourceType", resourceType.name());
+			model.addAttribute("resourceId", resourceId);
+		}
+
+		@Override
+		public String fragmentView() {
+			return "fragments/management/confirm-toggle :: disableCard";
+		}
+	},
+
+	/**
 	 * S5-6-2 — restore 확인 modal. cascade preview 정보 (하위 자원 목록 등) 는 JS 가
 	 * form 의 data-cascade-true-title / data-cascade-true-desc 에서 inject.
 	 */

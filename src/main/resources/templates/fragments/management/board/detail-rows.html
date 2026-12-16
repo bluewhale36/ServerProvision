@@ -1,31 +1,32 @@
 <!DOCTYPE html>
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <!--
-  메인보드 상세 표의 읽기 전용 네 행. 메인보드 모델 관리의 셋째 칸과 세팅 정의서 폼의 메인보드 고르기가 함께 쓴다.
-  조작이 붙는 행(상태, 사용 중단 권고, 지원 상태의 승인)은 화면마다 달라 여기에 두지 않는다.
+  메인보드 상세의 읽기 전용 네 필드. 메인보드 모델 관리의 셋째 칸과 세팅 정의서 폼의 메인보드 고르기가 함께 쓴다.
+  필드(div.n-accordion-field)만 내보낸다. 감싸는 dl 과 구획 머리(n-section)는 부르는 쪽이 둔다(DESIGN.md 5절).
+  조작이 붙는 필드(활성 상태, 사용 중단 권고, 지원 상태의 승인)는 화면마다 달라 여기에 두지 않는다.
   info(id, vendor, modelName, deprecated, description)
 -->
 <body>
 <th:block th:fragment="info(id, vendor, modelName, deprecated, description)">
-    <tr>
-        <th>ID</th>
-        <td th:text="${id}"></td>
-    </tr>
-    <tr>
-        <th>제조사</th>
-        <td class="n-strong" th:text="${vendor}"></td>
-    </tr>
-    <tr>
-        <th>모델명</th>
-        <td>
+    <div class="n-accordion-field">
+        <dt>ID</dt>
+        <dd th:text="${id}"></dd>
+    </div>
+    <div class="n-accordion-field">
+        <dt>제조사</dt>
+        <dd class="n-strong" th:text="${vendor}"></dd>
+    </div>
+    <div class="n-accordion-field">
+        <dt>모델명</dt>
+        <dd>
             <span th:text="${modelName}"></span>
             <span th:if="${deprecated}" class="n-badge n-badge-yellow n-meta">사용 중단</span>
-        </td>
-    </tr>
-    <tr>
-        <th>설명</th>
-        <td th:text="${description != null and !#strings.isEmpty(description)} ? ${description} : '-'"></td>
-    </tr>
+        </dd>
+    </div>
+    <div class="n-accordion-field">
+        <dt>설명</dt>
+        <dd th:text="${description != null and !#strings.isEmpty(description)} ? ${description} : '-'"></dd>
+    </div>
 </th:block>
 </body>
 </html>

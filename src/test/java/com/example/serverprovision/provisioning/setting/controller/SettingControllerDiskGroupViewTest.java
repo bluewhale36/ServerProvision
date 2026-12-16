@@ -125,7 +125,11 @@ class SettingControllerDiskGroupViewTest {
                 .andExpect(content().string(containsString(">2개<")))
                 .andExpect(content().string(containsString(">1개 이상<")))
                 .andExpect(content().string(containsString("자동 탐지")))
-                .andExpect(content().string(not(containsString("(사라진 카드 #"))));
+                .andExpect(content().string(not(containsString("(사라진 카드 #"))))
+                // 활성 토글은 관리 화면과 같은 확인 창을 거친다. 라벨은 '활성 상태' 다(MA11)
+                .andExpect(content().string(containsString("<th>활성 상태</th>")))
+                .andExpect(content().string(org.hamcrest.Matchers.matchesPattern("(?s).*data-confirm-toggle=\"(enable|disable)\" data-resource-label=\"정의서 &#39;디스크 세팅&#39;\".*")))
+                .andExpect(content().string(containsString("/management/common/confirm-toggle.js")));
     }
 
     @Test
