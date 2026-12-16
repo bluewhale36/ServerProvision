@@ -127,4 +127,26 @@ class BmcListQueryFlowTest {
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/management/bmc?selectBoardId=10&q=F1"));
     }
+
+    @Test
+    @DisplayName("GET /management/bmc: 상세 칸은 기본 정보, 상태 정보, 기타 세 구획이다. '최신' 은 이름 라벨의 형제(제조사는 라벨 안)이고 활성 토글 폼은 확인 창 표지를 단다")
+    void list_detailSectionsAndMarkerOutsideLabel() throws Exception {
+        given(bmcService.findAllGrouped(any())).willReturn(List.of(new com.example.serverprovision.management.bmc.dto.response.BoardWithBmcListResponse(
+                10L, com.example.serverprovision.management.board.enums.Vendor.GIGABYTE, "Gigabyte", "MS03-CE0", false, 5L, List.of(new com.example.serverprovision.management.bmc.dto.response.BmcResponse(
+                5L, 10L, "fw", "F10", "/fw/F10", "startup.nsh", "h", 1, 1L, null,
+                com.example.serverprovision.global.marker.IntegrityStatus.NOT_VERIFIED,
+                true, false, false, false, false, false)))));
+
+        mvc.perform(get("/management/bmc"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.matchesPattern("(?s).*<div class=\"n-section\">기본 정보</div>.*<dt>설명</dt>.*"
+                        + "<div class=\"n-section\">상태 정보</div>.*<dt>활성 상태</dt>.*<dt>사용 중단 권고</dt>.*"
+                        + "<div class=\"n-section\">기타</div>.*<dt>저장 디렉토리</dt>.*<dt>무결성</dt>.*")))
+                .andExpect(content().string(org.hamcrest.Matchers.matchesPattern("(?s).*<span>F10</span>\\s*</span>\\s*<span class=\"n-miller-latest\" data-latest-mark[^>]*>최신</span>.*")))
+                // 제조사는 표지가 아니라 이름의 일부라 라벨 안에 남는다. 칸이 좁으면 제조사가 먼저 잘리고 모델명이 남는다
+                .andExpect(content().string(org.hamcrest.Matchers.matchesPattern("(?s).*<span>MS03-CE0</span>\\s*<span class=\"n-note\">Gigabyte</span>\\s*</span>.*")))
+                .andExpect(content().string(containsString("data-confirm-toggle=\"disable\" data-resource-label=\"BMC &#39;fw&#39;\"")))
+                .andExpect(content().string(containsString("/management/common/confirm-toggle.js")))
+                .andExpect(content().string(not(containsString("<dt>상태</dt>"))));
+    }
 }

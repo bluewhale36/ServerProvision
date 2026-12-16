@@ -59,9 +59,9 @@
                         <td><span class="n-badge n-badge-gray">삭제</span></td>
                     </tr>
                     <tr th:unless="${setting.deleted}">
-                        <th>사용 여부</th>
+                        <th>활성 상태</th>
                         <td>
-                            <div th:replace="~{fragments/ui/lifecycle-actions :: statusActions(deleted=false, enabled=${setting.enabled}, toggleUrl=@{/provisioning/setting/{id}/toggle(id=${setting.id})}, blockEnable=false, blockTip=null, toggleTitle=${setting.enabled} ? '비활성화하면 서버에 새로 할당할 수 없습니다. 기존 할당은 유지됩니다.' : '활성화하면 다시 할당할 수 있습니다.', selectKey=null, includeDeleted=null)}"></div>
+                            <div th:replace="~{fragments/ui/lifecycle-actions :: statusActions(deleted=false, enabled=${setting.enabled}, toggleUrl=@{/provisioning/setting/{id}/toggle(id=${setting.id})}, label=|정의서 '${setting.name}'|, blockEnable=false, blockTip=null, toggleTitle=${setting.enabled} ? '비활성화하면 서버에 새로 할당할 수 없습니다. 기존 할당은 유지됩니다.' : '활성화하면 다시 할당할 수 있습니다.', selectKey=null, includeDeleted=null)}"></div>
                         </td>
                     </tr>
                     <tr th:unless="${setting.deleted}">
@@ -137,6 +137,7 @@
 <div th:replace="~{fragments/management/confirm-soft-delete :: confirmSoftDeleteModal('confirmSoftDelete')}"></div>
 <div th:replace="~{fragments/management/confirm-purge :: confirmPurgeModal('confirmPurge')}"></div>
 <script th:src="@{/management/common/confirm-modal-base.js}"></script>
+<script th:src="@{/management/common/confirm-toggle.js}"></script>
 <script th:src="@{/provisioning/setting-lifecycle.js}"></script>
 
 </body>

@@ -401,10 +401,12 @@ class SettingControllerViewTest {
         assertThat(html).doesNotContainPattern("<option[^>]*data-board-id=\"10\"");
         // 상세 칸: 관리 화면과 같은 읽기 전용 행에 활성 상태, 펌웨어, 선택 여부가 붙는다.
         assertThat(html).containsPattern("<div class=\"n-miller-detail-panel\" data-board-id=\"10\">");
-        assertThat(html).containsPattern("<th>활성 상태</th>\\s*<td>비활성</td>");
-        assertThat(html).containsPattern("<th>BIOS 펌웨어</th>\\s*<td>F33</td>");
-        assertThat(html).containsPattern("<th>지원 상태</th>\\s*<td><span class=\"n-badge n-badge-gray\">미검증</span></td>");
-        assertThat(html).contains("<td data-board-chosen-cell>미선택</td>");
+        // 고르기 상세는 구획 없이 dl 하나다. 관리 화면과 같은 필드 조각이 dl 안에 선다
+        assertThat(html).containsPattern("<div class=\"n-miller-detail-panel\" data-board-id=\"10\">\\s*<dl class=\"n-accordion-fields\">\\s*<div class=\"n-accordion-field\">\\s*<dt>ID</dt>\\s*<dd>10</dd>");
+        assertThat(html).containsPattern("<dt>활성 상태</dt>\\s*<dd>비활성</dd>");
+        assertThat(html).containsPattern("<dt>BIOS 펌웨어</dt>\\s*<dd>F33</dd>");
+        assertThat(html).containsPattern("<dt>지원 상태</dt>\\s*<dd><span class=\"n-badge n-badge-gray\">미검증</span></dd>");
+        assertThat(html).contains("<dd data-board-chosen-cell>미선택</dd>");
         // 검색칸, 요약 줄, 낡은 메인보드 안내가 숨은 채 서 있다.
         assertThat(html).containsPattern("<input class=\"n-input\" type=\"text\" data-board-q autocomplete=\"off\"\\s+placeholder=\"입력 후 \\[Enter]\" aria-label=\"메인보드 모델명 검색\">");
         assertThat(html).contains("<div class=\"n-hint\" data-board-chosen-summary data-summary-pattern=\"고른 메인보드 {count}개: {names}\" hidden></div>");

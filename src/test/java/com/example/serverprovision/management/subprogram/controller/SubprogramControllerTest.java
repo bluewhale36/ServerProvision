@@ -536,4 +536,25 @@ class SubprogramControllerTest {
             org.mockito.Mockito.verify(subprogramService, org.mockito.Mockito.never()).findSelection(any());
         }
     }
+
+    @Test
+    @DisplayName("GET /management/subprogram: Driver 상세 칸은 기본 정보, 상태 정보, 설치 대상, 기타 네 구획이다. 제조사는 이름의 일부라 라벨 안에 남는다")
+    void list_detailSectionsAndVendorOutsideLabel() throws Exception {
+        given(subprogramService.findAllGrouped(eq(SubprogramKind.DRIVER), any())).willReturn(java.util.List.of(
+                new com.example.serverprovision.management.subprogram.dto.response.BoardWithSubprogramListResponse(
+                        10L, com.example.serverprovision.management.board.enums.Vendor.GIGABYTE, "Gigabyte", "MS03-CE0", false,
+                        java.util.List.of(driverResponse()))));
+
+        mvc.perform(get("/management/subprogram"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.matchesPattern("(?s).*<div class=\"n-section\">기본 정보</div>.*<dt>분류</dt>.*"
+                        + "<div class=\"n-section\">상태 정보</div>.*<dt>활성 상태</dt>.*"
+                        + "<div class=\"n-section\">설치 대상</div>.*<dt>OS</dt>.*<dt>변형</dt>.*"
+                        + "<div class=\"n-section\">기타</div>.*<dt>저장 디렉토리</dt>.*<dt>크기</dt>.*")))
+                // 제조사는 표지가 아니라 이름의 일부라 라벨 안에 남는다. 칸이 좁으면 제조사가 먼저 잘리고 모델명이 남는다
+                .andExpect(content().string(org.hamcrest.Matchers.matchesPattern("(?s).*<span>MS03-CE0</span>\\s*<span class=\"n-note\">Gigabyte</span>\\s*</span>.*")))
+                .andExpect(content().string(org.hamcrest.Matchers.matchesPattern("(?s).*data-confirm-toggle=\"(enable|disable)\" data-resource-label=\"드라이버 &#39;ASPEED Driver&#39;\".*")))
+                // 크기는 한 span 이다. dd 의 flex 간격이 숫자와 '개' 사이를 벌리지 않는다
+                .andExpect(content().string(containsString("<dd><span>파일 1개, 100바이트</span></dd>")));
+    }
 }

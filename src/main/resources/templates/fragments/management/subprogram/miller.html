@@ -30,14 +30,11 @@
                 th:data-os-key="${group.commonScope ? 'common' : group.boardId}">
             <span class="n-miller-version-label">
                 <span th:if="${group.commonScope}">공용</span>
-                <th:block th:unless="${group.commonScope}">
-                    <span th:text="${group.modelName}">X11SCA</span>
-                    <span class="n-note"
-                          th:text="${group.vendorDisplayName}">Supermicro</span>
-                </th:block>
-                <span class="n-note" th:if="${group.deleted}">(삭제)</span>
-                <span class="n-note" th:if="${query.filtered}" th:text="|(${group.items.size()})|">(1)</span>
+                <span th:unless="${group.commonScope}" th:text="${group.modelName}">X11SCA</span>
+                <span class="n-note" th:unless="${group.commonScope}" th:text="${group.vendorDisplayName}">Supermicro</span>
             </span>
+            <span class="n-note" th:if="${group.deleted}">(삭제)</span>
+            <span class="n-note" th:if="${query.filtered}" th:text="|(${group.items.size()})|">(1)</span>
         </button>
     </div>
 
@@ -60,11 +57,11 @@
                     th:data-os-id="${sp.id}">
                 <span class="n-miller-version-label">
                     <span th:text="${sp.name + ' ' + sp.version}">name 1.0</span>
-                    <span th:if="${sp.deprecated and !sp.deleted}"
-                          class="n-deprecated-dot"
-                          title="사용 중단"></span>
-                    <span class="n-note" th:if="${sp.deleted}">(삭제)</span>
                 </span>
+                <span th:if="${sp.deprecated and !sp.deleted}"
+                      class="n-deprecated-dot"
+                      title="사용 중단"></span>
+                <span class="n-note" th:if="${sp.deleted}">(삭제)</span>
                 <span th:unless="${sp.deleted}"
                       class="n-miller-status-tag"
                       th:classappend="${sp.enabled} ? 'n-miller-status-tag-on' : 'n-miller-status-tag-off'"
@@ -95,6 +92,8 @@
                  class="n-miller-detail-panel"
                  th:data-os-id="${sp.id}">
 
+                <!--/* 상세 칸은 구획마다 n-section 머리와 dl 하나다(DESIGN.md 5절). */-->
+                <div class="n-section">기본 정보</div>
                 <dl class="n-accordion-fields">
                     <div class="n-accordion-field">
                         <dt>ID</dt>
@@ -119,9 +118,29 @@
                         <dd><code th:text="${sp.version}"></code></dd>
                     </div>
                     <div class="n-accordion-field">
-                        <dt>저장 디렉토리</dt>
-                        <dd><code th:text="${sp.treeRootPath}"></code></dd>
+                        <dt>설명</dt>
+                        <dd th:text="${sp.description != null and !#strings.isEmpty(sp.description)} ? ${sp.description} : '-'"></dd>
                     </div>
+                </dl>
+                <div class="n-section">상태 정보</div>
+                <dl class="n-accordion-fields">
+                    <div class="n-accordion-field">
+                        <dt>활성 상태</dt>
+                        <dd>
+                                <div th:replace="~{fragments/ui/lifecycle-actions :: statusActions(deleted=${sp.deleted}, enabled=${sp.enabled}, toggleUrl=@{/management/subprogram/{id}/toggle(id=${sp.id})}, label=|${sp.kindDisplayName} '${sp.name}'|, blockEnable=${sp.parentBlocksEnable}, blockTip='메인보드가 비활성 또는 삭제 상태입니다. 메인보드를 먼저 활성화하거나 복구해야 합니다.', toggleTitle=null, selectKey=null, includeDeleted=null)}"></div>
+                        </dd>
+                    </div>
+                    <!--/* 사용 중단 권고는 활성 여부와 다른 축이다(Deprecated ≠ 비활성).
+                           조작을 액션 줄에 두면 무엇이 바뀌는지 화면에서 보이지 않아 상태 옆으로 옮겼다. */-->
+                    <div class="n-accordion-field" th:unless="${sp.isDeleted}">
+                        <dt>사용 중단 권고</dt>
+                        <dd>
+                            <div th:replace="~{fragments/ui/lifecycle-actions :: deprecateActions(deprecated=${sp.deprecated}, deprecateUrl=@{/management/subprogram/{id}/deprecate(id=${sp.id})}, undeprecateUrl=@{/management/subprogram/{id}/undeprecate(id=${sp.id})}, deprecateConfirm=true, label=|${sp.kindDisplayName} '${sp.name}'|, extra=null, blockUndeprecate=${sp.parentBlocksUndeprecate}, blockTip='메인보드가 사용 중단 또는 삭제 상태입니다. 메인보드의 사용 중단 권고를 먼저 해제하거나 메인보드를 복구해야 합니다.', undeprecateConfirm=false, resourceType=null, resourceId=null, selectKey=null, includeDeleted=null, badgeOn='사용 중단', btnOn='사용 중단 권고', btnOff='사용 중단 권고 해제')}"></div>
+                        </dd>
+                    </div>
+                </dl>
+                <div class="n-section">설치 대상</div>
+                <dl class="n-accordion-fields">
                     <div class="n-accordion-field">
                         <dt>OS</dt>
                         <dd th:text="${sp.osLabel}">OS 무관</dd>
@@ -147,16 +166,21 @@
                             </div>
                         </dd>
                     </div>
+                </dl>
+                <div class="n-section">기타</div>
+                <dl class="n-accordion-fields">
+                    <div class="n-accordion-field">
+                        <dt>저장 디렉토리</dt>
+                        <dd><code th:text="${sp.treeRootPath}"></code></dd>
+                    </div>
                     <div class="n-accordion-field">
                         <dt>해시</dt>
                         <dd class="n-small"><code th:text="${sp.manifestHash}"></code></dd>
                     </div>
                     <div class="n-accordion-field">
                         <dt>크기</dt>
-                        <dd>
-                            파일 <span th:text="${sp.fileCount}">0</span>개,
-                            <span th:text="${sp.totalBytes}">0</span>바이트
-                        </dd>
+                        <!--/* dd 는 flex 줄이라 글자와 span 이 따로 서면 gap 만큼 벌어진다. 한 span 으로 묶어 '1개' 처럼 붙인다 */-->
+                        <dd><span th:text="|파일 ${sp.fileCount}개, ${sp.totalBytes}바이트|">파일 0개, 0바이트</span></dd>
                     </div>
                     <div class="n-accordion-field">
                         <dt>무결성</dt>
@@ -173,25 +197,7 @@
                             </button>
                         </dd>
                     </div>
-                    <div class="n-accordion-field">
-                        <dt>설명</dt>
-                        <dd th:text="${sp.description != null and !#strings.isEmpty(sp.description)} ? ${sp.description} : '-'"></dd>
-                    </div>
-                    <div class="n-accordion-field">
-                        <dt>상태</dt>
-                        <dd>
-                                <div th:replace="~{fragments/ui/lifecycle-actions :: statusActions(deleted=${sp.deleted}, enabled=${sp.enabled}, toggleUrl=@{/management/subprogram/{id}/toggle(id=${sp.id})}, blockEnable=${sp.parentBlocksEnable}, blockTip='메인보드가 비활성 또는 삭제 상태입니다. 메인보드를 먼저 활성화하거나 복구해야 합니다.', toggleTitle=null, selectKey=null, includeDeleted=null)}"></div>
-                            </dd>
-                    </div>
-                        <!--/* 사용 중단 권고는 활성 여부와 다른 축이다(Deprecated ≠ 비활성).
-                               조작을 액션 줄에 두면 무엇이 바뀌는지 화면에서 보이지 않아 상태 옆으로 옮겼다. */-->
-                        <div class="n-accordion-field" th:unless="${sp.isDeleted}">
-                            <dt>사용 중단 권고</dt>
-                            <dd>
-                                <div th:replace="~{fragments/ui/lifecycle-actions :: deprecateActions(deprecated=${sp.deprecated}, deprecateUrl=@{/management/subprogram/{id}/deprecate(id=${sp.id})}, undeprecateUrl=@{/management/subprogram/{id}/undeprecate(id=${sp.id})}, deprecateConfirm=true, label=|${sp.kindDisplayName} '${sp.name}'|, extra=null, blockUndeprecate=${sp.parentBlocksUndeprecate}, blockTip='메인보드가 사용 중단 또는 삭제 상태입니다. 메인보드의 사용 중단 권고를 먼저 해제하거나 메인보드를 복구해야 합니다.', undeprecateConfirm=false, resourceType=null, resourceId=null, selectKey=null, includeDeleted=null, badgeOn='사용 중단', btnOn='사용 중단 권고', btnOff='사용 중단 권고 해제')}"></div>
-                            </dd>
-                        </div>
-                    </dl>
+                </dl>
 
                 <div class="n-form-actions">
                     <th:block th:unless="${sp.deleted}">

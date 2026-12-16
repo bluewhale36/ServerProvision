@@ -20,6 +20,7 @@
 <head>
     <th:block th:replace="~{fragments/layout :: commonHead('메인보드 모델 관리')}"></th:block>
     <link rel="stylesheet" th:href="@{/css/miller.css}">
+    <link rel="stylesheet" th:href="@{/css/accordion.css}">
 </head>
 <body>
 <nav th:replace="~{fragments/layout :: navbar('board')}"></nav>
@@ -90,13 +91,13 @@
                         th:data-os-id="${board.id}">
                     <span class="n-miller-version-label">
                         <span th:text="${board.modelName}">MS03-CE0-000</span>
-                        <span th:if="${board.isDeprecated and !board.isDeleted}"
-                              class="n-deprecated-dot"
-                              title="사용 중단"></span>
-                        <span class="n-note" th:if="${board.isDeleted}"
-                             >(삭제)</span>
-                        <span class="n-note" th:if="${boardSupports[board.id] != null and !boardSupports[board.id].supported}">미검증</span>
                     </span>
+                    <span th:if="${board.isDeprecated and !board.isDeleted}"
+                          class="n-deprecated-dot"
+                          title="사용 중단"></span>
+                    <span class="n-note" th:if="${board.isDeleted}"
+                         >(삭제)</span>
+                    <span class="n-note" th:if="${boardSupports[board.id] != null and !boardSupports[board.id].supported}">미검증</span>
                     <span th:unless="${board.isDeleted}"
                           class="n-miller-status-tag"
                           th:classappend="${board.isEnabled} ? 'n-miller-status-tag-on' : 'n-miller-status-tag-off'"
@@ -129,30 +130,32 @@
                      class="n-miller-detail-panel"
                      th:data-os-id="${board.id}">
 
-                    <!-- 기본 정보 테이블 -->
-                    <table class="n-detail-table">
-                        <tbody>
+                    <!--/* 상세 칸은 구획마다 n-section 머리와 dl 하나다(DESIGN.md 5절). */-->
+                    <div class="n-section">기본 정보</div>
+                    <dl class="n-accordion-fields">
                         <th:block th:replace="~{fragments/management/board/detail-rows :: info(${board.id}, ${group.displayName}, ${board.modelName}, ${board.isDeprecated}, ${board.description})}"></th:block>
-                        <tr>
-                            <th>상태</th>
-                            <td th:with="lifecycleDenied=${editBlockReason != null}, lifecycleDeniedReason=${editBlockReason}">
-                                    <div th:replace="~{fragments/ui/lifecycle-actions :: statusActions(deleted=${board.isDeleted}, enabled=${board.isEnabled}, toggleUrl=@{/management/board/{id}/toggle(id=${board.id})}, blockEnable=false, blockTip=null, toggleTitle=null, selectKey=null, includeDeleted=null)}"></div>
-                                </td>
-                        </tr>
+                    </dl>
+                    <div class="n-section">상태 정보</div>
+                    <dl class="n-accordion-fields">
+                        <!--/* 지원 상태. 휴지통 보드는 응답이 없어 그리지 않는다. */-->
+                        <th:block th:if="${boardSupports[board.id] != null}">
+                            <div th:replace="~{fragments/management/board/support-row :: row(support=${boardSupports[board.id]}, boardId=${board.id})}"></div>
+                        </th:block>
+                        <div class="n-accordion-field">
+                            <dt>활성 상태</dt>
+                            <dd th:with="lifecycleDenied=${editBlockReason != null}, lifecycleDeniedReason=${editBlockReason}">
+                                <div th:replace="~{fragments/ui/lifecycle-actions :: statusActions(deleted=${board.isDeleted}, enabled=${board.isEnabled}, toggleUrl=@{/management/board/{id}/toggle(id=${board.id})}, label=|메인보드 모델 '${board.vendor.displayName} ${board.modelName}'|, blockEnable=false, blockTip=null, toggleTitle=null, selectKey=null, includeDeleted=null)}"></div>
+                            </dd>
+                        </div>
                         <!--/* 사용 중단 권고는 활성 여부와 다른 축이다(Deprecated ≠ 비활성).
                                조작을 액션 줄에 두면 무엇이 바뀌는지 화면에서 보이지 않아 상태 옆으로 옮겼다. */-->
-                        <tr th:unless="${board.isDeleted}">
-                            <th>사용 중단 권고</th>
-                            <td th:with="lifecycleDenied=${editBlockReason != null}, lifecycleDeniedReason=${editBlockReason}">
+                        <div class="n-accordion-field" th:unless="${board.isDeleted}">
+                            <dt>사용 중단 권고</dt>
+                            <dd th:with="lifecycleDenied=${editBlockReason != null}, lifecycleDeniedReason=${editBlockReason}">
                                 <div th:replace="~{fragments/ui/lifecycle-actions :: deprecateActions(deprecated=${board.isDeprecated}, deprecateUrl=@{/management/board/{id}/deprecate(id=${board.id})}, undeprecateUrl=@{/management/board/{id}/undeprecate(id=${board.id})}, deprecateConfirm=true, label=|메인보드 모델 '${board.vendor.displayName} ${board.modelName}'|, extra=|하위 BIOS, BMC, 드라이버, 유틸리티에도 함께 사용 중단을 권고합니다.|, blockUndeprecate=false, blockTip=null, undeprecateConfirm=false, resourceType=null, resourceId=null, selectKey=null, includeDeleted=null, badgeOn='사용 중단', btnOn='사용 중단 권고', btnOff='사용 중단 권고 해제')}"></div>
-                            </td>
-                        </tr>
-                        <!--/* S23-2-3 — 지원 상태. 휴지통 보드는 응답이 없어 그리지 않는다. */-->
-                        <th:block th:if="${boardSupports[board.id] != null}">
-                            <tr th:replace="~{fragments/management/board/support-row :: row(support=${boardSupports[board.id]}, boardId=${board.id})}"></tr>
-                        </th:block>
-                        </tbody>
-                    </table>
+                            </dd>
+                        </div>
+                    </dl>
 
                     <!--/* 수정, 삭제, 복구, 영구 삭제. 등급이 모자라면 숨기지 않고 비활성으로 둔다. 그 사유는 화면 위 안내 판과 버튼의 말풍선이 말한다. */-->
                     <div class="n-form-actions">

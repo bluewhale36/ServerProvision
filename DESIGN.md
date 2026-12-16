@@ -136,11 +136,13 @@
 | 보여줄 것 | 쓴다 | 쓰지 않는다 |
 |---|---|---|
 | 같은 열을 가진 여러 행(목록, 이력, 후보) | `table.n-table` + `thead` | `n-detail-table`, `thead` 없는 `n-table` |
-| 한 대상의 속성(라벨과 값의 쌍, 설정 화면 포함) | `table.n-detail-table`. 행마다 `th`(라벨) + `td`(값), `thead` 없음 | `n-table` |
+| 한 대상의 속성(라벨과 값의 쌍, 판 폭을 쓰는 상세 화면과 설정 화면) | `table.n-detail-table`. 행마다 `th`(라벨) + `td`(값), `thead` 없음 | `n-table`, Miller 상세 칸에 쓰기 |
+| Miller 상세 칸(`n-miller-detail-panel`)의 한 대상 속성 | `dl.n-accordion-fields` 안에 `div.n-accordion-field`(`dt` 라벨, `dd` 값). 속성이 여러 묶음이면 묶음마다 `n-section` 머리와 그 아래 `dl` 하나. 값이 표(`n-table`)인 필드는 `dd` 가 두 열을 모두 쓰고 라벨은 그 위 줄에 선다 | `n-detail-table`(라벨 칸 180px 이 좁은 칸의 값 폭을 먹고, 행 선이 구획 머리와 겹친다) |
+| 값 칸 안의 짧은 목록(수가 정해진 몇 줄, 자료 대조의 수) | `dd.n-accordion-lines` 안에 줄마다 `span`. 판 폭 상세의 표에서는 `td` 안에 줄마다 블록 | 쉼표로 이어 쓴 한 문장, 수를 배지로 쓰기 |
 | 폼 안에서 행을 더하고 지우는 편집 표 | `table.n-tbl-list`(정의서 작성 화면에만 있다) | 새 화면에서는 `n-tbl-list` 대신 `n-table` |
 | 테두리 있는 면 | `n-card`, 안 여백 `n-card-body` | 화면 CSS 의 자기 이름 카드 |
 | 판의 머리(제목, 집계 배지, 판 동작) | `n-card-head` | 판 첫 줄의 `n-section` |
-| 판 안 구획 머리 | `n-section`(`n-card-body` 의 직접 자식) | `hr`, 밑줄 제목 |
+| 판 안 구획 머리 | `n-section`(`n-card-body` 또는 `n-miller-detail-panel` 의 직접 자식) | `hr`, 밑줄 제목 |
 | 판 안 큰 단락 나눔 | `hr.n-divider` | `n-section-divider` 같은 두 번째 이름 |
 | 상세 화면의 절(판 여러 개를 묶는 층) | `n-detail-section` + `n-section-title` | `n-section` |
 | 폼의 최종 동작 줄(취소, 저장) | `n-form-actions`(폼당 하나) | `n-actions` |
@@ -151,7 +153,7 @@
 | 오류, 주의, 정보 안내 | `n-alert-danger`, `n-alert-warning`, `n-alert-info`(뜻은 7절 위계) | 색만 바꾼 글자 |
 | 판 안에서 이름만 있는 후보 고르기(하나는 라디오, 여럿은 체크박스) | `n-card-body n-check-list` 안에 `label.n-checkbox` | 판 안의 `n-check-panel`(자기 테두리가 판과 겹쳐 선이 두 겹이 된다) |
 | 판 안에서 설명이나 사유가 딸린 후보 고르기(하나는 라디오, 여럿은 체크박스) | `n-option-row` 안에 입력과 `label`(이름 `n-option-title`, 보조 줄 `n-option-desc`). 고를 수 없는 후보는 빼지 않고 입력을 `disabled` 로 두며, 막힌 사유는 이름 바로 아래 `n-option-reason` 으로 둔다 | 이름만 있는 후보에 쓰기(`n-check-list`), 고를 수 없는 후보를 목록에서 빼기, 사유를 흐린 보조 줄에 두기 |
-| 창 안에서 검색해야 찾을 만큼 많은 후보 가운데 하나 고르기 | 조회 창. 판은 `cm-card-wide cm-card-picker`, 목록 상자는 `n-picker-body n-picker-body-lookup`, 검색칸과 조회 조건 창은 조각 `picker-filter :: band`, 표는 `n-lookup-results` 안의 `n-table n-lookup-table n-picker-table` 이다. 고를 수 있는 줄에만 표지 `data-picker-row` 를 단다. 고를 수 없는 줄은 빼지 않고 `n-lookup-row-disabled` 로 흐리게 두며(이름 버튼도 칸 글자색을 따른다) 사유는 이름 바로 아래 `n-option-reason` 으로 둔다 | 수십 줄의 `n-option-row` 를 늘어놓기, 고를 수 없는 줄을 빼기 |
+| 창 안에서 검색해야 찾을 만큼 많은 후보 가운데 하나 고르기 | 조회 창. 판은 `cm-card-wide cm-card-picker`, 목록 상자는 `n-picker-body n-picker-body-lookup`, 검색칸과 조회 조건 창은 조각 `picker-filter :: band`, 표는 `n-lookup-results` 안의 `n-table n-lookup-table n-picker-table` 이다. 고를 수 있는 줄에만 표지 `data-picker-row` 를 단다. 고를 수 없는 줄은 빼지 않고 `n-lookup-row-disabled` 로 흐리게 두며(이름 버튼도 칸 글자색을 따른다) 사유는 이름 바로 아래 `n-option-reason` 으로 둔다. 조회 창 밖의 목록 표(`n-table`)에서 고를 수 없는 줄도 같은 클래스와 같은 사유 자리를 쓰고, 그 줄의 커서는 `not-allowed` 다. 사유를 표 아래에 한 번만 두지 않는다 | 수십 줄의 `n-option-row` 를 늘어놓기, 고를 수 없는 줄을 빼기 |
 | 조회 창에서 여럿 고르기 | 같은 조회 창의 표 하나에 묶음 둘. 고른 줄은 위 묶음에 모이고 검색해도 남는다. 아래 묶음에는 검색 결과 가운데 고르지 않은 줄이 보인다. 줄의 첫 칸은 체크 칸과 이름을 묶은 `label.n-checkbox` 다. 체크와 위 묶음은 늘 같다. 이미 들어 있어 고를 일이 없는 줄(호환, 기준)도 체크 없이 막고 상태 배지가 사정을 말한다. 체크는 위 묶음에 있다는 뜻이기 때문이다 | 검색으로 가려지는 줄의 체크만으로 고른 것을 들기, 고른 것을 따로 든 표를 하나 더 두기 |
 | 한 표의 줄을 묶음으로 가르기 | 묶음마다 `tbody` 를 따로 두고 맨 위에 묶음 머리 줄 `tr.n-table-group`(여러 열을 잇는 `th` 하나). 묶음에 딸린 동작은 그 칸 안의 `n-table-group-action` | 표를 둘로 나누기, 묶음 사이에 빈 줄 두기 |
 | 입력에 딸린 주석 | `n-hint`, 주의면 `n-hint-warn` | 판 크기의 알림 |
@@ -186,7 +188,7 @@
 
 `n-card` 는 흰 면에 `--n-border` 테두리, 반지름 6px, 그림자 없음이다. `overflow` 는 `clip` 이고 `overflow-clip-margin: 90px` 이라 툴팁이 판 밖으로 나가도 잘리지 않는다. `overflow-clip-margin` 은 Safari 가 지원하지 않는다. 관리 UI 는 Chrome 과 Edge 를 전제하므로 그대로 두되, Safari 에서는 툴팁이 판 경계에서 잘린다. 판 안 여백(`n-card-body`)은 `22px 24px` 이다.
 
-`n-section` 은 판 안의 구획 머리다. 꺼진 면(`--n-sunken`) 위에 문장형 13px 라벨이 서고 왼쪽에 3px 파란 선이 있다. 밑줄 하나로 나누던 옛 방식은 쓰지 않는다. `n-card-body` 의 직접 자식으로만 둔다.
+`n-section` 은 판 안의 구획 머리다. 꺼진 면(`--n-sunken`) 위에 문장형 13px 라벨이 서고 왼쪽에 3px 파란 선이 있다. 밑줄 하나로 나누던 옛 방식은 쓰지 않는다. `n-card-body` 또는 `n-miller-detail-panel` 의 직접 자식으로만 둔다.
 
 `n-card-head` 는 판의 머리다. 제목(`n-card-head-title`, 16px), 집계 배지, 판 단위 동작이 한 줄에 서고 왼쪽 묶음은 `n-card-head-group` 으로 감싼다. 표 머리와 같은 꺼진 면 위에 서고 아래 격자선으로 본문과 갈라지며, `n-card-body` 없이 표를 바로 담는 판(시스템 자산 대시보드의 탭 패널)에도 붙는다. `n-card-title` 은 판 안 여백 속의 구획 제목이고 `n-card-head` 는 판의 테두리에 붙는 머리라는 점이 다르다.
 
@@ -449,7 +451,9 @@ BIOS 설정 편집기(`bios-console`)는 펌웨어 화면을 흉내내던 옛 �
 
 ### 페이지 스코프 컴포넌트
 
-`n-miller-*` 는 `css/miller.css` 에 정의된 Miller 컴포넌트다. 개별 클래스를 떼어 다른 화면에서 쓰지 않는다. 다단 선택 UI 가 필요하면 컴포넌트 구조 전체를 재사용하고, 자리에 맞는 치수만 그 화면의 CSS 에서 겹쳐 쓴다.
+`n-miller-*` 는 `css/miller.css` 에 정의된 Miller 컴포넌트다. 개별 클래스를 떼어 다른 화면에서 쓰지 않는다. 다단 선택 UI 가 필요하면 컴포넌트 구조 전체를 재사용하고, 자리에 맞는 치수만 그 화면의 CSS 에서 겹쳐 쓴다. 항목의 이름 라벨(`n-miller-version-label`)에는 끄는 손잡이와 이름만 둔다. 최신, 사용 중단 점, 미검증, (삭제) 같은 표지는 라벨의 형제로 두어 이름이 말줄임에 잘려도 보이게 한다. 표지 사이는 6px, 표지 글자는 12.5px 흐린 색 하나다. 상태 태그는 줄의 오른쪽 끝에 선다. 좁은 폭에서 표지와 상태 태그가 이름 곁에 들지 않으면 다음 줄로 내린다.
+
+아직 `n-detail-table` 인 상세 칸: 세팅 정의서 작성 화면의 ISO 고르기(바꿀 때 이 줄을 지운다).
 
 OS 관리 화면의 업로드 진행 표시(`n-upload-*`)는 `management/os/os-page.css` 에 있다. 다른 화면에서 쓰려면 먼저 전역 시트로 옮긴다.
 
@@ -479,7 +483,7 @@ OS 관리 화면의 업로드 진행 표시(`n-upload-*`)는 `management/os/os-p
 
 ### 시맨틱 레이아웃 컨테이너
 
-`n-section` 은 `n-card-body` 의 직접 자식으로만 둔다. `n-row` 안에 중첩하거나 범용 제목으로 쓰지 않는다.
+`n-section` 은 `n-card-body` 또는 `n-miller-detail-panel` 의 직접 자식으로만 둔다. `n-row` 안에 중첩하거나 범용 제목으로 쓰지 않는다.
 
 `n-form-actions` 는 폼의 최종 동작 줄이다. 폼당 하나다. 판 안에 두면 위 구분선으로 본문과 갈리고, 판 뒤에 두면 선 없이 판 아래 여백만 둔다(5절 구분선). 폼 중간의 인라인 동작에는 `n-actions` 를 쓴다. 좁은 폭에서 버튼이 줄에 다 들지 않으면 줄을 바꿔 오른쪽에 모인 채 쌓인다. 오른쪽 맞춤 줄이 넘치면 앞 버튼이 화면 왼쪽 밖으로 나가는데, 페이지 가로 스크롤이 생기지 않아 넘침 점검에도 잡히지 않는다(S25-5-3).
 

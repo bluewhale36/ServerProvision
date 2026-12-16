@@ -196,3 +196,6 @@
         padding-right: 0;
     }
 }
+
+/* 값 칸 안의 짧은 목록. 줄마다 하나를 쌓는다. dd 의 기본은 flex 줄이라 조각이 옆으로 이어 붙는다 */
+.n-accordion-field dd.n-accordion-lines { flex-direction: column; align-items: flex-start; gap: 2px; }

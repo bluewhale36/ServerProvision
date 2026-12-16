@@ -1959,7 +1959,9 @@ kbd {
 /* 조회 표(n-table)의 흐린 줄 글자. 위 규칙은 n-table 의 칸 글자색보다 명시도가 낮아 글자가 흐려지지 않았다(S25-8 디자인 검수).
    바탕은 위 규칙 그대로 둔다. 휴대폰 카드에서는 칸 바탕을 쓰지 않는다.
    이름 버튼(n-lookup-pick)도 칸 글자색을 따른다. 사유를 보려고 고를 수 있는 줄이라 버튼은 비활성이 아니다. */
-.n-lookup-table tbody tr.n-lookup-row-disabled td { color: var(--n-text-muted); }
+.n-table tbody tr.n-lookup-row-disabled td { color: var(--n-text-muted); }
+/* 조회 창 밖의 목록 표에서 흐린 줄은 누를 자리가 없다. 조회 창의 흐린 줄은 사유를 보려고 고를 수 있어 커서를 바꾸지 않는다 */
+.n-table:not(.n-lookup-table) tbody tr.n-lookup-row-disabled { cursor: not-allowed; }
 .n-lookup-table tbody tr.n-lookup-row-disabled .n-lookup-pick { color: inherit; }
 
 .n-lookup-row-chosen td {

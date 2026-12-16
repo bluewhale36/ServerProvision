@@ -88,6 +88,6 @@
         next.className = 'n-miller-latest';
         next.setAttribute('data-latest-mark', '');
         next.textContent = '최신';
-        firstCandidate.querySelector('.n-miller-version-label').appendChild(next);
+        firstCandidate.querySelector('.n-miller-version-label').after(next);
     }
 })();

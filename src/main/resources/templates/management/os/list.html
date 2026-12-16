@@ -79,11 +79,11 @@
                         th:data-os-id="${os.id}">
                     <span class="n-miller-version-label">
                         <span th:text="${os.osVersion}">9.6</span>
-                        <span th:if="${os.isDeprecated and !os.isDeleted}"
-                              class="n-deprecated-dot"
-                              title="사용 중단"></span>
-                        <span class="n-note" th:if="${os.isDeleted}">(삭제)</span>
                     </span>
+                    <span th:if="${os.isDeprecated and !os.isDeleted}"
+                          class="n-deprecated-dot"
+                          title="사용 중단"></span>
+                    <span class="n-note" th:if="${os.isDeleted}">(삭제)</span>
                     <span th:unless="${os.isDeleted}"
                           class="n-miller-status-tag"
                           th:classappend="${os.isEnabled} ? 'n-miller-status-tag-on' : 'n-miller-status-tag-off'"
@@ -116,46 +116,48 @@
                      class="n-miller-detail-panel"
                      th:data-os-id="${os.id}">
 
-                    <!-- 기본 정보 테이블 -->
-                    <table class="n-detail-table">
-                        <tbody>
-                        <tr>
-                            <th>ID</th>
-                            <td th:text="${os.id}"></td>
-                        </tr>
-                        <tr>
-                            <th>OS 이름</th>
-                            <td class="n-strong" th:text="${group.label}"></td>
-                        </tr>
-                        <tr>
-                            <th>OS 버전</th>
-                            <td>
+                    <!--/* 상세 칸은 구획마다 n-section 머리와 dl 하나다(DESIGN.md 5절). */-->
+                    <div class="n-section">기본 정보</div>
+                    <dl class="n-accordion-fields">
+                        <div class="n-accordion-field">
+                            <dt>ID</dt>
+                            <dd th:text="${os.id}"></dd>
+                        </div>
+                        <div class="n-accordion-field">
+                            <dt>OS 이름</dt>
+                            <dd class="n-strong" th:text="${group.label}"></dd>
+                        </div>
+                        <div class="n-accordion-field">
+                            <dt>OS 버전</dt>
+                            <dd>
                                 <span th:text="${os.osVersion}"></span>
                                 <span th:if="${os.isDeprecated}"
                                       class="n-badge n-badge-yellow n-meta"
                                      >사용 중단</span>
-                            </td>
-                        </tr>
-                        <tr>
-                            <th>설명</th>
-                            <td th:text="${os.description != null and !#strings.isEmpty(os.description)} ? ${os.description} : '-'"></td>
-                        </tr>
-                        <tr>
-                            <th>상태</th>
-                            <td>
-                                    <div th:replace="~{fragments/ui/lifecycle-actions :: statusActions(deleted=${os.isDeleted}, enabled=${os.isEnabled}, toggleUrl=@{/management/os/{id}/toggle(id=${os.id})}, blockEnable=false, blockTip=null, toggleTitle=null, selectKey=${selectKey}, includeDeleted=${includeDeleted})}"></div>
-                                </td>
-                        </tr>
+                            </dd>
+                        </div>
+                        <div class="n-accordion-field">
+                            <dt>설명</dt>
+                            <dd th:text="${os.description != null and !#strings.isEmpty(os.description)} ? ${os.description} : '-'"></dd>
+                        </div>
+                    </dl>
+                    <div class="n-section">상태 정보</div>
+                    <dl class="n-accordion-fields">
+                        <div class="n-accordion-field">
+                            <dt>활성 상태</dt>
+                            <dd>
+                                    <div th:replace="~{fragments/ui/lifecycle-actions :: statusActions(deleted=${os.isDeleted}, enabled=${os.isEnabled}, toggleUrl=@{/management/os/{id}/toggle(id=${os.id})}, label=|OS 버전 '${group.displayName} ${os.osVersion}'|, blockEnable=false, blockTip=null, toggleTitle=null, selectKey=${selectKey}, includeDeleted=${includeDeleted})}"></div>
+                            </dd>
+                        </div>
                         <!--/* 사용 중단 권고는 활성 여부와 다른 축이다(Deprecated ≠ 비활성).
                                조작을 액션 줄에 두면 무엇이 바뀌는지 화면에서 보이지 않아 상태 옆으로 옮겼다. */-->
-                        <tr th:unless="${os.isDeleted}">
-                            <th>사용 중단 권고</th>
-                            <td>
+                        <div class="n-accordion-field" th:unless="${os.isDeleted}">
+                            <dt>사용 중단 권고</dt>
+                            <dd>
                                 <div th:replace="~{fragments/ui/lifecycle-actions :: deprecateActions(deprecated=${os.isDeprecated}, deprecateUrl=@{/management/os/{id}/deprecate(id=${os.id})}, undeprecateUrl=@{/management/os/{id}/undeprecate(id=${os.id})}, deprecateConfirm=true, label=|OS 버전 '${group.displayName} ${os.osVersion}'|, extra=null, blockUndeprecate=false, blockTip=null, undeprecateConfirm=true, resourceType=null, resourceId=null, selectKey=${selectKey}, includeDeleted=${includeDeleted}, badgeOn='사용 중단', btnOn='사용 중단 권고', btnOff='사용 중단 권고 해제')}"></div>
-                            </td>
-                        </tr>
-                        </tbody>
-                    </table>
+                            </dd>
+                        </div>
+                    </dl>
 
                     <!-- OS 수정/삭제/복구/Deprecate/영구삭제 : 우측 정렬. -->
                     <div class="n-form-actions">
@@ -262,9 +264,9 @@
                                             <dd th:text="${iso.description != null and !#strings.isEmpty(iso.description)} ? ${iso.description} : '-'"></dd>
                                         </div>
                                         <div class="n-accordion-field">
-                                            <dt>상태</dt>
+                                            <dt>활성 상태</dt>
                                             <dd>
-                                                <div th:replace="~{fragments/ui/lifecycle-actions :: statusActions(deleted=${iso.isDeleted}, enabled=${iso.isEnabled}, toggleUrl=@{/management/os/{osId}/iso/{isoId}/toggle(osId=${os.id},isoId=${iso.id})}, blockEnable=${iso.parentBlocksEnable}, blockTip='OS 버전이 비활성 또는 삭제 상태입니다. OS 버전을 먼저 활성화하거나 복구해야 합니다.', toggleTitle=null, selectKey=${selectKey}, includeDeleted=${includeDeleted})}"></div>
+                                                <div th:replace="~{fragments/ui/lifecycle-actions :: statusActions(deleted=${iso.isDeleted}, enabled=${iso.isEnabled}, toggleUrl=@{/management/os/{osId}/iso/{isoId}/toggle(osId=${os.id},isoId=${iso.id})}, label=|ISO '${iso.name}'|, blockEnable=${iso.parentBlocksEnable}, blockTip='OS 버전이 비활성 또는 삭제 상태입니다. OS 버전을 먼저 활성화하거나 복구해야 합니다.', toggleTitle=null, selectKey=${selectKey}, includeDeleted=${includeDeleted})}"></div>
                                             </dd>
                                         </div>
                                         <!--/* 사용 중단 권고는 활성 여부와 다른 축이다(Deprecated ≠ 비활성). 종전에는 이 조작이 액션 줄에 있어 다른 자원과 자리가 달랐다(S17-2). */-->
