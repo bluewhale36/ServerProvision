@@ -3,6 +3,7 @@ package com.example.serverprovision.execution.service;
 import com.example.serverprovision.execution.engine.ProvisioningHistoryRecorder;
 import com.example.serverprovision.execution.engine.firmware.BmcIdentity;
 import com.example.serverprovision.execution.engine.firmware.FirmwareUpdateProvider;
+import com.example.serverprovision.execution.engine.firmware.IdentityCheck;
 import com.example.serverprovision.execution.entity.GuestServer;
 import com.example.serverprovision.execution.entity.GuestServerDetail;
 import com.example.serverprovision.execution.enums.ProvisioningPhaseStep;
@@ -101,7 +102,7 @@ public class BmcAccountStandardizationService {
         BmcIdentity identity = firmwareUpdateProvider.verifyIdentity(target, detail.getBoardSerial());
         if (identity == BmcIdentity.MISMATCHED) {
             record(serverId, ProvisioningStatus.FAILED, "IDENTITY_MISMATCHED",
-                    "응답한 장비의 보드 시리얼이 이 서버와 다릅니다 — 계정 변경을 중단했습니다");
+                    IdentityCheck.MISMATCH_DETAIL + " — 계정 변경을 중단했습니다");
             return;
         }
         if (identity == BmcIdentity.UNREACHABLE) {

@@ -224,6 +224,20 @@ public record GuestServerDetailResponse(
             /** OS 가시 디스크 표시 행(HF15-5 · F-9) — 가상 미디어(USB · 0B)는 걸러지고 RAID 볼륨은 이름으로 표기된다. */
             List<OsVisibleDisk> osVisibleDisks
     ) {
+        /** 이 인벤토리의 BMC 조작 대상. BMC 주소와 대조할 보드 시리얼을 담는다. */
+        public com.example.serverprovision.global.redfish.RedfishTarget redfishTarget() {
+            return new com.example.serverprovision.global.redfish.RedfishTarget(
+                    bmcIp == null ? null : bmcIp.value(), boardSerial);
+        }
+
+        /** BMC 는 있는데 대조할 보드 시리얼이 없을 때의 사유. 대조할 수 있거나 BMC 가 없으면 null 이다. */
+        public String identityBlockReason() {
+            com.example.serverprovision.global.redfish.RedfishTarget target = redfishTarget();
+            return target.bmcDetected() && !target.identityCheckable()
+                    ? com.example.serverprovision.execution.engine.firmware.IdentityFailure.NO_EXPECTED_SERIAL.getDetail()
+                    : null;
+        }
+
         /**
          * PCIe 에 RAID 카드가 보이는데 카드 뒤 인벤토리가 없는 경우의 그 카드들(HF22). 에이전트는 지원 칩 목록에 없는 칩이면
          * RAID 보고를 생략하고 정상 보고하므로(카드 없는 서버를 실패로 만들지 않기 위함) 디스크 누락이 조용히 지나간다 —
@@ -250,11 +264,22 @@ public record GuestServerDetailResponse(
      * 빈 대상(서비스가 "지원 안 함" 으로 답한다).
      */
     public com.example.serverprovision.global.redfish.RedfishTarget redfishTarget() {
-        if (inventory == null) {
-            return new com.example.serverprovision.global.redfish.RedfishTarget(null, null);
-        }
-        return new com.example.serverprovision.global.redfish.RedfishTarget(
-                inventory.bmcIp() == null ? null : inventory.bmcIp().value(), inventory.boardSerial());
+        return inventory == null
+                ? new com.example.serverprovision.global.redfish.RedfishTarget(null, null) : inventory.redfishTarget();
+    }
+
+    /** 전원 상태 조회를 막는 사유. 조회도 BMC 신원을 대조하므로 대조할 수 없는 서버에서만 막힌다. 아니면 null 이다. */
+    public String powerQueryBlockReason() {
+        return inventory == null ? null : inventory.identityBlockReason();
+    }
+
+    /**
+     * [재시도 후 전원 켜기] 를 내는가. 재시도할 수 있고, 재시도가 전원을 직접 다루는 단계가 아니며,
+     * 전원 명령 앞의 BMC 신원 대조를 할 수 있는 서버여야 한다.
+     */
+    public boolean retryBootOffered() {
+        return progress != null && progress.retryable() && !progress.retryBootBlocked()
+                && redfishTarget().identityCheckable();
     }
 
     /**

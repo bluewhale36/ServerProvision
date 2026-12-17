@@ -646,8 +646,10 @@
 /* ---- E1.5 : 전원 제어 카드 ------------------------------------------------ */
 .n-power-status {
     display: flex;
+    flex-wrap: wrap;   /* 결과 문장이 길면 문장만 다음 줄로 내린다. 라벨이 눌려 두 줄로 꺾이지 않게 한다 */
     align-items: center;
     gap: 10px;
+    row-gap: 4px;
     margin-bottom: 12px;
 }
 .n-power-actions {

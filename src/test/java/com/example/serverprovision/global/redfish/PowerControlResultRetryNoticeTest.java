@@ -30,6 +30,17 @@ class PowerControlResultRetryNoticeTest {
     }
 
     @Test
+    @DisplayName("BMC 신원이 맞지 않아 보내지 않은 실패: 사유가 마침표로 끝나 다음 문장과 붙지 않는다")
+    void identityRefused_sentencesStaySeparate() {
+        PowerControlResult result = PowerControlResult.failed(null, "응답한 장비의 보드 시리얼이 이 서버와 다릅니다.");
+
+        assertThat(result.retryBootNotice()).isEqualTo("재시도는 접수했지만 전원 제어에 실패해 서버가 스스로 다시 부팅하지 않습니다. "
+                + "응답한 장비의 보드 시리얼이 이 서버와 다릅니다. "
+                + "서버를 직접 켜거나 원인을 고친 뒤 [재시도 후 전원 켜기] 를 다시 눌러야 합니다.");
+        assertThat(result.retryBootTone()).isEqualTo(FlashTone.DANGER);
+    }
+
+    @Test
     @DisplayName("BMC 미검출 — 실패와 같은 빨강")
     void unsupported() {
         assertThat(PowerControlResult.unsupported().retryBootTone()).isEqualTo(FlashTone.DANGER);

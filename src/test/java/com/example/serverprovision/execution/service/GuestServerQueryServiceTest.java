@@ -256,6 +256,77 @@ class GuestServerQueryServiceTest {
         assertThat(res.progress().failedStepCode()).isNull();   // '운영자 전환' 배지 경로
     }
 
+    private GuestServerDetail detailWithBmc(GuestServer s, String boardSerial) {
+        return GuestServerDetail.builder().id(UUID.randomUUID()).guestServer(s)
+                .boardModel(BoardModel.builder().vendor(Vendor.GIGABYTE).modelName("MS73-HB1-000").build())
+                .boardSerial(boardSerial).bmcIp(IpAddressVO.of("192.0.2.10"))
+                .discoveryStage(DiscoveryStage.DIAGNOSTIC_ENRICHED).build();
+    }
+
+    private String powerBlockReasonOf(GuestServer s, GuestServerDetail detail) {
+        UUID id = s.getId();
+        given(guestServerRepository.findById(id)).willReturn(Optional.of(s));
+        given(detailRepository.findByServerIdWithBoardModel(id)).willReturn(Optional.ofNullable(detail));
+        given(nicRepository.findAllByServerIdOrderByPrimary(id)).willReturn(List.of());
+        given(progressRepository.findByGuestServer_Id(id)).willReturn(Optional.empty());
+        given(provisioningHistoryRepository.findAllByServerIdOrderByStartedAt(id)).willReturn(List.of());
+        given(firmwareResolutionProvider.resolveFor(org.mockito.ArgumentMatchers.any()))
+                .willReturn(java.util.Optional.empty());
+        return service.findDetail(id).powerBlockReason();
+    }
+
+    @Test
+    @DisplayName("전원 차단 사유 — BMC 는 있는데 보드 시리얼이 없으면 신원을 대조할 수 없어 막는다")
+    void powerBlockReason_bmcWithoutBoardSerial() {
+        GuestServer s = server(UUID.randomUUID(), "web-01", null);
+
+        assertThat(powerBlockReasonOf(s, detailWithBmc(s, null)))
+                .isEqualTo("보드 시리얼이 없어 BMC 신원을 확인할 수 없습니다.");
+    }
+
+    @Test
+    @DisplayName("전원 차단 사유 — 보드 시리얼이 공백뿐이어도 없는 것으로 본다")
+    void powerBlockReason_blankBoardSerial() {
+        GuestServer s = server(UUID.randomUUID(), "web-01", null);
+
+        assertThat(powerBlockReasonOf(s, detailWithBmc(s, "  "))).contains("보드 시리얼이 없어");
+    }
+
+    @Test
+    @DisplayName("전원 차단 사유 — BMC 와 보드 시리얼이 모두 있으면 막지 않는다")
+    void powerBlockReason_identityCheckable() {
+        GuestServer s = server(UUID.randomUUID(), "web-01", null);
+
+        assertThat(powerBlockReasonOf(s, detailWithBmc(s, "BOARD-SERIAL-A"))).isNull();
+    }
+
+    @Test
+    @DisplayName("전원 차단 사유 — BMC 가 없는 서버는 사유를 채우지 않는다(화면이 미검출을 따로 말한다)")
+    void powerBlockReason_bmcMissing() {
+        GuestServer s = server(UUID.randomUUID(), "web-01", null);
+
+        assertThat(powerBlockReasonOf(s, detail(s))).isNull();
+        GuestServer bare = server(UUID.randomUUID(), "web-02", null);
+        assertThat(powerBlockReasonOf(bare, null)).isNull();
+    }
+
+    @Test
+    @DisplayName("전원 차단 사유 — 서버 자신의 사유(회수됨)가 보드 시리얼 없음보다 먼저다")
+    void powerBlockReason_ownReasonFirst() {
+        GuestServer s = server(UUID.randomUUID(), "old-01", LocalDateTime.now());
+
+        assertThat(powerBlockReasonOf(s, detailWithBmc(s, null))).contains("회수");
+    }
+
+    @Test
+    @DisplayName("전원 차단 사유 — 진행 중인 BIOS 자료 수집의 사유가 보드 시리얼 없음보다 먼저다")
+    void powerBlockReason_collectionBeforeIdentity() {
+        GuestServer s = server(UUID.randomUUID(), "web-01", null);
+        given(biosCollectionGuard.powerAndRecallBlockReason(s.getId())).willReturn(Optional.of("수집 중 사유"));
+
+        assertThat(powerBlockReasonOf(s, detailWithBmc(s, null))).isEqualTo("수집 중 사유");
+    }
+
     @Test
     @DisplayName("findDetail — 회수된 서버는 status=DECOMMISSIONED (progress 무관)")
     void findDetail_decommissioned() {
