@@ -341,6 +341,49 @@ do_raid_apply() { # $1 = raidApply 를 담은 응답 바디 원문
     vd_of_name() { # $1=VD 이름 → 컨트롤러가 붙인 VD 번호. SAS3108 은 0 부터 오르고 SAS39xx 는 239 부터 내려간다(HF22 실측 0/239)
         "$TOOL" /c0/vall show 2>/dev/null | awk -v n="$1" '$1 ~ /^[0-9]+\/[0-9]+$/ && $NF == n { split($1, a, "/"); print a[2]; exit }'
     }
+    vd_numbers() { # vall show 의 출력에서 VD 번호를 읽는다. 번호 체계가 칩마다 달라 목록에서 읽는다(vd_of_name 과 같은 읽기)
+        awk '$1 ~ /^[0-9]+\/[0-9]+$/ { split($1, a, "/"); print a[2] }'
+    }
+    existing_vds() { "$TOOL" /c0/vall show 2>/dev/null | vd_numbers; }
+    # 볼륨을 지워도 디스크의 데이터는 남는다. 같은 디스크를 같은 레벨로 다시 묶으면 옛 부트 영역이 새 볼륨의 같은 자리에
+    # 그대로 보여 서버가 네트워크 대신 옛 OS 로 부팅한다(실기 2026-12-12). 그래서 지우기 전에 기존 볼륨을 빠른 초기화한다.
+    # 배경 초기화(BGI)가 도는 볼륨은 초기화가 거절될 수 있어 먼저 멈춘다. 둘 다 실패해도 넘어간다. 실기에서 돌려 보기 전인
+    # 명령이라, 거절이 RAID 구성 전체를 막지 않게 한다. 읽은 목록과 명령의 출력은 집행 로그에 남는다.
+    wipe_existing_vds() {
+        run_cli "$TOOL" /c0/vall show || true   # 무엇을 보고 초기화했는지(또는 못 읽었는지) 로그에 남긴다
+        for EVD in $(printf '%s\n' "$OUT" | vd_numbers); do
+            run_cli "$TOOL" "/c0/v$EVD" stop bgi || true
+            run_cli "$TOOL" "/c0/v$EVD" start init force && wait_init_done "$EVD"
+        done
+    }
+    # 초기화가 도는 중에 볼륨을 지우면 덜 지워진 채 끝날 수 있다. 진행 중이라고 답하는 동안만 잠깐 기다린다.
+    # 진행 표시를 읽지 못하면 기다리지 않고 넘어간다(고치기 전과 같은 흐름). 볼륨마다 30 초까지만 기다린다(2026-12-17 결정.
+    # 실기에서 걸리는 시간을 본 뒤 조정한다).
+    wait_init_done() {
+        INIT_WAITS=0
+        while [ "$INIT_WAITS" -lt "${RAID_INIT_WAIT_RETRIES:-6}" ] \
+                && "$TOOL" "/c0/v$1" show init 2>/dev/null | grep -q 'In progress'; do
+            sleep "${RAID_INIT_WAIT_SECONDS:-5}"
+            INIT_WAITS=$((INIT_WAITS + 1))
+        done
+        # 다 기다리고도 진행 중이면 끝났다고 읽히지 않게 따로 적는다(실기 로그를 읽을 때 구분된다)
+        if [ "$INIT_WAITS" -ge "${RAID_INIT_WAIT_RETRIES:-6}" ]; then
+            LOG="$LOG# /c0/v$1 초기화가 ${INIT_WAITS} 번 기다려도 진행 중이라 그대로 넘어감\n"
+        elif [ "$INIT_WAITS" -gt 0 ]; then
+            LOG="$LOG# /c0/v$1 초기화가 끝나기를 ${INIT_WAITS} 번 기다림\n"
+        fi
+        return 0
+    }
+    delete_existing_vds() {
+        run_cli "$TOOL" /c0/vall del force || true
+        # 초기화가 아직 도는 볼륨은 삭제가 거절될 수 있다. 출력 글자가 아니라 남은 볼륨으로 판정해 잠깐 다시 지운다.
+        DEL_TRIES=0
+        while [ -n "$(existing_vds)" ] && [ "$DEL_TRIES" -lt "${RAID_DEL_RETRIES:-12}" ]; do
+            sleep "${RAID_DEL_RETRY_SECONDS:-5}"
+            run_cli "$TOOL" /c0/vall del force || true
+            DEL_TRIES=$((DEL_TRIES + 1))
+        done
+    }
     if [ "$FAMILY" = "MEGARAID" ]; then
         TOOL=""; command -v storcli64 >/dev/null 2>&1 && TOOL=storcli64
         [ -z "$TOOL" ] && command -v storcli >/dev/null 2>&1 && TOOL=storcli
@@ -348,7 +391,7 @@ do_raid_apply() { # $1 = raidApply 를 담은 응답 바디 원문
             report_step RAID_APPLYING FAILED "{\"reason\":\"TOOL_MISSING\",\"detail\":\"storcli64/storcli not found\"}" >/dev/null
             return 0
         fi
-        if [ -n "$DEL" ]; then run_cli "$TOOL" /c0/vall del force || true; fi
+        if [ -n "$DEL" ]; then wipe_existing_vds; delete_existing_vds; fi
         OK=1
         # for 순회는 createOpts 의 공백에 워드 분리로 깨진다(CP5 H1 실측) — 행 단위 read 로 돈다.
         while IFS= read -r line; do
@@ -396,6 +439,7 @@ VDEOF
             report_step RAID_APPLYING FAILED "{\"reason\":\"TOOL_MISSING\",\"detail\":\"sas3ircu not found\"}" >/dev/null
             return 0
         fi
+        # IR 계열은 지우기 전의 초기화를 두지 않는다(2026-12-17 결정).
         if [ -n "$DEL" ]; then run_cli_yes sas3ircu 0 delete || true; fi
         OK=1
         while IFS= read -r line; do

@@ -136,7 +136,7 @@ RHEL 계열과 Ubuntu 가 OS 설정(서비스, 추가 패키지, 사용자 스�
 | `RaidInventoryParser` | 계열별 CLI 출력 파서 추가, 옛 봉투의 도구 이름 폴백 추가 | RaidInventoryParserTest | E3.5-1 |
 | `RaidReportedSize` | 새 CLI 용량 표기의 단위 해석 확인 | RaidReportedSizeTest | E3.5-2 |
 | `ScreenNote.REWRITES` | 새 도구의 영어 오류 원문을 화면 문장으로 바꾸는 줄 추가 | ScreenNoteTest | S22-3 |
-| agent.sh 의 `raid_envelope_json`, `do_raid_apply` (scripts/diag-image/agent) | 계열별 채집과 집행 분기 추가. 실패 원문 채집의 `lspci -d 1000:`(Broadcom 벤더 ID 고정) 범위 확인 | 없음(모의 게스트 하네스 agent-detect, agent-apply) | E3.5-1, E3.5-3 |
+| agent.sh 의 `raid_envelope_json`, `do_raid_apply` (scripts/diag-image/agent) | 계열별 채집과 집행 분기 추가. 실패 원문 채집의 `lspci -d 1000:`(Broadcom 벤더 ID 고정) 범위 확인. 새 계열이 파괴 정책에서 볼륨을 지워도 옛 데이터가 남는 계열이면, 지우기 전에 기존 볼륨을 초기화하는 순서(MegaRAID 의 `wipe_existing_vds`)를 그 계열에도 둔다 | 없음(모의 게스트 하네스 agent-detect, agent-apply) | E3.5-1, E3.5-3, HF49 |
 | build-assets.sh 의 RAID 도구 목록 (scripts/diag-image) | `storcli64`, `sas3ircu` 목록에 새 CLI 추가 후 진단 자산 재조립 | 없음 | E3.5-1 |
 
 ## 새 RAID 카드 제조사
