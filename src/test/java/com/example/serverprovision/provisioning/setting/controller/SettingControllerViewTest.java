@@ -347,7 +347,7 @@ class SettingControllerViewTest {
         given(queryService.findOSOptions()).willReturn(List.of());
         given(queryService.findBiosTemplateOptions()).willReturn(List.of(
                 new com.example.serverprovision.provisioning.setting.dto.response.BiosTemplateOptionResponse(
-                        1L, "표준 BIOS", 6L, "MS73-HB1", List.of(3L, 9L))));
+                        1L, "표준 BIOS", 6L, "MS73-HB1", List.of(3L, 9L), "F46")));
 
         String html = mvc.perform(get("/provisioning/setting/new"))
                 .andExpect(status().isOk())
@@ -357,6 +357,10 @@ class SettingControllerViewTest {
         assertThat(html).containsPattern("<option[^>]*value=\"9\"[^>]*data-flash-target=\"true\"");
         assertThat(html).doesNotContainPattern("<option[^>]*value=\"3\"[^>]*data-flash-target");
         assertThat(html).containsPattern("data-board-model-name=\"MS73-HB1\"\\s+data-template-name=\"표준 BIOS\"\\s+data-firmware-ids=\"3,9\"");
+        // U12: 템플릿은 체크 칸이 아니라 고른 템플릿 표의 숨은 줄로 그려지고, 고르기는 조회 창이 한다.
+        assertThat(html).containsPattern("<tr hidden data-template-row data-template-id=\"1\"");
+        assertThat(html).contains("id=\"bsTemplatePickerOpen\"", "id=\"biosTemplatePicker\"",
+                "data-pinned-pattern=\"지정한 BIOS 펌웨어({0})를 기준이나 호환으로 두지 않은 템플릿입니다.\"");
     }
 
     private static com.example.serverprovision.provisioning.setting.dto.response.SettingBoardOptionResponse boardOption(

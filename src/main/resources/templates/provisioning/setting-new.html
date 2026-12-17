@@ -316,20 +316,35 @@
                                 </div>
                                 <div class="n-form-group" data-error-field="biosSettingTemplateIds">
                                     <label class="n-label strong">적용할 BIOS 세팅 템플릿</label>
-                                    <div id="bsTemplatePanel" class="n-check-panel" th:data-missing-pattern="${templateMissingPattern}">
+                                    <!--/* U12: 고른 템플릿 표. 템플릿마다 줄을 그려 두고 고른 줄만 보인다(hidden 을 스크립트가 바꾼다).
+                                           고르기는 [템플릿 고르기] 의 조회 창에서 한다. 지정 버전을 선언하지 않게 된 줄은 이름 아래에 사유를 두고
+                                           제출 전 검사가 막는다(BiosTemplateFirmwarePolicy.pinnedBlockReason 과 같은 판정). */-->
+                                    <div id="bsTemplatePanel" th:data-missing-pattern="${templateMissingPattern}"
+                                         th:data-pinned-pattern="${biosTemplatePinnedPattern}">
                                         <span class="n-hint" th:if="${#lists.isEmpty(biosTemplateOptions)}">
                                             등록된 BIOS 세팅 템플릿이 없습니다. BIOS 세팅 템플릿을 먼저 작성해야 합니다.</span>
-                                        <!--/* 잠긴 템플릿의 사유는 감싸개가 마우스에서는 말풍선, 터치에서는 아래 글자로 보인다(JS 가 data-tooltip 을 채운다). */-->
-                                        <span class="n-btn-tooltip-wrap n-tooltip-block" data-tooltip-active="false" th:each="tpl : ${biosTemplateOptions}">
-                                        <label class="n-checkbox">
-                                            <input type="checkbox" th:value="${tpl.id}" th:data-board-model-id="${tpl.boardModelId}"
-                                                   th:data-board-model-name="${tpl.boardModelName}"
-                                                   th:data-template-name="${tpl.name}"
-                                                   th:data-firmware-ids="${#strings.listJoin(tpl.firmwareIds, ',')}">
-                                            <span th:text="${tpl.name}">템플릿 명칭</span>
-                                            <span class="n-badge n-badge-gray" th:text="${tpl.boardModelName}">MS74-HB0</span>
-                                        </label>
-                                        </span>
+                                        <th:block th:unless="${#lists.isEmpty(biosTemplateOptions)}">
+                                            <table class="n-table">
+                                                <thead>
+                                                <tr><th>템플릿</th><th>메인보드</th><th>기준 펌웨어</th></tr>
+                                                </thead>
+                                                <tbody>
+                                                <tr th:each="tpl : ${biosTemplateOptions}" hidden data-template-row
+                                                    th:attr="data-template-id=${tpl.id},data-board-model-id=${tpl.boardModelId},data-board-model-name=${tpl.boardModelName},data-template-name=${tpl.name},data-firmware-ids=${#strings.listJoin(tpl.firmwareIds, ',')}">
+                                                    <td>
+                                                        <span th:text="${tpl.name}">MS74 F33</span>
+                                                        <span class="n-option-reason" data-pinned-reason hidden></span>
+                                                    </td>
+                                                    <td th:text="${tpl.boardModelName}">MS74-HB0</td>
+                                                    <td th:text="${tpl.baseVersion}">F33</td>
+                                                </tr>
+                                                <tr class="n-table-empty" data-template-empty><td colspan="3">고른 템플릿이 없습니다.</td></tr>
+                                                </tbody>
+                                            </table>
+                                            <div class="n-actions n-block-gap-sm">
+                                                <button type="button" class="n-btn n-btn-secondary n-btn-sm" id="bsTemplatePickerOpen">템플릿 고르기</button>
+                                            </div>
+                                        </th:block>
                                     </div>
                                     <!--/* 고른 템플릿이 구울 BIOS 펌웨어를 기준이나 호환으로 두지 않으면 알린다. 저장은 막지 않고 할당과 개시가 막는다.
                                            문장의 틀은 서버가 내려 주고 스크립트는 이름과 버전만 채운다. */-->
@@ -1135,6 +1150,28 @@
 <div th:replace="~{fragments/management/confirm-soft-delete :: confirmSoftDeleteModal('deprecatedUse')}"></div>
 <script th:src="@{/management/common/confirm-modal-base.js}"></script>
 <script th:src="@{/global/row-drag.js}"></script>
+<script th:src="@{/global/picker-search.js}"></script>
+<script th:src="@{/global/picker-multi.js}"></script>
 <script th:src="@{/provisioning/setting-form.js}"></script>
+
+<!--/* U12: BIOS 세팅 템플릿 조회 창의 틀. 검색칸의 Enter 가 정의서 폼 제출로 번지지 않게 폼 밖에 둔다.
+       수정 화면(setting-edit)도 같은 틀을 넣는다. 내용은 [템플릿 고르기] 를 누를 때 받는다(BiosTemplatePickerController). */-->
+<div th:fragment="biosTemplatePickerModal" id="biosTemplatePicker" class="cm-overlay" hidden
+     th:data-fetch-url="@{/provisioning/setting/bios-template-picker}">
+    <div class="cm-backdrop"></div>
+    <div class="n-card cm-card cm-card-wide cm-card-picker" role="dialog" aria-modal="true"
+         aria-labelledby="biosTemplatePickerTitle">
+        <div class="n-card-body">
+            <h2 id="biosTemplatePickerTitle" class="cm-title">BIOS 세팅 템플릿 고르기</h2>
+            <div id="biosTemplatePickerBody">
+                <p class="n-detail-empty">불러오는 중…</p>
+            </div>
+            <div class="cm-actions">
+                <button type="button" class="n-btn n-btn-secondary" data-picker-close>취소</button>
+                <button type="button" class="n-btn n-btn-primary" id="biosTemplatePickerApply" disabled>적용</button>
+            </div>
+        </div>
+    </div>
+</div>
 </body>
 </html>

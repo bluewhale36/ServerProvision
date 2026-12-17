@@ -2,11 +2,14 @@ package com.example.serverprovision.provisioning.setting.dto.request;
 
 import com.example.serverprovision.provisioning.setting.enums.SettingProcessType;
 import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotNull;
 import lombok.Getter;
+
+import java.util.Optional;
 
 /**
  * 펌웨어 업데이트 단계 요청 ({@code "type": "BASIC_UPDATE"}).
@@ -51,6 +54,15 @@ public class BasicUpdateRequest extends AbstractProcessRequest {
         if (boardModel == null || bios == null || bmc == null) return true;  // @NotNull 위반이 이미 보고된다.
         if (boardModel.isSingleBoard()) return true;
         return bios.isLatest() && bmc.isLatest();
+    }
+
+    /** 보드 하나에 BIOS 버전을 지정했으면 그 펌웨어 id. 이때만 굽기 목표가 정의서에 고정된다(U12 템플릿 지정 차단의 기준). */
+    @JsonIgnore
+    public Optional<Long> pinnedBiosFirmwareId() {
+        if (boardModel == null || bios == null || !boardModel.isSingleBoard() || bios.isLatest()) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(bios.firmwareId());
     }
 
     @Override

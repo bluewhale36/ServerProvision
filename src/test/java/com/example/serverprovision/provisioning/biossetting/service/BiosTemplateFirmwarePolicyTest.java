@@ -461,4 +461,16 @@ class BiosTemplateFirmwarePolicyTest {
         given(registryResolver.materialsOf(unreadable)).willThrow(new BiosResourceLoadException("해석 실패"));
         assertThat(policy.isMismatchedCompatible(bootModeLegacy(), unreadable)).isFalse();
     }
+
+    @Test
+    @DisplayName("U12 pinnedBlockReason : 지정 펌웨어를 기준이나 호환으로 두면 고를 수 있고, 두지 않으면 지정 버전을 짚는 사유")
+    void pinnedBlockReason_declaredOrNot() {
+        BiosSettingTemplate template = template(1L, "표준 BIOS", f31, values("TurboMode", "Disable"));
+        assertThat(policy.pinnedBlockReason(template, f31)).isEmpty();
+        assertThat(policy.pinnedBlockReason(template, f32))
+                .hasValue("지정한 BIOS 펌웨어(F32)를 기준이나 호환으로 두지 않은 템플릿입니다.");
+
+        BiosSettingTemplate withCompatible = template(2L, "호환 포함", f31, values("TurboMode", "Disable"), f32);
+        assertThat(policy.pinnedBlockReason(withCompatible, f32)).isEmpty();
+    }
 }

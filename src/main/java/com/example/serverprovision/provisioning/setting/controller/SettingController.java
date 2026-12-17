@@ -132,6 +132,7 @@ public class SettingController {
         model.addAttribute("biosNoneBlocksStart", FirmwareStepWarnings.BIOS_NONE_BLOCKS_START);
         model.addAttribute("boardBiosNonePattern", FirmwareStepWarnings.BOARD_BIOS_NONE_PATTERN);
         model.addAttribute("biosTemplateNotDeclaredPattern", BiosTemplateFirmwarePolicy.NOT_DECLARED_PATTERN);
+        model.addAttribute("biosTemplatePinnedPattern", BiosTemplateFirmwarePolicy.PINNED_NOT_DECLARED_PATTERN);   // U12
         model.addAttribute("biosTemplateNoneDeclaredPattern", BiosTemplateFirmwarePolicy.NONE_DECLARED_PATTERN);
         model.addAttribute("noBoardChosen", BoardModelSelectionRequest.NO_BOARD_CHOSEN);
         model.addAttribute("firmwareNeedsSingleBoard", BasicUpdateRequest.FIRMWARE_NEEDS_SINGLE_BOARD);

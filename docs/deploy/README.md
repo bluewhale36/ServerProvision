@@ -29,6 +29,7 @@ git diff --name-status 3941006 origin/dev -- ddl/ sql/ src/main/resources/applic
 | E4-1-c | 환경 변수, 서버 준비, 사용자 결정 | [pending/E4-1-c.md](pending/E4-1-c.md) |
 | HF48 | 점검 SQL, 배포 직후 달라지는 진행 중 서버 | [pending/HF48.md](pending/HF48.md) |
 | HF49 | 자산 교체(agent.sh) | [pending/HF49.md](pending/HF49.md) |
+| U12 | 점검 SQL | [pending/U12.md](pending/U12.md) |
 
 ## 항목 파일 쓰는 법
 
