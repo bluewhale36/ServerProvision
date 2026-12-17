@@ -46,7 +46,7 @@ class GuestServerControllerActionTest {
 
     @MockitoBean GuestServerQueryService queryService;
 
-    @MockitoBean com.example.serverprovision.global.redfish.RedfishPowerService redfishPowerService;   // HF15-1 · HF24 — [재시도 후 전원 켜기]
+    @MockitoBean com.example.serverprovision.execution.service.GuestPowerControlService guestPowerControlService;
     @MockitoBean GuestServerCommandService commandService;
     // U3-1 — 컨트롤러 신규 협력자(할당 스냅샷). 본 액션(mark-failed·retry)은 소비하지 않으나 컨텍스트 로드에 필요.
     @MockitoBean AssignmentCommandService assignmentCommandService;
@@ -97,26 +97,47 @@ class GuestServerControllerActionTest {
     }
 
     @Test
-    @DisplayName("HF15-1 · POST /{id}/retry-boot — 재시도 뒤 BMC 전원 켜기를 잇고 결과를 flash 로 알린다(302 PRG)")
-    void retryBoot_retriesThenNetworkBoots() throws Exception {
+    @DisplayName("POST /{id}/retry-boot — 재시도를 접수한 뒤 전원 서비스를 부르고 결과를 flash 로 알린다(302 PRG)")
+    void retryBoot_retriesThenPowers() throws Exception {
         UUID id = UUID.randomUUID();
-        com.example.serverprovision.execution.dto.response.GuestServerDetailResponse detail =
-                org.mockito.Mockito.mock(com.example.serverprovision.execution.dto.response.GuestServerDetailResponse.class);
-        com.example.serverprovision.global.redfish.RedfishTarget target =
-                new com.example.serverprovision.global.redfish.RedfishTarget("192.168.1.111", "QG26");
-        given(detail.redfishTarget()).willReturn(target);
-        given(queryService.findDetail(id)).willReturn(detail);
-        given(redfishPowerService.powerOnOrRestart(target)).willReturn(
+        given(guestPowerControlService.powerOnOrRestart(id)).willReturn(
                 com.example.serverprovision.global.redfish.PowerControlResult.sent(
                         com.example.serverprovision.global.redfish.RedfishPowerState.ON, "재시작(ForceRestart) 발행"));
 
         mvc.perform(post("/provisioning/server/{id}/retry-boot", id))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/provisioning/server/" + id))
-                .andExpect(flash().attribute("flashMessage", org.hamcrest.Matchers.containsString("재시도")));
-        org.mockito.InOrder order = org.mockito.Mockito.inOrder(commandService, redfishPowerService);
+                .andExpect(flash().attribute("flashMessage", org.hamcrest.Matchers.containsString("재시도")))
+                .andExpect(flash().attribute("flashTone", "n-alert-success"));
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(commandService, guestPowerControlService);
         order.verify(commandService).retryBeforePowerOn(id);
-        order.verify(redfishPowerService).powerOnOrRestart(target);
+        order.verify(guestPowerControlService).powerOnOrRestart(id);
+    }
+
+    @Test
+    @DisplayName("POST /{id}/retry-boot — BMC 신원이 맞지 않으면 재시도는 접수되고 빨간 알림이 사유를 말한다")
+    void retryBoot_identityMismatch_dangerNoticeWithReason() throws Exception {
+        UUID id = UUID.randomUUID();
+        given(guestPowerControlService.powerOnOrRestart(id)).willReturn(
+                com.example.serverprovision.global.redfish.PowerControlResult.failed(null,
+                        com.example.serverprovision.execution.engine.firmware.IdentityCheck.mismatched().refusalReason()));
+
+        mvc.perform(post("/provisioning/server/{id}/retry-boot", id))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attribute("flashMessage", org.hamcrest.Matchers.containsString(
+                        "응답한 장비의 보드 시리얼이 이 서버와 다릅니다. 서버를 직접 켜거나")))
+                .andExpect(flash().attribute("flashTone", "n-alert-danger"));
+        org.mockito.Mockito.verify(commandService).retryBeforePowerOn(id);
+    }
+
+    @Test
+    @DisplayName("POST /{id}/retry-boot — 없는 서버는 404")
+    void retryBoot_unknown_notFound() throws Exception {
+        UUID id = UUID.randomUUID();
+        willThrow(new GuestServerNotFoundException(id)).given(commandService).retryBeforePowerOn(id);
+        mvc.perform(post("/provisioning/server/{id}/retry-boot", id))
+                .andExpect(status().isNotFound());
+        org.mockito.Mockito.verifyNoInteractions(guestPowerControlService);
     }
 
     // ==== 409 — UI 1차 차단을 우회한 direct POST 안전망 =================
@@ -232,6 +253,6 @@ class GuestServerControllerActionTest {
         mvc.perform(post("/provisioning/server/{id}/retry-boot", id))
                 .andExpect(status().isConflict())
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().string(org.hamcrest.Matchers.containsString("재시도한 뒤 전원을 직접 켤 수 없습니다")));
-        org.mockito.Mockito.verifyNoInteractions(redfishPowerService);
+        org.mockito.Mockito.verifyNoInteractions(guestPowerControlService);
     }
 }

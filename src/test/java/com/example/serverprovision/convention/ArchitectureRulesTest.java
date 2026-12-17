@@ -9,7 +9,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** 구조 규칙(A1 ~ A7)이 고정 예제에서 위반과 통과를 기대대로 가르는지 본다. 예제는 convention.fixture 패키지에 있다. */
+/** 구조 규칙(A1 ~ A8)이 고정 예제에서 위반과 통과를 기대대로 가르는지 본다. 예제는 convention.fixture 패키지에 있다. */
 class ArchitectureRulesTest {
 
 	private static final String FIXTURE = "com/example/serverprovision/convention/fixture/";
@@ -69,6 +69,19 @@ class ArchitectureRulesTest {
 		assertThat(keys).doesNotContain(
 				key(ConventionRule.A6, "sample/entity/SampleEntity.java", "SampleEntity#ip"),
 				key(ConventionRule.A6, "sample/dto/response/NetworkResponses.java", "TypedNetworkResponse#mac"));
+	}
+
+	@Test
+	@DisplayName("A8: 컨트롤러가 BMC 요청 클래스(Service · Client · Api, redfish · bmcweb)를 직접 쓰면 잡고, 값 타입만 쓰면 통과")
+	void controllerCallsBmcDirectly() {
+		String file = "sample/controller/SampleControllers.java";
+		assertThat(keys).contains(
+				key(ConventionRule.A8, file, "BmcCallingController"),
+				key(ConventionRule.A8, file, "BmcWebClientController"),
+				key(ConventionRule.A8, file, "BmcWebApiController"));
+		assertThat(keys).doesNotContain(
+				key(ConventionRule.A8, file, "BmcResultController"),
+				key(ConventionRule.A8, file, "CleanController"));
 	}
 
 	@Test

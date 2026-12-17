@@ -65,7 +65,7 @@ class GuestServerControllerTest {
 
     @MockitoBean GuestServerQueryService queryService;
 
-    @MockitoBean com.example.serverprovision.global.redfish.RedfishPowerService redfishPowerService;   // HF15-1 · HF24 — [재시도 후 전원 켜기]
+    @MockitoBean com.example.serverprovision.execution.service.GuestPowerControlService guestPowerControlService;
     @MockitoBean GuestServerCommandService commandService;
     // U3-1 — 컨트롤러 신규 협력자(할당 스냅샷). 상세 렌더가 계획 rail 을 조립하므로 plannedPhasesOf 를 스텁한다.
     @MockitoBean AssignmentCommandService assignmentCommandService;
@@ -690,6 +690,9 @@ class GuestServerControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("id=\"powerControlSection\"")))
                 .andExpect(content().string(containsString("data-bmc-detected=\"true\"")))
+                .andExpect(content().string(containsString("data-power-blocked=\"false\"")))
+                .andExpect(content().string(containsString("data-power-query-blocked=\"false\"")))
+                .andExpect(content().string(not(containsString("id=\"powerRefreshBtn\" disabled"))))
                 .andExpect(content().string(containsString("data-power-reset=\"ON\"")))
                 .andExpect(content().string(containsString("data-power-reset=\"FORCE_OFF\"")))
                 .andExpect(content().string(containsString("data-power-reset=\"FORCE_RESTART\"")))
@@ -698,6 +701,88 @@ class GuestServerControllerTest {
                 .andExpect(content().string(not(containsString("POWER_CYCLE"))))
                 .andExpect(content().string(containsString("id=\"powerConfirmModal\"")))
                 .andExpect(content().string(containsString("server-power.js")));
+    }
+
+    @Test
+    @DisplayName("상세 — BMC 는 있는데 보드 시리얼이 없는 실패 서버: 전원 버튼 넷이 막히고 사유가 보이며 [재시도 후 전원 켜기] 가 없다")
+    void detail_bmcWithoutBoardSerial_blocksPowerAndHidesRetryBoot() throws Exception {
+        UUID id = UUID.randomUUID();
+        LocalDateTime failedAt = LocalDateTime.of(2026, 12, 17, 10, 0, 0);
+        String reason = "보드 시리얼이 없어 BMC 신원을 확인할 수 없습니다.";
+        given(queryService.findDetail(id)).willReturn(new GuestServerDetailResponse(
+                id, "web-01", "RE2108", "RE2108X", UUID.randomUUID(), "464331aabbcc", reason, "memo",
+                GuestServerStatus.FAILED, null, LocalDateTime.now(), LocalDateTime.now(),
+                null,
+                new GuestServerDetailResponse.Inventory(Vendor.GIGABYTE, 3L, "MS73-HB1-000", null,
+                        DiscoveryStage.DIAGNOSTIC_ENRICHED, null, null,
+                        com.example.serverprovision.execution.vo.IpAddressVO.of("10.1.1.3"), null, null, null),
+                List.of(),
+                new GuestServerDetailResponse.Progress(ProvisioningPhase.OS_INSTALLING, failedAt, failedAt.minusHours(1),
+                        failedAt, com.example.serverprovision.execution.enums.ProvisioningPhaseStep.OS_INSTALLING, null,
+                        false, false, true, false, false),
+                null, null, null, null, null, List.of(), List.of()));
+
+        String html = normalized(mvc.perform(get("/provisioning/server/{id}", id))
+                .andExpect(status().isOk())
+                .andReturn());
+        org.assertj.core.api.Assertions.assertThat(html)
+                .contains("data-power-blocked=\"true\"")
+                .contains("data-power-query-blocked=\"true\"")
+                .contains("id=\"powerRefreshBtn\" disabled=\"disabled\"")
+                .contains("data-power-reset=\"ON\" disabled=\"disabled\"")
+                .contains("data-power-reset=\"FORCE_OFF\" disabled=\"disabled\"")
+                .contains("data-power-reset=\"FORCE_RESTART\" disabled=\"disabled\"")
+                .contains("data-power-reset=\"GRACEFUL_SHUTDOWN\" disabled=\"disabled\"")
+                .contains(reason)
+                .contains("/provisioning/server/" + id + "/retry\"")
+                .doesNotContain("/retry-boot\"");
+    }
+
+    @Test
+    @DisplayName("상세 — 보드 시리얼이 없는 회수 서버: 전원 사유(회수)와 상태 조회가 막힌 사유를 둘 다 보인다")
+    void detail_decommissionedWithoutBoardSerial_showsBothReasons() throws Exception {
+        UUID id = UUID.randomUUID();
+        String decommissioned = "회수된 서버는 전원을 조작할 수 없습니다.";
+        given(queryService.findDetail(id)).willReturn(new GuestServerDetailResponse(
+                id, "old-01", "RE2108", "RE2108X", UUID.randomUUID(), "464331aabbcc", decommissioned, "memo",
+                GuestServerStatus.DECOMMISSIONED, LocalDateTime.now(), LocalDateTime.now(), LocalDateTime.now(),
+                null,
+                new GuestServerDetailResponse.Inventory(Vendor.GIGABYTE, 3L, "MS73-HB1-000", null,
+                        DiscoveryStage.DIAGNOSTIC_ENRICHED, null, null,
+                        com.example.serverprovision.execution.vo.IpAddressVO.of("10.1.1.3"), null, null, null),
+                List.of(), null, null, null, null, null, null, List.of(), List.of()));
+
+        String html = normalized(mvc.perform(get("/provisioning/server/{id}", id))
+                .andExpect(status().isOk())
+                .andReturn());
+        org.assertj.core.api.Assertions.assertThat(html)
+                .contains("id=\"powerRefreshBtn\" disabled=\"disabled\"")
+                .contains(decommissioned)
+                .contains("보드 시리얼이 없어 BMC 신원을 확인할 수 없습니다.");
+    }
+
+    @Test
+    @DisplayName("상세 — 보드 시리얼이 있는 회수 서버: 상태 조회는 눌리고 조회 사유 줄은 없다")
+    void detail_decommissionedWithBoardSerial_keepsStateQuery() throws Exception {
+        UUID id = UUID.randomUUID();
+        given(queryService.findDetail(id)).willReturn(new GuestServerDetailResponse(
+                id, "old-01", "RE2108", "RE2108X", UUID.randomUUID(), "464331aabbcc",
+                "회수된 서버는 전원을 조작할 수 없습니다.", "memo",
+                GuestServerStatus.DECOMMISSIONED, LocalDateTime.now(), LocalDateTime.now(), LocalDateTime.now(),
+                null,
+                new GuestServerDetailResponse.Inventory(Vendor.GIGABYTE, 3L, "MS73-HB1-000", "GB-001",
+                        DiscoveryStage.DIAGNOSTIC_ENRICHED, null, null,
+                        com.example.serverprovision.execution.vo.IpAddressVO.of("10.1.1.3"), null, null, null),
+                List.of(), null, null, null, null, null, null, List.of(), List.of()));
+
+        String html = normalized(mvc.perform(get("/provisioning/server/{id}", id))
+                .andExpect(status().isOk())
+                .andReturn());
+        org.assertj.core.api.Assertions.assertThat(html)
+                .contains("data-power-query-blocked=\"false\"")
+                .contains("data-power-reset=\"ON\" disabled=\"disabled\"")
+                .doesNotContain("id=\"powerRefreshBtn\" disabled")
+                .doesNotContain("보드 시리얼이 없어");
     }
 
     @Test

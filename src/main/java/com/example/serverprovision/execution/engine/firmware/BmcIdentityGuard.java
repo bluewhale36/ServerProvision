@@ -58,7 +58,7 @@ public class BmcIdentityGuard {
         if (identity == BmcIdentity.MISMATCHED) {
             log.error("[flash] {} — 신원 불일치, 집행 중단(남의 장비일 수 있다)", ctx.server().getId());
             ledger.failWait(ctx.server(), ctx.progress(), ctx.identityWait(), FlashLedger.IDENTITY_MISMATCH,
-                    "응답한 장비의 보드 시리얼이 이 서버와 다릅니다", ctx.now());
+                    IdentityCheck.MISMATCH_DETAIL, ctx.now());
         }
         return false;
     }

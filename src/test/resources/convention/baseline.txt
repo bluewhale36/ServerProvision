@@ -1002,7 +1002,6 @@ J4	com/example/serverprovision/provisioning/assignment/service/plan/RaidReported
 J4	com/example/serverprovision/provisioning/assignment/vo/OwnedPhases.java	OwnedPhases
 J4	com/example/serverprovision/provisioning/biossetting/dto/response/BiosSettingTemplateDetailResponse.java	BiosSettingTemplateDetailResponse.Entry
 J4	com/example/serverprovision/provisioning/controller/BmcPasswordController.java	BmcPasswordController
-J4	com/example/serverprovision/provisioning/controller/GuestServerPowerRestController.java	GuestServerPowerRestController#targetOf(UUID)
 J4	com/example/serverprovision/provisioning/domain/BiosSetupMenu.java	BiosSetupMenu
 J4	com/example/serverprovision/provisioning/domain/enums/BiosAttributeType.java	BiosAttributeType#from(String)
 J4	com/example/serverprovision/provisioning/dto/response/BiosPageResponse.java	BiosPageResponse#of(BiosPage,BiosSetupMenu,Predicate,Map)

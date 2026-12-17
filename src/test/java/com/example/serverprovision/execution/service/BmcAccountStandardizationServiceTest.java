@@ -188,7 +188,8 @@ class BmcAccountStandardizationServiceTest {
         service.standardize(SERVER_ID);
 
         verify(accountService, never()).changePassword(anyString(), any(), anyString(), anyString());
-        assertThat(recordedMeta(ProvisioningStatus.FAILED)).contains("IDENTITY_MISMATCHED");
+        assertThat(recordedMeta(ProvisioningStatus.FAILED)).contains("IDENTITY_MISMATCHED")
+                .contains("응답한 장비의 보드 시리얼이 이 서버와 다릅니다 — 계정 변경을 중단했습니다");
     }
 
     @Test

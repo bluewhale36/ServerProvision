@@ -79,8 +79,10 @@ public class RedfishSimpleUpdateProvider implements FirmwareUpdateProvider {
         } catch (RedfishRequestException e) {
             // 태그가 [flash] 가 아닌 이유: 신원 판정은 E3-1 부터 설정 phase 도 지나는 공유 자리다(CP5 F-2).
             log.info("[bmc] {} — 신원 확인 응답 없음 : {}", target.bmcIp(), e.getMessage());
+            // 연결과 자격의 실패는 다음 요청도 같은 까닭으로 실패한다. 그 문장만 실어 운영자 조작의 사유로 쓴다.
+            String cause = e.getError().resourceSpecific() ? null : e.getError().getUserMessage();
             return IdentityCheck.unreachable(e.unanswered()
-                    ? IdentityFailure.NOT_CONNECTED : IdentityFailure.RESPONDED_WITHOUT_IDENTITY);
+                    ? IdentityFailure.NOT_CONNECTED : IdentityFailure.RESPONDED_WITHOUT_IDENTITY, cause);
         }
     }
 
