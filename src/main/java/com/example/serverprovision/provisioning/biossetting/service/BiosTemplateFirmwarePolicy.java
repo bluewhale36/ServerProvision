@@ -45,6 +45,9 @@ public class BiosTemplateFirmwarePolicy {
     /** {0} 은 메인보드 이름, {1} 은 펌웨어 버전이다. 템플릿이 여럿인 메인보드에서 목표를 선언한 것이 없을 때다(U10). 정의서 폼도 이 틀을 받아 쓴다. */
     public static final String NONE_DECLARED_PATTERN =
             "메인보드({0})의 BIOS 세팅 템플릿 가운데 구울 BIOS 펌웨어({1})를 기준이나 호환으로 둔 것이 없습니다. 그 펌웨어를 선언한 템플릿을 정의서에 더해야 합니다.";
+    /** {0} 은 정의서가 지정한 펌웨어 버전이다. 조회 창의 비활성 사유, 정의서 폼의 제출 전 검사, 저장 가드가 같은 문장을 쓴다(U12). */
+    public static final String PINNED_NOT_DECLARED_PATTERN =
+            "지정한 BIOS 펌웨어({0})를 기준이나 호환으로 두지 않은 템플릿입니다.";
     private static final String LINE_SEPARATOR = " / ";
 
     private final BiosRegistryResolver registryResolver;
@@ -184,6 +187,16 @@ public class BiosTemplateFirmwarePolicy {
     public Optional<String> applyBlockReason(BiosSettingTemplate template, BoardBIOS target) {
         return blockReason(template, template.getValues(), target, lines ->
                 "BIOS 세팅 템플릿(" + template.getName() + ")의 값이 구울 BIOS 펌웨어(" + target.getVersion() + ")와 맞지 않습니다: " + lines);
+    }
+
+    /**
+     * 보드 하나에 BIOS 버전을 지정한 정의서에서 그 템플릿을 고를 수 없는 사유(U12). 지정 펌웨어를 기준이나 호환으로
+     * 선언하지 않으면 고를 수 없다. 값은 대 보지 않는다. 조회 창의 비활성 사유와 저장 가드가 함께 부른다.
+     */
+    public Optional<String> pinnedBlockReason(BiosSettingTemplate template, BoardBIOS pinned) {
+        return template.declares(pinned.getId())
+                ? Optional.empty()
+                : Optional.of(PINNED_NOT_DECLARED_PATTERN.replace("{0}", pinned.getVersion()));
     }
 
     /**

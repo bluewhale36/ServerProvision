@@ -1,0 +1,902 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>U12 Plan · 정의서 폼의 BIOS 템플릿 조회 창과 지정 차단</title>
+<style>
+  :root {
+    --bg:#f6f8fa; --card:#fff; --text:#1f2328; --text-muted:#57606a;
+    --border:#d0d7de; --border-soft:#eaecef;
+    --blue:#0075de; --blue-bg:#e6f0ff; --orange:#dd5b00; --orange-bg:rgba(221,91,0,0.10);
+    --yellow:#C29343; --yellow-bg:#FAF3DD; --green:#1aae39; --green-bg:rgba(26,174,57,0.10);
+    --red:#bf2626; --red-bg:rgba(191,38,38,0.10); --purple:#6f4cdd; --purple-bg:rgba(111,76,221,0.10);
+    --code-kw:#cf222e; --code-str:#0a3069; --code-com:#6e7781; --code-ann:#8250df; --code-type:#953800; --code-key:#0550ae;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+    --head-from:#fff; --head-to:#fbfcfd; --on-accent:#fff; --tip-bg:rgba(31,35,40,0.92); --tip-shadow:rgba(0,0,0,0.2);
+    --badge-off:rgba(0,0,0,0.06); --btn-off:rgba(0,0,0,0.07);
+    --lane-a1:rgba(0,117,222,0.04); --lane-a2:rgba(26,174,57,0.04); --lane-a3:rgba(221,91,0,0.04);
+  }
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif;
+    margin:0; background:var(--bg); color:var(--text); line-height:1.65; font-size:14px; }
+
+  header.page-header { background:linear-gradient(180deg,var(--head-from) 0%,var(--head-to) 100%);
+    border-bottom:1px solid var(--border); padding:18px 24px; position:sticky; top:0; z-index:100; }
+  header h1 { margin:0 0 6px; font-size:20px; font-weight:700; letter-spacing:-0.2px; }
+  .meta { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--text-muted); }
+  .meta strong { color:var(--text); font-weight:600; }
+  .meta a { color:var(--blue); }
+  .v2-badge { background:var(--blue-bg); color:var(--blue); font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; }
+
+  .layout { display:grid; grid-template-columns:220px 1fr; gap:24px; max-width:1680px; margin:0 auto; padding:24px; }
+  main { min-width:0; }
+  nav.toc { position:sticky; top:108px; align-self:start; background:var(--card); border:1px solid var(--border); border-radius:8px; padding:14px 16px; font-size:12px; max-height:calc(100vh - 130px); overflow-y:auto; }
+  nav.toc strong { display:block; margin-bottom:6px; font-size:11px; text-transform:uppercase; color:var(--text-muted); letter-spacing:0.5px; }
+  nav.toc ol { list-style:none; padding:0; margin:0 0 12px; }
+  nav.toc li { padding:3px 0; }
+  nav.toc a { color:var(--text-muted); text-decoration:none; display:block; padding:3px 6px; border-radius:4px; }
+  nav.toc a:hover { background:var(--bg); color:var(--blue); }
+  nav.toc a.preview { color:var(--orange); font-weight:600; }
+  nav.toc .toc-actions { display:flex; gap:6px; flex-wrap:wrap; }
+  nav.toc button { border:1px solid var(--border); background:var(--card); padding:4px 8px; font-size:11px; border-radius:4px; cursor:pointer; flex:1; }
+
+  .filter-box { width:100%; padding:9px 12px; font-size:13px; border:1px solid var(--border); border-radius:6px; margin-bottom:14px; background:var(--card); }
+  .filter-box:focus { outline:2px solid var(--blue); outline-offset:-1px; border-color:var(--blue); }
+
+  details.section { background:var(--card); border:1px solid var(--border); border-radius:8px; margin-bottom:14px; overflow:hidden; }
+  details.section > summary { cursor:pointer; padding:14px 18px; font-size:15px; font-weight:600; list-style:none; user-select:none; display:flex; align-items:center; gap:10px; }
+  details.section > summary::-webkit-details-marker { display:none; }
+  details.section > summary::before { content:'›'; color:var(--text-muted); font-size:18px; transition:transform 0.15s; display:inline-block; width:14px; }
+  details.section[open] > summary::before { transform:rotate(90deg); color:var(--blue); }
+  details.section .body { padding:0 18px 18px; border-top:1px solid var(--border-soft); padding-top:14px; }
+  details.section.preview > summary { background:linear-gradient(90deg,var(--orange-bg) 0%,transparent 60%); }
+
+  h4 { margin:16px 0 6px; font-size:13.5px; color:var(--blue); }
+  h4:first-child { margin-top:0; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; font-size:13px; }
+  .table-scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  th,td { border-bottom:1px solid var(--border-soft); padding:7px 9px; text-align:left; vertical-align:middle; word-break:keep-all; overflow-wrap:break-word; min-width:10em; }
+  th:first-child, td:first-child { min-width:7em; }
+  th { background:var(--bg); font-weight:600; font-size:12px; color:var(--text-muted); }
+  tr:last-child td { border-bottom:none; }
+  code { background:var(--bg); padding:1px 5px; border-radius:3px; font-size:0.92em; font-family:var(--mono); }
+  pre { background:var(--bg); padding:12px 14px; border-radius:6px; overflow-x:auto; font-size:12px; font-family:var(--mono); line-height:1.5; }
+  pre code { background:none; padding:0; }
+  .tok-kw{color:var(--code-kw);font-weight:600;} .tok-str{color:var(--code-str);} .tok-com{color:var(--code-com);font-style:italic;} .tok-ann{color:var(--code-ann);} .tok-type{color:var(--code-type);} .tok-key{color:var(--code-key);}
+  ul,ol { padding-left:22px; } li { padding:2px 0; }
+
+  .chip { display:inline-block; white-space:nowrap; padding:1px 7px; border-radius:9px; font-size:11px; font-weight:600; letter-spacing:0.3px; }
+  .chip.cp1{background:var(--blue-bg);color:var(--blue);}  .chip.cp2{background:var(--green-bg);color:var(--green);}
+  .chip.cp3{background:var(--yellow-bg);color:var(--yellow);} .chip.cp4{background:var(--orange-bg);color:var(--orange);}
+  .chip.cp5{background:var(--red-bg);color:var(--red);} .chip.cp6{background:var(--purple-bg);color:var(--purple);}
+  .chip.cp7{background:var(--bg);color:var(--text-muted);}
+  .chip.new,.chip.add{background:var(--green-bg);color:var(--green);} .chip.mod{background:var(--yellow-bg);color:var(--yellow);} .chip.fact{background:var(--green-bg);color:var(--green);} .chip.guess{background:var(--yellow-bg);color:var(--yellow);}
+  .chip.move{background:var(--blue-bg);color:var(--blue);} .chip.del{background:var(--red-bg);color:var(--red);}
+  .chip.keep{background:var(--bg);color:var(--text-muted);} .chip.force{background:var(--red-bg);color:var(--red);}
+  .chip.opt{background:var(--blue-bg);color:var(--blue);}
+
+  .callout { border-left:3px solid var(--blue); background:var(--blue-bg); padding:10px 14px; border-radius:0 6px 6px 0; margin:10px 0; font-size:13px; }
+  .callout.warn { border-color:var(--yellow); background:var(--yellow-bg); }
+  .callout.success { border-color:var(--green); background:var(--green-bg); }
+  .callout.danger { border-color:var(--red); background:var(--red-bg); }
+
+  ul.check-list { list-style:none; padding:0; }
+  ul.check-list li { padding:4px 0; }
+  ul.check-list label { cursor:pointer; display:inline-flex; align-items:flex-start; gap:8px; }
+  ul.check-list input[type="checkbox"] { margin-top:4px; cursor:pointer; }
+  ul.check-list label.done span { color:var(--text-muted); text-decoration:line-through; }
+  .hidden { display:none !important; }
+
+  .ux-wrap { border:1px solid var(--border); border-radius:8px; background:var(--bg); padding:16px; margin:12px 0; }
+  .ux-toolbar { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px; align-items:center; }
+  .ux-toolbar .group-label { font-size:11px; color:var(--text-muted); margin-right:4px; min-width:118px; }
+  .ux-toolbar .seg { padding:5px 12px; font-size:12px; font-weight:600; border:1px solid var(--border); background:var(--card); border-radius:6px; cursor:pointer; font-family:var(--mono); }
+  .ux-toolbar .seg:hover { background:var(--blue-bg); }
+  .ux-toolbar .seg.active { background:var(--blue); color:var(--on-accent); border-color:var(--blue); }
+  .ux-row { display:flex; align-items:center; gap:10px; padding:9px 12px; background:var(--card); border:1px solid var(--border-soft); border-radius:6px; margin-bottom:6px; font-size:13px; }
+  .ux-row.muted { opacity:0.6; } .ux-row.child { margin-left:26px; }
+  .ux-row .label { flex:1; min-width:0; }
+  .ux-row .badge { font-size:10px; padding:2px 7px; border-radius:8px; font-weight:600; white-space:nowrap; }
+  .ux-row .badge.on { background:var(--green-bg); color:var(--green); } .ux-row .badge.off { background:var(--badge-off); color:var(--text-muted); }
+  .ux-row .badge.dep { background:var(--yellow-bg); color:var(--yellow); } .ux-row .badge.del { background:var(--red-bg); color:var(--red); }
+  .n-demo-btn { padding:4px 11px; font-size:12px; border:1px solid var(--blue); color:var(--blue); background:var(--card); border-radius:5px; cursor:pointer; font-weight:600; }
+  .n-demo-btn:hover:not(:disabled) { background:var(--blue-bg); }
+  .n-demo-btn:disabled { opacity:1; cursor:not-allowed; background:var(--btn-off); border-color:transparent; color:var(--text-muted); }
+  .tip { position:relative; display:inline-block; }
+  .tip[data-tip]:hover::after { content:attr(data-tip); position:absolute; bottom:calc(100% + 7px); left:50%; transform:translateX(-50%);
+    background:var(--tip-bg); color:var(--on-accent); font-size:11px; line-height:1.4; padding:7px 10px; border-radius:6px; width:240px; z-index:5; box-shadow:0 4px 14px var(--tip-shadow); }
+  .tip[data-tip]:hover::before { content:''; position:absolute; bottom:calc(100% + 1px); left:50%; transform:translateX(-50%); border:6px solid transparent; border-top-color:var(--tip-bg); z-index:5; }
+  .ux-caps { font-family:var(--mono); font-size:11.5px; background:var(--card); border:1px solid var(--border-soft); border-radius:6px; padding:10px 12px; margin-top:10px; white-space:pre; overflow-x:auto; }
+  .ux-caps .t { color:var(--red); font-weight:700; } .ux-caps .f { color:var(--green); font-weight:700; }
+  .ux-message { padding:10px 12px; border-radius:6px; font-size:12.5px; min-height:20px; border:1px solid var(--border-soft); background:var(--card); margin-top:10px; }
+  .ux-message.error { background:var(--red-bg); border-color:var(--red); color:var(--red); }
+  .ux-message.success { background:var(--green-bg); border-color:var(--green); color:var(--green); }
+
+  .seq { display:grid; grid-template-columns:repeat(3,1fr); gap:0; background:var(--bg); border:1px solid var(--border-soft); border-radius:6px; margin:10px 0; overflow:hidden; }
+  .seq .actor { padding:8px 10px; font-family:var(--mono); font-size:11px; font-weight:700; text-align:center; color:var(--text-muted); background:var(--card); border-bottom:1px solid var(--border-soft); }
+  .seq .actor.a1 { color:var(--blue); } .seq .actor.a2 { color:var(--green); } .seq .actor.a3 { color:var(--orange); }
+  .seq .step { padding:6px 12px; font-size:12px; line-height:1.55; border-bottom:1px solid var(--border-soft); }
+  .seq .step:nth-last-child(-n+3) { border-bottom:none; }
+  .seq .step.a1 { background:var(--lane-a1); } .seq .step.a2 { background:var(--lane-a2); } .seq .step.a3 { background:var(--lane-a3); }
+  .pkg-tree { font-family:var(--mono); font-size:12px; line-height:1.7; background:var(--bg); border:1px solid var(--border-soft); border-radius:6px; padding:14px; white-space:pre; overflow-x:auto; }
+
+  html { -webkit-text-size-adjust:100%; -moz-text-size-adjust:100%; text-size-adjust:100%; }
+  @media (max-width:1024px){
+    .layout { grid-template-columns:1fr; gap:16px; padding:16px; }
+    header.page-header { position:static; }
+    nav.toc { position:static; max-height:none; top:auto; }
+    code { overflow-wrap:break-word; }
+    .seq { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  }
+  @media (max-width:600px){
+    body { font-size:13.5px; line-height:1.6; }
+    header.page-header { padding:14px 16px; }
+    header h1 { font-size:17px; line-height:1.35; }
+    .meta { gap:6px 12px; font-size:11px; }
+    .layout { padding:12px; gap:12px; }
+    details.section > summary { padding:12px 14px; font-size:14px; }
+    pre { font-size:11.5px; }
+    .ux-toolbar .group-label { min-width:0; width:100%; margin:0 0 2px; }
+    table { display:block; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    th, td { padding:9px 13px; }
+    th:first-child, td:first-child { white-space:nowrap; }
+    th:not(:first-child), td:not(:first-child) { min-width:15em; }
+    table code { font-size:11px; padding:1px 4px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="page-header">
+  <h1>U12 : 정의서 폼의 BIOS 템플릿 조회 창과 지정 차단 <span class="v2-badge">U12</span></h1>
+  <div class="meta">
+    <span><strong>슬라이스</strong> U12 (feature)</span>
+    <span><strong>브랜치</strong> <code>feat/U12_template-picker</code> (origin/dev 17e708bb)</span>
+    <span><strong>상위</strong> 6차 개발</span>
+    <span><strong>Notion</strong> <a href="https://app.notion.com/p/439ef0e868f98175a975f99c4e2d78d5">U12 단계 페이지</a></span>
+    <span><strong>생성</strong> 2026-12-17 16:23 KST</span>
+    <span><strong>판</strong> 2</span>
+    <span><strong>진행</strong> CP6 까지 무중단, 권고안 적용</span>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc">
+    <strong>목차</strong>
+    <ol id="toc-list">
+      <li><a href="#s1">§1 현재 상태</a></li>
+      <li><a href="#s2">§2 요구사항 + 비목표</a></li>
+      <li><a href="#s2-preview" class="preview">🎬 미리보기 (라이브 데모)</a></li>
+      <li><a href="#s3">§3 URL / 데이터 흐름</a></li>
+      <li><a href="#s4">§4 도메인 모델 · 결정</a></li>
+      <li><a href="#s5">§5 12단계 + CP</a></li>
+      <li><a href="#s6">§6 테스트</a></li>
+      <li><a href="#s7">§7 예외 계층</a></li>
+      <li><a href="#s8">§8 주의 · 디자인 판정</a></li>
+      <li><a href="#s9">§9 Verification</a></li>
+      <li><a href="#s10">§10 Critical Files</a></li>
+      <li><a href="#s11">§11 다음 마일스톤</a></li>
+    </ol>
+    <div class="toc-actions">
+      <button id="btn-expand">전부 펴기</button>
+      <button id="btn-collapse">전부 접기</button>
+    </div>
+  </nav>
+
+  <main>
+    <input type="text" class="filter-box" placeholder="섹션 / 단어 검색 …" id="filter">
+
+    <!-- ===== §1 현재 상태 ===== -->
+    <details class="section" id="s1" open>
+      <summary>§1. 현재 상태 (코드 실측)</summary>
+      <div class="body">
+        <div class="callout success"><b>판 2</b> : 디자인 세션 판정과 CP2 ~ CP4 구현을 반영했다.</div>
+        <p>출처는 <code>discussion/26-12-06_00-34-00_S25-1-4_verification-checklist.md</code> 127 ~ 129 행의 사용자 보완 요청이다. 요지는 두 가지다.</p>
+        <ol>
+          <li>호환되지 않으면 애초에 템플릿을 지정하지 못하게 막는다.</li>
+          <li>체크 칸 나열 대신 조회 모달을 쓴다. 서버 상세의 '정의서 할당' 창과 그 기능을 따르고, 여러 개 지정은 유지한다.</li>
+        </ol>
+        <h4>현행</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>자리</th><th>현행</th></tr></thead>
+          <tbody>
+            <tr><td><code>setting-new.html</code> BIOS 설정 카드</td><td><code>#bsTemplatePanel</code>(n-check-panel)에 모든 템플릿을 체크 칸으로 나열</td></tr>
+            <tr><td><code>JpaSettingQueryService.findBiosTemplateOptions</code></td><td>거르지 않고 전부</td></tr>
+            <tr><td><code>setting-form.js</code> <code>templateLockReason</code></td><td>고른 보드 밖, 같은 보드 선언 겹침만 잠금</td></tr>
+            <tr><td><code>setting-form.js</code> <code>refreshBsFirmwareNotice</code></td><td>목표 펌웨어 미선언 보드를 경고만</td></tr>
+            <tr><td><code>BasicSettingReferenceInspector</code></td><td>보드 불일치 · 템플릿 빠진 보드 · 선언 겹침만 400</td></tr>
+            <tr><td>할당 · 개시 · 굽기 직전</td><td><code>BiosTemplateFirmwarePolicy.blockReason</code> 과 <code>TemplateChoice</code> 가 선언 여부로 막음</td></tr>
+          </tbody>
+        </table></div>
+        <h4>지켜야 할 앞선 결정</h4>
+        <ul>
+          <li><b>S25-3 plan D5</b> : '저장 거절' 을 탈락시켰다. 템플릿 호환 목록과 '최신' 순위가 정의서 밖에서 바뀌기 때문이다.</li>
+          <li><b>U10 plan §2 본문</b> : "저장은 경고하고, 할당 · 개시가 막는다" 는 문장이 (Q5 · Q7) 근거로 적혀 있다. Q5 자체는 템플릿을 고르는 기준(보드마다 1 개 이상 · 겹침 불가 · 목표 선언 하나)이다.</li>
+          <li><b>U10 A9</b> : 새 펌웨어를 들이는 순서는 활성으로 승인, 비활성, 새 펌웨어 기준 템플릿을 정의서에 더함, 활성이다. U10 plan 의 A9 원문은 '비활성인 채로 승인' 이었다. U10 CP5(O-10)에서 승인 정책이 비활성 펌웨어 승인을 막는 것을 실측해 이 순서로 바로잡았고, <code>docs/dev/maintenance-points.md</code> 도 그렇게 고쳤다. 어느 쪽이든 지금 목표를 선언하지 않는 템플릿을 정의서에 미리 넣을 수 있어야 한다는 전제는 같다.</li>
+        </ul>
+        <div class="callout"><b>'호환되지 않음' 의 뜻</b> : 선언 여부만 본다. 값 대조는 하지 않는다. 세션이 다시 따져 같은 판단에 이르렀다.
+          <ul>
+            <li>값 대조는 BIOS 자료를 열어야 한다.</li>
+            <li>값이 맞지 않는 경우는 이미 할당 · 개시가 막는다.</li>
+            <li>지금의 잠금 · 저장 규칙도 선언만 본다.</li>
+          </ul>
+        </div>
+      </div>
+    </details>
+
+    <!-- ===== §2 요구사항 + 비목표 ===== -->
+    <details class="section" id="s2" open>
+      <summary>§2. 요구사항 (사용자 결정 A 안) + 비목표</summary>
+      <div class="body">
+        <p>12-17 앵커 대화에서 사용자가 차단 범위 A 안을 골랐다.</p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>상황</th><th>현행</th><th>A 안</th></tr></thead>
+          <tbody>
+            <tr><td>고르는 화면</td><td>체크 칸 나열</td><td>조회 창(검색해서 여럿 고르기)</td></tr>
+            <tr><td>보드 하나 + 버전 지정</td><td>경고만, 저장됨</td><td>미선언 템플릿은 흐림 · 고를 수 없음 · 사유. 서버도 같은 판정으로 거절</td></tr>
+            <tr><td>'최신 버전'</td><td>경고만, 저장됨</td><td>현행과 같음. 줄마다 '굽을 펌웨어' 배지, 고를 수 있음</td></tr>
+          </tbody>
+        </table></div>
+        <p>'미선언' 은 그 버전을 기준이나 호환으로 선언하지 않았다는 뜻이다.</p>
+        <h4>화면 흐름</h4>
+        <ol>
+          <li>정의서 폼 BIOS 설정 카드는 고른 템플릿 표(템플릿 · 메인보드 · 기준 펌웨어)와 표 아래 <code>n-actions</code> 의 [템플릿 고르기] 를 둔다. 고른 것이 없으면 빈 줄(<code>n-table-empty</code>)이다.</li>
+          <li>[템플릿 고르기] 는 조회 창을 연다. 주소에 폼의 지금 값(고른 보드 id 들, 지정 BIOS 펌웨어 id 가 있으면 그 id)을 실어 서버가 줄을 그린다. 고른 보드의 템플릿만 나온다.</li>
+          <li>조회 창은 이름 검색과 조건 창의 '메인보드' 칩을 둔다. 표 하나에 묶음 둘(고른 템플릿 / 검색 결과)이다. 폼에서 고른 것이 처음에 위 묶음에 있다.</li>
+          <li>줄마다 '굽을 펌웨어' 배지를 단다. 선언하면 '호환'(청록), 선언하지 않으면 '불일치'(주황), 구울 펌웨어가 없으면 '-' 다. 지정 버전 정의서의 '불일치' 줄은 흐림 + 사유로 고를 수 없고, '최신 버전' 정의서의 '불일치' 줄은 고를 수 있다.</li>
+          <li>위 묶음에 하나를 고르면, 같은 보드에서 선언이 겹치는 줄은 흐려지고 사유가 붙는다. 지금의 겹침 잠금을 창 안으로 옮긴 것이다.</li>
+          <li>[적용] 은 폼의 고른 템플릿 표를 바꾼다. [취소] 는 그대로 둔다.</li>
+          <li>폼에서 버전을 나중에 바꿔 고른 템플릿이 새 버전을 선언하지 않게 되면, 표의 그 줄에 사유가 붙고 제출 전 검사가 저장을 막는다. 말없이 빼지 않는다. 서버도 400 을 낸다.</li>
+          <li>보드 선택을 바꾸면 고른 보드 밖 템플릿은 지금처럼 빠진다(현행 유지).</li>
+        </ol>
+        <h4>지정 미선언 문장</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>자리</th><th>문장</th></tr></thead>
+          <tbody>
+            <tr><td>조회 창 줄의 사유, 폼 표의 줄 사유</td><td>지정한 BIOS 펌웨어({0})를 기준이나 호환으로 두지 않은 템플릿입니다.</td></tr>
+            <tr><td>저장 거절(400), 폼 제출 전 검사</td><td>BIOS 세팅 템플릿(이름): 지정한 BIOS 펌웨어({0})를 기준이나 호환으로 두지 않은 템플릿입니다.</td></tr>
+          </tbody>
+        </table></div>
+        <p>{0} 은 지정 버전이다. 문장 틀은 <code>BiosTemplateFirmwarePolicy.PINNED_NOT_DECLARED_PATTERN</code>, 앞머리는 <code>InvalidBiosTemplateSelectionException.pinnedNotDeclared</code> 가 붙인다.</p>
+        <div class="callout warn"><b>비 목표</b> :
+          <ul>
+            <li>값 대조. 선언 여부만 본다(§1).</li>
+            <li>지정 정의서를 저장한 뒤 템플릿 호환 목록이 바뀌는 경우. 지금처럼 할당 · 개시가 막는다.</li>
+            <li>'최신 버전' 정의서의 저장 막기(D6).</li>
+          </ul>
+        </div>
+      </div>
+    </details>
+
+    <!-- ===== 🎬 미리보기 ===== -->
+    <details class="section preview" id="s2-preview" open>
+      <summary>🎬 미리보기 · 조회 창에서 고르기와 지정 버전 차단</summary>
+      <div class="body">
+        <p>메인보드와 BIOS 버전을 바꾸고 [템플릿 고르기] 로 창을 열어 보자. 지정 버전을 선언하지 않은 줄은 흐려지고, 같은 보드에서 선언이 겹치는 줄은 하나를 고르면 잠긴다. 폼의 [저장] 은 제출 전 검사 결과를 보인다. 판정은 서버 규칙과 같은 식이다(지정이면 <code>declares(지정 id)</code>, 겹침은 같은 보드 + 선언 id 교집합).</p>
+        <div class="ux-wrap">
+          <div class="ux-toolbar">
+            <span class="group-label">원클릭 시나리오 :</span>
+            <button class="seg" data-preset="1">① F45 지정</button>
+            <button class="seg" data-preset="2">② F47 로 바꿈</button>
+            <button class="seg" data-preset="3">③ 보드 하나 + 최신</button>
+            <button class="seg" data-preset="4">④ 선언 겹침</button>
+            <button class="seg" data-preset="5">⑤ 보드 둘 + 최신</button>
+          </div>
+          <div class="ux-toolbar">
+            <span class="group-label">메인보드 :</span>
+            <label><input type="checkbox" data-board="MS73"> MS73-HB1</label>
+            <label><input type="checkbox" data-board="MS74"> MS74-HB0</label>
+          </div>
+          <div class="ux-toolbar">
+            <span class="group-label">BIOS 버전 :</span>
+            <select id="demo-ver"></select>
+          </div>
+          <h4>고른 BIOS 세팅 템플릿</h4>
+          <div id="demo-form-rows"></div>
+          <div class="ux-toolbar">
+            <button class="n-demo-btn" id="demo-open">템플릿 고르기</button>
+            <button class="n-demo-btn" id="demo-save">저장</button>
+          </div>
+
+          <div class="ux-wrap hidden" id="demo-modal">
+            <h4>BIOS 세팅 템플릿 고르기</h4>
+            <input type="text" class="filter-box" id="demo-q" placeholder="이름 검색">
+            <div class="ux-toolbar" id="demo-chips"></div>
+            <h4 id="demo-chosen-title">고른 템플릿</h4>
+            <div id="demo-chosen-rows"></div>
+            <h4 id="demo-result-title">검색 결과</h4>
+            <div id="demo-result-rows"></div>
+            <div class="ux-toolbar">
+              <button class="n-demo-btn" id="demo-apply">적용</button>
+              <button class="n-demo-btn" id="demo-cancel">취소</button>
+            </div>
+          </div>
+
+          <div class="ux-caps" id="demo-caps"></div>
+          <div class="ux-message" id="demo-message">시나리오 버튼을 누르거나 메인보드 · 버전을 직접 바꿔 보자.</div>
+        </div>
+        <div class="callout success"><b>드리프트 0</b> : 조회 창 줄의 비활성 사유와 서버 저장 가드가 <code>BiosTemplateFirmwarePolicy.pinnedBlockReason</code> 하나를 같이 쓰고, 폼의 제출 전 검사는 같은 문장 틀(<code>PINNED_NOT_DECLARED_PATTERN</code>)을 받아 같은 판정을 한다(D3). 데모의 판정은 그 식을 옮긴 것이다.</div>
+        <div class="callout warn"><b>배지 색</b> : 이 문서의 배지 색 목록에 청록 · 주황이 없어 데모는 '호환' 을 초록, '불일치' 를 노랑으로 보인다. 실제 화면은 청록(<code>n-badge-teal</code>) · 주황(<code>n-badge-orange</code>)이다.</div>
+      </div>
+    </details>
+
+    <!-- ===== §3 URL / 데이터 흐름 ===== -->
+    <details class="section" id="s3">
+      <summary>§3. URL / 데이터 흐름</summary>
+      <div class="body">
+        <pre><code>GET /provisioning/setting/bios-template-picker
+    컨트롤러 BiosTemplatePickerController
+    요청 BiosTemplatePickerRequest (@ModelAttribute "pickerQuery")
+      boardIds          폼에서 고른 보드 id 들
+      pinnedFirmwareId  지정 BIOS 펌웨어 id (보드 하나 + 버전 지정일 때만, pinned())
+      q                 이름 검색어
+      boards            조건 창 '메인보드' 칩 값
+    응답 조각 fragments/provisioning/bios-template-picker :: picker (HTML)
+      2xx  지정 · 최신 각각 줄과 '굽을 펌웨어' 배지
+      400  잘못된 id
+      없는 보드는 예외 없이 빈 칩 · 빈 줄</code></pre>
+        <div class="seq">
+          <div class="actor a1">브라우저</div><div class="actor a2">BiosTemplatePickerController · 저장 경로</div><div class="actor a3">BiosTemplatePickerService · Policy</div>
+          <div class="step a1">[템플릿 고르기] : 폼 값으로 주소 조립</div><div class="step a2"></div><div class="step a3"></div>
+          <div class="step a1"></div><div class="step a2">GET 조각, Request 바인딩</div><div class="step a3"></div>
+          <div class="step a1"></div><div class="step a2"></div><div class="step a3">고른 보드의 템플릿, 보드별 굽을 펌웨어, 줄마다 관계 · 비활성 사유</div>
+          <div class="step a1">picker-multi.js 가 initialIds 를 위 묶음에, 겹침 잠금은 onChange 로</div><div class="step a2">조각 렌더</div><div class="step a3"></div>
+          <div class="step a1">[적용] : 폼 표 갱신, 제출 전 검사</div><div class="step a2"></div><div class="step a3"></div>
+          <div class="step a1">[저장] (direct POST 포함)</div><div class="step a2">정의서 저장(기존 경로)</div><div class="step a3">BasicSettingReferenceInspector 가 같은 Policy 메서드로 400</div>
+        </div>
+        <ul>
+          <li>보드별 굽을 펌웨어는 <code>BoardBiosCatalog.latestUsable</code> 로 낸다. 할당 · 목록 표시와 같은 술어다.</li>
+          <li>지정 조건은 하나다. 저장 요청의 <code>BasicUpdateRequest.pinnedBiosFirmwareId()</code>(보드 하나 + BIOS 지정이면 그 id)를 검사기가 쓰고, 조회 요청의 <code>pinned()</code> 도 같은 조건을 쓴다.</li>
+          <li>조회 창 틀은 폼 밖에 둔다(<code>setting-new.html</code> 의 조각 <code>biosTemplatePickerModal</code>, 수정 화면도 넣음). 검색칸 Enter 가 정의서 폼 제출로 번지지 않게 하려는 것이다.</li>
+          <li>창 안 겹침 잠금은 체크마다 서버를 다시 부르지 않는다(D7).</li>
+        </ul>
+      </div>
+    </details>
+
+    <!-- ===== §4 도메인 모델 · 결정 ===== -->
+    <details class="section" id="s4">
+      <summary>§4. 도메인 모델 (SSOT) · 설계 결정</summary>
+      <div class="body">
+        <h4>지정 판정의 한 곳</h4>
+        <div class="pkg-tree">BiosTemplateFirmwarePolicy
+└── pinnedBlockReason(template, pinned) + PINNED_NOT_DECLARED_PATTERN
+    ├── BiosTemplatePickerService   조회 창 줄의 비활성 사유
+    └── BasicSettingReferenceInspector
+          ProcessValidationContext.firmwareStep() 으로 펌웨어 업데이트 단계를 보고
+          BasicUpdateRequest.pinnedBiosFirmwareId() 가 있으면 고른 템플릿마다 호출
+          사유가 있으면 InvalidBiosTemplateSelectionException.pinnedNotDeclared (400)</div>
+        <ul>
+          <li><b>새 요청</b> <code>BiosTemplatePickerRequest</code> : boardIds, pinnedFirmwareId, q, boards. 요청 DTO 는 이름을 Request 로 끝낸다는 규칙을 따랐다.</li>
+          <li><b>새 응답</b> <code>BiosTemplatePickerResponse</code> : 줄마다 id, 이름, 보드, 기준 · 호환 펌웨어, 선언 id, 굽을 펌웨어 관계, 비활성 사유.</li>
+          <li><b>관계 enum</b> <code>BiosTemplateTargetRelation</code> : PINNED_DECLARED · PINNED_UNDECLARED · LATEST_DECLARED · LATEST_UNDECLARED · NO_TARGET. 화면 이름은 '호환'(청록) / '불일치'(주황) / '-' 다. 고를 수 없는 것은 PINNED_UNDECLARED 뿐이다.</li>
+          <li><b>고친 응답</b> <code>BiosTemplateOptionResponse.baseVersion</code> : 폼의 고른 템플릿 표 '기준 펌웨어' 칸.</li>
+        </ul>
+        <h4>판 1 이름과 실제 구현</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>판 1</th><th>판 2(실제)</th></tr></thead>
+          <tbody>
+            <tr><td><code>SettingController</code> 의 조각</td><td><code>BiosTemplatePickerController</code></td></tr>
+            <tr><td><code>JpaSettingQueryService</code> 조립</td><td><code>BiosTemplatePickerService</code></td></tr>
+            <tr><td><code>BiosTemplatePickerQuery</code></td><td><code>BiosTemplatePickerRequest</code></td></tr>
+            <tr><td>관계 enum</td><td><code>BiosTemplateTargetRelation</code></td></tr>
+            <tr><td>(없음)</td><td><code>BasicUpdateRequest.pinnedBiosFirmwareId()</code></td></tr>
+            <tr><td>(없음)</td><td><code>BiosTemplateOptionResponse.baseVersion</code></td></tr>
+            <tr><td>(없음)</td><td>조회 창 틀 조각 <code>biosTemplatePickerModal</code>(폼 밖)</td></tr>
+            <tr><td>굽기 목표 계산</td><td><code>BoardBiosCatalog.latestUsable</code></td></tr>
+            <tr><td>점검 SQL</td><td><code>sql/U12_pinned_template_check.sql</code>, 항목 <code>docs/deploy/pending/U12.md</code></td></tr>
+          </tbody>
+        </table></div>
+        <h4>설계 결정</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>ID</th><th>채택</th><th>탈락 대안</th></tr></thead>
+          <tbody>
+            <tr><td>D1 창 형태</td><td>모달 조회 창(BIOS 승인 창 틀 재사용)</td><td>카드 안 인라인 조회</td></tr>
+            <tr><td>D2 줄을 그리는 쪽</td><td>서버가 조각을 그림(지정 판정 · 사유 · 배지)</td><td>JSON 받아 JS 가 그림</td></tr>
+            <tr><td>D3 지정 판정의 출처</td><td><code>BiosTemplateFirmwarePolicy.pinnedBlockReason</code> 하나</td><td>검사기와 조각이 각자 <code>declares</code></td></tr>
+            <tr><td>D4 서버 가드</td><td>검사기가 D3 로 400(새 팩토리)</td><td>409</td></tr>
+            <tr><td>D5 버전을 나중에 바꿈</td><td>그 줄에 사유 + 제출 전 검사가 막음</td><td>말없이 체크 해제 / 버전 바꾸기 막기</td></tr>
+            <tr><td>D6 '최신 버전'</td><td>배지만, 저장 판정 그대로</td><td>저장 막기</td></tr>
+            <tr><td>D7 겹침 잠금</td><td>창 안 JS, 서버 <code>rejectOverlap</code> 그대로</td><td>고른 id 를 실어 다시 받기</td></tr>
+            <tr><td>D8 picker-multi.js</td><td><code>attach(root, opts)</code> 확장</td><td>새 파일</td></tr>
+            <tr><td>D9 창 후보</td><td>고른 보드의 템플릿만 + '메인보드' 칩</td><td>모든 템플릿 + 보드 밖 흐림</td></tr>
+            <tr><td>D10 창 컨트롤러 · 서비스</td><td>새 클래스 <code>BiosTemplatePickerController</code> · <code>BiosTemplatePickerService</code></td><td><code>SettingController</code> 조각 · <code>JpaSettingQueryService</code> 조립</td></tr>
+          </tbody>
+        </table></div>
+        <h4>탈락 사유</h4>
+        <ul>
+          <li><b>D1</b> : 사용자가 모달을 지목했다. 인라인이면 카드 높이가 템플릿 수만큼 늘어난다.</li>
+          <li><b>D2</b> : 조회 창 공용 동작(<code>picker-search.js</code>)이 HTML 조각을 전제한다. 서버가 그리면 판정이 서버 한 곳에 모인다.</li>
+          <li><b>D3</b> : UI 차단과 서버 가드는 같은 SSOT(Single Source of Truth) 여야 한다(CLAUDE.md). 각자 부르면 두 곳이 어긋날 수 있다.</li>
+          <li><b>D4</b> : 정상 화면에서는 UI 가 먼저 막으므로 이 거절은 direct POST · 낡은 화면뿐이다. 같은 검사기의 다른 거절(겹침 등)과 같은 400 으로 맞춘다.</li>
+          <li><b>D5</b> : 말없이 빼면 사용자 선택이 사라진다(U10 F-1 의 교훈). 버전 바꾸기를 막으면 앞뒤가 바뀐다.</li>
+          <li><b>D6</b> : 저장을 막으면 U10 A9 순서와 S25-3 D5 를 깬다(사용자 A 안).</li>
+          <li><b>D7</b> : 다시 받으면 체크마다 서버를 왕복한다. 지금의 잠금 규칙을 그대로 옮기면 된다.</li>
+          <li><b>D8</b> : 같은 부품을 둘로 나누지 않는다. <code>attach(root, opts)</code> 에 <code>opts.initialIds</code>(주면 '고를 수 있는 줄 모두 올리기' 대신 이것만 위 묶음에 올림)와 <code>opts.onChange(chosenIds)</code>(사용자가 고른 줄을 바꾼 뒤)를 더하고, 반환에 <code>render()</code> 를 더했다. 머리 체크 칸으로 겹치는 줄을 한꺼번에 고르면 뒤의 것을 내린다(체크는 위에서부터 남긴다, 종전 규칙과 같다). 기본 동작이 그대로라 BIOS 승인 창은 바뀌지 않으며, 회귀 확인 대상이다.</li>
+          <li><b>D9</b> : 보드는 펌웨어 업데이트 단계가 정한다. 창에서 보드 밖을 보여 줄 까닭이 없다.</li>
+          <li><b>D10</b> : <code>SettingController</code> 에 의존성을 더하면 그 컨트롤러를 쓰는 <code>@WebMvcTest</code> 6 곳이 모두 바뀐다. <code>JpaSettingQueryService</code> 는 이미 의존성이 많다.</li>
+        </ul>
+      </div>
+    </details>
+
+    <!-- ===== §5 12단계 + CP ===== -->
+    <details class="section" id="s5">
+      <summary>§5. 수직 슬라이스 12 단계 + CP 묶음</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>Step</th><th>산출물</th><th>CP</th><th>경계</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td>plan html (본 문서)</td><td><span class="chip cp1">CP1</span></td><td>권고안 적용, 대기 없음</td></tr>
+            <tr><td>2~5</td><td>조각 · Controller · Request/Response · Service 시그니처</td><td><span class="chip cp2">CP2</span></td><td>보고</td></tr>
+            <tr><td>6~7</td><td>N/A (바꿀 것에 Repository · Entity 없음)</td><td><span class="chip cp3">CP3</span></td><td>보고</td></tr>
+            <tr><td>8~9</td><td>Service 본체 · 단위 · 통합 테스트, 전체 테스트 green. DDL 없음</td><td><span class="chip cp4">CP4</span></td><td>권고안 적용, 대기 없음</td></tr>
+            <tr><td>10</td><td>샌드박스 u9 브라우저 검증</td><td><span class="chip cp5">CP5</span></td><td>보고</td></tr>
+            <tr><td>11</td><td>report html</td><td><span class="chip cp6">CP6</span></td><td>멈춤, 앵커에 알림</td></tr>
+            <tr><td>12</td><td>브라우저 E2E, 사용자 단독</td><td><span class="chip cp7">CP7</span></td><td>승인</td></tr>
+          </tbody>
+        </table></div>
+        <div class="callout">승인 게이트는 본래 <b>CP1 · CP4 · CP6 · CP7</b> 넷이다. 이번 슬라이스는 앵커 인계(12-17 사용자 지시 "cp6까지 무중단 진행 … 애매해서 승인이 필요한 경우가 아니라면 권고안을 도출해서 적용")와 이 대화의 사용자 착수 확인에 따라 CP1 ~ CP6 을 승인 대기 없이 권고안으로 진행한다. 커밋 없이 CP6 에서 멈춰 앵커에 알린다.</div>
+      </div>
+    </details>
+
+    <!-- ===== §6 테스트 ===== -->
+    <details class="section" id="s6">
+      <summary>§6. Step 8 단위 · 통합 테스트</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>범주</th><th>대상</th><th>내용</th></tr></thead>
+          <tbody>
+            <tr><td>통합</td><td><code>BiosTemplatePickerControllerFlowTest</code></td><td>2xx(지정 · 검색 조건) / 400(잘못된 id)</td></tr>
+            <tr><td>단위</td><td><code>BiosTemplatePickerServiceTest</code></td><td>지정 · 최신 · 목표 없음 · 칩과 검색어</td></tr>
+            <tr><td>단위</td><td><code>BiosTemplatePickerRequestTest</code></td><td>지정 조건 · 칩</td></tr>
+            <tr><td>단위</td><td><code>BasicSettingReferenceInspectorTest</code></td><td>3 건</td></tr>
+            <tr><td>단위</td><td><code>BiosTemplateFirmwarePolicyTest</code></td><td>1 건</td></tr>
+            <tr><td>통합</td><td><code>SettingRestControllerSaveFlowTest</code></td><td>400 1 건</td></tr>
+            <tr><td>통합</td><td><code>SettingControllerViewTest</code></td><td>확인 추가</td></tr>
+            <tr><td>회귀</td><td>기존 화면</td><td>BIOS 승인 창(picker-multi 기본 동작) / 정의서 수정 화면 채우기, CP5 C1 · C3</td></tr>
+          </tbody>
+        </table></div>
+        <p>전체 5,459 건 통과(실패 0, 건너뜀 8, 코딩 규약 검사 포함). 404 범주는 이 조각에 해당하는 예외가 없다. 고른 보드가 없으면 빈 칩 · 빈 줄이다.</p>
+      </div>
+    </details>
+
+    <!-- ===== §7 예외 계층 ===== -->
+    <details class="section" id="s7">
+      <summary>§7. 예외 계층</summary>
+      <div class="body">
+        <ul>
+          <li><span class="chip mod">수정</span> <code>InvalidBiosTemplateSelectionException</code> : 팩토리 <code>pinnedNotDeclared(templateName, reason)</code> 를 더했다. 정책 문장 앞에 'BIOS 세팅 템플릿(이름): ' 을 붙인다. 클래스와 HTTP 400 은 재사용한다. 같은 검사기의 보드 불일치 · 빠진 보드 · 선언 겹침과 같은 층이다.</li>
+          <li>404 없음 : 조회 창 조각에 해당하는 예외가 없다. 고른 보드가 없으면 빈 칩 · 빈 줄이다.</li>
+          <li>새 예외 클래스는 없다. 새 팩토리는 저장 흐름 400 통합 테스트로 트리거한다.</li>
+        </ul>
+      </div>
+    </details>
+
+    <!-- ===== §8 주의 · 디자인 판정 ===== -->
+    <details class="section" id="s8">
+      <summary>§8. 주의 · 디자인 판정 · 배포 대기</summary>
+      <div class="body">
+        <h4>Q1. 열 구성 · 폼 안 꼴 · 배지 낱말 (디자인 세션 SPV_Design 판정, 12-17)</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>대상</th><th>판정</th><th>내용</th></tr></thead>
+          <tbody>
+            <tr><td>폼 카드</td><td>통과</td><td>고른 템플릿 표(템플릿 · 메인보드 · 기준 펌웨어), 빈 줄 <code>n-table-empty</code>, 표 아래 <code>n-actions</code> 의 [템플릿 고르기]</td></tr>
+            <tr><td>조회 창 틀</td><td>통과</td><td>승인 창과 같은 틀. DESIGN.md 모달 절 '쓰는 곳' 에 'BIOS 세팅 템플릿 고르기 창' 을 더했다</td></tr>
+            <tr><td>창 열</td><td>-</td><td>BIOS 세팅 템플릿(체크 · 이름 · 사유) · 메인보드 · 기준 펌웨어 · 호환 펌웨어 · 굽을 펌웨어(배지)</td></tr>
+            <tr><td>열 이름</td><td>바꿈</td><td>'굽기 목표' → '굽을 펌웨어'. '목표' 는 코드 어휘에 가깝다</td></tr>
+            <tr><td>배지</td><td>바꿈</td><td>선언함 → '호환'(청록), 선언 안 함 → '불일치'(주황), 목표 없음 → '-'</td></tr>
+            <tr><td>배지를 바꾼 까닭</td><td>-</td><td>판 1 낱말이 7절 문체('~음 · ~함 · ~임' 꼴 금지)와 6절 색 규칙에 걸림</td></tr>
+            <tr><td>'불일치' 줄</td><td>-</td><td>지정 버전 정의서: 흐림 + 사유 / '최신 버전' 정의서: 고를 수 있음</td></tr>
+            <tr><td>기준 · 호환 칸</td><td>바꿈</td><td>쉼표로 잇지 않고 <code>fragments/provisioning/bios-firmware :: label(fw)</code> 로 버전과 표지('최신' 등). 호환은 한 줄에 하나, 없으면 '-'</td></tr>
+          </tbody>
+        </table></div>
+        <h4>배포 대기</h4>
+        <ul>
+          <li>DDL 없음. env 없음.</li>
+          <li>읽기 전용 점검 SQL <code>sql/U12_pinned_template_check.sql</code> 을 두고 항목은 <code>docs/deploy/pending/U12.md</code> 에 적는다. 이미 저장된 '보드 하나 + BIOS 지정' 정의서 가운데 지정 버전을 선언하지 않은 템플릿을 고른 것을 찾는다.</li>
+          <li>그런 정의서는 수정해 저장할 때 막힌다. 할당 · 개시는 지금도 막혀 있다.</li>
+          <li>관리 포인트 · 권한 판정 변경 없음.</li>
+        </ul>
+      </div>
+    </details>
+
+    <!-- ===== §9 Verification ===== -->
+    <details class="section" id="s9">
+      <summary>§9. Verification (CP5 계획, 샌드박스 u9 재사용)</summary>
+      <div class="body">
+        <p>세 폭 1440 · 1024 · 360 에서 본다.</p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>ID</th><th>조작</th><th>기대</th></tr></thead>
+          <tbody>
+            <tr><td>A1</td><td>새 정의서, 보드 하나 + 최신 → 창 열기 · 둘 고르기 · 적용</td><td>폼 표에 둘, 배지 표시</td></tr>
+            <tr><td>A2</td><td>보드 하나 + 버전 지정 → 창</td><td>미선언 줄 흐림 · 사유 · 체크 불가</td></tr>
+            <tr><td>A3</td><td>같은 보드 선언 겹침 둘</td><td>하나 고르면 다른 하나 흐림</td></tr>
+            <tr><td>A4</td><td>보드 둘 + 최신 → 보드마다 고르기 · 저장</td><td>저장됨</td></tr>
+            <tr><td>A5</td><td>저장된 정의서 수정 화면</td><td>고른 표가 저장본, 창에서도 위 묶음</td></tr>
+            <tr><td>A6</td><td>검색어 · 메인보드 칩</td><td>결과만 바뀌고 고른 것은 남음</td></tr>
+            <tr><td>B1</td><td>지정 버전으로 고른 뒤 다른 버전으로 바꿔 저장</td><td>표에 사유, 제출 전 검사가 막음</td></tr>
+            <tr><td>B2</td><td>direct POST : 보드 하나 + 지정 + 미선언 템플릿</td><td>400 + 같은 문장</td></tr>
+            <tr><td>B3</td><td>창에서 [취소]</td><td>폼 그대로</td></tr>
+            <tr><td>B4</td><td>u9 DB 에 '보드 하나 + 버전 지정 + 그 버전을 선언하지 않은 템플릿' 정의서를 SQL 로 넣고 점검 SQL 실행, 수정 화면 열기</td><td>① 점검 SQL 이 그 정의서를 잡음 ② 고른 표 그 줄에 사유, 저장 막힘</td></tr>
+            <tr><td>C1</td><td>회귀 : BIOS 펌웨어 승인 창</td><td>처음에 추가 가능한 줄이 모두 위 묶음</td></tr>
+            <tr><td>C2</td><td>design-audit 세 폭</td><td>새 위반 0</td></tr>
+            <tr><td>C3</td><td>회귀 : 정의서 수정 화면</td><td>저장본의 템플릿이 고른 표에 보임(A5 와 겹치면 A5 에 합침)</td></tr>
+          </tbody>
+        </table></div>
+        <ul class="check-list" data-storage="U12-verify">
+          <li><label><input type="checkbox" data-key="build"> <span><code>./gradlew compileJava compileTestJava</code> 통과</span></label></li>
+          <li><label><input type="checkbox" data-key="test"> <span><code>./gradlew test</code> 전체 통과(코딩 규약 검사 포함)</span></label></li>
+          <li><label><input type="checkbox" data-key="sandbox"> <span>샌드박스 u9 브라우저 검증 A1 ~ C3 (항목별 스크린샷)</span></label></li>
+          <li><label><input type="checkbox" data-key="report"> <span>report html 산출 (CP6)</span></label></li>
+          <li><label><input type="checkbox" data-key="e2e"> <span>브라우저 E2E (CP7, 사용자 단독)</span></label></li>
+        </ul>
+      </div>
+    </details>
+
+    <!-- ===== §10 Critical Files ===== -->
+    <details class="section" id="s10">
+      <summary>§10. Critical Files</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>분류</th><th>파일</th><th>바꿈</th></tr></thead>
+          <tbody>
+            <tr><td><span class="chip mod">수정</span></td><td><code>biossetting/service/BiosTemplateFirmwarePolicy</code></td><td><code>pinnedBlockReason</code> + <code>PINNED_NOT_DECLARED_PATTERN</code></td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>setting/service/reference/BasicSettingReferenceInspector</code></td><td>보드 하나 + BIOS 지정이면 템플릿마다 D3 로 400</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>setting/exception/InvalidBiosTemplateSelectionException</code></td><td>팩토리 <code>pinnedNotDeclared</code></td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>setting/dto/request/BasicUpdateRequest</code></td><td><code>pinnedBiosFirmwareId()</code></td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>setting/dto/response/BiosTemplateOptionResponse</code></td><td><code>baseVersion</code></td></tr>
+            <tr><td><span class="chip new">신규</span></td><td><code>setting/controller/BiosTemplatePickerController</code></td><td><code>GET /provisioning/setting/bios-template-picker</code> 조각</td></tr>
+            <tr><td><span class="chip new">신규</span></td><td><code>setting/service/BiosTemplatePickerService</code></td><td>조회 창 줄 조립, 굽을 펌웨어는 <code>BoardBiosCatalog.latestUsable</code></td></tr>
+            <tr><td><span class="chip new">신규</span></td><td><code>setting/dto/request/BiosTemplatePickerRequest</code></td><td><code>@ModelAttribute</code> 바인딩, <code>pinned()</code></td></tr>
+            <tr><td><span class="chip new">신규</span></td><td><code>BiosTemplatePickerResponse</code> + <code>setting/enums/BiosTemplateTargetRelation</code></td><td>줄 필드, 화면 이름 · 배지 색</td></tr>
+            <tr><td><span class="chip new">신규</span></td><td><code>fragments/provisioning/bios-template-picker.html</code></td><td>승인 창 틀</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>setting-new.html</code></td><td>체크 칸 패널 → 고른 템플릿 표 + [템플릿 고르기] + 조각 <code>biosTemplatePickerModal</code>(폼 밖)</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>setting-edit.html</code></td><td><code>biosTemplatePickerModal</code> 넣음</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>setting-form.js</code></td><td>고른 템플릿 상태 · 창 열기 · 적용 · 겹침 잠금 · 지정 위반 표시 · 제출 전 검사 · 수정 화면 채우기</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>global/picker-multi.js</code></td><td>D8</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>DESIGN.md</code></td><td>모달 절 '쓰는 곳' 에 'BIOS 세팅 템플릿 고르기 창'</td></tr>
+            <tr><td><span class="chip new">신규</span></td><td><code>sql/U12_pinned_template_check.sql</code></td><td>읽기 전용 점검 SQL</td></tr>
+            <tr><td><span class="chip new">신규</span></td><td><code>docs/deploy/pending/U12.md</code></td><td>배포 대기 항목</td></tr>
+            <tr><td><span class="chip new">신규</span></td><td>테스트</td><td>§6</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- ===== §11 다음 마일스톤 ===== -->
+    <details class="section" id="s11">
+      <summary>§11. 남는 것 · 다음 마일스톤</summary>
+      <div class="body">
+        <ol>
+          <li>디자인 세션 판정(열 · 꼴 · 배지 낱말)은 반영했다(§8).</li>
+          <li>지정 정의서 저장 뒤 템플릿 호환 목록이 바뀌는 경우는 지금처럼 할당 · 개시가 막는다(이번 범위 밖).</li>
+          <li>CP6 이 끝나면 커밋 없이 앵커에 알린다.</li>
+        </ol>
+        <ul class="check-list" data-storage="U12-milestone">
+          <li><label><input type="checkbox" data-key="d1-d9"> <span>D1 ~ D9 적용</span></label></li>
+          <li><label><input type="checkbox" data-key="badge"> <span>배지 낱말 · 열 이름(디자인 세션 판정)</span></label></li>
+          <li><label><input type="checkbox" data-key="cp5"> <span>CP5 항목 A1 ~ A6 · B1 ~ B4 · C1 ~ C3</span></label></li>
+          <li><label><input type="checkbox" data-key="sql"> <span>점검 SQL (<code>sql/U12_pinned_template_check.sql</code>, <code>docs/deploy/pending/U12.md</code>)</span></label></li>
+        </ul>
+      </div>
+    </details>
+
+  </main>
+</div>
+
+<script>
+  // ① ToC 클릭 → 해당 섹션 펼치고 부드럽게 스크롤
+  document.querySelectorAll('nav.toc a').forEach(a => {
+    a.addEventListener('click', e => {
+      const href = a.getAttribute('href');
+      if (!href || !href.startsWith('#')) return;
+      e.preventDefault();
+      const target = document.querySelector(href);
+      if (!target) return;
+      target.open = true;
+      window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - 108, behavior: 'smooth' });
+    });
+  });
+  // ② 전부 펴기 / 접기
+  document.getElementById('btn-expand').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = true));
+  document.getElementById('btn-collapse').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = false));
+  // ③ filter 입력 → 매칭 섹션만 표시
+  document.getElementById('filter').addEventListener('input', e => {
+    const q = e.target.value.trim().toLowerCase();
+    document.querySelectorAll('details.section').forEach(d => {
+      if (!q) { d.classList.remove('hidden'); return; }
+      if (d.textContent.toLowerCase().includes(q)) { d.classList.remove('hidden'); d.open = true; }
+      else d.classList.add('hidden');
+    });
+  });
+  // ④ check-list localStorage 동기화
+  document.querySelectorAll('ul.check-list').forEach(ul => {
+    const key = ul.dataset.storage;
+    let stored = {};
+    try { stored = JSON.parse(localStorage.getItem(key) || '{}'); } catch (err) { stored = {}; }
+    ul.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      cb.checked = !!stored[cb.dataset.key];
+      cb.closest('label').classList.toggle('done', cb.checked);
+      cb.addEventListener('change', () => {
+        stored[cb.dataset.key] = cb.checked;
+        try { localStorage.setItem(key, JSON.stringify(stored)); } catch (err) { /* 저장소 없음 */ }
+        cb.closest('label').classList.toggle('done', cb.checked);
+      });
+    });
+  });
+
+  // 🎬 데모 : 판정은 서버 규칙과 같은 식(지정 = declares(지정 id), 겹침 = 같은 보드 + 선언 id 교집합)
+  const BOARDS = {
+    MS73: { name: 'MS73-HB1', versions: ['F43', 'F45', 'F47'], latest: 'F47' },
+    MS74: { name: 'MS74-HB0', versions: ['F29', 'F31', 'F33'], latest: 'F33' }
+  };
+  const TEMPLATES = [
+    { id: 1, name: 'MS73 기본', board: 'MS73', base: 'F45', compat: ['F43'] },
+    { id: 2, name: 'MS73 성능', board: 'MS73', base: 'F47', compat: [] },
+    { id: 3, name: 'MS73 저전력', board: 'MS73', base: 'F43', compat: ['F45'] },
+    { id: 4, name: 'MS74 기본', board: 'MS74', base: 'F33', compat: [] },
+    { id: 5, name: 'MS74 구형', board: 'MS74', base: 'F31', compat: [] },
+    { id: 6, name: 'MS74 이전', board: 'MS74', base: 'F29', compat: ['F31'] }
+  ];
+  // BiosTemplateFirmwarePolicy.PINNED_NOT_DECLARED_PATTERN. {0} = 지정 버전
+  const PINNED_PATTERN = '지정한 BIOS 펌웨어({0})를 기준이나 호환으로 두지 않은 템플릿입니다.';
+  const MISSING_PATTERN = '고른 메인보드마다 BIOS 세팅 템플릿을 하나 이상 골라야 합니다. (빠진 메인보드: {0})';
+  const NO_BOARD = '메인보드를 하나 이상 골라야 합니다.';
+  // BiosTemplateTargetRelation. 색은 문서 배지 목록의 한계로 호환 = on(초록), 불일치 = dep(노랑). 실제는 청록 · 주황
+  const RELATION = {
+    PINNED_DECLARED: ['호환', 'on'], PINNED_UNDECLARED: ['불일치', 'dep'],
+    LATEST_DECLARED: ['호환', 'on'], LATEST_UNDECLARED: ['불일치', 'dep'], NO_TARGET: ['-', null]
+  };
+  const demo = { boards: ['MS73'], version: 'LATEST', chosen: [], modal: false, draft: [], q: '', chip: 'ALL', msg: null, preset: null };
+
+  const byId = id => TEMPLATES.find(t => t.id === id);
+  const declared = t => [t.base].concat(t.compat);
+  const declares = (t, fw) => declared(t).includes(fw);
+  const pinnedFirmware = () => (demo.boards.length === 1 && demo.version !== 'LATEST') ? demo.version : null;
+  const fill = (pattern, a) => pattern.split('{0}').join(a);
+
+  // 서버 BiosTemplateFirmwarePolicy.pinnedBlockReason 과 같은 식
+  function pinnedBlockReason(t, pinned) {
+    return declares(t, pinned) ? null : fill(PINNED_PATTERN, pinned);
+  }
+  // InvalidBiosTemplateSelectionException.pinnedNotDeclared 와 폼 제출 전 검사의 앞머리
+  function pinnedRejection(t, reason) {
+    return 'BIOS 세팅 템플릿(' + t.name + '): ' + reason;
+  }
+  // 지금의 setting-form.js templateLockReason 겹침 규칙을 창 안으로
+  function overlapReason(t, chosenIds) {
+    const clash = chosenIds.map(byId).find(o => o.id !== t.id && o.board === t.board
+      && declared(o).some(fw => declares(t, fw)));
+    return clash ? "템플릿 '" + clash.name + "' 와 같은 BIOS 펌웨어를 기준이나 호환으로 두고 있습니다." : null;
+  }
+  function relationOf(t) {
+    const pinned = pinnedFirmware();
+    if (pinned) return declares(t, pinned) ? 'PINNED_DECLARED' : 'PINNED_UNDECLARED';
+    const latest = BOARDS[t.board].latest;
+    if (!latest) return 'NO_TARGET';
+    return declares(t, latest) ? 'LATEST_DECLARED' : 'LATEST_UNDECLARED';
+  }
+  function demoBlocks(t, chosenIds) {
+    const pinned = pinnedFirmware();
+    const pinnedReason = pinned ? pinnedBlockReason(t, pinned) : null;
+    return { pinnedReason: pinnedReason, overlapReason: overlapReason(t, chosenIds), relation: relationOf(t) };
+  }
+  function submitErrors() {
+    if (demo.boards.length === 0) return [NO_BOARD];
+    const errors = [];
+    const pinned = pinnedFirmware();
+    if (pinned) demo.chosen.map(byId).forEach(t => { const r = pinnedBlockReason(t, pinned); if (r) errors.push(pinnedRejection(t, r)); });
+    const missing = demo.boards.filter(b => !demo.chosen.some(id => byId(id).board === b)).map(b => BOARDS[b].name);
+    if (missing.length > 0) errors.push(MISSING_PATTERN.replace('{0}', missing.join(', ')));
+    return errors;
+  }
+
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+  // '굽을 펌웨어' 배지. 목표가 없으면 배지 없이 '-' 글자만
+  function badge(rel) {
+    const [text, cls] = RELATION[rel];
+    return cls ? el('span', 'badge ' + cls, text) : el('span', null, text);
+  }
+  // fragments/provisioning/bios-firmware :: label(fw) 의 꼴. 버전과 표지('최신')
+  function fwLabel(t, version) {
+    const line = el('div');
+    line.appendChild(el('code', null, version));
+    if (version === BOARDS[t.board].latest) {
+      line.appendChild(document.createTextNode(' '));
+      line.appendChild(el('span', 'badge off', '최신'));
+    }
+    return line;
+  }
+  // withCompat 가 거짓이면 폼의 고른 템플릿 표(템플릿 · 메인보드 · 기준 펌웨어) 꼴
+  function labelOf(t, reason, withCompat) {
+    const label = el('span', 'label');
+    label.appendChild(el('b', null, t.name));
+    if (reason) label.appendChild(el('div', null, reason));
+    label.appendChild(el('div', null, BOARDS[t.board].name));
+    label.appendChild(el('div', null, '기준 펌웨어'));
+    label.appendChild(fwLabel(t, t.base));
+    if (!withCompat) return label;
+    label.appendChild(el('div', null, '호환 펌웨어'));
+    if (t.compat.length === 0) label.appendChild(el('div', null, '-'));
+    t.compat.forEach(v => label.appendChild(fwLabel(t, v))); // 한 줄에 하나
+    return label;
+  }
+  function pickerRow(t, inDraft) {
+    const b = demoBlocks(t, demo.draft);
+    // 위 묶음의 줄은 언제나 풀 수 있다. 지정 위반이면 사유만 보인다
+    const reason = inDraft ? b.pinnedReason : (b.pinnedReason || b.overlapReason);
+    const locked = !inDraft && !!reason;
+    const row = el('div', 'ux-row' + (locked ? ' muted' : ''));
+    const box = el('input');
+    box.type = 'checkbox';
+    box.checked = inDraft;
+    box.disabled = locked;
+    box.dataset.pick = String(t.id);
+    const holder = el('span', 'tip');
+    if (locked) holder.dataset.tip = reason;
+    holder.appendChild(box);
+    row.appendChild(holder);
+    row.appendChild(labelOf(t, reason, true));
+    row.appendChild(badge(b.relation));
+    return row;
+  }
+  function formRow(t) {
+    const pinned = pinnedFirmware();
+    const reason = pinned ? pinnedBlockReason(t, pinned) : null;
+    const row = el('div', 'ux-row');
+    row.appendChild(labelOf(t, reason, false));
+    return row;
+  }
+
+  function renderControls() {
+    document.querySelectorAll('[data-preset]').forEach(s => s.classList.toggle('active', s.dataset.preset === demo.preset));
+    document.querySelectorAll('[data-board]').forEach(box => {
+      box.checked = demo.boards.includes(box.dataset.board);
+    });
+    const sel = document.getElementById('demo-ver');
+    const options = demo.boards.length === 1 ? ['LATEST'].concat(BOARDS[demo.boards[0]].versions) : ['LATEST'];
+    sel.replaceChildren(...options.map(v => {
+      const o = el('option', null, v === 'LATEST' ? '최신 버전' : v);
+      o.value = v;
+      return o;
+    }));
+    sel.value = demo.version;
+    sel.disabled = demo.boards.length !== 1;
+  }
+  function renderForm() {
+    const rows = document.getElementById('demo-form-rows');
+    if (demo.chosen.length === 0) {
+      rows.replaceChildren(el('div', 'ux-row muted', '고른 템플릿이 없습니다.'));
+    } else {
+      rows.replaceChildren(...demo.chosen.map(id => formRow(byId(id))));
+    }
+  }
+  function renderModal() {
+    const modal = document.getElementById('demo-modal');
+    modal.classList.toggle('hidden', !demo.modal);
+    if (!demo.modal) return;
+    const chips = document.getElementById('demo-chips');
+    const chipList = ['ALL'].concat(demo.boards);
+    chips.replaceChildren(...chipList.map(c => {
+      const btn = el('button', 'seg' + (demo.chip === c ? ' active' : ''), c === 'ALL' ? '전체' : BOARDS[c].name);
+      btn.dataset.chip = c;
+      return btn;
+    }));
+    const candidates = TEMPLATES.filter(t => demo.boards.includes(t.board));
+    const chosen = demo.draft.map(byId);
+    const q = demo.q.trim();
+    const results = candidates.filter(t => !demo.draft.includes(t.id)
+      && (demo.chip === 'ALL' || t.board === demo.chip)
+      && (!q || t.name.includes(q)));
+    document.getElementById('demo-chosen-title').textContent = '고른 템플릿 (' + chosen.length + ')';
+    document.getElementById('demo-result-title').textContent = '검색 결과 (' + results.length + ')';
+    document.getElementById('demo-chosen-rows').replaceChildren(...chosen.map(t => pickerRow(t, true)));
+    document.getElementById('demo-result-rows').replaceChildren(...results.map(t => pickerRow(t, false)));
+  }
+  function renderCaps() {
+    const pinned = pinnedFirmware();
+    const ids = demo.modal ? demo.draft : demo.chosen;
+    const tf = v => v ? '<span class="f">true</span>' : '<span class="t">false</span>'; // 빨강 = 막힘
+    const lines = ['지정 펌웨어 = ' + (pinned ? pinned + ' (보드 하나 + 버전 지정)' : "없음 ('최신 버전' 또는 보드 둘)")];
+    TEMPLATES.filter(t => demo.boards.includes(t.board)).forEach(t => {
+      const b = demoBlocks(t, ids);
+      const name = (t.name + '          ').slice(0, 10);
+      const head = name + ' ';
+      if (pinned) {
+        lines.push(head + 'declares(' + pinned + ') = ' + tf(!b.pinnedReason) + (b.pinnedReason ? ' → 고를 수 없음' : ' → 고를 수 있음')
+          + (b.overlapReason && !ids.includes(t.id) ? ' · 겹침 잠금' : ''));
+      } else {
+        lines.push(head + '굽을 펌웨어 ' + BOARDS[t.board].latest + ' 선언 = ' + (declares(t, BOARDS[t.board].latest) ? 'true' : 'false')
+          + ' → 배지 ' + RELATION[b.relation][0] + ', 고를 수 있음' + (b.overlapReason && !ids.includes(t.id) ? ' · 겹침 잠금' : ''));
+      }
+    });
+    document.getElementById('demo-caps').innerHTML = lines.join('\n');
+  }
+  function renderMessage() {
+    const box = document.getElementById('demo-message');
+    if (!demo.msg) return;
+    box.className = 'ux-message' + (demo.msg.kind ? ' ' + demo.msg.kind : '');
+    box.replaceChildren(...demo.msg.lines.map(line => el('div', null, line)));
+  }
+  function demoRender() {
+    renderControls();
+    renderForm();
+    renderModal();
+    renderCaps();
+    renderMessage();
+  }
+
+  function say(kind, lines) { demo.msg = { kind: kind, lines: lines }; }
+  function save() {
+    const errors = submitErrors();
+    if (errors.length > 0) say('error', ['제출 전 검사가 저장을 막습니다. 서버 가드도 같은 판정으로 400 을 냅니다.'].concat(errors));
+    else say('success', ['제출 전 검사를 통과했습니다. 서버 가드도 같은 판정으로 통과합니다.']);
+  }
+  function openPicker() {
+    demo.modal = true;
+    demo.draft = demo.chosen.slice();
+    demo.q = '';
+    demo.chip = 'ALL';
+    document.getElementById('demo-q').value = '';
+  }
+
+  const PRESETS = {
+    '1': () => { Object.assign(demo, { boards: ['MS73'], version: 'F45', chosen: [1] }); openPicker();
+      say('', ['① F45 지정 : MS73 성능은 F45 를 선언하지 않아 불일치로 흐립니다. MS73 저전력은 F45 를 선언하지만 고른 MS73 기본과 선언이 겹쳐 잠깁니다.']); },
+    '2': () => { Object.assign(demo, { boards: ['MS73'], version: 'F47', chosen: [1], modal: false }); save(); },
+    '3': () => { Object.assign(demo, { boards: ['MS73'], version: 'LATEST', chosen: [] }); openPicker();
+      say('', ["③ '최신 버전' : '굽을 펌웨어' 배지만 붙고 불일치 줄도 고를 수 있습니다. MS73 의 굽을 펌웨어는 F47 입니다."]); },
+    '4': () => { Object.assign(demo, { boards: ['MS74'], version: 'LATEST', chosen: [5] }); openPicker();
+      say('', ['④ 선언 겹침 : MS74 구형(F31)을 고른 상태라 F31 을 호환으로 둔 MS74 이전이 흐립니다.']); },
+    '5': () => { Object.assign(demo, { boards: ['MS73', 'MS74'], version: 'LATEST', chosen: [1], modal: false }); save(); }
+  };
+
+  document.querySelector('#s2-preview .ux-wrap').addEventListener('click', e => {
+    const preset = e.target.closest('[data-preset]');
+    if (preset) { demo.preset = preset.dataset.preset; PRESETS[demo.preset](); demoRender(); return; }
+    const chip = e.target.closest('[data-chip]');
+    if (chip) { demo.chip = chip.dataset.chip; demoRender(); return; }
+    if (e.target.id === 'demo-open') { demo.preset = null; openPicker(); say('', ['창을 열었습니다. 폼에서 고른 것이 위 묶음에 있습니다.']); demoRender(); return; }
+    if (e.target.id === 'demo-save') { demo.preset = null; save(); demoRender(); return; }
+    if (e.target.id === 'demo-apply') { demo.chosen = demo.draft.slice(); demo.modal = false; say('success', ['적용 : 폼의 고른 템플릿 표가 바뀌었습니다.']); demoRender(); return; }
+    if (e.target.id === 'demo-cancel') { demo.modal = false; say('', ['취소 : 폼은 그대로입니다.']); demoRender(); }
+  });
+  document.querySelector('#s2-preview .ux-wrap').addEventListener('change', e => {
+    const t = e.target;
+    if (t.dataset.board) {
+      demo.preset = null;
+      const next = t.checked ? demo.boards.concat(t.dataset.board) : demo.boards.filter(b => b !== t.dataset.board);
+      demo.boards = Object.keys(BOARDS).filter(b => next.includes(b));
+      demo.chosen = demo.chosen.filter(id => demo.boards.includes(byId(id).board)); // 보드 밖은 지금처럼 빠진다
+      demo.draft = demo.draft.filter(id => demo.boards.includes(byId(id).board));
+      if (demo.boards.length !== 1 || !BOARDS[demo.boards[0]].versions.includes(demo.version)) demo.version = 'LATEST';
+      say('', ['메인보드를 바꿨습니다. 고른 보드 밖 템플릿은 빠집니다.']);
+      demoRender();
+      return;
+    }
+    if (t.id === 'demo-ver') {
+      demo.preset = null;
+      demo.version = t.value;
+      say('', ['BIOS 버전을 바꿨습니다. 고른 템플릿은 그대로 두고, 새 버전을 선언하지 않으면 그 줄에 사유가 붙습니다.']);
+      demoRender();
+      return;
+    }
+    if (t.dataset.pick) {
+      const id = Number(t.dataset.pick);
+      demo.draft = t.checked ? demo.draft.concat(id) : demo.draft.filter(x => x !== id);
+      demoRender();
+    }
+  });
+  document.getElementById('demo-q').addEventListener('input', e => { demo.q = e.target.value; demoRender(); });
+
+  demoRender();
+</script>
+</body>
+</html>

@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<!--
+  정의서 폼의 BIOS 세팅 템플릿 조회 창 내용(U12). 폼의 [템플릿 고르기] 가 열 때와 창 안에서 검색할 때 같은 조각을 받는다
+  (BiosTemplatePickerController). picker = BiosTemplatePickerResponse, pickerQuery = BiosTemplatePickerRequest.
+  - 표 하나 · 묶음 둘이다. 위 묶음은 고른 템플릿, 아래 묶음(data-picker-results)은 검색할 때 갈아끼워진다(global/picker-multi.js).
+    어느 줄도 체크한 채로 그리지 않는다. 처음에는 폼에서 고른 템플릿을 스크립트가 위 묶음으로 올린다.
+  - 보드 하나에 버전을 지정한 정의서에서 그 버전을 선언하지 않은 줄은 흐리게 두고 이름 아래에 사유를 둔다. 저장 가드와 같은 판정이다.
+  - 같은 메인보드에서 선언이 겹치는 줄은 고른 것에 따라 바뀌므로 스크립트(setting-form.js)가 흐리게 하고 사유를 채운다.
+-->
+<body>
+<div th:fragment="picker" class="n-picker-body n-picker-body-lookup" data-template-picker
+     data-load-failed="BIOS 세팅 템플릿을 불러오지 못했습니다. 다시 시도해야 합니다."
+     data-search-failed="검색하지 못했습니다. 다시 시도해야 합니다.">
+    <th:block th:replace="~{fragments/ui/picker-filter :: band(${pickerQuery.q}, 'BIOS 세팅 템플릿 이름', 'biosTemplatePickerFilter', ~{::#biosTemplatePickerFilterRows})}">
+        <div id="biosTemplatePickerFilterRows" class="n-filter-rows">
+            <div class="n-filter-row" data-filter-row>
+                <span class="n-filter-row-label">메인보드</span>
+                <div class="n-filter-row-field n-filter-group" role="group" aria-label="메인보드">
+                    <label class="n-chip" th:each="board : ${picker.boards}">
+                        <input type="checkbox" name="boards" th:value="${board.id}"
+                               th:checked="${pickerQuery.boards.contains(board.id)}">
+                        <span th:text="${board.name}">MS74-HB0</span>
+                    </label>
+                </div>
+            </div>
+        </div>
+    </th:block>
+    <p class="cm-message" th:if="${picker.pinnedVersion != null}"
+       th:text="|지정한 BIOS 펌웨어(${picker.pinnedVersion})를 기준이나 호환으로 둔 템플릿만 고를 수 있습니다.|">지정한 BIOS 펌웨어(F33)를 기준이나 호환으로 둔 템플릿만 고를 수 있습니다.</p>
+    <div class="n-lookup-results">
+        <table class="n-table n-lookup-table n-picker-table">
+            <thead>
+            <tr>
+                <th><label class="n-checkbox"><input type="checkbox" data-picker-all aria-label="보이는 템플릿 모두 선택">BIOS 세팅 템플릿</label></th>
+                <th>메인보드</th>
+                <th>기준 펌웨어</th>
+                <th>호환 펌웨어</th>
+                <th class="center">굽을 펌웨어</th>
+            </tr>
+            </thead>
+            <tbody data-picker-chosen>
+            <tr class="n-table-group">
+                <th colspan="5" scope="rowgroup">
+                    <span data-picker-chosen-count data-template="고른 템플릿 {n}개">고른 템플릿 0개</span>
+                    <button type="button" class="n-btn n-btn-secondary n-btn-sm n-table-group-action" data-picker-clear>모두 해제</button>
+                </th>
+            </tr>
+            <tr data-picker-chosen-empty>
+                <td colspan="5" class="n-lookup-empty">고른 템플릿이 없습니다.</td>
+            </tr>
+            </tbody>
+            <tbody>
+            <tr class="n-table-group"><th colspan="5" scope="rowgroup">검색 결과</th></tr>
+            </tbody>
+            <tbody data-picker-results>
+            <tr th:each="row : ${picker.rows}"
+                th:classappend="${!row.selectable()} ? 'n-lookup-row-disabled'"
+                th:attr="data-picker-id=${row.id},data-picker-selectable=${row.selectable() ? 'true' : null},data-server-selectable=${row.selectable() ? 'true' : null},data-board-model-id=${row.boardModelId},data-firmware-ids=${#strings.listJoin(row.firmwareIds, ',')},data-template-name=${row.name}">
+                <td>
+                    <label class="n-checkbox">
+                        <input type="checkbox" data-picker-check th:disabled="${!row.selectable()}">
+                        <span th:text="${row.name}">MS74 F33</span>
+                    </label>
+                    <span class="n-option-reason" th:if="${row.blockReason != null}" th:text="${row.blockReason}">지정한 BIOS 펌웨어(F33)를 기준이나 호환으로 두지 않은 템플릿입니다.</span>
+                    <span class="n-option-reason" data-overlap-reason hidden></span>
+                </td>
+                <td th:text="${row.boardModelName}">MS74-HB0</td>
+                <td><th:block th:replace="~{fragments/provisioning/bios-firmware :: label(${row.baseFirmware})}"></th:block></td>
+                <td>
+                    <span th:if="${#lists.isEmpty(row.compatibleFirmwares)}">-</span>
+                    <div th:each="compatible : ${row.compatibleFirmwares}">
+                        <th:block th:replace="~{fragments/provisioning/bios-firmware :: label(${compatible})}"></th:block>
+                    </div>
+                </td>
+                <td class="center">
+                    <span class="n-badge" th:if="${row.relation.badged()}" th:classappend="${row.relation.cssClass()}" th:text="${row.relation.label()}">호환</span>
+                    <th:block th:unless="${row.relation.badged()}" th:text="${row.relation.label()}">-</th:block>
+                </td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(picker.rows)}">
+                <td colspan="5" class="n-lookup-empty" th:text="#{common.lookup.empty}">검색 결과가 없습니다.</td>
+            </tr>
+            </tbody>
+            <tbody data-picker-all-chosen hidden>
+            <tr><td colspan="5" class="n-lookup-empty">고르지 않은 템플릿이 없습니다.</td></tr>
+            </tbody>
+        </table>
+    </div>
+    <!--/* 검색이 실패하면 아래 묶음에 넣는 줄. 표 안이라 줄의 꼴이어야 한다 */-->
+    <template data-picker-search-failed><tr><td colspan="5" class="n-lookup-empty">검색하지 못했습니다. 다시 시도해야 합니다.</td></tr></template>
+</div>
+</body>
+</html>

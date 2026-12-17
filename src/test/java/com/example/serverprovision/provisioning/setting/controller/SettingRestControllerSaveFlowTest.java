@@ -240,6 +240,21 @@ class SettingRestControllerSaveFlowTest {
     }
 
     @Test
+    @DisplayName("POST — 보드 하나에 지정한 BIOS 버전을 선언하지 않은 템플릿(검사기, U12) → 400 fieldErrors[biosSettingTemplateIds] + 문장")
+    void create_pinnedBiosUndeclaredTemplate_returns400() throws Exception {
+        given(commandService.create(any()))
+                .willThrow(InvalidBiosTemplateSelectionException.pinnedNotDeclared("MS74 F32",
+                        "지정한 BIOS 펌웨어(F33)를 기준이나 호환으로 두지 않은 템플릿입니다."));
+
+        mvc.perform(post("/provisioning/setting")
+                        .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
+                        .content(body(ANY_VALID_STEP + ", " + BIOS_SETTING_STEP)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[?(@.field == 'biosSettingTemplateIds')].message")
+                        .value("BIOS 세팅 템플릿(MS74 F32): 지정한 BIOS 펌웨어(F33)를 기준이나 호환으로 두지 않은 템플릿입니다."));
+    }
+
+    @Test
     @DisplayName("POST — 펌웨어·BIOS 설정의 보드 selector 불일치 → @AssertTrue 400 (UI 는 미러 고정으로 1차 차단)")
     void create_boardSelectionMismatch_returns400() throws Exception {
         String mismatch = """

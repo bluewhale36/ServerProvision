@@ -85,7 +85,8 @@ class ReferencedResourcesTest {
 				Mockito.mock(com.example.serverprovision.provisioning.biossetting.repository.BiosSettingTemplateRepository.class),
 				Mockito.mock(ChosenBoardReader.class),
 				Mockito.mock(BoardModelRepository.class),
-				Mockito.mock(com.example.serverprovision.management.bios.repository.BiosRepository.class));
+				Mockito.mock(com.example.serverprovision.management.bios.repository.BiosRepository.class),
+				Mockito.mock(com.example.serverprovision.provisioning.biossetting.service.BiosTemplateFirmwarePolicy.class));
 
 		assertThat(inspector.referencedResources(null)).isEmpty();
 	}

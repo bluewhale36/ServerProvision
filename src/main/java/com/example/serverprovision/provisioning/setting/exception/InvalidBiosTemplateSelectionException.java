@@ -27,6 +27,11 @@ public class InvalidBiosTemplateSelectionException extends FieldBoundBadRequestE
         return new InvalidBiosTemplateSelectionException(MISSING_TEMPLATE_PATTERN.replace("{0}", boardModelNames));
     }
 
+    /** 보드 하나에 BIOS 버전을 지정한 정의서가 그 버전을 선언하지 않은 템플릿을 골랐다(U12). reason 은 정책의 문장이다. */
+    public static InvalidBiosTemplateSelectionException pinnedNotDeclared(String templateName, String reason) {
+        return new InvalidBiosTemplateSelectionException("BIOS 세팅 템플릿(" + templateName + "): " + reason);
+    }
+
     /** 고른 보드의 템플릿이 아니다. */
     public static InvalidBiosTemplateSelectionException boardMismatch(String templateName) {
         return new InvalidBiosTemplateSelectionException(
