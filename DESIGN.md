@@ -328,6 +328,7 @@ BIOS 설정 편집기(`bios-console`)는 펌웨어 화면을 흉내내던 옛 �
 | 활성 | 활성 | `n-badge-green` | 활성화: `n-btn-outline-success` |
 | 비활성 | 비활성 | `n-badge-off` | 비활성화: `n-btn-outline` |
 | 사용 중단 권고 | 사용 중단 | `n-badge-yellow` | 사용 중단 권고: `n-btn-outline-warning`, 사용 중단 권고 해제는 `n-btn-outline` (조각 `fragments/ui/lifecycle-actions`) |
+| 메인보드 지원 | 지원, 미검증 | 지원 `n-badge-green`, 미검증 `n-badge-gray` | 지원으로 승인: `n-btn-outline-success`, 미검증으로 되돌리기: `n-btn-outline` (조각 `fragments/management/board/support-row`) |
 | 휴지통 | 삭제 | `n-badge-gray` | 삭제: `n-btn-outline-danger`, 복구: `n-btn-outline-info` |
 | 영구 삭제 | - | - | 영구 삭제: `n-btn-danger` |
 | 주의 | 미설정, 불일치, 대조 불가, 정의서 지정, 자원 대기 | `n-badge-orange` | - |

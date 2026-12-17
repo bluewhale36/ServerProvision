@@ -413,16 +413,6 @@ J3	com/example/serverprovision/global/trash/service/internal/PurgeLogServiceImpl
 J3	com/example/serverprovision/global/trash/service/internal/TrashSettingsServiceImpl.java	TrashSettingsServiceImpl
 J3	com/example/serverprovision/global/trash/service/internal/TypedNameVerifierImpl.java	TypedNameVerifierImpl
 J3	com/example/serverprovision/global/ui/controller/ConfirmModalFragmentController.java	ConfirmModalFragmentController
-J3	com/example/serverprovision/global/ui/enums/ConfirmModalType.java	ConfirmModalType
-J3	com/example/serverprovision/global/ui/enums/ConfirmModalType.java	ConfirmModalType#DEPRECATE
-J3	com/example/serverprovision/global/ui/enums/ConfirmModalType.java	ConfirmModalType#DRIFT_APPLY
-J3	com/example/serverprovision/global/ui/enums/ConfirmModalType.java	ConfirmModalType#DRIFT_SNOOZE
-J3	com/example/serverprovision/global/ui/enums/ConfirmModalType.java	ConfirmModalType#EXTEND_TTL
-J3	com/example/serverprovision/global/ui/enums/ConfirmModalType.java	ConfirmModalType#PURGE
-J3	com/example/serverprovision/global/ui/enums/ConfirmModalType.java	ConfirmModalType#RESTORE
-J3	com/example/serverprovision/global/ui/enums/ConfirmModalType.java	ConfirmModalType#SOFT_DELETE
-J3	com/example/serverprovision/global/ui/enums/ConfirmModalType.java	ConfirmModalType#TRASH_RESULT
-J3	com/example/serverprovision/global/ui/enums/ConfirmModalType.java	ConfirmModalType#UNDEPRECATE
 J3	com/example/serverprovision/global/ui/exception/ModalContextNotFoundException.java	ModalContextNotFoundException
 J3	com/example/serverprovision/maintenance/reconciliation/controller/ReconciliationController.java	ReconciliationController#driftDetail(Long,Model)
 J3	com/example/serverprovision/maintenance/reconciliation/controller/ReconciliationController.java	ReconciliationController#reportDetail(Long,Model)

@@ -126,9 +126,11 @@
             <th:block th:replace="~{fragments/ui/resource-filter :: selectionFiltered(${query}, ${links.without('q','enabled','deprecated')})}"></th:block>
 
             <th:block th:each="group : ${boardGroups}">
+                <!--/* boardLabel: 확인 창 문장의 대상 이름. 이 칸의 확인 창(지원 상태, 활성 상태, 사용 중단 권고, 삭제, 복구, 영구 삭제)이 함께 쓴다. */-->
                 <div th:each="board : ${group.items}"
                      class="n-miller-detail-panel"
-                     th:data-os-id="${board.id}">
+                     th:data-os-id="${board.id}"
+                     th:with="boardLabel=|메인보드 모델 '${board.vendor.displayName} ${board.modelName}'|">
 
                     <!--/* 상세 칸은 구획마다 n-section 머리와 dl 하나다(DESIGN.md 5절). */-->
                     <div class="n-section">기본 정보</div>
@@ -139,12 +141,12 @@
                     <dl class="n-accordion-fields">
                         <!--/* 지원 상태. 휴지통 보드는 응답이 없어 그리지 않는다. */-->
                         <th:block th:if="${boardSupports[board.id] != null}">
-                            <div th:replace="~{fragments/management/board/support-row :: row(support=${boardSupports[board.id]}, boardId=${board.id})}"></div>
+                            <div th:replace="~{fragments/management/board/support-row :: row(support=${boardSupports[board.id]}, boardId=${board.id}, label=${boardLabel})}"></div>
                         </th:block>
                         <div class="n-accordion-field">
                             <dt>활성 상태</dt>
                             <dd th:with="lifecycleDenied=${editBlockReason != null}, lifecycleDeniedReason=${editBlockReason}">
-                                <div th:replace="~{fragments/ui/lifecycle-actions :: statusActions(deleted=${board.isDeleted}, enabled=${board.isEnabled}, toggleUrl=@{/management/board/{id}/toggle(id=${board.id})}, label=|메인보드 모델 '${board.vendor.displayName} ${board.modelName}'|, blockEnable=false, blockTip=null, toggleTitle=null, selectKey=null, includeDeleted=null)}"></div>
+                                <div th:replace="~{fragments/ui/lifecycle-actions :: statusActions(deleted=${board.isDeleted}, enabled=${board.isEnabled}, toggleUrl=@{/management/board/{id}/toggle(id=${board.id})}, label=${boardLabel}, blockEnable=false, blockTip=null, toggleTitle=null, selectKey=null, includeDeleted=null)}"></div>
                             </dd>
                         </div>
                         <!--/* 사용 중단 권고는 활성 여부와 다른 축이다(Deprecated ≠ 비활성).
@@ -152,7 +154,7 @@
                         <div class="n-accordion-field" th:unless="${board.isDeleted}">
                             <dt>사용 중단 권고</dt>
                             <dd th:with="lifecycleDenied=${editBlockReason != null}, lifecycleDeniedReason=${editBlockReason}">
-                                <div th:replace="~{fragments/ui/lifecycle-actions :: deprecateActions(deprecated=${board.isDeprecated}, deprecateUrl=@{/management/board/{id}/deprecate(id=${board.id})}, undeprecateUrl=@{/management/board/{id}/undeprecate(id=${board.id})}, deprecateConfirm=true, label=|메인보드 모델 '${board.vendor.displayName} ${board.modelName}'|, extra=|하위 BIOS, BMC, 드라이버, 유틸리티에도 함께 사용 중단을 권고합니다.|, blockUndeprecate=false, blockTip=null, undeprecateConfirm=false, resourceType=null, resourceId=null, selectKey=null, includeDeleted=null, badgeOn='사용 중단', btnOn='사용 중단 권고', btnOff='사용 중단 권고 해제')}"></div>
+                                <div th:replace="~{fragments/ui/lifecycle-actions :: deprecateActions(deprecated=${board.isDeprecated}, deprecateUrl=@{/management/board/{id}/deprecate(id=${board.id})}, undeprecateUrl=@{/management/board/{id}/undeprecate(id=${board.id})}, deprecateConfirm=true, label=${boardLabel}, extra=|하위 BIOS, BMC, 드라이버, 유틸리티에도 함께 사용 중단을 권고합니다.|, blockUndeprecate=false, blockTip=null, undeprecateConfirm=false, resourceType=null, resourceId=null, selectKey=null, includeDeleted=null, badgeOn='사용 중단', btnOn='사용 중단 권고', btnOff='사용 중단 권고 해제')}"></div>
                             </dd>
                         </div>
                     </dl>
@@ -184,7 +186,7 @@
                                   th:action="@{/management/board/{id}/delete(id=${board.id})}"
                                   method="post"
                                   data-confirm-soft-delete=""
-                                  th:data-resource-label="|메인보드 모델 '${board.vendor.displayName} ${board.modelName}'|"
+                                  th:data-resource-label="${boardLabel}"
                                   data-resource-extra="하위 BIOS, BMC, 드라이버, 유틸리티도 함께 삭제합니다.">
                                 <button type="submit" class="n-btn n-btn-outline-danger">삭제</button>
                             </form>
@@ -193,7 +195,7 @@
                             <form th:action="@{/management/board/{id}/restore(id=${board.id})}"
                                   method="post"
                                   data-confirm-restore=""
-                                  th:data-resource-label="|메인보드 모델 '${board.vendor.displayName} ${board.modelName}'|"
+                                  th:data-resource-label="${boardLabel}"
                                   data-cascade-true-title="하위 BIOS, BMC, 드라이버, 유틸리티도 함께 복구"
                                   data-cascade-true-desc="이 보드에 속한 휴지통의 BIOS, BMC, 드라이버, 유틸리티를 함께 복구합니다.">
                                 <button type="submit" class="n-btn n-btn-outline-info">복구</button>
@@ -204,7 +206,7 @@
                                   data-confirm-purge=""
                                   data-resource-type="BOARD_MODEL"
                                   th:data-resource-id="${board.id}"
-                                  th:data-resource-label="|메인보드 모델 '${board.vendor.displayName} ${board.modelName}'|">
+                                  th:data-resource-label="${boardLabel}">
                                 <!--/* HF26 — 참조가 남은 보드는 영구 삭제를 먼저 막는다. 사유는 서버 가드와 같은 문자열(BoardModelPurgeGuard). */-->
                                 <span class="n-btn-tooltip-wrap"
                                       data-tooltip-align="right"
