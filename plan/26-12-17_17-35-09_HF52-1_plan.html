@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HF52-1 Plan: BIOS 자료 수집의 굽기 요청과 전원 복구 앞의 BMC 신원 확인</title>
+<style>
+  :root {
+    --bg:#f6f8fa; --card:#fff; --text:#1f2328; --text-muted:#57606a;
+    --border:#d0d7de; --border-soft:#eaecef;
+    --blue:#0075de; --blue-bg:#e6f0ff; --orange:#dd5b00; --orange-bg:rgba(221,91,0,0.10);
+    --yellow:#C29343; --yellow-bg:#FAF3DD; --green:#1aae39; --green-bg:rgba(26,174,57,0.10);
+    --red:#bf2626; --red-bg:rgba(191,38,38,0.10); --purple:#6f4cdd; --purple-bg:rgba(111,76,221,0.10);
+    --code-kw:#cf222e; --code-str:#0a3069; --code-com:#6e7781; --code-ann:#8250df; --code-type:#953800; --code-key:#0550ae;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  }
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif;
+    margin:0; background:var(--bg); color:var(--text); line-height:1.65; font-size:14px; }
+
+  header.page-header { background:var(--card);
+    border-bottom:1px solid var(--border); padding:18px 24px; position:sticky; top:0; z-index:100; }
+  header h1 { margin:0 0 6px; font-size:20px; font-weight:700; letter-spacing:-0.2px; }
+  .meta { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--text-muted); }
+  .meta strong { color:var(--text); font-weight:600; }
+  .meta a { color:var(--blue); }
+  .v2-badge { background:var(--blue-bg); color:var(--blue); font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; }
+
+  .layout { display:grid; grid-template-columns:220px 1fr; gap:24px; max-width:1680px; margin:0 auto; padding:24px; }
+  main { min-width:0; }
+  nav.toc { position:sticky; top:108px; align-self:start; background:var(--card); border:1px solid var(--border); border-radius:8px; padding:14px 16px; font-size:12px; max-height:calc(100vh - 130px); overflow-y:auto; }
+  nav.toc strong { display:block; margin-bottom:6px; font-size:11px; text-transform:uppercase; color:var(--text-muted); letter-spacing:0.5px; }
+  nav.toc ol { list-style:none; padding:0; margin:0 0 12px; }
+  nav.toc li { padding:3px 0; }
+  nav.toc a { color:var(--text-muted); text-decoration:none; display:block; padding:3px 6px; border-radius:4px; }
+  nav.toc a:hover { background:var(--bg); color:var(--blue); }
+  nav.toc .toc-actions { display:flex; gap:6px; flex-wrap:wrap; }
+  nav.toc button { border:1px solid var(--border); background:var(--card); padding:4px 8px; font-size:11px; border-radius:4px; cursor:pointer; flex:1; }
+
+  .filter-box { width:100%; padding:9px 12px; font-size:13px; border:1px solid var(--border); border-radius:6px; margin-bottom:14px; background:var(--card); }
+  .filter-box:focus { outline:2px solid var(--blue); outline-offset:-1px; border-color:var(--blue); }
+
+  details.section { background:var(--card); border:1px solid var(--border); border-radius:8px; margin-bottom:14px; overflow:hidden; }
+  details.section > summary { cursor:pointer; padding:14px 18px; font-size:15px; font-weight:600; list-style:none; user-select:none; display:flex; align-items:center; gap:10px; }
+  details.section > summary::-webkit-details-marker { display:none; }
+  details.section > summary::before { content:'›'; color:var(--text-muted); font-size:18px; transition:transform 0.15s; display:inline-block; width:14px; }
+  details.section[open] > summary::before { transform:rotate(90deg); color:var(--blue); }
+  details.section .body { padding:0 18px 18px; border-top:1px solid var(--border-soft); padding-top:14px; }
+
+  h4 { margin:16px 0 6px; font-size:13.5px; color:var(--blue); }
+  h4:first-child { margin-top:0; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; font-size:13px; }
+  .table-scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  th,td { border-bottom:1px solid var(--border-soft); padding:7px 9px; text-align:left; vertical-align:middle; word-break:keep-all; overflow-wrap:break-word; min-width:10em; }
+  th:first-child, td:first-child { min-width:7em; }
+  th { background:var(--bg); font-weight:600; font-size:12px; color:var(--text-muted); }
+  tr:last-child td { border-bottom:none; }
+  code { background:var(--bg); padding:1px 5px; border-radius:3px; font-size:0.92em; font-family:var(--mono); }
+  pre { background:var(--bg); padding:12px 14px; border-radius:6px; overflow-x:auto; font-size:12px; font-family:var(--mono); line-height:1.5; }
+  pre code { background:none; padding:0; }
+  ul,ol { padding-left:22px; } li { padding:2px 0; }
+
+  .chip { display:inline-block; white-space:nowrap; padding:1px 7px; border-radius:9px; font-size:11px; font-weight:600; letter-spacing:0.3px; }
+  .chip.cp1{background:var(--blue-bg);color:var(--blue);}  .chip.cp2{background:var(--green-bg);color:var(--green);}
+  .chip.cp3{background:var(--yellow-bg);color:var(--yellow);} .chip.cp4{background:var(--orange-bg);color:var(--orange);}
+  .chip.cp5{background:var(--red-bg);color:var(--red);} .chip.cp6{background:var(--purple-bg);color:var(--purple);}
+  .chip.cp7{background:var(--bg);color:var(--text-muted);}
+  .chip.mod{background:var(--yellow-bg);color:var(--yellow);}
+
+  .callout { border-left:3px solid var(--blue); background:var(--blue-bg); padding:10px 14px; border-radius:0 6px 6px 0; margin:10px 0; font-size:13px; }
+  .callout.warn { border-color:var(--yellow); background:var(--yellow-bg); }
+  .callout.success { border-color:var(--green); background:var(--green-bg); }
+  .callout.danger { border-color:var(--red); background:var(--red-bg); }
+
+  ul.check-list { list-style:none; padding:0; }
+  ul.check-list li { padding:4px 0; }
+  ul.check-list label { cursor:pointer; display:inline-flex; align-items:flex-start; gap:8px; }
+  ul.check-list input[type="checkbox"] { margin-top:4px; cursor:pointer; }
+  ul.check-list label.done span { color:var(--text-muted); text-decoration:line-through; }
+  .hidden { display:none !important; }
+
+  html { -webkit-text-size-adjust:100%; -moz-text-size-adjust:100%; text-size-adjust:100%; }
+  @media (max-width:1024px){
+    .layout { grid-template-columns:1fr; gap:16px; padding:16px; }
+    header.page-header { position:static; }
+    nav.toc { position:static; max-height:none; top:auto; }
+    code { overflow-wrap:break-word; }
+  }
+  @media (max-width:600px){
+    body { font-size:13.5px; line-height:1.6; }
+    header.page-header { padding:14px 16px; }
+    header h1 { font-size:17px; line-height:1.35; }
+    .meta { gap:6px 12px; font-size:11px; }
+    .layout { padding:12px; gap:12px; }
+    details.section > summary { padding:12px 14px; font-size:14px; }
+    pre { font-size:11.5px; }
+    table { display:block; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    th, td { padding:9px 13px; }
+    th:first-child, td:first-child { white-space:nowrap; }
+    th:not(:first-child), td:not(:first-child) { min-width:15em; }
+    table code { font-size:11px; padding:1px 4px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="page-header">
+  <h1>HF52-1: BIOS 자료 수집의 굽기 요청과 전원 복구 앞의 BMC 신원 확인 <span class="v2-badge">버그 수정</span></h1>
+  <div class="meta">
+    <span><strong>슬라이스</strong> HF52-1 (hotfix)</span>
+    <span><strong>상위</strong> HF52 : HF50 이 남긴 신원 확인의 빈자리</span>
+    <span><strong>브랜치</strong> <code>fix/HF52_hf50-leftovers</code> (origin/dev 81cb8ec3, HF52-2 와 같은 브랜치)</span>
+    <span><strong>생성</strong> 2026-12-17 17:35 KST</span>
+    <span><strong>승인</strong> CP1, CP4, CP6 승인을 기다리지 않음 (사용자 지시)</span>
+    <span><strong>Notion</strong> <a href="https://app.notion.com/p/439ef0e868f981cf9c5df20e0ca6df16">HF52-1 단계 페이지</a></span>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc">
+    <strong>목차</strong>
+    <ol id="toc-list">
+      <li><a href="#s1">§1 결함과 원인</a></li>
+      <li><a href="#s2">§2 요구사항과 비목표</a></li>
+      <li><a href="#s3">§3 URL 과 데이터 흐름</a></li>
+      <li><a href="#s4">§4 결정 D1, D2, D3</a></li>
+      <li><a href="#s5">§5 12 단계와 CP</a></li>
+      <li><a href="#s6">§6 테스트와 CP5 계획</a></li>
+      <li><a href="#s7">§7 예외 계층</a></li>
+      <li><a href="#s8">§8 주의와 질문</a></li>
+      <li><a href="#s9">§9 Verification</a></li>
+      <li><a href="#s10">§10 Critical Files</a></li>
+      <li><a href="#s11">§11 남는 것</a></li>
+    </ol>
+    <div class="toc-actions">
+      <button id="btn-expand">전부 펴기</button>
+      <button id="btn-collapse">전부 접기</button>
+    </div>
+  </nav>
+
+  <main>
+    <input type="text" class="filter-box" placeholder="섹션 또는 단어 검색" id="filter">
+
+    <details class="section" id="s1" open>
+      <summary>§1. 결함과 원인 (진단)</summary>
+      <div class="body">
+        <div class="callout"><b>한 줄 요약</b> : BIOS 자료 수집 엔진이 시작할 때 한 번만 BMC 신원을 대조하고, 그 뒤 주기에 나가는 BIOS 굽기 요청과 그만둘 때의 전원 복구는 대조 없이 보냈다. 두 자리 모두 명령을 내는 그 주기에 보드 시리얼을 대조하게 한다.</div>
+
+        <h4>출처</h4>
+        <p>2026-12-17 HF50 의 설계 확인에서 범위 밖으로 적어 둔 둘이다. 사용자가 12-19 실기에서 미승인 펌웨어의 수집을 돌릴 예정이라 그 전에 고친다.</p>
+
+        <h4>원칙</h4>
+        <p>S25 의 D-11 이 정했고 HF50 이 운영자 전원 조작에 적용한 원칙이다. 되돌릴 수 없는 조작은 보내기 직전에 BMC 신원을 대조한다. BMC 주소는 진단이 한 번 모은 값이고 표준 계정 비밀번호가 앱 전체에 하나라, 주소가 다른 장비로 넘어가면 그 장비가 인증을 통과한다.</p>
+
+        <h4>수집 엔진의 주기별 동작 (코드로 확인)</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>단계(실행 클래스)</th><th>BMC 에 보내는 것</th><th>고치기 전의 신원 대조</th></tr></thead>
+          <tbody>
+            <tr><td>시작(<code>BeginCollectionStep</code>)</td><td>전원 강제 차단</td><td>있다</td></tr>
+            <tr><td>굽기 시작(<code>StartCollectionFlashStep</code>, 그 뒤 <code>BiosCollectionFlashSender</code>)</td><td>전원 상태 읽기, BIOS 굽기 요청</td><td>없다</td></tr>
+            <tr><td>그만둘 때(<code>RestorePowerStep</code>)</td><td>전원 상태 읽기, 전원 투입</td><td>없다</td></tr>
+            <tr><td>굽기 뒤(<code>PowerOnCollectionStep</code>)</td><td>전원 투입</td><td>있다</td></tr>
+          </tbody>
+        </table></div>
+        <ul>
+          <li>굽기 시작은 시작과 다른 주기에 돈다(워커 주기 10 초, 전원이 꺼진 것을 읽을 때까지 최대 3 분). 그 사이 주소가 다른 장비로 넘어가면 그 장비의 BIOS 를 굽는다. BIOS 굽기는 되돌릴 수 없다.</li>
+          <li>프로비저닝의 굽기 엔진(<code>FlashAxisStep</code>)은 굽기 시작을 적는 그 주기에 신원을 대조한다(<code>BmcIdentityGuard.confirm</code>). 수집 엔진만 빠져 있었다.</li>
+        </ul>
+      </div>
+    </details>
+
+    <details class="section" id="s2" open>
+      <summary>§2. 요구사항과 비목표</summary>
+      <div class="body">
+        <ol>
+          <li><code>StartCollectionFlashStep</code> 은 굽기 시작을 적는 그 주기에 보드 시리얼을 대조한다(D1).</li>
+          <li><code>RestorePowerStep</code> 은 전원 명령을 보내는 그 주기에 보드 시리얼을 대조하고, 신원이 맞을 때만 명령을 보낸다(D2).</li>
+        </ol>
+        <div class="callout warn"><b>비 목표</b> : 굽기 뒤의 버전 확인(<code>VerifyCollectionStep</code>), 자료 받기(<code>ReceiveMaterialsStep</code>), 굽기 작업 조회(<code>PollCollectionFlashStep</code>)는 읽기라 이 단계에서 바꾸지 않는다(D3).</div>
+      </div>
+    </details>
+
+    <details class="section" id="s3">
+      <summary>§3. URL 과 데이터 흐름</summary>
+      <div class="body">
+        <p>해당 없음. 컨트롤러 변경이 없어 URL 이 바뀌지 않는다. 바뀌는 흐름은 수집 엔진 두 단계의 주기 안쪽이며 §1 표와 §4 결정 표에 적었다.</p>
+      </div>
+    </details>
+
+    <details class="section" id="s4" open>
+      <summary>§4. 결정 D1, D2, D3</summary>
+      <div class="body">
+        <h4>D1. 굽기 시작을 적는 주기에 신원을 대조한다</h4>
+        <p><code>StartCollectionFlashStep</code> 이 맨 먼저 신원을 대조한다. 일치일 때만 나아가고, 그 밖의 결과에서는 굽기 시작을 적지 않는다.</p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>신원</th><th>동작</th></tr></thead>
+          <tbody>
+            <tr><td>일치</td><td>종전대로 전원이 꺼졌는지 읽고 굽기 시작을 적는다. 굽기 요청은 이 주기가 커밋된 직후에 나간다</td></tr>
+            <tr><td>다른 장비가 답함</td><td>굽기 시작을 적지 않고 그만둔다(실패 종류 <code>BMC_IDENTITY_MISMATCH</code>). 전원 상태도 읽지 않는다</td></tr>
+            <tr><td>닿지 못함</td><td>다음 주기에 다시 본다. 꺼짐 확인의 시한(3 분)이 지나면 그만둔다(실패 종류 <code>BMC_UNREACHABLE</code>). 닿지 못하면 <code>BmcIdentityProbe</code> 가 같은 MAC 의 새 주소를 찾아 갱신한다(종전 동작)</td></tr>
+          </tbody>
+        </table></div>
+        <ul>
+          <li>대조와 굽기 요청 사이의 틈은 한 트랜잭션의 커밋 시간이다. 굽기 엔진과 같다.</li>
+          <li>'그만둔다' 는 전원을 이미 껐으므로 전원 복구 단계로 넘긴다는 뜻이다(종전 구조 그대로).</li>
+        </ul>
+
+        <h4>D2. 전원 복구도 신원이 맞을 때만 명령을 보낸다</h4>
+        <p><code>RestorePowerStep</code> 이 맨 먼저 대조한다.</p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>신원</th><th>동작</th></tr></thead>
+          <tbody>
+            <tr><td>일치</td><td>종전대로 켜져 있으면 닫고, 꺼져 있으면 전원을 넣어 켜진 것을 확인한 뒤 닫는다</td></tr>
+            <tr><td>다른 장비가 답함</td><td>그 BMC 로는 전원을 읽지도 넣지도 않는다. 곧바로 닫고 사유에 '서버 전원을 다시 켜지 못했습니다. 전원을 직접 켜야 합니다.' 를 남긴다(이미 있는 문장)</td></tr>
+            <tr><td>닿지 못함</td><td>전원 명령을 보내지 않고 다음 주기에 다시 본다. 복귀 시한(20 분)이 지나면 같은 문장을 남기고 닫는다(종전과 같은 끝)</td></tr>
+          </tbody>
+        </table></div>
+        <ul>
+          <li>불일치에서 시한을 기다리지 않고 곧바로 닫는 까닭: 불일치는 잠깐의 장애가 아니라 사건이다. 시작 단계도 불일치는 곧바로 닫는다.</li>
+          <li>새 화면 문구는 없다. 실패 종류와 문장은 모두 이미 있는 것이다.</li>
+<li>BMC 가 답하지만 보드 시리얼을 주지 않거나 자격 인증이 모두 실패하는 경우도 '닿지 못함' 으로 판정된다. 고치기 전에는 그 BMC 로 전원을 되돌렸지만 이제는 되돌리지 않는다. HF50 이 운영자 전원 조작에 둔 기준과 같다.</li>
+        </ul>
+
+        <h4>D1, D2 의 비채택 대안</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>대안</th><th>탈락 사유</th></tr></thead>
+          <tbody>
+            <tr><td>굽기 요청을 보내는 <code>BiosCollectionFlashSender</code> 안에서 대조</td><td>그 자리는 굽기 시작 기록이 커밋된 뒤다. 거기서 막으면 기록은 '굽는 중' 인데 요청은 나가지 않은 상태가 되어 응답을 받지 못한 요청의 판정(HF45)과 섞인다. 굽기 엔진도 기록 전에 대조한다</td></tr>
+            <tr><td>시작 단계의 대조 결과를 수집 기록에 적어 두고 뒤 주기가 믿는다</td><td>틈이 주기 사이에 있으므로 적어 둔 결과는 낡는다. 원칙은 '보내기 직전' 이다</td></tr>
+            <tr><td>불일치로 전원을 되돌리지 못했을 때의 문장을 따로 만든다</td><td>운영자가 할 일(전원을 직접 켠다)은 같다. 불일치는 로그에 남고, 이어서 콘솔에서 전원을 켜려 하면 그 조작이 불일치 사유로 거절돼 화면에 보인다(HF50)</td></tr>
+          </tbody>
+        </table></div>
+
+        <h4>D3. 건드리지 않는 자리</h4>
+        <ul>
+          <li>굽기 뒤의 버전 확인(<code>VerifyCollectionStep</code>)과 자료 받기(<code>ReceiveMaterialsStep</code>)는 읽기다. 버전 확인은 구운 버전과 다르면 실패로 닫는다. 이 단계에서 바꾸지 않는다.</li>
+          <li>굽기 작업 조회(<code>PollCollectionFlashStep</code>)는 읽기다.</li>
+        </ul>
+      </div>
+    </details>
+
+    <details class="section" id="s5">
+      <summary>§5. 수직 슬라이스 12 단계와 CP</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>Step</th><th>산출물</th><th>CP</th><th>이 단계</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td>plan html (본 문서)</td><td><span class="chip cp1">CP1</span></td><td>수행, 승인 대기 없음</td></tr>
+            <tr><td>2~5</td><td>뷰, Controller, DTO, Service 시그니처</td><td><span class="chip cp2">CP2</span></td><td>해당 없음(템플릿과 컨트롤러 변경 없음)</td></tr>
+            <tr><td>6~7</td><td>Repository, Entity</td><td><span class="chip cp3">CP3</span></td><td>해당 없음(바뀌는 파일에 없음)</td></tr>
+            <tr><td>8~9</td><td>두 실행 클래스 본체와 단위 테스트, 전체 테스트 green. 스키마 확인은 DDL 이 없어 해당 없음</td><td><span class="chip cp4">CP4</span></td><td>수행, 승인 대기 없음</td></tr>
+            <tr><td>10</td><td>샌드박스 검증(sbx-s23-2-1, 모의 BMC, 수집 하네스)</td><td><span class="chip cp5">CP5</span></td><td>수행, 보고</td></tr>
+            <tr><td>11</td><td>report html</td><td><span class="chip cp6">CP6</span></td><td>수행, 승인 대기 없음</td></tr>
+            <tr><td>12</td><td>실기(2026-12-19, MS03-CE0 과 MS73-HB1)</td><td><span class="chip cp7">CP7</span></td><td>사용자</td></tr>
+          </tbody>
+        </table></div>
+        <div class="callout">사용자 지시(2026-12-17, 원문 "1번 사항 네가 직접 진행 후 3, 4번 진행. 현재 ms03-ce0, ms73-hb1 두 메인보드에 신규 펌웨어가 미승인으로 등록된 상태라 가능하면 실기를 돌려봐야 한다.")로 착수했다. 3 번이 이 단계다. 앞선 지시("각 승인 포인트별로 애매해서 승인이 필요한 경우가 아니라면 권고안을 도출해서 적용")에 따라 CP1, CP4, CP6 의 승인을 기다리지 않는다. CP 는 모두 수행한다.</div>
+      </div>
+    </details>
+
+    <details class="section" id="s6">
+      <summary>§6. 테스트와 CP5 계획</summary>
+      <div class="body">
+        <h4>테스트 계획</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>층</th><th>대상</th><th>보는 것</th></tr></thead>
+          <tbody>
+            <tr><td>단위</td><td><code>StartCollectionFlashStepTest</code></td><td>불일치면 굽기 시작을 적지 않고 그만둔다(전원 상태도 읽지 않는다). 닿지 못하면 시한 안에서는 기다리고 시한 뒤 그만둔다. 닿지 못하다 다음 주기에 맞으면 그때 시작을 적는다. 판정을 받지 못하면(일치가 아니면) 시작을 적지 않는다. 기존 네 사례는 일치를 전제로 그대로 통과한다</td></tr>
+            <tr><td>단위</td><td><code>RestorePowerStepTest</code></td><td>불일치면 전원을 읽지도 넣지도 않고 곧바로 닫는다. 닿지 못하면 전원 명령 없이 기다리고 그만둔 시각에서 20 분 뒤 닫는다(바로 앞과 바로 뒤로 기점을 고정). 닿지 못하다 다음 주기에 맞으면 전원을 넣고 덧붙임 없이 닫는다. 기존 세 사례는 그대로 통과한다</td></tr>
+            <tr><td>기존</td><td><code>BiosCollectionCycleTest</code>, <code>BiosCollectionAfterCommitJpaTest</code> 와 전체 테스트</td><td>수집의 주기와 커밋 뒤 굽기 요청이 종전과 같다</td></tr>
+          </tbody>
+        </table></div>
+        <p>컨트롤러와 새 예외는 없다.</p>
+
+        <h4>CP5 계획 (샌드박스 sbx-s23-2-1, 모의 BMC, 수집 하네스)</h4>
+        <p>화면은 서버 상세의 BIOS 자료 수집 행과 실패 안내로 본다. 모의 BMC 가 받은 요청(굽기 요청, 전원 명령)을 증거로 남긴다.</p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>식별자</th><th>확인하는 것</th></tr></thead>
+          <tbody>
+            <tr><td>A1</td><td>정상 수집: 미승인 펌웨어로 수집을 시작해 끝까지 간다. 모의 BMC 가 굽기 요청을 1 건 받았고 그 앞에 신원 확인 요청(Chassis 읽기)이 있다</td></tr>
+            <tr><td>A2</td><td>그만두는 수집의 전원 복구(신원 일치): 전원을 끈 뒤 굽기 전에 그만두는 상황을 만든다. 전원 투입이 나가고 수집이 닫힌다</td></tr>
+            <tr><td>B1</td><td>전원을 끈 뒤 굽기 전에 다른 장비가 답함: 수집이 '전원 차단' 이 된 직후 모의 BMC 를 <code>wrong-device</code> 로 바꾼다. 굽기 요청이 0 건이고 전원 명령도 더 나가지 않는다. 수집이 'BMC 가 이 서버의 것이 아니어서 수집을 그만두었습니다.' 와 '서버 전원을 다시 켜지 못했습니다. 전원을 직접 켜야 합니다.' 로 닫힌다. 서버의 잠금이 풀린다</td></tr>
+            <tr><td>B2</td><td>전원을 끈 뒤 BMC 에 닿지 못함: 같은 시점에 <code>mock_down</code>. 시한 안에서는 기다리고(굽기 요청 0 건), 시한을 앞당기면 'BMC 에 연결하지 못해 수집을 그만두었습니다.' 로 그만두는 단계에 들어간다. 그 뒤 <code>mock_up</code> 하면 신원이 맞아 전원이 켜지고 닫힌다</td></tr>
+            <tr><td>B3</td><td>그만두는 중에 다른 장비가 답함: A2 의 상황에서 전원 복구 전에 <code>wrong-device</code>. 전원 투입이 나가지 않고 곧바로 닫힌다</td></tr>
+            <tr><td>C1</td><td>돌아봄: 굽기 뒤의 전원 투입, 버전 확인, 자료 받기, 재시도가 종전과 같다(A1 의 뒤쪽과 앞 검증의 결과 문서에 견준다)</td></tr>
+            <tr><td>C2</td><td>돌아봄: 수집 중인 서버의 잠금(할당, 개시, 전원 조작이 막힘)과 닫힌 뒤의 풀림이 종전과 같다</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <details class="section" id="s7">
+      <summary>§7. 예외 계층</summary>
+      <div class="body">
+        <p>해당 없음. 새 예외가 없다. 실패는 이미 있는 실패 종류와 문장으로 남긴다(D1, D2).</p>
+      </div>
+    </details>
+
+    <details class="section" id="s8">
+      <summary>§8. 주의와 질문</summary>
+      <div class="body">
+        <p>사용자에게 올리는 질문(Q)은 없다. 권고안을 도출해 적용하라는 사용자 지시에 따라 결정은 §4 에 확정해 적었다.</p>
+        <p>DDL, env, 템플릿, 화면 문구 변경이 없어 배포 대기 항목이 없다.</p>
+      </div>
+    </details>
+
+    <details class="section" id="s9">
+      <summary>§9. Verification 체크리스트</summary>
+      <div class="body">
+        <ul class="check-list" data-storage="HF52-1-verify">
+          <li><label><input type="checkbox" data-key="build"> <span><code>./gradlew compileJava compileTestJava</code> 통과</span></label></li>
+          <li><label><input type="checkbox" data-key="test"> <span><code>./gradlew test</code> 전체 통과 (코딩 규약 검사 포함)</span></label></li>
+          <li><label><input type="checkbox" data-key="sandbox"> <span>샌드박스 검증 A1 ~ C2 (CP5)</span></label></li>
+          <li><label><input type="checkbox" data-key="report"> <span>report html 산출 (CP6)</span></label></li>
+          <li><label><input type="checkbox" data-key="t3"> <span><code>docs/T3-checklist.md</code> 의 HF52 절</span></label></li>
+          <li><label><input type="checkbox" data-key="e2e"> <span>실기 (CP7, 2026-12-19)</span></label></li>
+        </ul>
+      </div>
+    </details>
+
+    <details class="section" id="s10">
+      <summary>§10. Critical Files</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>파일</th><th>변경</th></tr></thead>
+          <tbody>
+            <tr><td><code>execution/collection/engine/step/StartCollectionFlashStep.java</code></td><td>맨 먼저 신원 대조. 본문을 '그만둘지' 와 '시작을 적는다' 로 나눔</td></tr>
+            <tr><td><code>execution/collection/engine/step/RestorePowerStep.java</code></td><td>맨 먼저 신원 대조. 일치할 때만 전원을 읽고 넣는다</td></tr>
+            <tr><td><code>execution/collection/engine/CollectionIdentity.java</code></td><td>신규. 수집의 네 단계에 똑같이 있던 신원 대조 호출을 한 곳으로 모음(구현 검토가 짚은 중복)</td></tr>
+            <tr><td><code>BeginCollectionStep.java</code>, <code>PowerOnCollectionStep.java</code></td><td>대조 호출을 <code>CollectionIdentity</code> 로 바꿈. 동작은 같다</td></tr>
+            <tr><td><code>docs/T3-checklist.md</code></td><td>HF52 절(미승인 펌웨어의 수집을 MS03-CE0, MS73-HB1 에서 돌릴 때 볼 것)</td></tr>
+          </tbody>
+        </table></div>
+        <p>DDL, env, 템플릿, 화면 문구 변경 없음. 배포 대기 항목 없음.</p>
+      </div>
+    </details>
+
+    <details class="section" id="s11">
+      <summary>§11. 남는 것</summary>
+      <div class="body">
+        <ul>
+          <li>실기(CP7, 2026-12-19): MS03-CE0 과 MS73-HB1 의 미승인 펌웨어를 수집으로 굽는다. 전원을 끈 직후의 실제 BMC 가 신원 확인 요청에 답하는지는 샌드박스로 알 수 없다. <code>docs/T3-checklist.md</code> 의 HF52 절.</li>
+          <li>굽기 뒤의 버전 확인과 자료 받기는 신원을 따로 대조하지 않는다(읽기다).</li>
+        </ul>
+      </div>
+    </details>
+
+  </main>
+</div>
+
+<script>
+  document.querySelectorAll('nav.toc a').forEach(a => {
+    a.addEventListener('click', e => {
+      const href = a.getAttribute('href');
+      if (!href || !href.startsWith('#')) return;
+      e.preventDefault();
+      const target = document.querySelector(href);
+      if (!target) return;
+      target.open = true;
+      window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - 108, behavior: 'smooth' });
+    });
+  });
+  document.getElementById('btn-expand').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = true));
+  document.getElementById('btn-collapse').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = false));
+  document.getElementById('filter').addEventListener('input', e => {
+    const q = e.target.value.trim().toLowerCase();
+    document.querySelectorAll('details.section').forEach(d => {
+      if (!q) { d.classList.remove('hidden'); return; }
+      if (d.textContent.toLowerCase().includes(q)) { d.classList.remove('hidden'); d.open = true; }
+      else d.classList.add('hidden');
+    });
+  });
+  document.querySelectorAll('ul.check-list').forEach(ul => {
+    const key = ul.dataset.storage;
+    let stored = {};
+    try { stored = JSON.parse(localStorage.getItem(key) || '{}'); } catch (err) { stored = {}; }
+    ul.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      cb.checked = !!stored[cb.dataset.key];
+      cb.closest('label').classList.toggle('done', cb.checked);
+      cb.addEventListener('change', () => {
+        stored[cb.dataset.key] = cb.checked;
+        try { localStorage.setItem(key, JSON.stringify(stored)); } catch (err) {}
+        cb.closest('label').classList.toggle('done', cb.checked);
+      });
+    });
+  });
+</script>
+</body>
+</html>

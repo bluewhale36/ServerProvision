@@ -269,7 +269,7 @@
     <details class="section preview" id="s5">
       <summary>§5. CP5 검증 계획 (항목 식별자)</summary>
       <div class="body">
-<p>샌드박스 <code>sbx-s23-2-1</code>(7807), 모의 BMC. 검증 2026-12-17 16:45 ~ 17:03 (KST), 수행 <code>cp5-verifier</code>. 9 항목(A1 ~ A3, B1 ~ B3, C1 ~ C3) 가운데 통과 8, 일부 미수행 1(C2), 결함 0 건, 판단을 넘길 것 0 건. 결함을 고치지 않았다. 화면 조작은 모두 <code>cp5adm</code> 으로 했고 BIOS 세팅 템플릿 화면은 열지 않았다.</p>
+<p>샌드박스 <code>sbx-s23-2-1</code>(7807), 모의 BMC. 검증 2026-12-17 16:45 ~ 17:03 (KST), 수행 <code>cp5-verifier</code>. 9 항목(A1 ~ A3, B1 ~ B3, C1 ~ C3) 가운데 통과 8, 일부 미수행 1(C2), 결함 0 건, 판단을 넘길 것 0 건. 결함을 고치지 않았다. 화면 조작은 모두 검증용 관리자 계정 으로 했고 BIOS 세팅 템플릿 화면은 열지 않았다.</p>
 <h4>검증의 머리</h4>
 <ul>
 <li><b>검증한 jar</b>: <code>sbx-s23-2-1/app.jar</code>, sha256 앞 16 자리 <code>9abe186e4b697ddd</code>(브리프와 같음). 7807 을 듣는 java 프로세스가 이 jar 를 실행하고 있었고 시작 시각 16:45:00 이 시작과 끝에 같았다(검증 중 재기동하지 않았다)</li>
@@ -520,7 +520,7 @@
 <div class="table-scroll"><table>
 <tr><th>무엇</th><th>게스트와 시각</th></tr>
 <tr><td><code>diagnose</code></td><td>p1(16:48:35), p2(16:50:26), p3(16:52:39), p4(16:55:11) 각 1 번. 보드 시리얼은 차례로 넘어가 끝에 p4 가 가진다</td></tr>
-<tr><td>화면 할당(정의서 3)과 개시(<code>cp5adm</code>)</td><td>p1 16:48:45, p2 16:50:38, p3 16:52:51, p4 16:55:23</td></tr>
+<tr><td>화면 할당(정의서 3)과 개시(검증용 관리자 계정)</td><td>p1 16:48:45, p2 16:50:38, p3 16:52:51, p4 16:55:23</td></tr>
 <tr><td><code>bmc_to_mock</code></td><td>p1 ~ p4 각 1 번(개시 직후)</td></tr>
 <tr><td><code>bmc_marker_away</code> / <code>bmc_marker_back</code></td><td>16:52:39 / 16:53:27(p3). 되돌린 표식의 sha256 앞 16 자리가 치우기 전과 같다(<code>367ef463c9ced941</code>)</td></tr>
 <tr><td>모의 BMC</td><td><code>mock_mode wrong-device</code> 16:50:2x(p2), <code>mock_mode normal</code> 16:51:0x, <code>mock_down</code> 16:55:24(p4), <code>mock_up</code> 16:56:37(초기 상태로 다시 띄움)</td></tr>
