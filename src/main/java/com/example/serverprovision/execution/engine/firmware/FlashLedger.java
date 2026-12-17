@@ -40,6 +40,8 @@ public class FlashLedger {
     public static final String POWER_ON = "power-on";
     /** PXE 미도착 재무장 사건(HF17) — HF24 로 재무장을 없애 새로 쓰지 않는다. 이미 남은 과거 행을 phase 수준 사건으로 읽기 위해 둔다. */
     public static final String PXE_REARM = "pxe-rearm";
+    /** 커서가 이 단계에 들어온 사건. 단계의 첫 줄이 되어 단계 머리의 시작 시각을 준다. */
+    public static final String PHASE_ENTERED = "phase-enter";
     /** 자원 대기에 들어간 사건. 무엇이 없었는지를 문장으로 함께 적는다. */
     public static final String HOLD_ENTERED = "hold-enter";
     public static final String HOLD_RELEASED = "hold-release";

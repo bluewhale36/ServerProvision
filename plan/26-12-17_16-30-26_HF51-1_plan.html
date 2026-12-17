@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HF51-1 Plan: 세션 종료 뒤 새로 고침과 호환 표 아래 구획의 높이</title>
+<style>
+  :root {
+    --bg:#f6f8fa; --card:#fff; --text:#1f2328; --text-muted:#57606a;
+    --border:#d0d7de; --border-soft:#eaecef;
+    --blue:#0075de; --blue-bg:#e6f0ff; --orange:#dd5b00; --orange-bg:rgba(221,91,0,0.10);
+    --yellow:#C29343; --yellow-bg:#FAF3DD; --green:#1aae39; --green-bg:rgba(26,174,57,0.10);
+    --red:#bf2626; --red-bg:rgba(191,38,38,0.10); --purple:#6f4cdd; --purple-bg:rgba(111,76,221,0.10);
+    --code-kw:#cf222e; --code-str:#0a3069; --code-com:#6e7781; --code-ann:#8250df; --code-type:#953800; --code-key:#0550ae;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+    --header-top:#fff; --header-bottom:#fbfcfd;
+  }
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif;
+    margin:0; background:var(--bg); color:var(--text); line-height:1.65; font-size:14px; }
+
+  /* 헤더 (top sticky) */
+  header.page-header { background:linear-gradient(180deg,var(--header-top) 0%,var(--header-bottom) 100%);
+    border-bottom:1px solid var(--border); padding:18px 24px; position:sticky; top:0; z-index:100; }
+  header h1 { margin:0 0 6px; font-size:20px; font-weight:700; letter-spacing:-0.2px; }
+  .meta { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--text-muted); }
+  .meta strong { color:var(--text); font-weight:600; }
+  .meta a { color:var(--blue); }
+  .v2-badge { background:var(--blue-bg); color:var(--blue); font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; }
+
+  /* 2단 레이아웃 + ToC */
+  .layout { display:grid; grid-template-columns:220px 1fr; gap:24px; max-width:1680px; margin:0 auto; padding:24px; }
+  main { min-width:0; }
+  nav.toc { position:sticky; top:108px; align-self:start; background:var(--card); border:1px solid var(--border); border-radius:8px; padding:14px 16px; font-size:12px; max-height:calc(100vh - 130px); overflow-y:auto; }
+  nav.toc strong { display:block; margin-bottom:6px; font-size:11px; text-transform:uppercase; color:var(--text-muted); letter-spacing:0.5px; }
+  nav.toc ol { list-style:none; padding:0; margin:0 0 12px; }
+  nav.toc li { padding:3px 0; }
+  nav.toc a { color:var(--text-muted); text-decoration:none; display:block; padding:3px 6px; border-radius:4px; }
+  nav.toc a:hover { background:var(--bg); color:var(--blue); }
+  nav.toc .toc-actions { display:flex; gap:6px; flex-wrap:wrap; }
+  nav.toc button { border:1px solid var(--border); background:var(--card); color:var(--text); padding:4px 8px; font-size:11px; border-radius:4px; cursor:pointer; flex:1; }
+
+  /* 검색 */
+  .filter-box { width:100%; padding:9px 12px; font-size:13px; border:1px solid var(--border); border-radius:6px; margin-bottom:14px; background:var(--card); color:var(--text); }
+  .filter-box:focus { outline:2px solid var(--blue); outline-offset:-1px; border-color:var(--blue); }
+
+  /* 접이식 섹션 */
+  details.section { background:var(--card); border:1px solid var(--border); border-radius:8px; margin-bottom:14px; overflow:hidden; }
+  details.section > summary { cursor:pointer; padding:14px 18px; font-size:15px; font-weight:600; list-style:none; user-select:none; display:flex; align-items:center; gap:10px; }
+  details.section > summary::-webkit-details-marker { display:none; }
+  details.section > summary::before { content:'›'; color:var(--text-muted); font-size:18px; transition:transform 0.15s; display:inline-block; width:14px; }
+  details.section[open] > summary::before { transform:rotate(90deg); color:var(--blue); }
+  details.section .body { padding:0 18px 18px; border-top:1px solid var(--border-soft); padding-top:14px; }
+
+  /* 타이포 / 표 / 코드 */
+  h4 { margin:16px 0 6px; font-size:13.5px; color:var(--blue); }
+  h4:first-child { margin-top:0; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; font-size:13px; }
+  .table-scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  th,td { border-bottom:1px solid var(--border-soft); padding:7px 9px; text-align:left; vertical-align:middle; word-break:keep-all; overflow-wrap:break-word; min-width:10em; }
+  th:first-child, td:first-child { min-width:7em; }
+  th { background:var(--bg); font-weight:600; font-size:12px; color:var(--text-muted); }
+  tr:last-child td { border-bottom:none; }
+  code { background:var(--bg); padding:1px 5px; border-radius:3px; font-size:0.92em; font-family:var(--mono); }
+  pre { background:var(--bg); padding:12px 14px; border-radius:6px; overflow-x:auto; font-size:12px; font-family:var(--mono); line-height:1.5; }
+  pre code { background:none; padding:0; }
+  .tok-kw{color:var(--code-kw);font-weight:600;} .tok-str{color:var(--code-str);} .tok-com{color:var(--code-com);font-style:italic;} .tok-ann{color:var(--code-ann);} .tok-type{color:var(--code-type);} .tok-key{color:var(--code-key);}
+  ul,ol { padding-left:22px; } li { padding:2px 0; }
+
+  /* chip */
+  .chip { display:inline-block; white-space:nowrap; padding:1px 7px; border-radius:9px; font-size:11px; font-weight:600; letter-spacing:0.3px; }
+  .chip.cp1{background:var(--blue-bg);color:var(--blue);}  .chip.cp2{background:var(--green-bg);color:var(--green);}
+  .chip.cp3{background:var(--yellow-bg);color:var(--yellow);} .chip.cp4{background:var(--orange-bg);color:var(--orange);}
+  .chip.cp5{background:var(--red-bg);color:var(--red);} .chip.cp6{background:var(--purple-bg);color:var(--purple);}
+  .chip.cp7{background:var(--bg);color:var(--text-muted);}
+  .chip.new,.chip.add{background:var(--green-bg);color:var(--green);} .chip.mod{background:var(--yellow-bg);color:var(--yellow);} .chip.fact{background:var(--green-bg);color:var(--green);} .chip.guess{background:var(--yellow-bg);color:var(--yellow);}
+  .chip.move{background:var(--blue-bg);color:var(--blue);} .chip.del{background:var(--red-bg);color:var(--red);}
+  .chip.keep{background:var(--bg);color:var(--text-muted);} .chip.force{background:var(--red-bg);color:var(--red);}
+  .chip.opt{background:var(--blue-bg);color:var(--blue);} .chip.v2{background:var(--orange-bg);color:var(--orange);}
+
+  /* callout */
+  .callout { border-left:3px solid var(--blue); background:var(--blue-bg); padding:10px 14px; border-radius:0 6px 6px 0; margin:10px 0; font-size:13px; }
+  .callout.warn { border-color:var(--yellow); background:var(--yellow-bg); }
+  .callout.success { border-color:var(--green); background:var(--green-bg); }
+  .callout.danger { border-color:var(--red); background:var(--red-bg); }
+
+  /* 진행 체크리스트 */
+  ul.check-list { list-style:none; padding:0; }
+  ul.check-list li { padding:4px 0; }
+  ul.check-list label { cursor:pointer; display:inline-flex; align-items:flex-start; gap:8px; }
+  ul.check-list input[type="checkbox"] { margin-top:4px; cursor:pointer; }
+  ul.check-list label.done span { color:var(--text-muted); text-decoration:line-through; }
+  .hidden { display:none !important; }
+
+  /* 반응형 (명세 3장, 데스크톱 무변경) */
+  html { -webkit-text-size-adjust:100%; -moz-text-size-adjust:100%; text-size-adjust:100%; }
+  @media (max-width:1024px){
+    .layout { grid-template-columns:1fr; gap:16px; padding:16px; }
+    header.page-header { position:static; }
+    nav.toc { position:static; max-height:none; top:auto; }
+    code { overflow-wrap:break-word; }
+  }
+  @media (max-width:600px){
+    body { font-size:13.5px; line-height:1.6; }
+    header.page-header { padding:14px 16px; }
+    header h1 { font-size:17px; line-height:1.35; }
+    .meta { gap:6px 12px; font-size:11px; }
+    .layout { padding:12px; gap:12px; }
+    details.section > summary { padding:12px 14px; font-size:14px; }
+    pre { font-size:11.5px; }
+    table { display:block; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    th, td { padding:9px 13px; }
+    th:first-child, td:first-child { white-space:nowrap; }
+    th:not(:first-child), td:not(:first-child) { min-width:15em; }
+    table code { font-size:11px; padding:1px 4px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="page-header">
+  <h1>HF51-1: 세션 종료 뒤 새로 고침과 호환 표 아래 구획의 높이 <span class="v2-badge">버그 수정</span></h1>
+  <div class="meta">
+    <span><strong>슬라이스</strong> HF51-1 (hotfix)</span>
+    <span><strong>상위</strong> HF51 : 수정 창 1 의 남은 수정</span>
+    <span><strong>브랜치</strong> <code>fix/HF51_fix-window-1-leftovers</code> (origin/dev 17e708bb)</span>
+    <span><strong>생성</strong> 2026-12-17 16:30 KST</span>
+    <span><strong>CP1</strong> 사용자 지시로 승인 대기 없이 진행</span>
+    <span><strong>Notion</strong> <a href="https://app.notion.com/p/439ef0e868f981369efbf74b3dc67ced">단계 페이지</a></span>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc">
+    <strong>목차</strong>
+    <ol id="toc-list">
+      <li><a href="#s1">§1 현재 상태 (진단)</a></li>
+      <li><a href="#s2">§2 요구사항과 비목표</a></li>
+      <li><a href="#s3">§3 URL 과 데이터 흐름</a></li>
+      <li><a href="#s4">§4 결정 D1 과 D2</a></li>
+      <li><a href="#s5">§5 12단계와 CP</a></li>
+      <li><a href="#s6">§6 테스트와 CP5 계획</a></li>
+      <li><a href="#s7">§7 예외 계층</a></li>
+      <li><a href="#s8">§8 주의와 질문</a></li>
+      <li><a href="#s9">§9 Verification</a></li>
+      <li><a href="#s10">§10 Critical Files</a></li>
+      <li><a href="#s11">§11 남는 것과 다음</a></li>
+    </ol>
+    <div class="toc-actions">
+      <button id="btn-expand">전부 펴기</button>
+      <button id="btn-collapse">전부 접기</button>
+    </div>
+  </nav>
+
+  <main>
+    <input type="text" class="filter-box" placeholder="섹션 / 단어 검색 …" id="filter">
+
+    <!-- §1 현재 상태 -->
+    <details class="section" id="s1" open>
+      <summary>§1. 현재 상태 (진단)</summary>
+      <div class="body">
+        <div class="callout"><b>한 줄 요약</b> : 화면 소수정 둘이다. 세션이 끝난 화면이 틀린 까닭('서버 응답이 없어 페이지를 새로고침합니다')을 먼저 보이던 것을 없애고, BIOS 세팅 템플릿 수정 화면에서 호환 펌웨어 표가 길어질수록 Aptio 구획이 낮아지던 것을 고친다.</div>
+
+        <h4>가. 세션이 끝난 뒤 새로 고침 직전의 문구 (Notion 수정 창 1 의 '고치기로 한 것 5')</h4>
+        <p><b>겪은 일.</b> 등급 변경이나 비활성화로 세션이 끝난 화면을 그대로 두면 배경 작업 패널이 '서버 응답이 없어 페이지를 새로고침합니다' 를 먼저 보인 뒤 안내가 붙은 로그인 화면으로 간다. 앞 문구가 실제 까닭과 다르다.</p>
+        <p><b>원인.</b> <code>static/global/background-jobs.js</code> 의 <code>poll()</code> 이 <code>/jobs</code> 응답이 2xx 가 아니면 상태 코드를 보지 않고 실패로 센다. 다섯 번 이어지면(5 초 주기라 약 25 초) 그 문구를 띄우고 새로 고친다.</p>
+
+        <h4>나. 호환 펌웨어 표 아래 Aptio 구획의 높이 (2026-12-06 검증 체크리스트의 보완 줄)</h4>
+        <p><b>사용자 원문.</b> "호환 펌웨어 표로 인해서 아래 Aptio Setup Utility 섹션의 높이가 너무 낮아진다. 사용성 개선을 위해 높이를 높일 것."</p>
+        <p><b>원인.</b> <code>static/provisioning/bios-setting.css</code> 의 <code>.bios-console</code> 이 최소 높이 100vh 인 세로 flex 이고 <code>.bios-screen</code> 이 남는 높이를 갖되 바닥이 480px 이다. 1024 를 넘는 폭에서 호환 펌웨어 표가 길어질수록 BIOS 화면이 480px 까지 줄어든다. 1024 이하는 화면이 내용만큼 자라 문제가 없다.</p>
+      </div>
+    </details>
+
+    <!-- §2 요구사항 + 비목표 -->
+    <details class="section" id="s2" open>
+      <summary>§2. 요구사항과 비목표</summary>
+      <div class="body">
+        <ol>
+          <li>세션이 끝난 화면이 '서버 응답이 없어 페이지를 새로고침합니다' 를 먼저 보이지 않고 로그인 화면으로 간다(D1).</li>
+          <li>BIOS 세팅 템플릿 수정 화면에서 호환 펌웨어 표가 길어도 Aptio 구획이 낮아지지 않는다(D2).</li>
+        </ol>
+        <div class="callout warn"><b>비 목표</b> : Java, 템플릿, DDL, env 는 바꾸지 않는다. 이 단계가 손대지 않고 남기는 것 둘은 §11 에 적었다.</div>
+      </div>
+    </details>
+
+    <!-- §3 URL / 데이터 흐름 -->
+    <details class="section" id="s3" open>
+      <summary>§3. URL 과 데이터 흐름</summary>
+      <div class="body">
+        <p>코드로 확인한 사실이다. <code>/jobs</code> 의 401 은 로그인 상태가 아니라는 뜻 하나다. 네트워크 오류나 5xx 와 갈린다.</p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>응답</th><th>보내는 곳</th><th>경우</th></tr></thead>
+          <tbody>
+            <tr><td>본문 없는 401</td><td><code>ExpiredSessionScriptRequestFilter</code></td><td>만료된 세션의 스크립트 요청</td></tr>
+            <tr><td>본문 없는 401</td><td><code>HttpStatusEntryPoint</code></td><td>세션이 없는 요청</td></tr>
+            <tr><td>네트워크 오류, 5xx</td><td>-</td><td>401 과 갈린다</td></tr>
+          </tbody>
+        </table></div>
+        <p>새로 고침은 문서 이동이라 서버가 까닭에 맞는 로그인 화면으로 보낸다(만료면 안내가 붙은 화면). 로그인 화면에는 내비게이션이 없어 폴링이 돌지 않는다. 그래서 401 을 받은 뒤 새로 고치기만 하면 안내는 서버가 고른 로그인 화면이 맡는다. 고친 뒤의 폴링 흐름은 다음과 같다.</p>
+        <pre><code>[폴링] /jobs 응답
+  401, 업로드 없음        → 문구 없이 바로 새로 고침 (reloadForLostSession)
+                           → 서버가 까닭에 맞는 로그인 화면으로 보낸다
+  401, 업로드 진행 중     → 종전의 실패 세기
+                           → 업로드가 모두 끝나면 문구 없이 새로 고침
+  401, 401 로 새로 고친 뒤 성공한 폴링이 없음
+                         → 종전의 실패 세기 (되풀이 방지)
+  401 이 아닌 실패        → 종전과 같다: 다섯 번 뒤 '서버 응답이 없어 페이지를 새로고침합니다'</code></pre>
+      </div>
+    </details>
+
+    <!-- §4 결정 -->
+    <details class="section" id="s4" open>
+      <summary>§4. 결정 D1 과 D2</summary>
+      <div class="body">
+        <p>도메인 모델 변경은 없다(Java 변경 없음). 이 절에는 두 결정을 둔다.</p>
+
+        <h4>D1. 폴링이 401 을 받으면 문구 없이 바로 새로 고친다</h4>
+        <ul>
+          <li>안내는 서버가 고른 로그인 화면이 한다. 새 문구는 없다.</li>
+          <li>401 이 아닌 실패(네트워크 오류, 5xx, 응답 해석 실패)는 종전대로 다섯 번을 세고 종전 문구를 띄운다.</li>
+          <li>세션 종료를 알아채는 시간이 약 25 초에서 한 폴링 주기(5 초 이하)로 준다.</li>
+        </ul>
+        <div class="table-scroll"><table>
+          <thead><tr><th>경우</th><th>동작</th></tr></thead>
+          <tbody>
+            <tr><td>401, 업로드 없음</td><td>바로 새로 고침</td></tr>
+            <tr><td>401, 업로드가 진행 중</td><td>새로 고치지 않고 종전의 실패 세기로 간다. 업로드가 모두 끝나면 그때 문구 없이 새로 고친다</td></tr>
+            <tr><td>401 로 새로 고친 뒤 폴링이 한 번도 성공하지 않은 채 다시 401</td><td>새로 고치지 않고 종전의 실패 세기로 간다(되풀이 방지). 표지를 읽거나 쓸 수 없는 브라우저도 이 길로 간다</td></tr>
+            <tr><td>401 이 아닌 실패</td><td>종전과 같다</td></tr>
+          </tbody>
+        </table></div>
+        <p><b>비채택 대안</b></p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>대안</th><th>탈락 사유</th></tr></thead>
+          <tbody>
+            <tr><td>401 이면 세션 종료 문구를 따로 띄운 뒤 새로 고침</td><td>로그인 화면의 안내와 같은 말을 두 번 한다. 만료와 세션 없음을 가를 수 없어 문구가 두 경우를 다 덮어야 한다</td></tr>
+            <tr><td>401 이면 만료 안내 주소로 바로 이동</td><td>앱 재기동으로 세션을 잃은 경우에도 '계정 정보가 바뀌어' 안내가 떠 사실과 다르다</td></tr>
+            <tr><td>종전의 30 초 되풀이 방지를 401 에도 그대로 쓴다</td><td>직전 30 초 안에 자동 새로 고침이 있었으면 '서버와 연결이 끊어졌습니다' 가 잘못 뜬다</td></tr>
+<tr><td>401 에 따로 짧은 시간 창(10 초)을 둔다</td><td>처음 구현이 이랬다. 구현 검토가 찾았다: 새로 고쳐도 401 이 이어지는 화면(로그인하지 않은 채 그려지는 오류 화면)에서 10 초마다 끝없이 새로 고친다. 그래서 '폴링이 한 번 성공하기 전에는 이 길을 다시 타지 않는다' 로 바꿨다</td></tr>
+          </tbody>
+        </table></div>
+
+        <h4>D2. 호환 구획이 있는 수정 화면에서만 BIOS 화면에 뷰포트 높이를 준다</h4>
+        <ul>
+          <li><code>.bios-screen</code> 의 기본 규칙(<code>min-height: 480px</code>)은 그대로 두고, 1024 초과 폭에서 호환 구획 뒤에 오는 BIOS 화면에만 <code>min-height: max(480px, 100vh)</code> 를 건다(<code>.bios-setting-compat ~ .bios-screen</code>).</li>
+          <li>페이지가 호환 구획 높이만큼 스크롤하고, 끝까지 내리면 BIOS 화면이 뷰포트를 꽉 채운다. 그 상태는 새 템플릿 화면을 쓸 때와 같은 꼴이다.</li>
+        </ul>
+        <p>디자인 세션의 판정을 그대로 따랐다. 처음 안은 모든 화면에 <code>max(480px, 72vh)</code> 였다. 디자인 세션이 샌드박스에서 재어, 호환 구획이 없는 새 템플릿 화면에도 걸려 뷰포트 높이 911px 아래에서 페이지 스크롤이 생긴다는 것을 찾았다(1440x900 에서 3px). 그래서 거는 범위를 호환 구획이 있는 화면으로 좁히고 수치를 100vh 로 했다.</p>
+        <p>디자인 세션의 실측(권고를 얹은 상태)에서 수정 화면의 항목 영역은 1440x900 에서 300px 에서 720px 로 커졌고, 1280x720 에서 540px, 1920x1080 에서 900px 이다. 새 템플릿 화면과 1024 이하 폭은 바뀌지 않는다.</p>
+        <p>두 겹 스크롤(페이지와 항목 영역)은 디자인 세션이 괜찮다고 판정했다. 페이지 스크롤은 호환 구획 높이만큼이고 끝에 닿으면 항목 영역 스크롤 하나만 남는다. 남는 불편은 페이지를 다 내리기 전에 마우스가 항목 영역 위에 있으면 휠이 안쪽부터 굴리는 것이다.</p>
+        <p><b>비채택 대안</b></p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>대안</th><th>탈락 사유</th></tr></thead>
+          <tbody>
+            <tr><td>모든 화면의 BIOS 화면에 <code>max(480px, 72vh)</code></td><td>호환 구획이 없는 새 템플릿 화면에도 걸려 낮은 뷰포트에서 페이지 스크롤이 생긴다. 끝까지 내려도 위 28% 에 호환 표 끝이 남는다</td></tr>
+            <tr><td>호환 구획에 최대 높이를 주고 표 안에서 스크롤</td><td>차이를 펼친 줄과 저장을 막는 불일치 사유가 작은 상자 안에 숨는다</td></tr>
+            <tr><td>호환 구획을 접기로</td><td>클릭이 하나 늘고, 저장 비활성의 사유가 접힌 쪽에 있으면 바로 보이지 않는다</td></tr>
+            <tr><td>화면을 내용만큼 키워 스크롤을 한 겹으로</td><td>발과 도움 패널을 고정 배치로 바꿔야 해 이 단계의 범위를 넘는다</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- §5 12단계 + CP -->
+    <details class="section" id="s5">
+      <summary>§5. 수직 슬라이스 12 단계와 CP</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>Step</th><th>산출물</th><th>CP</th><th>경계</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td>plan html (본 문서)</td><td><span class="chip cp1">CP1</span></td><td>승인 대기 없이 진행</td></tr>
+            <tr><td>2~5</td><td><code>background-jobs.js</code> 와 <code>bios-setting.css</code> 수정. Controller, DTO, Service 는 해당 없음(Java 변경 없음)</td><td><span class="chip cp2">CP2</span></td><td>보고</td></tr>
+            <tr><td>6~7</td><td>해당 없음(Repository, Entity 변경 없음)</td><td><span class="chip cp3">CP3</span></td><td>보고</td></tr>
+            <tr><td>8~9</td><td>전체 테스트 green(디자인 규약 검사 포함). 스키마 확인은 해당 없음(DDL 없음)</td><td><span class="chip cp4">CP4</span></td><td>승인 대기 없이 진행</td></tr>
+            <tr><td>10</td><td>샌드박스 브라우저 검증(§6 의 A, B, C 항목과 스크린샷)</td><td><span class="chip cp5">CP5</span></td><td>보고</td></tr>
+            <tr><td>11</td><td>report html</td><td><span class="chip cp6">CP6</span></td><td>승인 대기 없이 진행</td></tr>
+            <tr><td>12</td><td>브라우저 E2E, 사용자 단독</td><td><span class="chip cp7">CP7</span></td><td>사용자</td></tr>
+          </tbody>
+        </table></div>
+        <div class="callout">사용자 지시(2026-12-17, 원문 "이 외 잔여 작업 권고대로 네가 직접 분배해서 cp6까지 무중단 진행. 각 승인 포인트별로 애매해서 승인이 필요한 경우가 아니라면 권고안을 도출해서 적용.")로 CP1, CP4, CP6 의 승인을 기다리지 않는다. CP 는 모두 수행한다.</div>
+      </div>
+    </details>
+
+    <!-- §6 테스트와 CP5 계획 -->
+    <details class="section" id="s6">
+      <summary>§6. 테스트와 CP5 계획</summary>
+      <div class="body">
+        <p>JS 단위 테스트 체계가 없다. 전체 테스트(디자인 규약 검사 포함)가 통과하는지 보고, 동작은 샌드박스 브라우저로 확인한다.</p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>식별자</th><th>확인하는 것</th></tr></thead>
+          <tbody>
+            <tr><td>A1</td><td>다른 계정으로 등급을 바꾸거나 비활성화해 세션을 끝낸 뒤 화면을 그대로 둔다: 토스트 없이 한 폴링 주기 안에 안내가 붙은 로그인 화면으로 간다</td></tr>
+            <tr><td>A2</td><td>로그아웃된 상태(세션 없음)의 열린 화면: 토스트 없이 로그인 화면으로 간다</td></tr>
+            <tr><td>A3</td><td>템플릿 수정 화면(호환 구획이 긴 템플릿), 1440x900 과 1280x720: 페이지를 끝까지 내리면 BIOS 화면이 뷰포트를 꽉 채운다(탭 줄부터 저장 발까지 한 화면). 항목 영역의 높이를 잰다</td></tr>
+            <tr><td>B1</td><td>401 이 아닌 실패(폴링 응답을 5xx 로 바꾸거나 요청을 끊는다): 종전대로 다섯 번 뒤 '서버 응답이 없어 페이지를 새로고침합니다' 가 뜬다</td></tr>
+            <tr><td>B2</td><td>새로 고쳐도 401 이 이어지는 경우(같은 탭에서 응답을 401 로 고정): 401 로는 한 번만 새로 고친다. 그 뒤는 종전의 실패 세기(다섯 번 뒤 문구와 새로 고침, 30 초 방지)로 간다</td></tr>
+            <tr><td>B3</td><td>업로드 진행 중(<code>bgjob:uploadStart</code> 뒤)에 401: 새로 고치지 않고, 업로드가 끝나면(<code>bgjob:uploadEnd</code>) 문구 없이 새로 고친다</td></tr>
+            <tr><td>C1</td><td>돌아봄: 정상 폴링(배경 작업 패널이 열리고 작업이 보인다), 콘솔 오류 없음</td></tr>
+            <tr><td>C2</td><td>새 템플릿 화면(호환 구획 없음)은 고치기 전과 같다. 1440x900 은 페이지 스크롤이 없다(<code>scrollHeight == innerHeight</code>). 1280x720 은 전부터 15px 스크롤한다(BIOS 화면의 바닥 480px 와 메타 띠 255px 의 합이 720 을 넘는다). 1024 와 360 의 수정 화면은 종전과 같다(내용만큼 자란다)</td></tr>
+            <tr><td>C3</td><td>design-audit 세 스캐너를 템플릿 수정 화면에 1440, 1024, 360 으로</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- §7 예외 계층 -->
+    <details class="section" id="s7">
+      <summary>§7. 예외 계층</summary>
+      <div class="body">
+        <p>해당 없음. Java 변경이 없어 새 예외도 HTTP 매핑 변경도 없다.</p>
+      </div>
+    </details>
+
+    <!-- §8 주의와 질문 -->
+    <details class="section" id="s8">
+      <summary>§8. 주의와 질문</summary>
+      <div class="body">
+        <ul>
+          <li>사용자에게 올리는 질문(Q)은 없다. 두 결정 모두 권고안을 적용한다.</li>
+          <li>Java, 템플릿, DDL, env 변경이 없어 배포 대기 항목이 없다.</li>
+        </ul>
+      </div>
+    </details>
+
+    <!-- §9 Verification -->
+    <details class="section" id="s9">
+      <summary>§9. Verification 체크리스트</summary>
+      <div class="body">
+        <ul class="check-list" data-storage="HF51-1-verify">
+          <li><label><input type="checkbox" data-key="test"> <span><code>./gradlew test</code> 전체 통과(디자인 규약 검사 포함)</span></label></li>
+          <li><label><input type="checkbox" data-key="sandbox"> <span>샌드박스 브라우저 검증 A1 ~ A3, B1 ~ B3, C1 ~ C3 (CP5, 항목별 스크린샷)</span></label></li>
+          <li><label><input type="checkbox" data-key="report"> <span>report html 산출 (CP6)</span></label></li>
+          <li><label><input type="checkbox" data-key="e2e"> <span>브라우저 E2E (CP7, 사용자 단독)</span></label></li>
+        </ul>
+      </div>
+    </details>
+
+    <!-- §10 Critical Files -->
+    <details class="section" id="s10">
+      <summary>§10. Critical Files</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>분류</th><th>파일</th><th>변경</th></tr></thead>
+          <tbody>
+            <tr><td><span class="chip mod">수정</span></td><td><code>static/global/background-jobs.js</code></td><td>401 이면 문구 없이 새로 고침(<code>reloadForLostSession</code>). 이 길을 이미 썼다는 표지(<code>sessionStorage</code>)는 폴링이 성공하면 지운다</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>static/provisioning/bios-setting.css</code></td><td>1024 초과 폭에서 호환 구획 뒤의 <code>.bios-screen</code> 에 뷰포트 높이</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>templates/provisioning/bios-setting-editor.html</code></td><td><code>bios-setting.css</code> 의 캐시 표지를 <code>v=9</code> 로 올림</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>DESIGN.md</code></td><td>9절 BIOS 설정 편집기 문단에 한 문장(디자인 세션이 준 문장)</td></tr>
+          </tbody>
+        </table></div>
+        <p>Java, DDL, env 변경 없음. 템플릿은 캐시 표지 한 글자만 바뀐다. 배포 대기 항목 없음.</p>
+      </div>
+    </details>
+
+    <!-- §11 남는 것과 다음 -->
+    <details class="section" id="s11">
+      <summary>§11. 남는 것과 다음 마일스톤</summary>
+      <div class="body">
+        <h4>남는 것</h4>
+        <ul>
+          <li>서버 목록과 상세의 실시간 연결은 세션 종료를 따로 알아채지 않는다(전부터 그렇다). 알아채는 곳은 배경 작업 폴링 하나다.</li>
+          <li>페이지를 다 내리기 전에 마우스가 항목 영역 위에 있으면 휠이 안쪽부터 굴린다(디자인 세션이 알고 받아들인 불편).</li>
+          <li>로그인하지 않은 채 그려지는 오류 화면에도 배경 작업 버튼이 있어 폴링이 401 을 계속 받는다(전부터 그렇다). 그 화면은 401 로 한 번 새로 고친 뒤 종전처럼 약 25 초마다 문구와 함께 새로 고친다. 버튼을 로그인한 화면에만 그리는 일은 공용 레이아웃을 고쳐야 해 이 단계에서 하지 않았다.</li>
+        </ul>
+        <h4>다음</h4>
+        <ul class="check-list" data-storage="HF51-1-next">
+          <li><label><input type="checkbox" data-key="hf51-2"> <span>HF51-2 를 같은 브랜치(<code>fix/HF51_fix-window-1-leftovers</code>)에 쌓는다</span></label></li>
+        </ul>
+      </div>
+    </details>
+
+  </main>
+</div>
+
+<script>
+  // ① ToC 클릭 → 해당 섹션 펼치고 부드럽게 스크롤
+  document.querySelectorAll('nav.toc a').forEach(a => {
+    a.addEventListener('click', e => {
+      const href = a.getAttribute('href');
+      if (!href || !href.startsWith('#')) return;
+      e.preventDefault();
+      const target = document.querySelector(href);
+      if (!target) return;
+      target.open = true;
+      window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - 108, behavior: 'smooth' });
+    });
+  });
+  // ② 전부 펴기 / 접기
+  document.getElementById('btn-expand').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = true));
+  document.getElementById('btn-collapse').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = false));
+  // ③ filter 입력 → 매칭 섹션만 표시 (.hidden 토글 + open)
+  document.getElementById('filter').addEventListener('input', e => {
+    const q = e.target.value.trim().toLowerCase();
+    document.querySelectorAll('details.section').forEach(d => {
+      if (!q) { d.classList.remove('hidden'); return; }
+      if (d.textContent.toLowerCase().includes(q)) { d.classList.remove('hidden'); d.open = true; }
+      else d.classList.add('hidden');
+    });
+  });
+  // ④ check-list localStorage 동기화 (+ .done 토글)
+  document.querySelectorAll('ul.check-list').forEach(ul => {
+    const key = ul.dataset.storage;
+    let stored = {};
+    try { stored = JSON.parse(localStorage.getItem(key) || '{}'); } catch (err) { stored = {}; }
+    ul.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      cb.checked = !!stored[cb.dataset.key];
+      cb.closest('label').classList.toggle('done', cb.checked);
+      cb.addEventListener('change', () => {
+        stored[cb.dataset.key] = cb.checked;
+        try { localStorage.setItem(key, JSON.stringify(stored)); } catch (err) { /* 저장 불가 환경 */ }
+        cb.closest('label').classList.toggle('done', cb.checked);
+      });
+    });
+  });
+</script>
+</body>
+</html>

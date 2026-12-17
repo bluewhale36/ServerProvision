@@ -1258,9 +1258,9 @@ class FlashStepExecutionTest {
     }
 
     @Test
-    @DisplayName("HF48-3 사건 줄은 어느 펌웨어의 결과도 아니다. 대기와 재시도와 단절을 거친 서버도 손대지 않은 펌웨어부터 굽는다")
+    @DisplayName("HF48-3 사건 줄은 어느 펌웨어의 결과도 아니다. 단계 진입과 대기, 재시도, 단절을 거친 서버도 손대지 않은 펌웨어부터 굽는다")
     void eventRowsDoNotMarkAnAxisAsHandled() {
-        List<ProvisioningHistory> events = java.util.stream.Stream.of(FlashLedger.HOLD_ENTERED, FlashLedger.HOLD_RELEASED,
+        List<ProvisioningHistory> events = java.util.stream.Stream.of(FlashLedger.PHASE_ENTERED, FlashLedger.HOLD_ENTERED, FlashLedger.HOLD_RELEASED,
                         FlashLedger.RETRIED, FlashLedger.BMC_LOST, FlashLedger.BMC_RECOVERED, FlashLedger.VERIFIED)
                 .map(origin -> ProvisioningHistory.instant(server(), FirmwareAxis.BIOS.getStep(), ProvisioningStatus.SUCCEEDED,
                         ProvisioningHistory.flashOutcomeMeta(origin, "사건"), T.plusMinutes(1)))

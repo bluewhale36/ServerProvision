@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HF51-2 Plan: 펌웨어 업데이트 단계 머리의 시작 시각</title>
+<style>
+  :root {
+    --bg:#f6f8fa; --card:#fff; --text:#1f2328; --text-muted:#57606a;
+    --border:#d0d7de; --border-soft:#eaecef;
+    --blue:#0075de; --blue-bg:#e6f0ff; --orange:#dd5b00; --orange-bg:rgba(221,91,0,0.10);
+    --yellow:#C29343; --yellow-bg:#FAF3DD; --green:#1aae39; --green-bg:rgba(26,174,57,0.10);
+    --red:#bf2626; --red-bg:rgba(191,38,38,0.10); --purple:#6f4cdd; --purple-bg:rgba(111,76,221,0.10);
+    --code-kw:#cf222e; --code-str:#0a3069; --code-com:#6e7781; --code-ann:#8250df; --code-type:#953800; --code-key:#0550ae;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+    --header-top:#fff; --header-bottom:#fbfcfd;
+    --lane-blue:rgba(0,117,222,0.04); --lane-green:rgba(26,174,57,0.04); --lane-orange:rgba(221,91,0,0.04); --lane-purple:rgba(111,76,221,0.04);
+  }
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif;
+    margin:0; background:var(--bg); color:var(--text); line-height:1.65; font-size:14px; }
+
+  /* 헤더 (top sticky) */
+  header.page-header { background:linear-gradient(180deg,var(--header-top) 0%,var(--header-bottom) 100%);
+    border-bottom:1px solid var(--border); padding:18px 24px; position:sticky; top:0; z-index:100; }
+  header h1 { margin:0 0 6px; font-size:20px; font-weight:700; letter-spacing:-0.2px; }
+  .meta { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--text-muted); }
+  .meta strong { color:var(--text); font-weight:600; }
+  .meta a { color:var(--blue); }
+  .v2-badge { background:var(--blue-bg); color:var(--blue); font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; }
+
+  /* 2단 레이아웃 + ToC */
+  .layout { display:grid; grid-template-columns:220px 1fr; gap:24px; max-width:1680px; margin:0 auto; padding:24px; }
+  main { min-width:0; }
+  nav.toc { position:sticky; top:108px; align-self:start; background:var(--card); border:1px solid var(--border); border-radius:8px; padding:14px 16px; font-size:12px; max-height:calc(100vh - 130px); overflow-y:auto; }
+  nav.toc strong { display:block; margin-bottom:6px; font-size:11px; text-transform:uppercase; color:var(--text-muted); letter-spacing:0.5px; }
+  nav.toc ol { list-style:none; padding:0; margin:0 0 12px; }
+  nav.toc li { padding:3px 0; }
+  nav.toc a { color:var(--text-muted); text-decoration:none; display:block; padding:3px 6px; border-radius:4px; }
+  nav.toc a:hover { background:var(--bg); color:var(--blue); }
+  nav.toc .toc-actions { display:flex; gap:6px; flex-wrap:wrap; }
+  nav.toc button { border:1px solid var(--border); background:var(--card); color:var(--text); padding:4px 8px; font-size:11px; border-radius:4px; cursor:pointer; flex:1; }
+
+  /* 검색 */
+  .filter-box { width:100%; padding:9px 12px; font-size:13px; border:1px solid var(--border); border-radius:6px; margin-bottom:14px; background:var(--card); color:var(--text); }
+  .filter-box:focus { outline:2px solid var(--blue); outline-offset:-1px; border-color:var(--blue); }
+
+  /* 접이식 섹션 */
+  details.section { background:var(--card); border:1px solid var(--border); border-radius:8px; margin-bottom:14px; overflow:hidden; }
+  details.section > summary { cursor:pointer; padding:14px 18px; font-size:15px; font-weight:600; list-style:none; user-select:none; display:flex; align-items:center; gap:10px; }
+  details.section > summary::-webkit-details-marker { display:none; }
+  details.section > summary::before { content:'›'; color:var(--text-muted); font-size:18px; transition:transform 0.15s; display:inline-block; width:14px; }
+  details.section[open] > summary::before { transform:rotate(90deg); color:var(--blue); }
+  details.section .body { padding:0 18px 18px; border-top:1px solid var(--border-soft); padding-top:14px; }
+
+  /* 타이포, 표, 코드 */
+  h4 { margin:16px 0 6px; font-size:13.5px; color:var(--blue); }
+  h4:first-child { margin-top:0; }
+  p { margin:8px 0; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; font-size:13px; }
+  .table-scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  th,td { border-bottom:1px solid var(--border-soft); padding:7px 9px; text-align:left; vertical-align:middle; word-break:keep-all; overflow-wrap:break-word; min-width:10em; }
+  th:first-child, td:first-child { min-width:7em; }
+  th { background:var(--bg); font-weight:600; font-size:12px; color:var(--text-muted); }
+  tr:last-child td { border-bottom:none; }
+  code { background:var(--bg); padding:1px 5px; border-radius:3px; font-size:0.92em; font-family:var(--mono); }
+  pre { background:var(--bg); padding:12px 14px; border-radius:6px; overflow-x:auto; font-size:12px; font-family:var(--mono); line-height:1.5; }
+  pre code { background:none; padding:0; }
+  .tok-kw{color:var(--code-kw);font-weight:600;} .tok-str{color:var(--code-str);} .tok-com{color:var(--code-com);font-style:italic;} .tok-ann{color:var(--code-ann);} .tok-type{color:var(--code-type);} .tok-key{color:var(--code-key);}
+  ul,ol { padding-left:22px; } li { padding:2px 0; }
+
+  /* chip */
+  .chip { display:inline-block; white-space:nowrap; padding:1px 7px; border-radius:9px; font-size:11px; font-weight:600; letter-spacing:0.3px; }
+  .chip.cp1{background:var(--blue-bg);color:var(--blue);}  .chip.cp2{background:var(--green-bg);color:var(--green);}
+  .chip.cp3{background:var(--yellow-bg);color:var(--yellow);} .chip.cp4{background:var(--orange-bg);color:var(--orange);}
+  .chip.cp5{background:var(--red-bg);color:var(--red);} .chip.cp6{background:var(--purple-bg);color:var(--purple);}
+  .chip.cp7{background:var(--bg);color:var(--text-muted);}
+  .chip.new,.chip.add{background:var(--green-bg);color:var(--green);} .chip.mod{background:var(--yellow-bg);color:var(--yellow);}
+  .chip.keep{background:var(--bg);color:var(--text-muted);}
+
+  /* callout */
+  .callout { border-left:3px solid var(--blue); background:var(--blue-bg); padding:10px 14px; border-radius:0 6px 6px 0; margin:10px 0; font-size:13px; }
+  .callout.warn { border-color:var(--yellow); background:var(--yellow-bg); }
+  .callout.success { border-color:var(--green); background:var(--green-bg); }
+  .callout.danger { border-color:var(--red); background:var(--red-bg); }
+  .callout ul { margin:4px 0 0; }
+
+  /* 체크리스트 */
+  ul.check-list { list-style:none; padding:0; }
+  ul.check-list li { padding:4px 0; }
+  ul.check-list label { cursor:pointer; display:inline-flex; align-items:flex-start; gap:8px; }
+  ul.check-list input[type="checkbox"] { margin-top:4px; cursor:pointer; }
+  ul.check-list label.done span { color:var(--text-muted); text-decoration:line-through; }
+  .hidden { display:none !important; }
+
+  /* .seq 스윔레인 (4 주체) */
+  .seq { display:grid; grid-template-columns:repeat(4,1fr); gap:0; background:var(--bg); border:1px solid var(--border-soft); border-radius:6px; margin:10px 0; overflow:hidden; }
+  .seq .actor { padding:8px 10px; font-family:var(--mono); font-size:11px; font-weight:700; text-align:center; color:var(--text-muted); background:var(--card); border-bottom:1px solid var(--border-soft); }
+  .seq .actor.a1 { color:var(--blue); } .seq .actor.a2 { color:var(--green); } .seq .actor.a3 { color:var(--orange); } .seq .actor.a4 { color:var(--purple); }
+  .seq .step { padding:6px 12px; font-size:12px; line-height:1.55; border-bottom:1px solid var(--border-soft); }
+  .seq .step:nth-last-child(-n+4) { border-bottom:none; }
+  .seq .step.a1 { background:var(--lane-blue); } .seq .step.a2 { background:var(--lane-green); } .seq .step.a3 { background:var(--lane-orange); } .seq .step.a4 { background:var(--lane-purple); }
+
+  /* 반응형 (명세 3장, 데스크톱 무변경) */
+  html { -webkit-text-size-adjust:100%; -moz-text-size-adjust:100%; text-size-adjust:100%; }
+  @media (max-width:1024px){
+    .layout { grid-template-columns:1fr; gap:16px; padding:16px; }
+    header.page-header { position:static; }
+    nav.toc { position:static; max-height:none; top:auto; }
+    code { overflow-wrap:break-word; }
+    .seq { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  }
+  @media (max-width:600px){
+    body { font-size:13.5px; line-height:1.6; }
+    header.page-header { padding:14px 16px; }
+    header h1 { font-size:17px; line-height:1.35; }
+    .meta { gap:6px 12px; font-size:11px; }
+    .layout { padding:12px; gap:12px; }
+    details.section > summary { padding:12px 14px; font-size:14px; }
+    pre { font-size:11.5px; }
+    table { display:block; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    th, td { padding:9px 13px; }
+    th:first-child, td:first-child { white-space:nowrap; }
+    th:not(:first-child), td:not(:first-child) { min-width:15em; }
+    table code { font-size:11px; padding:1px 4px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="page-header">
+  <h1>HF51-2 펌웨어 업데이트 단계 머리의 시작 시각 <span class="v2-badge">HF51</span></h1>
+  <div class="meta">
+    <span><strong>슬라이스</strong> HF51-2 (hotfix)</span>
+    <span><strong>상위</strong> HF51 : 수정 창 1 의 남은 수정</span>
+    <span><strong>브랜치</strong> <code>fix/HF51_fix-window-1-leftovers</code> (origin/dev 17e708bb, HF51-1 과 같은 브랜치)</span>
+    <span><strong>형식</strong> 버그 수정 plan (라이브 데모 생략)</span>
+    <span><strong>생성</strong> 2026-12-17 16:30 KST</span>
+    <span><strong>승인</strong> 사용자 지시로 CP1, CP4, CP6 승인 대기 없음</span>
+    <span><strong>Notion</strong> <a href="https://app.notion.com/p/439ef0e868f98175825fec98424d4c14">HF51-2 단계 페이지</a></span>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc">
+    <strong>목차</strong>
+    <ol id="toc-list">
+      <li><a href="#s1">§1 현재 상태</a></li>
+      <li><a href="#s2">§2 요구사항 + 비목표</a></li>
+      <li><a href="#s3">§3 데이터 흐름</a></li>
+      <li><a href="#s4">§4 결정 (D1 ~ D4)</a></li>
+      <li><a href="#s5">§5 12단계 + CP</a></li>
+      <li><a href="#s6">§6 테스트</a></li>
+      <li><a href="#s7">§7 예외 계층</a></li>
+      <li><a href="#s8">§8 남는 것 / 질문</a></li>
+      <li><a href="#s9">§9 Verification</a></li>
+      <li><a href="#s10">§10 Critical Files</a></li>
+      <li><a href="#s11">§11 다음 마일스톤</a></li>
+    </ol>
+    <div class="toc-actions">
+      <button id="btn-expand">전부 펴기</button>
+      <button id="btn-collapse">전부 접기</button>
+    </div>
+  </nav>
+
+  <main>
+    <input type="text" class="filter-box" placeholder="섹션 / 단어 검색" id="filter">
+
+    <details class="section" id="s1" open>
+      <summary>§1. 현재 상태 (진단)</summary>
+      <div class="body">
+        <div class="callout"><b>한 줄 요약</b> : 펌웨어 업데이트 단계의 머리가 재시도 뒤에도 앞 시도가 실패로 닫힌 시각을 시작으로 보였다. 단계에 들어가는 순간 원장에 진입 줄을 하나 남겨, 머리의 시작이 늘 단계에 처음 들어간 시각이 되게 한다.</div>
+
+        <h4>겪은 일 (2026-12-12 실기 회차 3)</h4>
+        <p>펌웨어 업데이트 단계 머리가 '현재, 18:53:39 부터 진행 중' 이었다. 18:53:39 는 앞 시도가 실패로 닫힌 시각이고 재시도는 18:59:27 이다.</p>
+
+        <h4>원인 (코드로 확인)</h4>
+        <ul>
+          <li>단계 머리의 시작은 <code>PlannedPhaseRailResponse</code> 가 그 단계 원장 줄 가운데 첫 줄의 시작 시각으로 정한다.</li>
+          <li>단계에 들어간 시각은 어디에도 저장되지 않는다. <code>PhaseCursorAdvancer</code> 는 커서만 옮기고 원장에 줄을 쓰지 않는다.</li>
+          <li>첫 시도가 줄 없이 기다리다 실패하면 그 자리에서 닫히는 실패 줄(시작 = 끝 = 실패 시각)이 첫 줄이 된다.</li>
+        </ul>
+        <div class="callout warn">HF48-3 은 단계 머리의 끝 시각만 고쳤고(D7), 시작은 '첫 줄의 시작' 으로 그대로 두었다.</div>
+      </div>
+    </details>
+
+    <details class="section" id="s2" open>
+      <summary>§2. 요구사항 + 비목표</summary>
+      <div class="body">
+        <h4>사용자가 정한 것 (2026-12-17)</h4>
+        <ol>
+          <li>머리의 시작 시각은 '단계에 처음 들어간 시각' 이다. 빠져 있는 진입 기록을 한 줄 남긴다. (Q2 권장안 승인)</li>
+          <li>이미 쌓인 기록은 소급해 고치지 않는다.</li>
+        </ol>
+        <div class="callout warn"><b>비 목표</b> :
+          <ul>
+            <li>이미 쌓인 원장의 소급 수정. 이 수정 전에 단계에 들어간 서버는 그대로 둔다(§8).</li>
+            <li>다른 단계의 <code>onEntered</code> 구현. 사용자가 정한 범위는 펌웨어 업데이트 단계의 머리다(D2).</li>
+          </ul>
+        </div>
+      </div>
+    </details>
+
+    <details class="section" id="s3" open>
+      <summary>§3. 데이터 흐름</summary>
+      <div class="body">
+        <p>커서가 다음 단계로 들어가는 순간부터 단계 머리가 시작 시각을 읽기까지의 흐름이다. 주체마다 한 열, 위에서 아래로 시간 순서다.</p>
+        <div class="seq">
+          <div class="actor a1">PhaseCursorAdvancer</div><div class="actor a2">PhaseExecutorRegistry</div><div class="actor a3">FirmwareUpdatingExecutor</div><div class="actor a4">굽기 원장 / 화면</div>
+          <div class="step a1"><code>advanceOrComplete</code> 가 커서를 다음 단계의 진입 자리로 옮긴다</div><div class="step a2"></div><div class="step a3"></div><div class="step a4"></div>
+          <div class="step a1">같은 트랜잭션 안에서 <code>PhaseEnteredEvent</code>(진행, 단계, 시각)를 낸다</div><div class="step a2"></div><div class="step a3"></div><div class="step a4"></div>
+          <div class="step a1"></div><div class="step a2"><code>notifyEntered</code>(<code>@EventListener</code>)로 받아 그 단계의 실행기에 <code>onEntered</code> 를 부른다</div><div class="step a3"></div><div class="step a4"></div>
+          <div class="step a1"></div><div class="step a2"></div><div class="step a3"><code>onEntered</code> 에서 진입 줄을 쓴다. 다른 단계 실행기는 빈 기본 구현</div><div class="step a4"></div>
+          <div class="step a1"></div><div class="step a2"></div><div class="step a3"></div><div class="step a4">사건 줄 <code>FlashEvent.PHASE_ENTERED</code>, 사유 코드 <code>phase-enter</code>. 그 자리에서 닫히고 상태 칸 '-'</div>
+          <div class="step a1"></div><div class="step a2"></div><div class="step a3"></div><div class="step a4"><code>PlannedPhaseRailResponse</code> 가 첫 줄(진입 줄)의 시작을 머리의 시작으로 읽는다</div>
+        </div>
+        <p>커서를 다음 단계로 옮기는 곳은 <code>PhaseCursorAdvancer.advanceOrComplete</code> 하나다. 진단, RAID, 설정, OS 설치의 완주와 굽기의 반영 확인, 운영자 조작이 모두 이것을 부른다. 그래서 진입 사실이 빠지는 길이 없다.</p>
+      </div>
+    </details>
+
+    <details class="section" id="s4" open>
+      <summary>§4. 결정 (D1 ~ D4)</summary>
+      <div class="body">
+        <h4>D1. 커서가 단계에 들어간 순간을 사실로 알린다</h4>
+        <ul>
+          <li><code>PhaseCursorAdvancer</code> 가 커서를 다음 단계의 진입 자리로 옮긴 직후 <code>PhaseEnteredEvent</code>(진행, 단계, 시각)를 낸다. 커서를 옮긴 트랜잭션 안에서 나간다.</li>
+          <li><code>PhaseExecutorRegistry</code> 가 <code>@EventListener</code> 로 받아 그 단계의 실행기에 <code>onEntered</code> 를 부른다. 실행기 SPI(Service Provider Interface. 단계마다 구현해 끼우는 확장점)에 기본 구현이 빈 <code>onEntered</code> 를 더한다.</li>
+          <li>이벤트를 거치는 까닭: <code>PhaseCursorAdvancer</code> 는 단계 실행기들이 주입받는 협력자다. 실행기 등록소를 직접 주입받으면 생성자 순환이 생긴다.</li>
+        </ul>
+        <p><b>비채택 대안</b></p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>대안</th><th>탈락 사유</th></tr></thead>
+          <tbody>
+            <tr><td>굽기 워커가 첫 주기에 '줄이 없으면 진입 줄을 쓴다'</td><td>자원이 막힌 서버는 워커가 지나치므로 진입 줄이 늦게 생기거나 생기지 않는다. 진입 시각을 다른 값에서 거꾸로 맞춰야 한다</td></tr>
+            <tr><td>단계 머리의 시작을 마지막 재시도 시각으로</td><td>사용자가 정한 뜻(처음 들어간 시각)과 다르다. 완료된 단계의 기간 표시와도 갈린다</td></tr>
+            <tr><td>진행(<code>ProvisioningProgress</code>)에 단계 진입 시각 칼럼을 더한다</td><td>DDL 이 필요하고, 세부 단계 표와 머리가 서로 다른 출처를 보게 된다</td></tr>
+          </tbody>
+        </table></div>
+
+        <h4>D2. 펌웨어 업데이트 단계가 진입 줄을 남긴다</h4>
+        <ul>
+          <li><code>FirmwareUpdatingExecutor.onEntered</code> 가 굽기 원장에 사건 줄 하나를 쓴다(<code>FlashEvent.PHASE_ENTERED</code>, 사유 코드 <code>phase-enter</code>). HF48-3 의 사건 줄(자원 대기 진입, 재시도 등)과 같은 꼴이다. 그 자리에서 닫히는 줄이고 상태 칸은 '-' 다.</li>
+          <li>세부 단계 표의 첫 칸 이름은 '단계 진입', 사유 문장은 '단계를 시작했습니다.' 다. 디자인 세션의 판정이다.</li>
+          <li>사건의 목록(<code>FlashEvent</code>)에 들어 있으므로 굽기의 결과로 읽히지 않는다. 굽기 기록만 세는 판정(끝난 펌웨어, 복귀 시한의 기점, 전원 기록)은 이 줄을 세지 않는다.</li>
+          <li>다른 단계는 <code>onEntered</code> 를 구현하지 않는다. 사용자가 정한 범위는 펌웨어 업데이트 단계의 머리다.</li>
+        </ul>
+        <p><b>비채택 대안</b>: 사유 칸 비우기(그 칸 '-'). 디자인 세션은 이름은 통과로, 사유는 비우기로 권했다. 원장의 화면 사유 판독(<code>ProvisioningHistory.displayNote</code>)이 사유 문장이 비면 사유 코드(<code>phase-enter</code>)를 대신 보이므로 비울 수 없다. 그 경우의 권고인 '단계를 시작했습니다.'(단계 머리의 '시작' 과 낱말이 맞는다)를 썼다.</p>
+
+        <h4>D3. 화면 판정이 달라지지 않는지 본 자리</h4>
+        <p>진입 줄이 생기면 '이 단계의 줄이 하나도 없는 착수 전' 이 더는 없다. 굽기 판을 조립하는 <code>GuestServerQueryService</code> 는 줄이 없으면 대기 판(<code>flashWaitingCard</code>)을, 있으면 펌웨어별 판을 만든다.</p>
+        <p>두 길은 착수 전 서버에 같은 내용을 낸다(펌웨어 둘 다 '대기', 구간 문구는 같은 <code>beforeStartStage</code>). 자원 대기 진입 줄이나 BMC 연결 단절 줄이 먼저 생긴 착수 전 서버가 이미 뒤쪽 길을 탄다(HF48 에서 검증했다). 구현 뒤 검토와 CP5 에서 두 길의 결과가 같은지 다시 본다.</p>
+        <p><b>비채택 대안</b>: 따로 견준 대안이 없다.</p>
+
+        <h4>D4. 착수 전에 회수한 서버의 표시가 달라진다 (구현 검토가 찾은 것)</h4>
+        <p>펌웨어 업데이트 단계에 들어간 뒤 굽기 전에 회수한 서버는 종전에 그 단계의 원장 줄이 없어 머리가 '미진행' 이고 패널이 접혀 있었다. 이제는 진입 줄이 있어 머리가 '진입 시각 → 회수로 중단' 이고 패널이 펼쳐진다.</p>
+        <p>그 서버는 실제로 그 단계에 들어갔으므로 새 표시가 사실에 맞는다고 보고 그대로 둔다. 자원 대기 진입 줄이나 BMC 연결 단절 줄이 먼저 생긴 서버는 종전에도 이렇게 보였다. CP5 의 B3 에서 화면을 남기고 report 에 적는다.</p>
+      </div>
+    </details>
+
+    <details class="section" id="s5">
+      <summary>§5. 수직 슬라이스 12 단계 + CP 묶음</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>Step</th><th>산출물</th><th>CP</th><th>경계</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td>plan html (본 문서)</td><td><span class="chip cp1">CP1</span></td><td>수행, 승인 대기 없음</td></tr>
+            <tr><td>2~5</td><td>뷰, 컨트롤러 없음. <code>PhaseEnteredEvent</code> 와 <code>onEntered</code> 시그니처</td><td><span class="chip cp2">CP2</span></td><td>보고</td></tr>
+            <tr><td>6~7</td><td>Repository, Entity 변경 없음. <code>FlashEvent.PHASE_ENTERED</code> 와 사유 코드</td><td><span class="chip cp3">CP3</span></td><td>보고</td></tr>
+            <tr><td>8~9</td><td>본체 구현과 단위 테스트, 전체 테스트 green(코딩 규약 검사 포함). DDL 없음</td><td><span class="chip cp4">CP4</span></td><td>수행, 승인 대기 없음</td></tr>
+            <tr><td>10</td><td>샌드박스 검증 (§9 의 A, B, C 항목)</td><td><span class="chip cp5">CP5</span></td><td>보고</td></tr>
+            <tr><td>11</td><td>report html</td><td><span class="chip cp6">CP6</span></td><td>수행, 승인 대기 없음</td></tr>
+            <tr><td>12</td><td>실기, 사용자 단독 (12-19)</td><td><span class="chip cp7">CP7</span></td><td>사용자 승인</td></tr>
+          </tbody>
+        </table></div>
+        <div class="callout">사용자 지시(2026-12-17, 원문 "이 외 잔여 작업 권고대로 네가 직접 분배해서 cp6까지 무중단 진행. 각 승인 포인트별로 애매해서 승인이 필요한 경우가 아니라면 권고안을 도출해서 적용.")로 CP1, CP4, CP6 의 승인을 기다리지 않는다. CP 는 모두 수행한다.</div>
+      </div>
+    </details>
+
+    <details class="section" id="s6">
+      <summary>§6. 테스트 계획</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>층</th><th>대상</th><th>보는 것</th></tr></thead>
+          <tbody>
+            <tr><td>단위</td><td><code>PhaseCursorAdvancerTest</code></td><td>다음 단계로 들어가면 진입 사실을 커서를 옮긴 뒤에 낸다. 종단하면 내지 않는다</td></tr>
+            <tr><td>단위</td><td><code>PhaseExecutorRegistryEnteredTest</code></td><td>들어간 단계의 실행기에만 전한다. 실행기가 없으면 지나간다</td></tr>
+            <tr><td>단위</td><td><code>FirmwareUpdatingExecutorJournalTest</code></td><td>진입 줄이 그 시각과 사유 코드, 문장으로 남는다</td></tr>
+            <tr><td>단위</td><td><code>FlashEventTest</code></td><td>새 사유가 단계 전체의 사건으로 읽히고 이름이 '단계 진입' 이다</td></tr>
+            <tr><td>단위</td><td><code>PlannedPhaseRailResponseTest</code></td><td>진입 줄, 실패 줄, 재시도 줄이 있을 때 머리의 시작이 진입 시각이다</td></tr>
+            <tr><td>단위</td><td><code>FlashStepExecutionTest</code></td><td>진입 줄이 어느 펌웨어의 결과로도 읽히지 않는다(손대지 않은 펌웨어부터 굽는다)</td></tr>
+<tr><td>단위</td><td><code>GuestServerQueryServiceExecutionViewTest</code></td><td>착수 전 서버의 굽기 판이 진입 줄이 있든 없든 같다</td></tr>
+<tr><td>연결</td><td><code>PhaseEnteredEventWiringTest</code></td><td>실제 컨테이너에서 커서 전진이 그 단계 실행기의 <code>onEntered</code> 에 닿는다</td></tr>
+<tr><td>기존</td><td>전체 테스트</td><td>굽기 엔진의 단계 실행, 재시도 판정, 화면 조립 테스트가 그대로 통과한다</td></tr>
+          </tbody>
+        </table></div>
+        <p>컨트롤러와 새 예외는 없다. 그래서 HTTP 계층 통합 테스트(2xx, 400, 404, 409)는 해당 없다.</p>
+      </div>
+    </details>
+
+    <details class="section" id="s7">
+      <summary>§7. 예외 계층</summary>
+      <div class="body">
+        <p>해당 없음. 새 예외가 없고 기존 예외의 HTTP 매핑도 바뀌지 않는다.</p>
+      </div>
+    </details>
+
+    <details class="section" id="s8">
+      <summary>§8. 남는 것 / 질문</summary>
+      <div class="body">
+        <ul>
+          <li>옛 원장(이 수정 전에 단계에 들어간 서버)은 고쳐지지 않는다. 12-12 의 실기 서버가 그렇다.</li>
+          <li>다른 단계의 머리도 첫 줄의 시작을 쓴다. 그 단계들에 같은 증상이 있는지는 이 단계에서 보지 않았다.</li>
+        </ul>
+        <p>사용자에게 올리는 질문(Q)은 없다. 시작 시각의 뜻은 2026-12-17 에 사용자가 정했다(§2).</p>
+      </div>
+    </details>
+
+    <details class="section" id="s9">
+      <summary>§9. Verification (CP5 계획)</summary>
+      <div class="body">
+        <p>샌드박스 sbx-s23-2-1, 모의 BMC, HF48 의 하네스로 본다.</p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>식별자</th><th>확인하는 것</th></tr></thead>
+          <tbody>
+            <tr><td>A1</td><td>새 서버를 정의서 3 으로 개시한다(진단 완주 뒤 펌웨어 단계 진입): 세부 단계 표의 첫 줄이 '단계 진입' 이고 그 시각이 단계 머리의 시작이다</td></tr>
+            <tr><td>A2</td><td>그 서버가 끝까지 완주한다: 머리가 '진입 시각 → 반영 확인 시각' 이다. 굽기, 전원, 반영 확인 줄이 종전과 같다</td></tr>
+            <tr><td>A3</td><td>12-12 의 재현: 모의 BMC 를 다른 장비로 두고 개시해 첫 신원 확인에서 실패시킨 뒤 [재시도] 한다. 머리의 시작이 실패 시각이 아니라 진입 시각 그대로다. 표에 진입, 실패, 재시도 줄이 차례로 있다</td></tr>
+            <tr><td>B1</td><td>자원 대기: 표식을 치운 채 개시한다. 진입 줄 다음에 자원 대기 진입 줄이 오고 머리의 시작은 진입 시각이다. 대기 문구와 시한 표시는 종전과 같다</td></tr>
+            <tr><td>B2</td><td>BMC 에 닿지 못하는 채 개시한다(<code>mock_down</code>): 진입 줄 다음에 BMC 연결 단절 줄이 온다. 구간 문구('BMC 신원을 확인하는 중', 남은 시간)와 접촉 표시가 종전과 같다</td></tr>
+            <tr><td>B3</td><td>착수 전 서버의 조작: [이 서버 회수] 와 [수동 실패 전환] 의 활성과 사유가 종전과 같다(진입 줄이 '착수했다' 로 읽히지 않는다)</td></tr>
+            <tr><td>C1</td><td>돌아봄: 앞 검증이 남긴 서버(진입 줄이 없는 옛 원장)의 화면이 종전과 같다. 소급하지 않는다</td></tr>
+            <tr><td>C2</td><td>돌아봄: 펌웨어 단계가 없는 정의서나 다른 단계에는 진입 줄이 생기지 않는다(원장 조회)</td></tr>
+            <tr><td>C3</td><td>새 줄이 든 세부 단계 표와 전체 이력 표를 1440, 1024, 360 폭에서 본다. design-audit 세 스캐너</td></tr>
+          </tbody>
+        </table></div>
+        <ul class="check-list" data-storage="HF51-2-verify">
+          <li><label><input type="checkbox" data-key="test"> <span><code>./gradlew test</code> 전체 통과 (코딩 규약 검사 포함)</span></label></li>
+          <li><label><input type="checkbox" data-key="sandbox"> <span>CP5 샌드박스 검증 A1 ~ C3</span></label></li>
+          <li><label><input type="checkbox" data-key="report"> <span>report html 산출 (CP6)</span></label></li>
+          <li><label><input type="checkbox" data-key="e2e"> <span>실기 (CP7, 사용자 단독)</span></label></li>
+        </ul>
+      </div>
+    </details>
+
+    <details class="section" id="s10">
+      <summary>§10. Critical Files</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>파일</th><th>변경</th></tr></thead>
+          <tbody>
+            <tr><td><code>execution/engine/phase/PhaseEnteredEvent.java</code></td><td><span class="chip new">신규</span></td></tr>
+            <tr><td><code>execution/engine/phase/PhaseCursorAdvancer.java</code></td><td>진입 사실을 낸다(<code>ApplicationEventPublisher</code> 주입)</td></tr>
+            <tr><td><code>execution/engine/phase/PhaseExecutorRegistry.java</code></td><td><code>notifyEntered</code>(<code>@EventListener</code>)</td></tr>
+            <tr><td><code>execution/engine/phase/ProvisioningPhaseExecutor.java</code></td><td><code>onEntered</code>(기본 구현은 빈 것)</td></tr>
+            <tr><td><code>execution/engine/firmware/FirmwareUpdatingExecutor.java</code></td><td><code>onEntered</code> 에서 진입 줄을 쓴다</td></tr>
+            <tr><td><code>execution/engine/firmware/FlashEvent.java</code>, <code>FlashLedger.java</code></td><td>사건 <code>PHASE_ENTERED</code> 와 사유 코드</td></tr>
+          </tbody>
+        </table></div>
+        <p>DDL, env, 템플릿, 스크립트 변경 없음. 배포 대기 항목 없음.</p>
+      </div>
+    </details>
+
+    <details class="section" id="s11">
+      <summary>§11. 다음 마일스톤</summary>
+      <div class="body">
+        <ul class="check-list" data-storage="HF51-2-next">
+          <li><label><input type="checkbox" data-key="cp7"> <span>실기(CP7, 12-19): <code>docs/T3-checklist.md</code> 의 HF48-3 항목과 함께 본다</span></label></li>
+        </ul>
+      </div>
+    </details>
+
+  </main>
+</div>
+
+<script>
+  // ① ToC 클릭: 해당 섹션을 펼치고 부드럽게 스크롤
+  document.querySelectorAll('nav.toc a').forEach(a => {
+    a.addEventListener('click', e => {
+      const href = a.getAttribute('href');
+      if (!href || !href.startsWith('#')) return;
+      e.preventDefault();
+      const target = document.querySelector(href);
+      if (!target) return;
+      target.open = true;
+      window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - 108, behavior: 'smooth' });
+    });
+  });
+  // ② 전부 펴기 / 접기
+  document.getElementById('btn-expand').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = true));
+  document.getElementById('btn-collapse').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = false));
+  // ③ filter: 매칭 섹션만 표시
+  document.getElementById('filter').addEventListener('input', e => {
+    const q = e.target.value.trim().toLowerCase();
+    document.querySelectorAll('details.section').forEach(d => {
+      if (!q) { d.classList.remove('hidden'); return; }
+      if (d.textContent.toLowerCase().includes(q)) { d.classList.remove('hidden'); d.open = true; }
+      else d.classList.add('hidden');
+    });
+  });
+  // ④ check-list localStorage 동기화 (저장소를 못 쓰는 환경에서도 동작)
+  document.querySelectorAll('ul.check-list').forEach(ul => {
+    const key = ul.dataset.storage;
+    let stored = {};
+    try { stored = JSON.parse(localStorage.getItem(key) || '{}'); } catch (err) { stored = {}; }
+    ul.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      cb.checked = !!stored[cb.dataset.key];
+      cb.closest('label').classList.toggle('done', cb.checked);
+      cb.addEventListener('change', () => {
+        stored[cb.dataset.key] = cb.checked;
+        try { localStorage.setItem(key, JSON.stringify(stored)); } catch (err) { /* 저장 불가 환경 */ }
+        cb.closest('label').classList.toggle('done', cb.checked);
+      });
+    });
+  });
+</script>
+</body>
+</html>

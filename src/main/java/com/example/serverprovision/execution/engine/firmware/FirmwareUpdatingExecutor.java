@@ -19,7 +19,7 @@ import java.time.LocalDateTime;
  * <p>빈으로 등록되는 순간 dispatch 매트릭스의 "미구현 phase HOLD" 행이 이 실행기 위임으로 바뀐다 —
  * 신규 phase 지원이 분기 추가가 아니라 빈 등록이라는 SPI 계약(DEC-6)의 두 번째 실물이다.</p>
  *
- * <p>이 단계의 자원 대기(진입과 해제)와 재시도는 세부 단계 내역에 한 줄씩 남긴다. 굽기 워커가 쓰는 원장과 같은 자리다.</p>
+ * <p>이 단계의 진입, 자원 대기(진입과 해제), 재시도는 세부 단계 내역에 한 줄씩 남긴다. 굽기 워커가 쓰는 원장과 같은 자리다.</p>
  */
 @Component
 @RequiredArgsConstructor
@@ -32,6 +32,8 @@ public class FirmwareUpdatingExecutor implements ProvisioningPhaseExecutor {
     static final String SHORTAGE_UNKNOWN = "자원이 갖춰지지 않아 기다립니다.";
     static final String HOLD_RELEASED_DETAIL = "자원이 갖춰져 다시 진행합니다.";
     static final String RETRIED_DETAIL = "운영자가 재시도했습니다.";
+    /** 사유를 비우면 화면이 사유 코드를 대신 보인다. 그래서 단계 머리의 시작 시각과 낱말이 맞는 문장을 적는다. */
+    static final String ENTERED_DETAIL = "단계를 시작했습니다.";
 
     @Override
     public ProvisioningPhase phase() {
@@ -48,6 +50,15 @@ public class FirmwareUpdatingExecutor implements ProvisioningPhaseExecutor {
         return firmwareResolutionProvider.resolveFor(server.getId())
                 .map(FirmwareResolution::toReadiness)
                 .orElseGet(PhaseReadiness::ready);
+    }
+
+    /**
+     * 단계에 들어온 시각을 세부 단계 내역의 첫 줄로 남긴다. 줄 없이 기다리다 실패하면 그 실패 줄이 첫 줄이 되어,
+     * 재시도한 뒤 단계 머리가 앞 시도의 실패 시각을 시작으로 보였다.
+     */
+    @Override
+    public void onEntered(GuestServer server, ProvisioningProgress progress, LocalDateTime now) {
+        flashLedger.event(server, progress, FlashEvent.PHASE_ENTERED, ENTERED_DETAIL, now);
     }
 
     /** 무엇이 없어 기다리는지를 세부 단계 내역에 남긴다. 자원이 돌아온 뒤에도 그때의 까닭을 화면에서 되짚을 수 있다. */

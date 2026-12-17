@@ -1147,6 +1147,21 @@ class GuestServerQueryServiceExecutionViewTest {
     }
 
     @Test
+    @DisplayName("HF51-2 착수 전 서버의 굽기 판은 단계 진입 줄이 있든 없든 같다. 진입 줄은 굽기를 시작한 증거가 아니다")
+    void beforeStartCard_isTheSameWithOrWithoutTheEntryRow() {
+        planned(selected("F29"), selected("13.06.27"));
+        bmcDetail("BOARD-SERIAL-1");
+        ProvisioningProgress progress = progressAt(ProvisioningPhaseStep.BIOS_UPDATING, now.minusMinutes(1));
+
+        GuestServerDetailResponse.FirmwareFlash withoutRow = detailWith(progress, List.of()).firmwareFlash();
+        GuestServerDetailResponse.FirmwareFlash withRow = detailWith(progress, List.of(powerEvent(
+                ProvisioningPhaseStep.BIOS_UPDATING, FlashLedger.PHASE_ENTERED, "단계를 시작했습니다.", now.minusMinutes(1)))).firmwareFlash();
+
+        assertThat(withRow).isEqualTo(withoutRow);
+        assertThat(withRow.stageText()).isEqualTo("BMC 신원을 확인하는 중");
+    }
+
+    @Test
     @DisplayName("HF48-3 첫 신원 확인을 기다리는 서버의 굽기 판은 단절 줄이 있든 없든 같다")
     void firstContactCard_isTheSameWithOrWithoutTheLostRow() {
         planned(selected("F29"), selected("13.06.27"));

@@ -14,6 +14,7 @@ import java.util.function.Function;
  */
 public enum FlashEvent {
 
+    PHASE_ENTERED(FlashLedger.PHASE_ENTERED, "단계 진입"),
     POWER_OFF(FlashLedger.POWER_OFF, "전원 차단"),
     POWER_ON(FlashLedger.POWER_ON, "전원 투입"),
     /** 옛 재무장 기록. 새로 쓰지 않고, 남은 줄을 전원을 켠 사건으로 읽는다. */
