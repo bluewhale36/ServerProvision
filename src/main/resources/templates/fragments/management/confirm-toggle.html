@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--/*
+  두 상태를 오가는 조작의 확인 창. 활성 상태(ENABLE, DISABLE)와 메인보드 지원 상태(SUPPORT_APPROVE, SUPPORT_REVOKE)다.
+  /ui/confirm-modal/{type} 이 이 조각을 돌려준다.
+  문장은 confirm-toggle.js 가 폼의 data-resource-label 로 채운다. 확인 버튼 색은 결과 상태를 말한다(DESIGN.md 6절).
+*/-->
+<div th:fragment="enableCard" class="cm-overlay" data-modal-active>
+    <div class="cm-backdrop" data-modal-cancel></div>
+    <div class="n-card cm-card" role="dialog" aria-modal="true">
+        <div class="n-card-body">
+            <h2 class="cm-title">활성화</h2>
+            <p class="cm-message" data-modal-message>이 자원의 활성 상태를 활성으로 바꾸시겠습니까? 다시 비활성화할 수 있습니다.</p>
+            <div class="cm-actions">
+                <button type="button" class="n-btn n-btn-secondary" data-modal-cancel>취소</button>
+                <button type="button" class="n-btn n-btn-outline-success" data-modal-confirm>활성화</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div th:fragment="disableCard" class="cm-overlay" data-modal-active>
+    <div class="cm-backdrop" data-modal-cancel></div>
+    <div class="n-card cm-card" role="dialog" aria-modal="true">
+        <div class="n-card-body">
+            <h2 class="cm-title">비활성화</h2>
+            <p class="cm-message" data-modal-message>이 자원의 활성 상태를 비활성으로 바꾸시겠습니까? 다시 활성화할 수 있습니다.</p>
+            <div class="cm-actions">
+                <button type="button" class="n-btn n-btn-secondary" data-modal-cancel>취소</button>
+                <button type="button" class="n-btn n-btn-outline" data-modal-confirm>비활성화</button>
+            </div>
+        </div>
+    </div>
+</div>
+<div th:fragment="supportApproveCard" class="cm-overlay" data-modal-active>
+    <div class="cm-backdrop" data-modal-cancel></div>
+    <div class="n-card cm-card" role="dialog" aria-modal="true">
+        <div class="n-card-body">
+            <h2 class="cm-title">지원으로 승인</h2>
+            <p class="cm-message" data-modal-message>이 메인보드를 지원으로 승인하시겠습니까? 다시 미검증으로 되돌릴 수 있습니다.</p>
+            <div class="cm-actions">
+                <button type="button" class="n-btn n-btn-secondary" data-modal-cancel>취소</button>
+                <button type="button" class="n-btn n-btn-outline-success" data-modal-confirm>지원으로 승인</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div th:fragment="supportRevokeCard" class="cm-overlay" data-modal-active>
+    <div class="cm-backdrop" data-modal-cancel></div>
+    <div class="n-card cm-card" role="dialog" aria-modal="true">
+        <div class="n-card-body">
+            <h2 class="cm-title">미검증으로 되돌리기</h2>
+            <p class="cm-message" data-modal-message>이 메인보드를 미검증으로 되돌리시겠습니까? 되돌리면 다시 지원으로 승인하기 전까지 이 메인보드의 서버는 최고 관리자의 검증 개시로만 프로비저닝을 시작할 수 있습니다.</p>
+            <div class="cm-actions">
+                <button type="button" class="n-btn n-btn-secondary" data-modal-cancel>취소</button>
+                <button type="button" class="n-btn n-btn-outline" data-modal-confirm>미검증으로 되돌리기</button>
+            </div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

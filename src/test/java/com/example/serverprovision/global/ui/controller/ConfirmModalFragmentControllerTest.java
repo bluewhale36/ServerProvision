@@ -14,6 +14,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willThrow;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -67,6 +68,57 @@ class ConfirmModalFragmentControllerTest {
                         .param("resourceType", "BIOS_BUNDLE")
                         .param("resourceId", "999"))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("활성화 확인 창: 자원을 찾지 않고 200 으로 제목과 초록 확인 버튼을 준다")
+    void renders_enable_modal() throws Exception {
+        mvc.perform(get("/ui/confirm-modal/ENABLE")
+                        .param("resourceType", "OS_IMAGE")
+                        .param("resourceId", "0"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("<h2 class=\"cm-title\">활성화</h2>")))
+                .andExpect(content().string(containsString("n-btn-outline-success\" data-modal-confirm>활성화</button>")))
+                .andExpect(content().string(containsString("data-modal-message")))
+                .andExpect(content().string(containsString("data-modal-active")));
+    }
+
+    @Test
+    @DisplayName("비활성화 확인 창: 자원을 찾지 않고 200 으로 제목과 중립 확인 버튼을 준다")
+    void renders_disable_modal() throws Exception {
+        mvc.perform(get("/ui/confirm-modal/DISABLE")
+                        .param("resourceType", "OS_IMAGE")
+                        .param("resourceId", "0"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("<h2 class=\"cm-title\">비활성화</h2>")))
+                .andExpect(content().string(containsString("n-btn-outline\" data-modal-confirm>비활성화</button>")))
+                .andExpect(content().string(containsString("다시 활성화할 수 있습니다.")));
+    }
+
+    @Test
+    @DisplayName("MA12 지원 승인 확인 창: 자원을 찾지 않고 200 으로 제목과 초록 확인 버튼을 준다")
+    void renders_support_approve_modal() throws Exception {
+        mvc.perform(get("/ui/confirm-modal/SUPPORT_APPROVE")
+                        .param("resourceType", "OS_IMAGE")
+                        .param("resourceId", "0"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("<h2 class=\"cm-title\">지원으로 승인</h2>")))
+                .andExpect(content().string(containsString("n-btn-outline-success\" data-modal-confirm>지원으로 승인</button>")))
+                .andExpect(content().string(containsString("다시 미검증으로 되돌릴 수 있습니다.")));
+        then(typedNameVerifier).shouldHaveNoInteractions();
+    }
+
+    @Test
+    @DisplayName("MA12 미검증으로 되돌리기 확인 창: 영향 수 없이 고정 문장 하나와 중립 확인 버튼을 준다")
+    void renders_support_revoke_modal() throws Exception {
+        mvc.perform(get("/ui/confirm-modal/SUPPORT_REVOKE")
+                        .param("resourceType", "OS_IMAGE")
+                        .param("resourceId", "0"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("<h2 class=\"cm-title\">미검증으로 되돌리기</h2>")))
+                .andExpect(content().string(containsString("n-btn-outline\" data-modal-confirm>미검증으로 되돌리기</button>")))
+                .andExpect(content().string(containsString("다시 지원으로 승인하기 전까지 이 메인보드의 서버는 최고 관리자의 검증 개시로만 프로비저닝을 시작할 수 있습니다.")));
+        then(typedNameVerifier).shouldHaveNoInteractions();
     }
 
     @Test

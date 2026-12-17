@@ -107,4 +107,14 @@ class FlashLedgerFailureKindTest {
         assertThat(FirmwareFailureKind.values()).containsExactly(FirmwareFailureKind.RESUMABLE,
                 FirmwareFailureKind.NOT_FLASHED, FirmwareFailureKind.FLASH_UNCERTAIN);
     }
+
+    @Test
+    @DisplayName("HF48-1 운영자의 수동 실패 전환 행은 이어 갈 수 있다. 이 단계에서는 장비에 명령을 보내기 전에만 그만둘 수 있다")
+    void operatorStop_isResumable() {
+        ProvisioningHistory row = ProvisioningHistory.instant(server, ProvisioningPhaseStep.BIOS_UPDATING, ProvisioningStatus.FAILED,
+                ProvisioningHistory.OPERATOR_ORIGIN_META, T);
+
+        assertThat(FlashLedger.failureKindOf(row)).isEqualTo(FirmwareFailureKind.RESUMABLE);
+        assertThat(FlashLedger.isPhaseLevel(row.flashFailureReason())).isTrue();
+    }
 }

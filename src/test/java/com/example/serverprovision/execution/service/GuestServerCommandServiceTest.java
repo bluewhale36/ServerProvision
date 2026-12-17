@@ -53,6 +53,7 @@ class GuestServerCommandServiceTest {
     @Mock com.example.serverprovision.execution.engine.phase.PhaseCursorAdvancer phaseCursorAdvancer;   // R13 — 개시 시 소급 완주 판정
     @Mock ApplicationEventPublisher eventPublisher;   // S7 — 실시간 스트림 신호 발행 검증
     @Mock com.example.serverprovision.execution.engine.WorkerObservations workerObservations;   // E2-4 O-3 — 회수 직전 파괴
+    @Mock com.example.serverprovision.execution.engine.firmware.BmcContactBoard bmcContactBoard;   // HF48-1 — 회수 때 접촉 기록을 지운다
     @Mock com.example.serverprovision.execution.engine.phase.PhaseExecutorRegistry phaseExecutorRegistry;   // E4-1-a-3 — 수동 실패 뒷정리 훅
     @InjectMocks GuestServerCommandService service;
 
@@ -342,6 +343,9 @@ class GuestServerCommandServiceTest {
 
         assertThat(progress.isFailed()).isFalse();
         assertThat(progress.getCurrentStep()).isEqualTo(ProvisioningPhaseStep.RAID_INVENTORY_COLLECTING);
+        // HF48-3: 실패가 걷힌 뒤 그 단계의 실행기에 알린다. 재시도한 사실을 원장에 남길 단계가 적는다.
+        verify(raidExecutor).onRetried(org.mockito.ArgumentMatchers.eq(progress.getGuestServer()),
+                org.mockito.ArgumentMatchers.eq(progress), org.mockito.ArgumentMatchers.any());
         verify(eventPublisher).publishEvent(new GuestServerChangedEvent(id));
     }
 
@@ -438,9 +442,10 @@ class GuestServerCommandServiceTest {
         GuestServer g = GuestServer.builder().id(UUID.randomUUID()).systemUUID(UUID.randomUUID()).build();
         ProvisioningProgress quiet = org.mockito.Mockito.mock(ProvisioningProgress.class);
         ProvisioningProgress flashing = org.mockito.Mockito.mock(ProvisioningProgress.class);
-        given(flashing.isDisruptionBlocked()).willReturn(true);
+        given(flashing.powerControlBlockReason()).willReturn(ProvisioningProgress.FLASHING_BLOCK_REASON);
 
         assertThat(g.powerControlBlockReason(quiet)).isNull();
+        assertThat(g.powerControlBlockReason(null)).isNull();
         assertThat(g.powerControlBlockReason(flashing)).contains("굽는 중");
         g.decommission(LocalDateTime.now());
         assertThat(g.powerControlBlockReason(flashing)).contains("회수된 서버");   // 회수가 우선
@@ -480,4 +485,163 @@ class GuestServerCommandServiceTest {
         assertThat(s.getDecommissionedAt()).isNull();
     }
 
+    // ==== HF48-1 — 착수 전 대기에서 그만두기 ====================================
+
+    private ProvisioningProgress beforeFlashStart(UUID id) {
+        ProvisioningProgress progress = ProvisioningProgress.builder().id(UUID.randomUUID())
+                .guestServer(server(id))
+                .currentStep(ProvisioningPhaseStep.DIAGNOSTIC_BOOTING).lastTransitionAt(LocalDateTime.now())
+                .build();
+        progress.start(LocalDateTime.now());
+        progress.advanceToEntry(ProvisioningPhaseStep.BIOS_UPDATING, LocalDateTime.now());
+        return progress;
+    }
+
+    @Test
+    @DisplayName("HF48-1 markFailedManually — 펌웨어 업데이트 단계의 착수 전(BMC 첫 접촉 대기)에는 그만둘 수 있다")
+    void markFailedManually_beforeFlashStart_isAllowed() {
+        UUID id = UUID.randomUUID();
+        ProvisioningProgress progress = beforeFlashStart(id);
+        given(guestServerRepository.existsById(id)).willReturn(true);
+        given(provisioningProgressRepository.findByGuestServer_Id(id)).willReturn(Optional.of(progress));
+
+        service.markFailedManually(id);
+
+        assertThat(progress.isFailed()).isTrue();
+        verify(provisioningHistoryRecorder).recordInstant(
+                any(), org.mockito.ArgumentMatchers.eq(ProvisioningPhaseStep.BIOS_UPDATING),
+                org.mockito.ArgumentMatchers.eq(com.example.serverprovision.execution.enums.ProvisioningStatus.FAILED),
+                org.mockito.ArgumentMatchers.eq(
+                        com.example.serverprovision.execution.entity.ProvisioningHistory.OPERATOR_ORIGIN_META),
+                any());
+    }
+
+    @Test
+    @DisplayName("HF48-1 markFailedManually — 굽기 명령을 보낸 뒤에는 굽는 중이라는 사유로 거절한다(409)")
+    void markFailedManually_afterFlashStart_rejectedAsDisruptive() {
+        UUID id = UUID.randomUUID();
+        ProvisioningProgress progress = beforeFlashStart(id);
+        progress.positionAt(ProvisioningPhaseStep.BIOS_UPDATING, LocalDateTime.now());
+        given(guestServerRepository.existsById(id)).willReturn(true);
+        given(provisioningProgressRepository.findByGuestServer_Id(id)).willReturn(Optional.of(progress));
+
+        assertThatThrownBy(() -> service.markFailedManually(id))
+                .isInstanceOf(com.example.serverprovision.execution.exception.DisruptiveActionRejectedException.class)
+                .hasMessageContaining("펌웨어를 굽는 중");
+        assertThat(progress.isFailed()).isFalse();
+    }
+
+    @Test
+    @DisplayName("HF48-1 decommission — 착수 전 대기에서는 회수되고, 워커와 겹치지 않게 진행 기록의 버전을 올리며 접촉 기록을 지운다")
+    void decommission_beforeFlashStart_locksProgressAndClearsContact() {
+        UUID id = UUID.randomUUID();
+        GuestServer s = server(id);
+        ProvisioningProgress progress = beforeFlashStart(id);
+        given(guestServerRepository.findById(id)).willReturn(Optional.of(s));
+        given(provisioningProgressRepository.findByGuestServer_Id(id)).willReturn(Optional.of(progress));
+
+        service.decommission(id);
+
+        assertThat(s.getDecommissionedAt()).isNotNull();
+        verify(provisioningProgressRepository).forceVersionIncrement(progress);
+        verify(bmcContactBoard).clear(id);
+    }
+
+    @Test
+    @DisplayName("HF48-1 decommission — 펌웨어 업데이트 단계가 아니면 진행 기록의 버전을 올리지 않는다")
+    void decommission_outsideFirmwarePhase_doesNotLock() {
+        UUID id = UUID.randomUUID();
+        ProvisioningProgress progress = seedProgress();
+        progress.start(LocalDateTime.now());
+        given(guestServerRepository.findById(id)).willReturn(Optional.of(server(id)));
+        given(provisioningProgressRepository.findByGuestServer_Id(id)).willReturn(Optional.of(progress));
+
+        service.decommission(id);
+
+        verify(provisioningProgressRepository, org.mockito.Mockito.never()).forceVersionIncrement(any());
+    }
+
+    @Test
+    @DisplayName("HF48-1 powerControlBlockReason — 착수 전에는 굽는 중이 아니라 준비하는 중이라는 사유로 막는다")
+    void powerControlBlockReason_beforeFlashStart() {
+        UUID id = UUID.randomUUID();
+        ProvisioningProgress beforeStart = beforeFlashStart(id);
+
+        assertThat(server(id).powerControlBlockReason(beforeStart))
+                .isEqualTo("펌웨어 업데이트를 준비하는 중에는 사용할 수 없습니다.");
+
+        beforeStart.positionAt(ProvisioningPhaseStep.BIOS_UPDATING, LocalDateTime.now());
+        assertThat(server(id).powerControlBlockReason(beforeStart)).isEqualTo("펌웨어를 굽는 중에는 사용할 수 없습니다.");
+    }
+
+    @Test
+    @DisplayName("HF48-1 retryBeforePowerOn — 펌웨어 업데이트 단계의 실패면 재시도하지 않고 거절한다. 실패는 그대로 남는다")
+    void retryBeforePowerOn_firmwareFailure_rejectedWithoutRetry() {
+        UUID id = UUID.randomUUID();
+        ProvisioningProgress progress = ProvisioningProgress.builder()
+                .guestServer(server(id))
+                .currentStep(ProvisioningPhaseStep.BIOS_UPDATING).lastTransitionAt(LocalDateTime.now())
+                .startedAt(LocalDateTime.now())
+                .failedAt(LocalDateTime.now())
+                .build();
+        given(guestServerRepository.existsById(id)).willReturn(true);
+        given(provisioningProgressRepository.findByGuestServer_Id(id)).willReturn(Optional.of(progress));
+
+        assertThatThrownBy(() -> service.retryBeforePowerOn(id))
+                .isInstanceOf(com.example.serverprovision.execution.exception.DisruptiveActionRejectedException.class)
+                .hasMessageContaining("재시도한 뒤 전원을 직접 켤 수 없습니다");
+
+        assertThat(progress.isFailed()).isTrue();
+        verify(eventPublisher, org.mockito.Mockito.never()).publishEvent(any());
+    }
+
+    @Test
+    @DisplayName("HF48-1 retryBeforePowerOn — 다른 단계의 실패는 종전대로 재시도한다")
+    void retryBeforePowerOn_otherPhase_retries() {
+        UUID id = UUID.randomUUID();
+        ProvisioningProgress progress = ProvisioningProgress.builder()
+                .guestServer(server(id))
+                .currentStep(ProvisioningPhaseStep.INFORMATION_COLLECTING).lastTransitionAt(LocalDateTime.now())
+                .startedAt(LocalDateTime.now())
+                .failedAt(LocalDateTime.now())
+                .build();
+        given(guestServerRepository.existsById(id)).willReturn(true);
+        given(provisioningProgressRepository.findByGuestServer_Id(id)).willReturn(Optional.of(progress));
+
+        service.retryBeforePowerOn(id);
+
+        assertThat(progress.isFailed()).isFalse();
+        verify(eventPublisher).publishEvent(new GuestServerChangedEvent(id));
+    }
+
+
+    @Test
+    @DisplayName("HF48-3 retry: 펌웨어 업데이트 단계의 실패를 재시도하면 그 단계의 실행기가 재시도 줄을 커서 자리에 남긴다")
+    void retry_firmwarePhaseWritesTheRetryRow() {
+        UUID id = UUID.randomUUID();
+        ProvisioningProgress progress = ProvisioningProgress.builder()
+                .guestServer(server(id))
+                .currentStep(ProvisioningPhaseStep.BMC_UPDATING).lastTransitionAt(LocalDateTime.now())
+                .startedAt(LocalDateTime.now())
+                .failedAt(LocalDateTime.now())
+                .build();
+        given(guestServerRepository.existsById(id)).willReturn(true);
+        given(provisioningProgressRepository.findByGuestServer_Id(id)).willReturn(Optional.of(progress));
+        var firmwareExecutor = new com.example.serverprovision.execution.engine.firmware.FirmwareUpdatingExecutor(
+                org.mockito.Mockito.mock(com.example.serverprovision.execution.engine.firmware.FirmwareResolutionProvider.class),
+                new com.example.serverprovision.execution.engine.firmware.FlashLedger(provisioningHistoryRecorder));
+        given(phaseExecutorRegistry.find(ProvisioningPhase.FIRMWARE_UPDATING)).willReturn(Optional.of(firmwareExecutor));
+
+        service.retry(id);
+
+        org.mockito.ArgumentCaptor<String> meta = org.mockito.ArgumentCaptor.forClass(String.class);
+        org.mockito.ArgumentCaptor<LocalDateTime> at = org.mockito.ArgumentCaptor.forClass(LocalDateTime.class);
+        verify(provisioningHistoryRecorder).recordInstant(org.mockito.ArgumentMatchers.eq(progress.getGuestServer()),
+                org.mockito.ArgumentMatchers.eq(ProvisioningPhaseStep.BMC_UPDATING),
+                org.mockito.ArgumentMatchers.eq(com.example.serverprovision.execution.enums.ProvisioningStatus.SUCCEEDED),
+                meta.capture(), at.capture());
+        assertThat(meta.getValue()).contains("\"origin\":\"retry\"").contains("운영자가 재시도했습니다.");
+        assertThat(at.getValue()).isEqualTo(progress.getLastTransitionAt());   // 재시도 시각 = 실패가 걷힌 전이 시각
+        assertThat(progress.isFailed()).isFalse();
+    }
 }

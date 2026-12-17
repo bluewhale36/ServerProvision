@@ -7,7 +7,6 @@ import com.example.serverprovision.management.bios.exception.BiosNotFoundExcepti
 import com.example.serverprovision.management.bios.repository.BiosRepository;
 import com.example.serverprovision.management.bmc.exception.BmcNotFoundException;
 import com.example.serverprovision.management.bmc.repository.BmcRepository;
-import com.example.serverprovision.management.board.exception.BoardModelNotFoundException;
 import com.example.serverprovision.management.board.repository.BoardModelRepository;
 import com.example.serverprovision.provisioning.setting.dto.request.AbstractProcessRequest;
 import com.example.serverprovision.provisioning.setting.dto.request.BasicUpdateRequest;
@@ -28,6 +27,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class BasicUpdateReferenceInspector implements ProcessReferenceInspector {
 
+    private final ChosenBoardReader chosenBoardReader;
     private final BoardModelRepository boardModelRepository;
     private final BiosRepository biosRepository;
     private final BmcRepository bmcRepository;
@@ -40,7 +40,7 @@ public class BasicUpdateReferenceInspector implements ProcessReferenceInspector 
     @Override
     public void validateReferences(AbstractProcessRequest process, ProcessValidationContext context) {
         BasicUpdateRequest firmware = (BasicUpdateRequest) process;
-        firmware.getBoardModel().boardModelIds().forEach(this::requireUsableBoard);
+        firmware.getBoardModel().boardModelIds().forEach(chosenBoardReader::require);
         if (!firmware.getBoardModel().isSingleBoard()) {
             return; // 보드가 하나로 정해지지 않으면 최신 버전만 허용(@AssertTrue)이라 펌웨어 id 참조가 없다.
         }
@@ -50,15 +50,6 @@ public class BasicUpdateReferenceInspector implements ProcessReferenceInspector 
         }
         if (!firmware.getBmc().isLatest()) {
             requireUsableBmc(firmware.getBmc().firmwareId(), boardModelId);
-        }
-    }
-
-    /** 실존 404, 비활성 409. 화면은 그런 보드를 선택지로 그리지 않고, 여기는 direct POST 안전망이다. */
-    private void requireUsableBoard(Long boardModelId) {
-        var board = boardModelRepository.findByIdAndIsDeletedFalse(boardModelId)
-                .orElseThrow(() -> new BoardModelNotFoundException(boardModelId));
-        if (!board.isEnabled()) {
-            throw new DisabledResourceReferenceException("boardModel", "메인보드 " + board.getModelName());
         }
     }
 

@@ -82,7 +82,7 @@ public class IsoRegistrationRunner {
 					prepared.resolvedPath(),
 					prepared.uploadedFile(),
 					prepared.originalFilename(),
-					new IsoRecoveryPayload(prepared.description(), prepared.clientHash()),
+					new IsoRecoveryPayload(prepared.description(), prepared.clientHash(), prepared.name()),
 					failureClass,
 					detail,
 					jobId

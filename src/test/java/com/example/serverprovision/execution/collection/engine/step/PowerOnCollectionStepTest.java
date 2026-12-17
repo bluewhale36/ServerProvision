@@ -43,7 +43,8 @@ class PowerOnCollectionStepTest {
     private final BmcIdentityProbe identityProbe = mock(BmcIdentityProbe.class);
     private final RedfishPowerService powerService = mock(RedfishPowerService.class);
     private final FirmwareUpdateProvider provider = mock(FirmwareUpdateProvider.class);
-    private final PowerOnCollectionStep step = new PowerOnCollectionStep(identityProbe, powerService,
+    private final PowerOnCollectionStep step = new PowerOnCollectionStep(
+            new com.example.serverprovision.execution.collection.engine.CollectionIdentity(identityProbe), powerService,
             CollectionStepFixtures.timeouts());
 
     private final GuestServer server = server();

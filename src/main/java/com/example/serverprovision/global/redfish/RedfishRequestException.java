@@ -28,6 +28,11 @@ public class RedfishRequestException extends BmcRequestException {
         return error == RedfishError.AUTH_FAILED;
     }
 
+    /** BMC 의 답을 받지 못했는가(연결 거부, 연결 시한, 읽기 시한 초과). 거짓이면 BMC 가 오류로라도 답은 했다. */
+    public boolean unanswered() {
+        return error == RedfishError.CONNECT_FAILED;
+    }
+
     /** 요청이 BMC 에 적용되지 않은 것이 확실한가. 거짓이면 BMC 가 요청을 받아 처리했을 수 있다. */
     public boolean notApplied() {
         return fate == RedfishRequestFate.NOT_APPLIED;

@@ -79,11 +79,11 @@
                         th:data-os-id="${os.id}">
                     <span class="n-miller-version-label">
                         <span th:text="${os.osVersion}">9.6</span>
-                        <span th:if="${os.isDeprecated and !os.isDeleted}"
-                              class="n-deprecated-dot"
-                              title="사용 중단"></span>
-                        <span class="n-note" th:if="${os.isDeleted}">(삭제)</span>
                     </span>
+                    <span th:if="${os.isDeprecated and !os.isDeleted}"
+                          class="n-deprecated-dot"
+                          title="사용 중단"></span>
+                    <span class="n-note" th:if="${os.isDeleted}">(삭제)</span>
                     <span th:unless="${os.isDeleted}"
                           class="n-miller-status-tag"
                           th:classappend="${os.isEnabled} ? 'n-miller-status-tag-on' : 'n-miller-status-tag-off'"
@@ -116,46 +116,48 @@
                      class="n-miller-detail-panel"
                      th:data-os-id="${os.id}">
 
-                    <!-- 기본 정보 테이블 -->
-                    <table class="n-detail-table">
-                        <tbody>
-                        <tr>
-                            <th>ID</th>
-                            <td th:text="${os.id}"></td>
-                        </tr>
-                        <tr>
-                            <th>OS 이름</th>
-                            <td class="n-strong" th:text="${group.label}"></td>
-                        </tr>
-                        <tr>
-                            <th>OS 버전</th>
-                            <td>
+                    <!--/* 상세 칸은 구획마다 n-section 머리와 dl 하나다(DESIGN.md 5절). */-->
+                    <div class="n-section">기본 정보</div>
+                    <dl class="n-accordion-fields">
+                        <div class="n-accordion-field">
+                            <dt>ID</dt>
+                            <dd th:text="${os.id}"></dd>
+                        </div>
+                        <div class="n-accordion-field">
+                            <dt>OS 이름</dt>
+                            <dd class="n-strong" th:text="${group.label}"></dd>
+                        </div>
+                        <div class="n-accordion-field">
+                            <dt>OS 버전</dt>
+                            <dd>
                                 <span th:text="${os.osVersion}"></span>
                                 <span th:if="${os.isDeprecated}"
                                       class="n-badge n-badge-yellow n-meta"
                                      >사용 중단</span>
-                            </td>
-                        </tr>
-                        <tr>
-                            <th>설명</th>
-                            <td th:text="${os.description != null and !#strings.isEmpty(os.description)} ? ${os.description} : '-'"></td>
-                        </tr>
-                        <tr>
-                            <th>상태</th>
-                            <td>
-                                    <div th:replace="~{fragments/ui/lifecycle-actions :: statusActions(deleted=${os.isDeleted}, enabled=${os.isEnabled}, toggleUrl=@{/management/os/{id}/toggle(id=${os.id})}, blockEnable=false, blockTip=null, toggleTitle=null, selectKey=${selectKey}, includeDeleted=${includeDeleted})}"></div>
-                                </td>
-                        </tr>
+                            </dd>
+                        </div>
+                        <div class="n-accordion-field">
+                            <dt>설명</dt>
+                            <dd th:text="${os.description != null and !#strings.isEmpty(os.description)} ? ${os.description} : '-'"></dd>
+                        </div>
+                    </dl>
+                    <div class="n-section">상태 정보</div>
+                    <dl class="n-accordion-fields">
+                        <div class="n-accordion-field">
+                            <dt>활성 상태</dt>
+                            <dd>
+                                    <div th:replace="~{fragments/ui/lifecycle-actions :: statusActions(deleted=${os.isDeleted}, enabled=${os.isEnabled}, toggleUrl=@{/management/os/{id}/toggle(id=${os.id})}, label=|OS 버전 '${group.displayName} ${os.osVersion}'|, blockEnable=false, blockTip=null, toggleTitle=null, selectKey=${selectKey}, includeDeleted=${includeDeleted})}"></div>
+                            </dd>
+                        </div>
                         <!--/* 사용 중단 권고는 활성 여부와 다른 축이다(Deprecated ≠ 비활성).
                                조작을 액션 줄에 두면 무엇이 바뀌는지 화면에서 보이지 않아 상태 옆으로 옮겼다. */-->
-                        <tr th:unless="${os.isDeleted}">
-                            <th>사용 중단 권고</th>
-                            <td>
+                        <div class="n-accordion-field" th:unless="${os.isDeleted}">
+                            <dt>사용 중단 권고</dt>
+                            <dd>
                                 <div th:replace="~{fragments/ui/lifecycle-actions :: deprecateActions(deprecated=${os.isDeprecated}, deprecateUrl=@{/management/os/{id}/deprecate(id=${os.id})}, undeprecateUrl=@{/management/os/{id}/undeprecate(id=${os.id})}, deprecateConfirm=true, label=|OS 버전 '${group.displayName} ${os.osVersion}'|, extra=null, blockUndeprecate=false, blockTip=null, undeprecateConfirm=true, resourceType=null, resourceId=null, selectKey=${selectKey}, includeDeleted=${includeDeleted}, badgeOn='사용 중단', btnOn='사용 중단 권고', btnOff='사용 중단 권고 해제')}"></div>
-                            </td>
-                        </tr>
-                        </tbody>
-                    </table>
+                            </dd>
+                        </div>
+                    </dl>
 
                     <!-- OS 수정/삭제/복구/Deprecate/영구삭제 : 우측 정렬. -->
                     <div class="n-form-actions">
@@ -181,7 +183,7 @@
                                   data-confirm-restore=""
                                   th:data-resource-label="|OS 버전 '${group.displayName} ${os.osVersion}'|"
                                   th:data-cascade-true-title="|하위 ISO ${os.isos.?[isDeleted].size()}건도 함께 복구|"
-                                  th:data-cascade-true-desc="${#strings.listJoin(os.isos.?[isDeleted].![isoPath.replaceAll('.*/', '')], ', ')}">
+                                  th:data-cascade-true-desc="${#strings.listJoin(os.isos.?[isDeleted].![name], ', ')}">
                                 <input type="hidden" name="selectKey" th:if="${selectKey != null}" th:value="${selectKey}"/>
                                 <input type="hidden" name="includeDeleted" th:if="${includeDeleted}" value="true"/>
                                 <button type="submit" class="n-btn n-btn-outline-info">복구</button>
@@ -223,7 +225,9 @@
                                      th:attr="data-iso-id=${iso.id},data-iso-path=${iso.isoPath},data-os-id=${os.id},data-iso-in-progress=${iso.inProgress}">
                                 <summary class="n-accordion-head">
                                     <span class="n-accordion-chevron" aria-hidden="true"></span>
-                                    <code class="n-accordion-title" th:text="${iso.isoPath}"></code>
+                                    <!--/* 머리 줄은 이름, 경로는 펼친 본문 첫 칸. 등록 중 행은 배경 작업에 이름이 없어 경로를 식별자 글꼴로 보인다. */-->
+                                    <code th:if="${iso.inProgress}" class="n-accordion-title" th:text="${iso.isoPath}"></code>
+                                    <span th:unless="${iso.inProgress}" class="n-accordion-title" th:text="${iso.name}"></span>
                                     <!--/* S5-12 — 등록 중 placeholder : 다른 상태 배지 대신 "등록 중" 배지만 표시 */-->
                                     <span th:if="${iso.inProgress}"
                                           class="n-badge n-badge-blue n-accordion-badge">등록 중</span>
@@ -248,6 +252,10 @@
                                 <div th:unless="${iso.inProgress}" class="n-accordion-body">
                                     <dl class="n-accordion-fields">
                                         <div class="n-accordion-field">
+                                            <dt>경로</dt>
+                                            <dd><code th:text="${iso.isoPath}"></code></dd>
+                                        </div>
+                                        <div class="n-accordion-field">
                                             <dt>ID</dt>
                                             <dd th:text="${iso.id}"></dd>
                                         </div>
@@ -256,16 +264,16 @@
                                             <dd th:text="${iso.description != null and !#strings.isEmpty(iso.description)} ? ${iso.description} : '-'"></dd>
                                         </div>
                                         <div class="n-accordion-field">
-                                            <dt>상태</dt>
+                                            <dt>활성 상태</dt>
                                             <dd>
-                                                <div th:replace="~{fragments/ui/lifecycle-actions :: statusActions(deleted=${iso.isDeleted}, enabled=${iso.isEnabled}, toggleUrl=@{/management/os/{osId}/iso/{isoId}/toggle(osId=${os.id},isoId=${iso.id})}, blockEnable=${iso.parentBlocksEnable}, blockTip='OS 버전이 비활성 또는 삭제 상태입니다. OS 버전을 먼저 활성화하거나 복구해야 합니다.', toggleTitle=null, selectKey=${selectKey}, includeDeleted=${includeDeleted})}"></div>
+                                                <div th:replace="~{fragments/ui/lifecycle-actions :: statusActions(deleted=${iso.isDeleted}, enabled=${iso.isEnabled}, toggleUrl=@{/management/os/{osId}/iso/{isoId}/toggle(osId=${os.id},isoId=${iso.id})}, label=|ISO '${iso.name}'|, blockEnable=${iso.parentBlocksEnable}, blockTip='OS 버전이 비활성 또는 삭제 상태입니다. OS 버전을 먼저 활성화하거나 복구해야 합니다.', toggleTitle=null, selectKey=${selectKey}, includeDeleted=${includeDeleted})}"></div>
                                             </dd>
                                         </div>
                                         <!--/* 사용 중단 권고는 활성 여부와 다른 축이다(Deprecated ≠ 비활성). 종전에는 이 조작이 액션 줄에 있어 다른 자원과 자리가 달랐다(S17-2). */-->
                                         <div class="n-accordion-field" th:unless="${iso.isDeleted}">
                                             <dt>사용 중단 권고</dt>
                                             <dd>
-                                                <div th:replace="~{fragments/ui/lifecycle-actions :: deprecateActions(deprecated=${iso.isDeprecated}, deprecateUrl=@{/management/os/{osId}/iso/{isoId}/deprecate(osId=${os.id},isoId=${iso.id})}, undeprecateUrl=@{/management/os/{osId}/iso/{isoId}/undeprecate(osId=${os.id},isoId=${iso.id})}, deprecateConfirm=true, label=|ISO '${iso.isoPath.replaceAll('.*/', '')}'|, extra=null, blockUndeprecate=${iso.parentBlocksUndeprecate}, blockTip='OS 버전이 사용 중단 권고 또는 삭제 상태입니다. OS 버전의 권고를 먼저 해제하거나 복구해야 합니다.', undeprecateConfirm=true, resourceType='OS_ISO', resourceId=${iso.id}, selectKey=${selectKey}, includeDeleted=${includeDeleted}, badgeOn='사용 중단', btnOn='사용 중단 권고', btnOff='사용 중단 권고 해제')}"></div>
+                                                <div th:replace="~{fragments/ui/lifecycle-actions :: deprecateActions(deprecated=${iso.isDeprecated}, deprecateUrl=@{/management/os/{osId}/iso/{isoId}/deprecate(osId=${os.id},isoId=${iso.id})}, undeprecateUrl=@{/management/os/{osId}/iso/{isoId}/undeprecate(osId=${os.id},isoId=${iso.id})}, deprecateConfirm=true, label=|ISO '${iso.name}'|, extra=null, blockUndeprecate=${iso.parentBlocksUndeprecate}, blockTip='OS 버전이 사용 중단 권고 또는 삭제 상태입니다. OS 버전의 권고를 먼저 해제하거나 복구해야 합니다.', undeprecateConfirm=true, resourceType='OS_ISO', resourceId=${iso.id}, selectKey=${selectKey}, includeDeleted=${includeDeleted}, badgeOn='사용 중단', btnOn='사용 중단 권고', btnOff='사용 중단 권고 해제')}"></div>
                                             </dd>
                                         </div>
                                         <div class="n-accordion-field">
@@ -333,7 +341,7 @@
                                                   method="post"
                                                   class="n-accordion-inline-form mk3-2-delete-form"
                                                   data-confirm-soft-delete=""
-                                                  th:data-resource-label="|ISO '${iso.isoPath.replaceAll('.*/', '')}'|">
+                                                  th:data-resource-label="|ISO '${iso.name}'|">
                                                 <input type="hidden" name="selectKey" th:if="${selectKey != null}" th:value="${selectKey}"/>
                                                 <input type="hidden" name="includeDeleted" th:if="${includeDeleted}" value="true"/>
                                                 <button type="submit" class="n-btn n-btn-sm n-btn-outline-danger">삭제
@@ -350,7 +358,7 @@
                                                   th:action="@{/management/os/{osId}/iso/{isoId}/restore(osId=${os.id},isoId=${iso.id})}"
                                                   method="post" class="n-accordion-inline-form"
                                                   data-confirm-restore=""
-                                                  th:data-resource-label="|ISO '${iso.isoPath.replaceAll('.*/', '')}'|">
+                                                  th:data-resource-label="|ISO '${iso.name}'|">
                                                 <input type="hidden" name="selectKey" th:if="${selectKey != null}" th:value="${selectKey}"/>
                                                 <input type="hidden" name="includeDeleted" th:if="${includeDeleted}" value="true"/>
                                                 <button type="submit" class="n-btn n-btn-sm n-btn-outline-info">복구
@@ -362,7 +370,7 @@
                                                   data-confirm-purge=""
                                                   data-resource-type="OS_ISO"
                                                   th:data-resource-id="${iso.id}"
-                                                  th:data-resource-label="|ISO '${iso.isoPath.replaceAll('.*/', '')}'|"
+                                                  th:data-resource-label="|ISO '${iso.name}'|"
                                                   data-resource-extra="ISO 파일과 마커 파일을 모두 삭제합니다.">
                                                 <input type="hidden" name="selectKey" th:if="${selectKey != null}" th:value="${selectKey}"/>
                                                 <input type="hidden" name="includeDeleted" th:if="${includeDeleted}" value="true"/>
@@ -432,8 +440,8 @@
                                     <div class="n-env-card-sub-label">제공 ISO</div>
                                     <ul class="n-env-card-providers">
                                         <li th:each="p : ${env.providers}">
-                                            <span th:text="${p.osVersion}"></span>
-                                            <code th:text="${p.isoPath}"></code>
+                                            <span th:text="${p.name}"></span>
+                                            <span class="n-note" th:text="${p.osVersion}"></span>
                                         </li>
                                     </ul>
                                 </div>
@@ -468,8 +476,8 @@
                                     <div class="n-env-card-sub-label">제공 ISO</div>
                                     <ul class="n-env-card-providers">
                                         <li th:each="p : ${grp.providers}">
-                                            <span th:text="${p.osVersion}"></span>
-                                            <code th:text="${p.isoPath}"></code>
+                                            <span th:text="${p.name}"></span>
+                                            <span class="n-note" th:text="${p.osVersion}"></span>
                                         </li>
                                     </ul>
                                 </div>

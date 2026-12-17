@@ -156,8 +156,8 @@ class BiosSettingTemplateControllerTest {
     }
 
     @Test
-    @DisplayName("GET /new/{boardModelId}: 승인된 펌웨어만 작성 화면으로 가는 링크가 되고, 고를 수 없는 사유는 표 아래에 한 번 보인다")
-    void firmwareSelect_rendersSelectableRowsAndReasonOnce() throws Exception {
+    @DisplayName("GET /new/{boardModelId}: 승인된 펌웨어만 작성 화면으로 가는 링크가 되고, 고를 수 없는 행은 흐린 줄이며 사유가 그 행의 버전 아래에 있다")
+    void firmwareSelect_rendersSelectableRowsAndReasonPerRow() throws Exception {
         given(authoringQueryService.firmwareOptions(2L)).willReturn(select(null));
 
         String body = mvc.perform(get("/provisioning/bios-setting/new/{b}", 2L))
@@ -170,8 +170,13 @@ class BiosSettingTemplateControllerTest {
         assertThat(body).doesNotContain("/firmware/34").doesNotContain("/firmware/35");
         assertThat(body).contains("<span class=\"n-badge n-badge-gray\">미검증</span>");
         assertThat(body).contains("2026-11-30 14:00");
-        // 두 행이 같은 사유로 막혔어도 사유는 한 번만 말한다
-        assertThat(body.split(NOT_APPROVED, -1)).hasSize(2);
+        // 막힌 행마다 버전 아래에 사유가 있다. 표 아래에 모아 한 번 말하지 않는다
+        assertThat(body.split(NOT_APPROVED, -1)).hasSize(3);
+        assertThat(body).containsPattern("<tr class=\"n-lookup-row-disabled\">\\s*<td>\\s*<code>F34</code>\\s*"
+                + "<div class=\"n-option-reason\">" + NOT_APPROVED + "</div>");
+        assertThat(body).containsPattern("<tr class=\"n-lookup-row-disabled\">\\s*<td>\\s*<code>F35</code>\\s*"
+                + "<div class=\"n-option-reason\">" + NOT_APPROVED + "</div>");
+        assertThat(body).doesNotContain("<p class=\"n-hint\">" + NOT_APPROVED);
         assertThat(body).contains("MS74-HB0 메인보드의 기준 펌웨어 선택");
         assertThat(body).doesNotContain("현재 기준");
     }

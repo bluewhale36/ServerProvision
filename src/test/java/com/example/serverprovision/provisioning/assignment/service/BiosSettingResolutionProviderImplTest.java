@@ -199,6 +199,20 @@ class BiosSettingResolutionProviderImplTest {
     }
 
     @Test
+    @DisplayName("구운 펌웨어를 모르는데 그 보드의 템플릿이 둘 이상이면 어느 값을 쓸지 정할 수 없어 실패한다")
+    void unknownFlashed_twoTemplates_isBlocked() {
+        assignedTwoVersions();
+        given(historyRepository.findAllByServerIdOrderByStartedAt(GUEST)).willReturn(List.of());
+        given(templateRepository.findAllById(List.of(1L, 3L))).willReturn(List.of(forF32, forF33));
+
+        BiosSettingTarget target = provider.resolveFor(GUEST).orElseThrow();
+
+        assertThat(target.isBlocked()).isTrue();
+        assertThat(target.attributes()).isEmpty();
+        assertThat(target.blockReason()).isEqualTo(BiosSettingResolutionProviderImpl.FLASHED_UNKNOWN);
+    }
+
+    @Test
     @DisplayName("진단 상세(보드)가 없으면 빈 목표 — 어느 보드인지 모르면 아무 키도 쓰지 않는다")
     void noDetail_isEmptyTarget() {
         SettingAssignmentSnapshot active = snapshot(frozen(template(1L, BOARD, Map.of("BootMode", "UEFI"))));

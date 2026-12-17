@@ -1,6 +1,8 @@
 package com.example.serverprovision.execution.service;
 
 import com.example.serverprovision.execution.engine.firmware.BmcIdentity;
+import com.example.serverprovision.execution.engine.firmware.IdentityCheck;
+import com.example.serverprovision.execution.engine.firmware.IdentityFailure;
 import com.example.serverprovision.execution.engine.firmware.FirmwareUpdateProvider;
 import com.example.serverprovision.execution.entity.GuestServerDetail;
 import com.example.serverprovision.execution.vo.IpAddressVO;
@@ -30,8 +32,21 @@ public class BmcIdentityProbe {
     public BmcIdentity probe(FirmwareUpdateProvider provider, RedfishTarget target,
                              String expectedBoardSerial, GuestServerDetail detail, String logTag) {
         BmcIdentity identity = provider.verifyIdentity(target, expectedBoardSerial);
+        rediscoverWhenUnreachable(identity, detail, logTag);
+        return identity;
+    }
+
+    /** {@link #probe} 와 같은 판정에 확인하지 못한 까닭을 더해 돌려준다. */
+    public IdentityCheck inspect(FirmwareUpdateProvider provider, RedfishTarget target,
+                                 String expectedBoardSerial, GuestServerDetail detail, String logTag) {
+        IdentityCheck check = provider.checkIdentity(target, expectedBoardSerial);
+        rediscoverWhenUnreachable(check.identity(), detail, logTag);
+        return check;
+    }
+
+    private void rediscoverWhenUnreachable(BmcIdentity identity, GuestServerDetail detail, String logTag) {
         if (identity != BmcIdentity.UNREACHABLE || detail == null) {
-            return identity;
+            return;
         }
         Optional<IpAddressVO> found = addressRediscovery.currentAddressOf(detail.getBmcMac());
         if (found.isPresent() && !found.get().equals(detail.getBmcIp())) {
@@ -39,6 +54,19 @@ public class BmcIdentityProbe {
                     detail.getBmcIp() == null ? "(없음)" : detail.getBmcIp().value(), found.get().value());
             detail.updateBmcIp(found.get());
         }
-        return BmcIdentity.UNREACHABLE;
+    }
+
+    /**
+     * BMC 에 연결하지 못해 시한이 지났을 때 원장에 적을 사유. 새 주소를 찾아볼 수단이 없었으면 찾지 못했다고 말하지 않는다.
+     * 굽기 단계와 설정 단계가 같은 문장을 쓴다.
+     */
+    public String unreachableDetail(GuestServerDetail detail) {
+        boolean searched = detail != null && addressRediscovery.canSearch(detail.getBmcMac());
+        return searched ? "BMC 에 닿지 못했고 새 주소도 찾지 못했습니다." : "BMC 에 닿지 못했습니다.";
+    }
+
+    /** 신원을 확인하지 못한 까닭에 맞는 사유. 연결하지 못한 것만 {@link #unreachableDetail(GuestServerDetail)} 로 간다. */
+    public String unreachableDetail(GuestServerDetail detail, IdentityFailure failure) {
+        return failure.detailOr(() -> unreachableDetail(detail));
     }
 }

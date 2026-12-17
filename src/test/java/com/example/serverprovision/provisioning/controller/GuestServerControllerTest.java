@@ -65,7 +65,7 @@ class GuestServerControllerTest {
 
     @MockitoBean GuestServerQueryService queryService;
 
-    @MockitoBean com.example.serverprovision.global.redfish.RedfishPowerService redfishPowerService;   // HF15-1 · HF24 — [재시도 후 전원 켜기]
+    @MockitoBean com.example.serverprovision.execution.service.GuestPowerControlService guestPowerControlService;
     @MockitoBean GuestServerCommandService commandService;
     // U3-1 — 컨트롤러 신규 협력자(할당 스냅샷). 상세 렌더가 계획 rail 을 조립하므로 plannedPhasesOf 를 스텁한다.
     @MockitoBean AssignmentCommandService assignmentCommandService;
@@ -111,7 +111,7 @@ class GuestServerControllerTest {
                 id, "web-01", UUID.randomUUID(), Vendor.GIGABYTE, "MS73-HB1-000",
                 GuestServerStatus.REGISTERED, ProvisioningPhase.BOOTSTRAPPING,
                 IpAddressVO.of("10.20.3.11"), LocalDateTime.now(),
-                null, false, null,false,    // E1-2·S7 — 접촉 관찰(lastSeenAt·contactActive·remaining) 기본 fixture
+                null, false, null, com.example.serverprovision.execution.enums.GuestSilence.NOT_EXPECTED,    // E1-2·S7 — 접촉 관찰(lastSeenAt·contactActive·remaining) 기본 fixture
                 null, null);         // U3-4 — 스펙 미수집 서버는 그룹 키·라벨이 없다
     }
 
@@ -690,6 +690,9 @@ class GuestServerControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("id=\"powerControlSection\"")))
                 .andExpect(content().string(containsString("data-bmc-detected=\"true\"")))
+                .andExpect(content().string(containsString("data-power-blocked=\"false\"")))
+                .andExpect(content().string(containsString("data-power-query-blocked=\"false\"")))
+                .andExpect(content().string(not(containsString("id=\"powerRefreshBtn\" disabled"))))
                 .andExpect(content().string(containsString("data-power-reset=\"ON\"")))
                 .andExpect(content().string(containsString("data-power-reset=\"FORCE_OFF\"")))
                 .andExpect(content().string(containsString("data-power-reset=\"FORCE_RESTART\"")))
@@ -698,6 +701,88 @@ class GuestServerControllerTest {
                 .andExpect(content().string(not(containsString("POWER_CYCLE"))))
                 .andExpect(content().string(containsString("id=\"powerConfirmModal\"")))
                 .andExpect(content().string(containsString("server-power.js")));
+    }
+
+    @Test
+    @DisplayName("상세 — BMC 는 있는데 보드 시리얼이 없는 실패 서버: 전원 버튼 넷이 막히고 사유가 보이며 [재시도 후 전원 켜기] 가 없다")
+    void detail_bmcWithoutBoardSerial_blocksPowerAndHidesRetryBoot() throws Exception {
+        UUID id = UUID.randomUUID();
+        LocalDateTime failedAt = LocalDateTime.of(2026, 12, 17, 10, 0, 0);
+        String reason = "보드 시리얼이 없어 BMC 신원을 확인할 수 없습니다.";
+        given(queryService.findDetail(id)).willReturn(new GuestServerDetailResponse(
+                id, "web-01", "RE2108", "RE2108X", UUID.randomUUID(), "464331aabbcc", reason, "memo",
+                GuestServerStatus.FAILED, null, LocalDateTime.now(), LocalDateTime.now(),
+                null,
+                new GuestServerDetailResponse.Inventory(Vendor.GIGABYTE, 3L, "MS73-HB1-000", null,
+                        DiscoveryStage.DIAGNOSTIC_ENRICHED, null, null,
+                        com.example.serverprovision.execution.vo.IpAddressVO.of("10.1.1.3"), null, null, null),
+                List.of(),
+                new GuestServerDetailResponse.Progress(ProvisioningPhase.OS_INSTALLING, failedAt, failedAt.minusHours(1),
+                        failedAt, com.example.serverprovision.execution.enums.ProvisioningPhaseStep.OS_INSTALLING, null,
+                        false, false, true, false, false),
+                null, null, null, null, null, List.of(), List.of()));
+
+        String html = normalized(mvc.perform(get("/provisioning/server/{id}", id))
+                .andExpect(status().isOk())
+                .andReturn());
+        org.assertj.core.api.Assertions.assertThat(html)
+                .contains("data-power-blocked=\"true\"")
+                .contains("data-power-query-blocked=\"true\"")
+                .contains("id=\"powerRefreshBtn\" disabled=\"disabled\"")
+                .contains("data-power-reset=\"ON\" disabled=\"disabled\"")
+                .contains("data-power-reset=\"FORCE_OFF\" disabled=\"disabled\"")
+                .contains("data-power-reset=\"FORCE_RESTART\" disabled=\"disabled\"")
+                .contains("data-power-reset=\"GRACEFUL_SHUTDOWN\" disabled=\"disabled\"")
+                .contains(reason)
+                .contains("/provisioning/server/" + id + "/retry\"")
+                .doesNotContain("/retry-boot\"");
+    }
+
+    @Test
+    @DisplayName("상세 — 보드 시리얼이 없는 회수 서버: 전원 사유(회수)와 상태 조회가 막힌 사유를 둘 다 보인다")
+    void detail_decommissionedWithoutBoardSerial_showsBothReasons() throws Exception {
+        UUID id = UUID.randomUUID();
+        String decommissioned = "회수된 서버는 전원을 조작할 수 없습니다.";
+        given(queryService.findDetail(id)).willReturn(new GuestServerDetailResponse(
+                id, "old-01", "RE2108", "RE2108X", UUID.randomUUID(), "464331aabbcc", decommissioned, "memo",
+                GuestServerStatus.DECOMMISSIONED, LocalDateTime.now(), LocalDateTime.now(), LocalDateTime.now(),
+                null,
+                new GuestServerDetailResponse.Inventory(Vendor.GIGABYTE, 3L, "MS73-HB1-000", null,
+                        DiscoveryStage.DIAGNOSTIC_ENRICHED, null, null,
+                        com.example.serverprovision.execution.vo.IpAddressVO.of("10.1.1.3"), null, null, null),
+                List.of(), null, null, null, null, null, null, List.of(), List.of()));
+
+        String html = normalized(mvc.perform(get("/provisioning/server/{id}", id))
+                .andExpect(status().isOk())
+                .andReturn());
+        org.assertj.core.api.Assertions.assertThat(html)
+                .contains("id=\"powerRefreshBtn\" disabled=\"disabled\"")
+                .contains(decommissioned)
+                .contains("보드 시리얼이 없어 BMC 신원을 확인할 수 없습니다.");
+    }
+
+    @Test
+    @DisplayName("상세 — 보드 시리얼이 있는 회수 서버: 상태 조회는 눌리고 조회 사유 줄은 없다")
+    void detail_decommissionedWithBoardSerial_keepsStateQuery() throws Exception {
+        UUID id = UUID.randomUUID();
+        given(queryService.findDetail(id)).willReturn(new GuestServerDetailResponse(
+                id, "old-01", "RE2108", "RE2108X", UUID.randomUUID(), "464331aabbcc",
+                "회수된 서버는 전원을 조작할 수 없습니다.", "memo",
+                GuestServerStatus.DECOMMISSIONED, LocalDateTime.now(), LocalDateTime.now(), LocalDateTime.now(),
+                null,
+                new GuestServerDetailResponse.Inventory(Vendor.GIGABYTE, 3L, "MS73-HB1-000", "GB-001",
+                        DiscoveryStage.DIAGNOSTIC_ENRICHED, null, null,
+                        com.example.serverprovision.execution.vo.IpAddressVO.of("10.1.1.3"), null, null, null),
+                List.of(), null, null, null, null, null, null, List.of(), List.of()));
+
+        String html = normalized(mvc.perform(get("/provisioning/server/{id}", id))
+                .andExpect(status().isOk())
+                .andReturn());
+        org.assertj.core.api.Assertions.assertThat(html)
+                .contains("data-power-query-blocked=\"false\"")
+                .contains("data-power-reset=\"ON\" disabled=\"disabled\"")
+                .doesNotContain("id=\"powerRefreshBtn\" disabled")
+                .doesNotContain("보드 시리얼이 없어");
     }
 
     @Test
@@ -733,7 +818,7 @@ class GuestServerControllerTest {
                 new GuestServerDetailResponse.Progress(
                         ProvisioningPhase.FIRMWARE_UPDATING, at, at, at,
                         com.example.serverprovision.execution.enums.ProvisioningPhaseStep.BIOS_UPDATING, null,
-                        false, false, block == null, block, false),
+                        false, false, block == null, block, false, false, com.example.serverprovision.execution.enums.GuestSilence.NOT_EXPECTED),
                 null, null, null, null, null, List.of(), List.of());
     }
 
@@ -845,7 +930,7 @@ class GuestServerControllerTest {
         mvc.perform(get("/provisioning/server/{id}", id))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("펌웨어 자원 대기")))
-                .andExpect(content().string(containsString("대기 잔여 2879분")))
+                .andExpect(content().string(containsString("남은 시간 47시간 59분")))
                 .andExpect(content().string(containsString("펌웨어 갱신 계획")))
                 .andExpect(content().string(containsString("BIOS: " + BIOS_SETTING_BLOCK)))
                 .andExpect(content().string(containsString("BMC 13.06.27 적용 예정")));
@@ -875,5 +960,278 @@ class GuestServerControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(content().string(not(containsString("펌웨어 갱신 계획"))))
                 .andExpect(content().string(not(containsString(BIOS_SETTING_BLOCK))));
+    }
+
+    // ==== HF48-1 — 굽기 구간의 시한이 있는 대기와 BMC 접촉 표시 ==================
+
+    private static final LocalDateTime FLASH_NOW = LocalDateTime.of(2026, 12, 13, 14, 4);
+
+    /** 펌웨어 업데이트 단계에 있는 서버. 굽기 판의 값과, 착수 전이라 수동 실패 전환이 열렸는지를 정한다. */
+    private GuestServerDetailResponse detailWithFirmwareFlash(UUID id, GuestServerDetailResponse.FirmwareFlash flash,
+                                                              boolean beforeStart) {
+        given(assignmentQueryService.plannedPhasesOf(id)).willReturn(new AssignmentPlanResponse(true, "표준 정의서",
+                com.example.serverprovision.provisioning.assignment.enums.AssignmentState.ACTIVE_CONSUMED, null, null,
+                List.of(ProvisioningPhase.DIAGNOSE_LINUX, ProvisioningPhase.FIRMWARE_UPDATING)));
+        return new GuestServerDetailResponse(
+                id, "web-01", "RE2108", "RE2108X", UUID.randomUUID(), "464331aabbcc", null, "memo",
+                GuestServerStatus.REGISTERED, null, LocalDateTime.now(), LocalDateTime.now(),
+                null,
+                new GuestServerDetailResponse.Inventory(Vendor.GIGABYTE, 3L, "MS73-HB1-000", "GB-001",
+                        DiscoveryStage.DIAGNOSTIC_ENRICHED, null, null, null, null, null, List.of()),
+                List.of(),
+                new GuestServerDetailResponse.Progress(ProvisioningPhase.FIRMWARE_UPDATING, LocalDateTime.now(),
+                        LocalDateTime.now(), null, null, null, false, beforeStart, false, false, !beforeStart),
+                null, flash, null, null,
+                null,
+                List.of(),
+                List.of());
+    }
+
+    private static GuestServerDetailResponse.FlashWait firstContactWait() {
+        return GuestServerDetailResponse.FlashWait.of(com.example.serverprovision.execution.engine.firmware.FlashWaitKind.BMC_FIRST_CONTACT,
+                FLASH_NOW.plusMinutes(3), FLASH_NOW);
+    }
+
+    private static GuestServerDetailResponse.FirmwareFlash waitingFlash(GuestServerDetailResponse.BmcContactView contact,
+                                                                        boolean serialMissing) {
+        return new GuestServerDetailResponse.FirmwareFlash(true, List.of(
+                new GuestServerDetailResponse.AxisFlash("BIOS", com.example.serverprovision.execution.engine.firmware.AxisFlashState.PENDING, null, null),
+                new GuestServerDetailResponse.AxisFlash("BMC", com.example.serverprovision.execution.engine.firmware.AxisFlashState.PENDING, null, null)),
+                "BMC 신원을 확인하는 중", firstContactWait(), contact, serialMissing, null, false);
+    }
+
+    @Test
+    @DisplayName("HF48-1 화면: BMC 에 계속 닿지 못하면 맨 위에 경고 띠가 뜨고 다시 시도 중이라는 사실과 시한을 함께 알린다")
+    void detail_bmcContactWarningShowsBand() throws Exception {
+        UUID id = UUID.randomUUID();
+        var contact = new GuestServerDetailResponse.BmcContactView(com.example.serverprovision.execution.engine.firmware.BmcContactStatus.WARNING,
+                null, FLASH_NOW.minusMinutes(2));
+        GuestServerDetailResponse flashDetail1 = detailWithFirmwareFlash(id, waitingFlash(contact, false), true);
+        given(queryService.findDetail(id)).willReturn(flashDetail1);
+
+        mvc.perform(get("/provisioning/server/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("BMC 연결 확인 필요")))
+                .andExpect(content().string(containsString("BMC 에 지속적으로 닿지 못했습니다. 연결 상태 확인이 필요합니다.")))
+                .andExpect(content().string(containsString("BMC 에 14:02 부터 닿지 못해 다시 시도하고 있습니다.")))
+                .andExpect(content().string(containsString("시한이 지나면 실패로 바뀝니다. 남은 시간 3분(14:07 까지)")))
+                .andExpect(content().string(containsString("BMC 신원을 확인하는 중")))
+                // 주석이 아니라 버튼 마크업으로 본다. 착수 전 대기에서는 그만둘 수 있어야 한다.
+                .andExpect(content().string(containsString(">수동 실패 전환</button>")))
+                .andExpect(content().string(containsString("/provisioning/server/" + id + "/mark-failed")))
+                .andExpect(content().string(containsString("<a href=\"#overview\">다음 행동 보기</a>")));
+    }
+
+    @Test
+    @DisplayName("HF48-1 화면: 문턱 전의 다시 시도는 띠로 올리지 않고 굽기 판 안의 한 줄로 보인다. 남은 시간은 구간 문구 뒤에 붙는다")
+    void detail_bmcContactRetryingStaysInThePanel() throws Exception {
+        UUID id = UUID.randomUUID();
+        var contact = new GuestServerDetailResponse.BmcContactView(com.example.serverprovision.execution.engine.firmware.BmcContactStatus.RETRYING,
+                null, FLASH_NOW.minusMinutes(2));
+        GuestServerDetailResponse flashDetail2 = detailWithFirmwareFlash(id, waitingFlash(contact, false), true);
+        given(queryService.findDetail(id)).willReturn(flashDetail2);
+
+        mvc.perform(get("/provisioning/server/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(content().string(not(containsString("BMC 연결 확인 필요"))))
+                .andExpect(content().string(containsString("BMC 에 14:02 부터 닿지 못해 다시 시도하고 있습니다.")))
+                .andExpect(content().string(containsString(", 남은 시간 3분(14:07 까지)")));
+    }
+
+    @Test
+    @DisplayName("HF48-1 화면: 닿고 있으면 접촉 문장이 없고, 보드 시리얼이 없으면 그 띠가 뜬다")
+    void detail_reachedShowsNoContactLine_serialMissingShowsBand() throws Exception {
+        UUID id = UUID.randomUUID();
+        var reached = new GuestServerDetailResponse.BmcContactView(com.example.serverprovision.execution.engine.firmware.BmcContactStatus.REACHED,
+                FLASH_NOW.minusSeconds(10), null);
+        GuestServerDetailResponse flashDetail3 = detailWithFirmwareFlash(id, waitingFlash(reached, false), true);
+        given(queryService.findDetail(id)).willReturn(flashDetail3);
+        mvc.perform(get("/provisioning/server/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(content().string(not(containsString("닿지 못해 다시 시도하고 있습니다."))))
+                .andExpect(content().string(not(containsString("BMC 신원 확인 불가"))));
+
+        var unknown = new GuestServerDetailResponse.BmcContactView(com.example.serverprovision.execution.engine.firmware.BmcContactStatus.UNKNOWN, null, null);
+        GuestServerDetailResponse flashDetail4 = detailWithFirmwareFlash(id, waitingFlash(unknown, true), true);
+        given(queryService.findDetail(id)).willReturn(flashDetail4);
+        mvc.perform(get("/provisioning/server/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("BMC 신원 확인 불가")))
+                .andExpect(content().string(containsString("보드 시리얼이 없어 BMC 신원을 대조할 수 없습니다. 진단을 다시 수집해야 합니다.")));
+    }
+
+    @Test
+    @DisplayName("HF48-1 화면: 굽는 중 연락이 끊기면 진행률을 마지막으로 읽은 값으로 흐리게 보이고 읽은 시각을 붙인다")
+    void detail_flashingContactLostMarksProgressStale() throws Exception {
+        UUID id = UUID.randomUUID();
+        var lost = new GuestServerDetailResponse.BmcContactView(com.example.serverprovision.execution.engine.firmware.BmcContactStatus.WARNING,
+                FLASH_NOW.minusMinutes(3), FLASH_NOW.minusMinutes(2));
+        var flash = new GuestServerDetailResponse.FirmwareFlash(true, List.of(
+                new GuestServerDetailResponse.AxisFlash("BIOS", com.example.serverprovision.execution.engine.firmware.AxisFlashState.RUNNING, "F29", null, 37)),
+                "BIOS 굽는 중", GuestServerDetailResponse.FlashWait.of(com.example.serverprovision.execution.engine.firmware.FlashWaitKind.FLASHING,
+                        FLASH_NOW.plusMinutes(9), FLASH_NOW), lost, false, null, false);
+        GuestServerDetailResponse flashDetail5 = detailWithFirmwareFlash(id, flash, false);
+        given(queryService.findDetail(id)).willReturn(flashDetail5);
+
+        mvc.perform(get("/provisioning/server/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("is-stale")))
+                .andExpect(content().string(containsString("37%(14:01 기준)")))
+                .andExpect(content().string(containsString("BMC 연결 확인 필요")))
+                // 굽는 중에는 그만두는 버튼이 없고 회수는 사유와 함께 막혀 있다.
+                .andExpect(content().string(not(containsString(">수동 실패 전환</button>"))))
+                .andExpect(content().string(containsString("data-tooltip=\"펌웨어를 굽는 중에는 사용할 수 없습니다.\"")))
+                // 할 수 있는 조작이 없는 동안에는 띠가 다음 행동으로 잇지 않는다.
+                .andExpect(content().string(not(containsString("<a href=\"#overview\">다음 행동 보기</a>"))));
+    }
+
+    @Test
+    @DisplayName("HF48-1 화면: 시한이 이미 지났으면 띠가 '지나면 실패로 바뀐다' 고 예고하지 않는다")
+    void detail_expiredWaitDoesNotForetell() throws Exception {
+        UUID id = UUID.randomUUID();
+        var contact = new GuestServerDetailResponse.BmcContactView(com.example.serverprovision.execution.engine.firmware.BmcContactStatus.WARNING,
+                null, FLASH_NOW.minusMinutes(6));
+        var flash = new GuestServerDetailResponse.FirmwareFlash(true, List.of(
+                new GuestServerDetailResponse.AxisFlash("BIOS", com.example.serverprovision.execution.engine.firmware.AxisFlashState.PENDING, null, null)),
+                "BMC 신원을 확인하는 중", GuestServerDetailResponse.FlashWait.of(com.example.serverprovision.execution.engine.firmware.FlashWaitKind.BMC_FIRST_CONTACT,
+                        FLASH_NOW.minusMinutes(1), FLASH_NOW), contact, false, null, false);
+        GuestServerDetailResponse expired = detailWithFirmwareFlash(id, flash, true);
+        given(queryService.findDetail(id)).willReturn(expired);
+
+        mvc.perform(get("/provisioning/server/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("BMC 연결 확인 필요")))
+                .andExpect(content().string(not(containsString("시한이 지나면 실패로 바뀝니다."))))
+                .andExpect(content().string(containsString(", 시한 경과(14:03)")));
+    }
+
+    @Test
+    @DisplayName("HF48-1 화면: 펌웨어 업데이트 단계의 실패에는 [재시도 후 전원 켜기] 를 내지 않고 [재시도] 만 낸다")
+    void detail_firmwareFailure_hidesRetryPowerOn() throws Exception {
+        UUID id = UUID.randomUUID();
+        LocalDateTime failedAt = LocalDateTime.of(2026, 12, 13, 14, 0, 0);
+        given(queryService.findDetail(id)).willReturn(new GuestServerDetailResponse(
+                id, "web-01", "RE2108", "RE2108X", UUID.randomUUID(), "464331aabbcc", null, "memo",
+                GuestServerStatus.FAILED, null, LocalDateTime.now(), LocalDateTime.now(),
+                null,
+                new GuestServerDetailResponse.Inventory(Vendor.GIGABYTE, 3L, "MS73-HB1-000", "GB-001",
+                        DiscoveryStage.DIAGNOSTIC_ENRICHED, null, null,
+                        com.example.serverprovision.execution.vo.IpAddressVO.of("10.1.1.3"), null, null, null),
+                List.of(),
+                new GuestServerDetailResponse.Progress(ProvisioningPhase.FIRMWARE_UPDATING, failedAt, failedAt.minusHours(1),
+                        failedAt, com.example.serverprovision.execution.enums.ProvisioningPhaseStep.BIOS_UPDATING, null,
+                        false, false, true, (com.example.serverprovision.execution.enums.RetryBlock) null, false, true, com.example.serverprovision.execution.enums.GuestSilence.NOT_EXPECTED),
+                null, null, null, null, null, List.of(), List.of()));
+
+        String html = normalized(mvc.perform(get("/provisioning/server/{id}", id))
+                .andExpect(status().isOk())
+                .andReturn());
+        org.assertj.core.api.Assertions.assertThat(html)
+                .contains("/provisioning/server/" + id + "/retry\"")
+                .doesNotContain("/retry-boot\"")
+                // 문구는 화면 위쪽 주석에도 있어 버튼 마크업으로 본다.
+                .doesNotContain(">재시도 후 전원 켜기</button>");
+    }
+
+    /** 착수 전 대기에서 게스트가 조용한 서버. 조작은 열려 있고(굽는 중이 아니다) 침묵은 설계다. */
+    private GuestServerDetailResponse silentBeforeStart(UUID id, com.example.serverprovision.execution.enums.GuestSilence guestSilence) {
+        LocalDateTime at = LocalDateTime.now();
+        return new GuestServerDetailResponse(
+                id, "web-01", "RE2108", "RE2108X", UUID.randomUUID(), "464331aabbcc", null, "memo",
+                GuestServerStatus.REGISTERED, null, at, at,
+                new GuestServerDetailResponse.Contact(at.minusMinutes(5), 300, false, 0),
+                new GuestServerDetailResponse.Inventory(Vendor.GIGABYTE, 3L, "MS73-HB1-000", "GB-001",
+                        DiscoveryStage.DIAGNOSTIC_ENRICHED, null, null, null, null, null, List.of()),
+                List.of(),
+                new GuestServerDetailResponse.Progress(ProvisioningPhase.FIRMWARE_UPDATING, at, at, null, null, null,
+                        false, true, false, (com.example.serverprovision.execution.enums.RetryBlock) null, false, false,
+                        guestSilence),
+                null, null, null, null, null, List.of(), List.of());
+    }
+
+    @Test
+    @DisplayName("HF48-1 화면: 착수 전 대기에서 조용한 서버의 연결 표지는 '연결 단절' 이 아니라 '집행 중' 이다. 조작은 열려 있다")
+    void detail_silentBeforeStartShowsRunningBadgeNotDisconnected() throws Exception {
+        UUID id = UUID.randomUUID();
+        given(assignmentQueryService.plannedPhasesOf(id)).willReturn(new AssignmentPlanResponse(true, "표준 정의서",
+                com.example.serverprovision.provisioning.assignment.enums.AssignmentState.ACTIVE_CONSUMED, null, null,
+                List.of(ProvisioningPhase.DIAGNOSE_LINUX, ProvisioningPhase.FIRMWARE_UPDATING)));
+        given(queryService.findDetail(id)).willReturn(silentBeforeStart(id, com.example.serverprovision.execution.enums.GuestSilence.WORKER_DRIVING));
+
+        mvc.perform(get("/provisioning/server/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("n-badge-blue\">집행 중</span>")))
+                .andExpect(content().string(not(containsString("연결 단절("))))
+                .andExpect(content().string(containsString(">수동 실패 전환</button>")));
+
+        given(queryService.findDetail(id)).willReturn(silentBeforeStart(id, com.example.serverprovision.execution.enums.GuestSilence.NOT_EXPECTED));
+        mvc.perform(get("/provisioning/server/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("연결 단절(")));
+    }
+
+    @Test
+    @DisplayName("HF48-2 화면: 펌웨어 자원 대기 중에 조용한 서버의 연결 표지는 주황 '자원 대기' 이고 머리 띠에는 내지 않는다")
+    void detail_silentHoldingShowsHoldingBadgeOnlyInOverview() throws Exception {
+        UUID id = UUID.randomUUID();
+        given(assignmentQueryService.plannedPhasesOf(id)).willReturn(new AssignmentPlanResponse(true, "표준 정의서",
+                com.example.serverprovision.provisioning.assignment.enums.AssignmentState.ACTIVE_CONSUMED, null, null,
+                List.of(ProvisioningPhase.DIAGNOSE_LINUX, ProvisioningPhase.FIRMWARE_UPDATING)));
+        given(queryService.findDetail(id)).willReturn(silentBeforeStart(id, com.example.serverprovision.execution.enums.GuestSilence.HOLDING));
+
+        String html = normalized(mvc.perform(get("/provisioning/server/{id}", id))
+                .andExpect(status().isOk())
+                .andReturn());
+        org.assertj.core.api.Assertions.assertThat(html)
+                .containsOnlyOnce("n-badge n-badge-orange\">자원 대기</span>")   // 개요의 연결 행 하나. 머리 띠에는 없다
+                .doesNotContain("연결 단절(")
+                .doesNotContain(">집행 중</span>");
+    }
+
+    @Test
+    @DisplayName("HF48-3 상세: 펌웨어 업데이트 단계의 사건 줄은 첫 칸이 사건 이름이고 상태 칸이 '-' 다. 실패 지점의 이름을 보이는 세 자리도 그 실패 줄과 같은 이름을 쓴다")
+    void detail_firmwareEventRows_andFailurePointName() throws Exception {
+        UUID id = UUID.randomUUID();
+        LocalDateTime failedAt = LocalDateTime.of(2026, 12, 13, 17, 30, 0);
+        var bmcStep = com.example.serverprovision.execution.enums.ProvisioningPhaseStep.BMC_UPDATING;
+        var succeeded = com.example.serverprovision.execution.enums.ProvisioningStatus.SUCCEEDED;
+        var failed = com.example.serverprovision.execution.enums.ProvisioningStatus.FAILED;
+        List<GuestServerDetailResponse.Step> steps = List.of(
+                new GuestServerDetailResponse.Step(ProvisioningPhase.FIRMWARE_UPDATING,
+                        com.example.serverprovision.execution.enums.ProvisioningPhaseStep.BIOS_UPDATING, succeeded,
+                        failedAt.minusMinutes(30), failedAt.minusMinutes(30), "전원을 껐습니다. 굽는 동안 꺼진 채로 둡니다", "전원 차단"),
+                new GuestServerDetailResponse.Step(ProvisioningPhase.FIRMWARE_UPDATING, bmcStep, succeeded,
+                        failedAt.minusMinutes(29), failedAt.minusMinutes(22), "굽기 완료"),
+                new GuestServerDetailResponse.Step(ProvisioningPhase.FIRMWARE_UPDATING, bmcStep, succeeded,
+                        failedAt.minusMinutes(20), failedAt.minusMinutes(20), "전원을 켰습니다.", "전원 투입"),
+                new GuestServerDetailResponse.Step(ProvisioningPhase.FIRMWARE_UPDATING, bmcStep, failed,
+                        failedAt, failedAt, "전원을 켠 뒤 시한 안에 서버가 돌아오지 않았습니다.", "서버 복귀"));
+        given(queryService.findDetail(id)).willReturn(new GuestServerDetailResponse(
+                id, "web-01", "RE2108", "RE2108X", UUID.randomUUID(), "464331aabbcc", null, "memo",
+                GuestServerStatus.FAILED, null, LocalDateTime.now(), LocalDateTime.now(),
+                null,
+                new GuestServerDetailResponse.Inventory(Vendor.GIGABYTE, 3L, "MS73-HB1-000", "GB-001",
+                        DiscoveryStage.DIAGNOSTIC_ENRICHED, null, null, null, null, null, null),
+                List.of(),
+                new GuestServerDetailResponse.Progress(ProvisioningPhase.FIRMWARE_UPDATING, failedAt, failedAt.minusHours(1),
+                        failedAt, bmcStep, null, false, false, true, false, false),
+                null, null, null, null, null, List.of(), steps));
+
+        String html = normalized(mvc.perform(get("/provisioning/server/{id}", id))
+                .andExpect(status().isOk())
+                .andReturn());
+
+        org.assertj.core.api.Assertions.assertThat(html)
+                // 세부 단계 표와 전체 이력 표: 사건 줄의 첫 칸은 사건 이름, 상태 칸은 '-'
+                .contains("<td>전원 차단</td> <td> <span class=\"n-muted\">-</span> </td>")
+                .contains("<td>전원 투입</td> <td> <span class=\"n-muted\">-</span> </td>")
+                // 굽기 기록은 종전대로 단계 이름과 상태 배지
+                .contains("<td>BMC 굽기</td> <td> <span class=\"n-badge n-badge-teal\">")
+                // 실패로 닫힌 사건은 닫힌 대기의 이름과 실패 배지
+                .contains("<td>서버 복귀</td> <td> <span class=\"n-badge n-badge-red\">")
+                // 실패 지점의 이름: 진행 경로와 단계 패널의 실패 띠, 개요의 실패 행
+                .contains("서버 복귀 실패")
+                .contains("<span>서버 복귀</span>")
+                .doesNotContain("BMC 굽기 실패");
     }
 }

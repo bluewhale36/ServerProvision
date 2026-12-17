@@ -71,14 +71,18 @@ public class FlashAxisStep implements FlashStep {
      * 뒤 단계가 그 굽기에 기대는 사유면 실패로 닫는다. 건너뛰면 구워지지 않은 펌웨어 위에서 뒤 단계가 돈다.
      */
     private void leaveUnflashed(FlashContext context, FirmwareAxis axis, AxisResolution decided) {
-        String why = decided == null ? "구울 펌웨어가 정해지지 않았습니다" : decided.message(axis.label());
         if (decided != null && !decided.reason().skippableAfterStart()) {
-            ledger.failAxis(context.server(), context.progress(), axis, FlashLedger.RESOLVE_BLOCKED, why, context.now());
+            // 실패의 사유는 표 밖의 실패 띠에도 그대로 나간다. 띠에는 펌웨어 이름이 없으므로 문장이 어느 펌웨어인지 말하게 한다.
+            ledger.failAxis(context.server(), context.progress(), axis, FlashLedger.RESOLVE_BLOCKED,
+                    decided.failureSentence(axis.label()), context.now());
             log.warn("[flash] {} — {} 굽기 불가, 실패 전환 : {}", context.server().getId(), axis.label(), decided.reason());
             return;
         }
-        ledger.skipAxis(context.server(), axis, why, context.now());
+        // 건너뛴 줄은 표의 앞 칸이 어느 펌웨어를 건너뛰었는지 이미 말한다. 사유에는 원인만 적는다.
+        ledger.skipAxis(context.server(), axis, decided == null ? UNDECIDED : decided.cause(), context.now());
     }
+
+    private static final String UNDECIDED = "구울 펌웨어가 정해지지 않았습니다.";
 
     /** 등가 비교 — 정규화만 한다(순서 비교가 아니다). */
     public static boolean sameVersion(String a, String b) {

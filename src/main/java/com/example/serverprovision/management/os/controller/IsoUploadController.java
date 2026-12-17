@@ -2,6 +2,7 @@ package com.example.serverprovision.management.os.controller;
 
 import com.example.serverprovision.global.exception.ApiErrorResponse;
 import com.example.serverprovision.global.exception.FieldBoundBadRequestException;
+import com.example.serverprovision.management.common.web.ControllerValidationSupport;
 import com.example.serverprovision.management.os.dto.request.ISOCreateRequest;
 import com.example.serverprovision.management.os.dto.request.IsoUploadIntentRequest;
 import com.example.serverprovision.management.os.dto.response.IsoUploadIntentResponse;
@@ -46,7 +47,7 @@ public class IsoUploadController {
 	@GetMapping("/{osId}/iso/new")
 	public String newIsoForm(@PathVariable("osId") Long osId, Model model) {
 		OSMetadataResponse os = osMetadataService.findById(osId);
-		model.addAttribute("isoForm", new ISOCreateRequest("", "", false));
+		model.addAttribute("isoForm", new ISOCreateRequest("", "", "", false));
 		OSControllerSupport.populateIsoFormContext(model, osId, null, os);
 		return "management/os/iso-new";
 	}
@@ -132,11 +133,8 @@ public class IsoUploadController {
 			@RequestHeader(name = "X-Upload-Token", required = false) String uploadToken
 	) {
 		if (bindingResult.hasErrors()) {
-			String msg = bindingResult.getFieldErrors().stream()
-					.findFirst()
-					.map(err -> err.getDefaultMessage())
-					.orElse("입력값이 올바르지 않습니다.");
-			return ResponseEntity.badRequest().body(new ApiErrorResponse(msg));
+			// 필드 오류 목록을 실어 화면이 해당 칸 아래에 문구를 보이게 한다(FormError.renderResponse).
+			return ResponseEntity.badRequest().body(ControllerValidationSupport.toValidationError(bindingResult));
 		}
 		boolean hasFile = file != null && !file.isEmpty();
 		String clientHash = null;

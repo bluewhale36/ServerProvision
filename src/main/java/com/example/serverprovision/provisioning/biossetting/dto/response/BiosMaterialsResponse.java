@@ -1,17 +1,19 @@
 package com.example.serverprovision.provisioning.biossetting.dto.response;
 
+import java.util.List;
+
 /**
  * BIOS 펌웨어 목록 셋째 칸의 'BIOS 자료' 행. 펌웨어 하나의 속성 JSON 과 메뉴 XML 을 든다.
  *
  * @param uploadBlockReason 올리기를 막는 사유(권한, 승인 잠금, 채집본). 올릴 수 있으면 {@code null}
- * @param coverageNote      두 자료가 모두 있을 때의 대조 한 줄. 승인하는 사람이 보는 판단 재료다. 두 자료를 읽지 못하면 그 사실을 적는다
+ * @param coverageLines     두 자료가 모두 있을 때의 대조 줄 목록. 승인하는 사람이 보는 판단 재료다. 두 자료를 읽지 못하면 그 사실 한 줄이고, 자료가 하나라도 없으면 빈 목록이다
  */
 public record BiosMaterialsResponse(
         Long boardBiosId,
         Cell registry,
         Cell setupData,
         String uploadBlockReason,
-        String coverageNote
+        List<String> coverageLines
 ) {
 
     public boolean canUpload() {

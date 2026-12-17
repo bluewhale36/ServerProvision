@@ -83,6 +83,7 @@ RHEL 계열과 Ubuntu 가 OS 설정(서비스, 추가 패키지, 사용자 스�
 | BIOS 펌웨어의 승인과 BIOS 자료(`board_bios.approval_status`, `bios_registry_snapshot`, `bios_setup_data_snapshot`) | 코드 수정 없음. 새 BIOS 버전이 나오면 관리자가 BIOS 파일 관리 화면에서 펌웨어를 등록하고 셋째 칸의 [자료 올리기] 로 그 펌웨어의 속성 JSON 과 메뉴 XML 을 올린다. 최고 관리자가 '승인 상태' 필드에서 승인해야 굽기 목표와 정의서의 선택지가 되고 BIOS 세팅 템플릿의 기준이나 호환으로 고를 수 있다. 승인한 뒤에는 버전과 자료를 바꿀 수 없고, 바꾸려면 승인을 취소한다. 자료는 BMC 에서 저절로 저장되지 않는다 | BoardBiosCatalogTest, BiosFirmwareApprovalPolicyTest, BiosMaterialCommandServiceTest, BiosRegistryResolverTest | S23-2-1, S25-1 |
 | 세팅 정의서의 메인보드(펌웨어 업데이트와 BIOS 설정 단계의 `boardModelIds`) | 코드 수정 없음. 정의서는 고른 메인보드의 서버에만 할당된다. 새 메인보드에 쓰려면 정의서 수정 화면에서 그 보드를 체크하고, BIOS 설정이 있으면 그 보드의 템플릿을 하나 이상 고른다 | RequiredBoardModelsTest, BasicSettingReferenceInspectorTest | U10 |
 | BIOS 세팅 템플릿의 기준과 호환 펌웨어(`bios_setting_template.base_bios_id`, `bios_setting_template_compat`) | 코드 수정 없음. 새 BIOS 버전을 승인해도 이미 있는 템플릿은 그 버전을 모른다. 사용자가 템플릿 수정 화면의 '호환 펌웨어' 표에서 그 버전을 추가한다. 값이 맞지 않아 추가할 수 없으면 그 버전을 기준으로 템플릿을 복제한다. 새 버전이 그 메인보드의 굽기 목표가 되면, 추가하기 전에는 그 템플릿을 쓰는 정의서의 할당과 아직 개시하지 않은 서버의 개시가 막힌다. 이미 개시한 서버는 펌웨어 업데이트 단계에 들어설 때 자원 대기로 멈춘다. 새 버전을 승인하기 전에 호환으로 추가해 둔다. 값이 맞지 않으면 정의서에 같은 메인보드의 템플릿을 하나 더 넣을 수 있다(U10). 정의서는 굽기 목표 버전을 선언한 템플릿을 쓴다. 승인 정책상 활성인 펌웨어만 승인할 수 있다. 승인하면 그 버전이 굽기 목표가 되므로, 승인 직후 비활성으로 돌리면 굽기 목표가 이전 버전으로 돌아간다. 그 사이 그 버전을 기준으로 템플릿을 만들어 정의서에 더하고 다시 활성으로 올린다. 이미 할당된 서버는 할당할 때 템플릿 값을 복사해 두므로 템플릿을 더한 뒤 다시 할당해야 새 템플릿이 쓰인다. 같은 정의서 안에서 같은 메인보드의 템플릿 둘이 한 버전을 함께 선언하면 저장, 할당, 개시가 막힌다. 템플릿이 기준이나 호환으로 쓰는 펌웨어는 영구 삭제할 수 없다 | BiosTemplateFirmwarePolicyTest, BiosTemplateCompatibilityQueryServiceTest, BiosPurgeGuardTest, BiosSettingApplicabilityTest, FirmwareResolutionProviderImplTest, TemplateChoiceTest | S25-2, S25-3, S25-4, U10 |
+| 보드 시리얼의 두 출처(진단의 SMBIOS 값, BMC 의 `Board Serial Number` 확장 필드) | 코드 수정 없음. 같은 제조사의 새 모델이면 첫 서버에서 전원 버튼 하나를 눌러 신원 확인이 통과하는지 본다. 두 값의 글자가 다르거나 BMC 가 값을 주지 않으면 같은 대조를 거치는 굽기, BIOS 와 BMC 설정, BMC 계정 표준화, 콘솔 전원 조작이 함께 막힌다. 그때는 `RedfishSimpleUpdateProvider` 의 판독 경로나 비교를 고친다 | RedfishSimpleUpdateProviderTest, GuestPowerControlServiceTest | HF50 |
 | `bmc/fanprofile/<보드 모델명>.json` (`FanProfileResources`) | 보드의 Fan Profile JSON 추가. 없으면 팬 항목을 건너뛴다 | FanProfileResourcesTest | E3-2 |
 | `BiosConditionalInjection` 의 `KNOWN` | 새 칩셋 세대의 보드에서 Power Performance Tuning 과 ENERGY_PERF_BIAS_CFG mode 의 속성 이름이 지금 목록(`BirchStream0064_PowerPerformanceTuning`, `EagleStream0088`)과 다르면 한 쌍을 더한다. 더하지 않으면 그 설정이 조절 설정과 상관없이 늘 고를 수 있는 줄로 보인다. 켜는 값과 강제값은 실제 BIOS 화면에서 확인한다 | BiosPageResponseTest, BiosMenuAssemblerTest | S25-7 |
 | `BiosDependencyCondition` | 새 속성 JSON 의 의존 규칙에 처음 보는 조건(`MapFromCondition`)이 있으면 그 규칙은 버려지고 대상 설정이 늘 보인다. 실제 BIOS 의 동작을 확인한 조건만 상수를 더하고 평가를 켠다. `NEQ` 는 읽기만 하고 평가하지 않는다(`docs/T3-checklist.md` 의 S25-7) | BiosRegistryParserDependencyTest | S25-7 |
@@ -101,7 +102,7 @@ RHEL 계열과 Ubuntu 가 OS 설정(서비스, 추가 패키지, 사용자 스�
 | `Vendor.canonicalizeReportedModel` | 제조사의 모델명 보고 규칙이 있으면 상수별 재정의 | VendorTest | U1 |
 | `BiosFirmwareFilePolicyStrategy` | 제조사용 구현 클래스 추가. 없으면 BIOS 등록에서 `FirmwareFilePolicyMissingException` | BiosFirmwareFilePolicyTest, GigabyteFirmwareFilePolicyStrategyTest | R12-1 |
 | `BmcFirmwareFilePolicyStrategy` | 제조사용 구현 클래스 추가 | 없음 | R12-2 |
-| `RedfishSimpleUpdateProvider` 의 `OEM_VENDOR_NODE`, `OEM_SERIAL_FIELD` | 보드 시리얼이 실린 벤더 확장 경로 추가. 못 읽으면 신원 확인 실패로 굽지 않는다 | RedfishSimpleUpdateProviderTest | E2-2 |
+| `RedfishSimpleUpdateProvider` 의 `OEM_VENDOR_NODE`, `OEM_SERIAL_FIELD` | 보드 시리얼이 실린 벤더 확장 경로 추가. 못 읽으면 신원 확인 실패로 굽지 않고, BIOS 와 BMC 설정과 BMC 계정 표준화도 멈추며, 콘솔의 전원 조작과 [재시도 후 전원 켜기] 도 보내지 않는다 | RedfishSimpleUpdateProviderTest, GuestPowerControlServiceTest | E2-2, HF50 |
 | `PcieMountEnricher.PCI_INFO_PATH`, `PcieSlotTagger` | BMC 인벤토리 경로와 필드(`hexBusNumber`, `hexDeviceNum`) 대응 추가. 없으면 장착 구분이 비어 있다 | PcieMountEnricherTest, PcieSlotTaggerTest | HF15-6 |
 | `BiosSetupDataParser` | 확인 필요: 새 제조사 BIOS 자료가 AMI SetupData XML 형식인지 확인. 다르면 업로드 형식 검사에서 거절된다 | BiosSetupLoaderTest | 미상 |
 
@@ -135,7 +136,7 @@ RHEL 계열과 Ubuntu 가 OS 설정(서비스, 추가 패키지, 사용자 스�
 | `RaidInventoryParser` | 계열별 CLI 출력 파서 추가, 옛 봉투의 도구 이름 폴백 추가 | RaidInventoryParserTest | E3.5-1 |
 | `RaidReportedSize` | 새 CLI 용량 표기의 단위 해석 확인 | RaidReportedSizeTest | E3.5-2 |
 | `ScreenNote.REWRITES` | 새 도구의 영어 오류 원문을 화면 문장으로 바꾸는 줄 추가 | ScreenNoteTest | S22-3 |
-| agent.sh 의 `raid_envelope_json`, `do_raid_apply` (scripts/diag-image/agent) | 계열별 채집과 집행 분기 추가. 실패 원문 채집의 `lspci -d 1000:`(Broadcom 벤더 ID 고정) 범위 확인 | 없음(모의 게스트 하네스 agent-detect, agent-apply) | E3.5-1, E3.5-3 |
+| agent.sh 의 `raid_envelope_json`, `do_raid_apply` (scripts/diag-image/agent) | 계열별 채집과 집행 분기 추가. 실패 원문 채집의 `lspci -d 1000:`(Broadcom 벤더 ID 고정) 범위 확인. 새 계열이 파괴 정책에서 볼륨을 지워도 옛 데이터가 남는 계열이면, 지우기 전에 기존 볼륨을 초기화하는 순서(MegaRAID 의 `wipe_existing_vds`)를 그 계열에도 둔다 | 없음(모의 게스트 하네스 agent-detect, agent-apply) | E3.5-1, E3.5-3, HF49 |
 | build-assets.sh 의 RAID 도구 목록 (scripts/diag-image) | `storcli64`, `sas3ircu` 목록에 새 CLI 추가 후 진단 자산 재조립 | 없음 | E3.5-1 |
 
 ## 새 RAID 카드 제조사

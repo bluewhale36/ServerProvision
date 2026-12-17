@@ -7,6 +7,7 @@
      data-picker-id            줄의 식별자
      data-picker-selectable    고를 수 있는 줄에만 단다. 세는 것과 옮기는 것은 이 표지가 달린 줄만이다
      data-picker-hold          고를 수는 있지만 처음 고르기에서 빼는 줄
+     data-picker-kept          처음부터 고른 줄인데 지금은 고를 수 없는 줄의 사본(U12). 위 묶음에 남아 풀 수는 있지만 다시 고를 수는 없다
      data-picker-check         줄의 체크 칸
      data-picker-all           머리의 체크 칸
      data-picker-clear         모두 해제
@@ -24,9 +25,14 @@ window.PickerMulti = (function () {
 
     /**
      * root : 표와 검색칸이 든 요소. 붙이는 순간 아래 묶음의 고를 수 있는 줄을 위 묶음으로 올린다(처음 고르기, data-picker-hold 는 뺀다).
-     * 반환 { sync(), chosenIds() }. sync 는 아래 묶음이 갈아끼워진 뒤 부른다.
+     * opts 는 모두 선택이다(U12).
+     *   initialIds  처음에 위 묶음에 올릴 줄의 식별자. 주면 '고를 수 있는 줄 모두 올리기' 대신 이것만 올린다.
+     *               지금은 고를 수 없는 줄이어도 올린다(유지 사본). 고른 것이 말없이 빠지지 않게 한다
+     *   onChange    (chosenIds) 사용자가 고른 줄을 바꾼 뒤마다. 줄의 고를 수 있음을 바꾼 쪽은 render 로 다시 센다
+     * 반환 { sync(), chosenIds(), render() }. sync 는 아래 묶음이 갈아끼워진 뒤 부른다.
      */
-    function attach(root) {
+    function attach(root, opts) {
+        const options = opts || {};
         const chosenBody = root.querySelector('[data-picker-chosen]');
 
         function resultsBody() {
@@ -53,15 +59,22 @@ window.PickerMulti = (function () {
             return row.querySelector('[data-picker-check]');
         }
 
-        function copyOf(origin) {
+        /* kept 면 고를 수 없는 줄의 유지 사본이다. 사유 글자는 그대로 두고, 풀 수 있게 체크를 연다 */
+        function copyOf(origin, kept) {
             const copy = origin.cloneNode(true);
             copy.hidden = false;
             check(copy).checked = true;
+            if (kept) {
+                copy.setAttribute('data-picker-selectable', 'true');
+                copy.setAttribute('data-picker-kept', 'true');
+                copy.classList.remove('n-lookup-row-disabled');
+                check(copy).disabled = false;
+            }
             return copy;
         }
 
-        function lift(origin) {
-            chosenBody.appendChild(copyOf(origin));
+        function lift(origin, kept) {
+            chosenBody.appendChild(copyOf(origin, kept));
             origin.hidden = true;
             check(origin).checked = false;
         }
@@ -101,11 +114,12 @@ window.PickerMulti = (function () {
             chosenRows().forEach(function (copy) {
                 const origin = originOf(copy.getAttribute('data-picker-id'));
                 if (!origin) return;
-                if (!origin.hasAttribute('data-picker-selectable')) {
+                const kept = copy.hasAttribute('data-picker-kept');
+                if (!origin.hasAttribute('data-picker-selectable') && !kept) {
                     copy.remove();
                     return;
                 }
-                copy.replaceWith(copyOf(origin));
+                copy.replaceWith(copyOf(origin, kept && !origin.hasAttribute('data-picker-selectable')));
                 origin.hidden = true;
             });
             render();
@@ -119,23 +133,30 @@ window.PickerMulti = (function () {
             if (target) target.focus({preventScroll: true});
         }
 
+        function changed() {
+            if (options.onChange) options.onChange(chosenIds());
+        }
+
         function toggle(row) {
             if (chosenBody.contains(row)) {
                 const index = chosenRows().indexOf(row);
                 drop(row);
                 render();
                 focusNear(chosenRows(), index);
+                changed();
                 return;
             }
             const index = openRows().indexOf(row);
-            lift(row);
+            lift(row, false);
             render();
             focusNear(openRows(), index);
+            changed();
         }
 
         function clearAll() {
             chosenRows().forEach(drop);
             render();
+            changed();
         }
 
         /* 머리의 체크 칸. 누르기 전의 모습으로 할 일을 정한다. 모두 고른 모습이었으면 모두 해제이고,
@@ -143,8 +164,9 @@ window.PickerMulti = (function () {
         function toggleAll(wasAllChosen) {
             if (wasAllChosen) clearAll();
             else {
-                openRows().forEach(lift);
+                openRows().forEach(function (row) { lift(row, false); });
                 render();
+                changed();
             }
         }
 
@@ -171,9 +193,16 @@ window.PickerMulti = (function () {
             if (row && root.contains(row)) check(row).click();
         });
 
-        openRows().filter(function (row) { return !row.hasAttribute('data-picker-hold'); }).forEach(lift);
+        if (options.initialIds) {
+            Array.from(resultsBody().querySelectorAll('tr[data-picker-id]'))
+                .filter(function (row) { return options.initialIds.indexOf(row.getAttribute('data-picker-id')) >= 0; })
+                .forEach(function (row) { lift(row, !row.hasAttribute('data-picker-selectable')); });
+        } else {
+            openRows().filter(function (row) { return !row.hasAttribute('data-picker-hold'); })
+                .forEach(function (row) { lift(row, false); });
+        }
         render();
-        return {sync: sync, chosenIds: chosenIds};
+        return {sync: sync, chosenIds: chosenIds, render: render};
     }
 
     return {attach: attach};

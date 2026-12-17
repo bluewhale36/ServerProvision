@@ -1,6 +1,7 @@
 package com.example.serverprovision.execution.engine.setting.step;
 
 import com.example.serverprovision.execution.engine.firmware.BmcIdentity;
+import com.example.serverprovision.execution.engine.firmware.IdentityCheck;
 import com.example.serverprovision.execution.engine.firmware.FlashTimeoutPolicy;
 import com.example.serverprovision.execution.engine.setting.SettingAxis;
 import com.example.serverprovision.execution.engine.setting.BiosRegistryCheckPort;
@@ -63,12 +64,12 @@ public class BeginSettingStep implements SettingStep {
         BmcIdentity identity = identityProbe.probe(context.provider(), target,
                 context.detail().getBoardSerial(), context.detail(), "setting");
         if (identity == BmcIdentity.MISMATCHED) {
-            failure.fail(context, resumed, SettingLedger.IDENTITY_MISMATCH, "응답한 장비의 보드 시리얼이 이 서버와 다릅니다");
+            failure.fail(context, resumed, SettingLedger.IDENTITY_MISMATCH, IdentityCheck.MISMATCH_DETAIL);
             return;
         }
         if (identity == BmcIdentity.UNREACHABLE) {
             if (timeoutPolicy.isExpired(context.attemptSince(), timeoutPolicy.returnLimit(), context.now())) {
-                failure.fail(context, resumed, SettingLedger.BMC_UNREACHABLE, "BMC 에 닿지 못했고 새 주소도 찾지 못했습니다");
+                failure.fail(context, resumed, SettingLedger.BMC_UNREACHABLE, identityProbe.unreachableDetail(context.detail()));
                 return;
             }
             // 침묵 대기의 흔적(E2-4 R6) — 원장 행 없이 기다리는 구간이 로그에도 안 남아 20분이 통째로 어두웠다.

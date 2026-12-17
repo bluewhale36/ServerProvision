@@ -309,22 +309,236 @@
             }
         }
 
+        /* ---- 메인보드 고르기 (Miller 3 열, U11) ----
+           칸을 오가고 거르는 일만 한다. 무엇이 골라졌는지는 위의 boardChecks() 계열이 맡는다.
+           선언을 onBoardModelChange 의 초기 호출보다 앞에 둔다(그 호출이 요약 줄을 갱신한다). */
+
+        const boardSearch = document.querySelector('[data-board-q]');
+        let openBoardVendor = '';
+        let boardQuery = '';
+
+        function boardItems() {
+            return buBoardPanel ? Array.from(buBoardPanel.querySelectorAll('.n-miller-item-choice')) : [];
+        }
+
+        function boardVendorButtons() {
+            return buBoardPanel ? Array.from(buBoardPanel.querySelectorAll('.n-miller-item[data-vendor]')) : [];
+        }
+
+        function vendorOfBoard(boardId) {
+            const item = boardItems().find(candidate => candidate.dataset.boardId === String(boardId));
+            const panel = item ? item.closest('.n-miller-version-panel') : null;
+            return panel ? panel.dataset.vendor : '';
+        }
+
+        /** 스크립트가 체크를 넣을 수 있는 메인보드인가. 막힌 체크박스에 넣은 체크는 사용자가 풀 수 없고 저장이 거절된다. */
+        function boardSelectable(chk) {
+            return !chk.disabled;
+        }
+
+        /**
+         * 저장돼 있던 메인보드를 다시 체크한다. 고를 수 있는 것만 체크하고, 체크하지 못한 id(막혔거나 후보에 없음)를 돌려준다.
+         * change 이벤트는 내지 않는다. 부르는 쪽이 onBoardModelChange 로 파생 상태를 맞춘다.
+         */
+        function restoreSavedBoards(savedIds) {
+            const saved = savedIds.map(String);
+            const restored = [];
+            boardChecks().forEach(chk => {
+                const wanted = saved.includes(chk.value) && boardSelectable(chk);
+                if (wanted) restored.push(chk.value);
+                chk.checked = wanted;
+            });
+            return saved.filter(id => !restored.includes(id));
+        }
+
+        // 저장된 메인보드의 id 와 이름(수정 화면의 초기값이 싣는다). 더 고를 수 없게 된 메인보드의 이름을 안내에 싣는 데만 쓴다.
+        let savedBoardNames = {};
+        let staleBoardIds = [];
+        let savedBsTemplateIds = [];   // BIOS 설정 단계에 저장돼 있던 템플릿. 함께 빠지는 템플릿의 이름을 안내에 싣는 데만 쓴다
+
+        function parenthesized(names) {
+            return names.length > 0 ? '(' + names.join(', ') + ')' : '';
+        }
+
+        /** 그 템플릿들 가운데 더 고를 수 없는 메인보드의 것. 그 메인보드가 빠지면 템플릿 규칙이 이 체크를 푼다. */
+        function staleBoardTemplateNames(templateIds) {
+            return templateIds
+                .map(id => bsTemplateRows().find(row => row.dataset.templateId === String(id)))
+                .filter(row => row && staleBoardIds.includes(row.dataset.boardModelId))
+                .map(row => row.dataset.templateName);
+        }
+
+        /** 이름을 아는 메인보드는 이름으로, 영구 삭제돼 이름을 모르는 메인보드는 정의서 상세와 같은 '#id' 로 적는다. */
+        function staleBoardLabel(id) {
+            const chk = boardChecks().find(candidate => candidate.value === id);
+            return savedBoardNames[id] || (chk ? chk.dataset.boardName : '#' + id);
+        }
+
+        /**
+         * 골랐던 메인보드를 더 고를 수 없어 체크하지 않았다는 안내(수정 화면). 정의서의 뜻이 말없이 바뀌지 않게 한다.
+         * templateIds 는 함께 빠질 템플릿을 찾을 목록이다. 템플릿 규칙이 체크를 풀기 전의 것을 넘긴다.
+         */
+        function refreshStaleBoardHint(templateIds) {
+            const hint = document.getElementById('buBoardStaleHint');
+            if (!hint) return;
+            hint.hidden = staleBoardIds.length === 0;
+            if (hint.hidden) return;
+            const templates = staleBoardTemplateNames(templateIds);
+            hint.querySelector('[data-stale-boards]').textContent = parenthesized(staleBoardIds.map(staleBoardLabel));
+            hint.querySelector('[data-stale-templates]').textContent = parenthesized(templates);
+            hint.querySelector('[data-stale-boards-only]').hidden = templates.length > 0;
+            hint.querySelector('[data-stale-with-templates]').hidden = templates.length === 0;
+        }
+
+        /** 모델명에 검색어가 들어 있는가(대소문자 무시). 빈 검색어는 모두 맞는다. */
+        function boardMatchesQuery(item) {
+            const chk = item.querySelector('input[type="checkbox"]');
+            return boardQuery === '' || (chk.dataset.boardName || '').toLowerCase().includes(boardQuery);
+        }
+
+        /**
+         * 스크롤되는 칸 안에서 그 항목이 보이게 칸만 움직인다. scrollIntoView 는 문서 창까지 움직여,
+         * 수정 화면이 열리자마자 메인보드 칸으로 내려가 버린다.
+         */
+        function revealInColumn(item) {
+            const col = item.closest('.n-miller-col');
+            const header = col.querySelector('.n-miller-col-header');
+            const top = col.getBoundingClientRect().top + (header ? header.offsetHeight : 0);
+            const bottom = col.getBoundingClientRect().bottom;
+            const box = item.getBoundingClientRect();
+            // 아래를 맞추되 항목의 위가 칸 머리 뒤로 들어가지는 않게 한다(칸보다 큰 항목은 위를 맞춘다)
+            if (box.top < top) col.scrollTop -= top - box.top;
+            else if (box.bottom > bottom) col.scrollTop += Math.min(box.bottom - bottom, box.top - top);
+        }
+
+        function showBoardDetail(boardId) {
+            if (!buBoardPanel) return;
+            boardItems().forEach(item => {
+                const on = !!boardId && item.dataset.boardId === String(boardId);
+                item.classList.toggle('n-miller-selected', on);
+                const btn = item.querySelector('.n-miller-choice');
+                if (on) btn.setAttribute('aria-current', 'true');
+                else btn.removeAttribute('aria-current');
+                if (on) revealInColumn(item);
+            });
+            buBoardPanel.querySelectorAll('.n-miller-detail-panel').forEach(panel => {
+                panel.classList.toggle('active', !!boardId && panel.dataset.boardId === String(boardId));
+            });
+            const empty = buBoardPanel.querySelector('[data-board-empty]');
+            if (empty) empty.classList.toggle('hidden', !!boardId);
+        }
+
+        function openBoardVendorPanel(vendor) {
+            if (!buBoardPanel) return;
+            openBoardVendor = vendor || '';
+            boardVendorButtons().forEach(btn => {
+                const on = btn.dataset.vendor === openBoardVendor;
+                btn.classList.toggle('n-miller-selected', on);
+                if (on) btn.setAttribute('aria-current', 'true');
+                else btn.removeAttribute('aria-current');
+            });
+            buBoardPanel.querySelectorAll('.n-miller-version-panel').forEach(panel => {
+                panel.classList.toggle('active', panel.dataset.vendor === openBoardVendor);
+            });
+        }
+
+        /** 검색어를 적용한다. 맞는 모델이 없는 제조사는 숨기고, 조건이 걸린 동안 제조사 곁에 맞는 수를 보인다. 고른 체크는 건드리지 않는다. */
+        function applyBoardQuery(value) {
+            if (!buBoardPanel) return;
+            boardQuery = (value || '').trim().toLowerCase();
+            boardItems().forEach(item => { item.hidden = !boardMatchesQuery(item); });
+            const visibleVendors = [];
+            boardVendorButtons().forEach(btn => {
+                const panel = buBoardPanel.querySelector('.n-miller-version-panel[data-vendor="' + UiUtil.cssEscape(btn.dataset.vendor) + '"]');
+                const shown = Array.from(panel.querySelectorAll('.n-miller-item-choice')).filter(item => !item.hidden);
+                btn.hidden = shown.length === 0;
+                if (!btn.hidden) visibleVendors.push(btn.dataset.vendor);
+                const count = btn.querySelector('[data-vendor-count]');
+                count.hidden = boardQuery === '';
+                count.textContent = '(' + shown.length + ')';
+                // 사유 안내는 그 제조사에 지금 보이는 막힌 메인보드가 있을 때만 둔다
+                const note = panel.querySelector('[data-board-block-note]');
+                if (note) note.hidden = !shown.some(item => item.querySelector('input[type="checkbox"]').disabled);
+            });
+            const noMatch = buBoardPanel.querySelector('[data-board-no-match]');
+            if (noMatch) noMatch.classList.toggle('hidden', visibleVendors.length > 0);
+            if (!visibleVendors.includes(openBoardVendor)) openBoardVendorPanel(visibleVendors[0] || '');
+            const open = boardItems().find(item => item.classList.contains('n-miller-selected'));
+            if (open && (open.hidden || vendorOfBoard(open.dataset.boardId) !== openBoardVendor)) showBoardDetail('');
+        }
+
+        /** 고른 메인보드의 이름을 요약 줄에, 고른 여부를 상세의 '선택 여부' 칸에 맞춘다. */
+        function refreshBoardChosenMarks() {
+            if (!buBoardPanel) return;
+            const chosen = chosenBoardIds();
+            const summary = document.querySelector('[data-board-chosen-summary]');
+            if (summary) {
+                summary.hidden = chosen.length === 0;
+                summary.textContent = summary.dataset.summaryPattern
+                    .replace('{count}', String(chosen.length))
+                    .replace('{names}', chosen.map(boardNameOf).join(', '));
+            }
+            buBoardPanel.querySelectorAll('.n-miller-detail-panel').forEach(panel => {
+                const cell = panel.querySelector('[data-board-chosen-cell]');
+                cell.textContent = '';
+                if (chosen.includes(panel.dataset.boardId)) {
+                    const badge = document.createElement('span');
+                    badge.className = 'n-badge n-badge-blue';
+                    badge.textContent = '선택';
+                    cell.appendChild(badge);
+                } else {
+                    cell.textContent = '미선택';
+                }
+            });
+        }
+
+        /** 처음 한 번 연다. 고른 메인보드가 있으면 그 제조사와 상세를, 없으면 첫 제조사를 연다. */
+        function openInitialBoardView() {
+            if (!buBoardPanel) return;
+            const first = chosenBoardIds()[0];
+            const vendors = boardVendorButtons();
+            openBoardVendorPanel(first ? vendorOfBoard(first) : (vendors[0] ? vendors[0].dataset.vendor : ''));
+            showBoardDetail(first || '');
+        }
+
+        if (buBoardPanel) {
+            // 제조사 = 모델 목록 열기. 모델명 자리 = 상세만 열기(체크는 바뀌지 않는다).
+            buBoardPanel.addEventListener('click', e => {
+                const vendorBtn = e.target.closest('.n-miller-item[data-vendor]');
+                if (vendorBtn) {
+                    openBoardVendorPanel(vendorBtn.dataset.vendor);
+                    showBoardDetail('');
+                    return;
+                }
+                const choice = e.target.closest('.n-miller-choice');
+                if (choice) showBoardDetail(choice.closest('.n-miller-item-choice').dataset.boardId);
+            });
+            // 체크하거나 풀면 그 메인보드의 상세를 연다
+            buBoardPanel.addEventListener('change', e => {
+                const item = e.target.closest('.n-miller-item-choice');
+                if (item) showBoardDetail(item.dataset.boardId);
+            });
+            UiUtil.onSearchEnter(boardSearch, applyBoardQuery);
+        }
+
         function onBoardModelChange() {
             const boardId = singleBoardId();
             syncFirmwareSelect(buBios, boardId === null, boardId);
             syncFirmwareSelect(buBmc, boardId === null, boardId);
             refreshBoardRequiredHint();
+            refreshBoardChosenMarks();
         }
 
         [buBios, buBmc].forEach(select => {
             if (select) select.addEventListener('change', () => setStaleFirmwareHint(select, false));
         });
-        // 구울 BIOS 펌웨어가 바뀌면 고른 템플릿과의 관계를 다시 본다.
-        if (buBios) buBios.addEventListener('change', () => refreshBsFirmwareNotice());
+        // 구울 BIOS 펌웨어가 바뀌면 고른 템플릿과의 관계를 다시 본다(지정 버전이면 줄마다 사유, U12).
+        if (buBios) buBios.addEventListener('change', () => refreshBsTemplateRules());
 
         if (buBoardPanel) {
             buBoardPanel.addEventListener('change', onBoardModelChange);
             onBoardModelChange(); // 초기 상태(보드 없음 ⇒ 최신 버전 잠금) 정렬
+            openInitialBoardView(); // 새 정의서는 첫 제조사를 연다. 수정 화면은 복원이 끝난 뒤 한 번 더 연다
         }
 
         /* ─────────────────────────── OS_INSTALLATION ─────────────────────────── */
@@ -2001,14 +2215,27 @@
         // 펌웨어 업데이트 단계 없이 저장됐던 옛 정의서의 BIOS 설정 보드 선택. 그 단계를 넣을 때 이어받는다(adoptBsBoardIntoFirmwareStep).
         let savedBsBoardIds = [];
 
-        function bsTemplateChecks() {
-            return bsTemplatePanel
-                ? Array.from(bsTemplatePanel.querySelectorAll('input[type="checkbox"]'))
-                : [];
+        /* U12: 템플릿마다 고른 템플릿 표의 줄이 있고, 고른 줄만 보인다. 고르기는 조회 창이 하고 폼은 줄을 보이고 숨긴다. */
+        function bsTemplateRows() {
+            return bsTemplatePanel ? Array.from(bsTemplatePanel.querySelectorAll('tr[data-template-row]')) : [];
         }
 
-        function firmwareIdsOf(chk) {
-            return (chk.dataset.firmwareIds || '').split(',').filter(id => id !== '');
+        function chosenTemplateRows() {
+            return bsTemplateRows().filter(row => !row.hidden);
+        }
+
+        /** 고른 템플릿을 ids 로 바꾼다. 선택지에 없는 id 는 건너뛰고 그 수를 돌려준다(삭제 레이스). */
+        function setChosenTemplates(ids) {
+            const wanted = ids.map(String);
+            const rows = bsTemplateRows();
+            rows.forEach(row => { row.hidden = !wanted.includes(row.dataset.templateId); });
+            const empty = bsTemplatePanel ? bsTemplatePanel.querySelector('[data-template-empty]') : null;
+            if (empty) empty.hidden = chosenTemplateRows().length > 0;
+            return wanted.filter(id => !rows.some(row => row.dataset.templateId === id)).length;
+        }
+
+        function firmwareIdsOf(row) {
+            return (row.dataset.firmwareIds || '').split(',').filter(id => id !== '');
         }
 
         /** 템플릿 규칙이 기준으로 삼는 보드. 펌웨어 업데이트 단계가 있으면 그 선택, 없으면(옛 정의서) 저장돼 있던 선택이다. */
@@ -2037,10 +2264,12 @@
         function adoptBsBoardIntoFirmwareStep() {
             if (!stepOpen('BASIC_SETTING') || stepOpen(requiredStepOf('BASIC_SETTING'))) return;
             if (savedBsBoardIds.length === 0 || chosenBoardIds().length > 0) return;
-            const saved = savedBsBoardIds.map(String);
-            boardChecks().forEach(chk => { if (saved.includes(chk.value)) chk.checked = true; });
+            staleBoardIds = restoreSavedBoards(savedBsBoardIds);
             onBoardModelChange();
             [buBios, buBmc].forEach(commitDeprecatedSelection);
+            // 사용자가 템플릿을 바꿨을 수 있다. 저장본이 아니라 지금 고른 템플릿에서 함께 빠질 것을 찾는다
+            refreshStaleBoardHint(chosenTemplateRows().map(row => row.dataset.templateId));
+            openInitialBoardView();
         }
 
         /** BIOS 설정이 요구하는 단계(서버 enum 이 내려 준 선행 단계)가 열려 있지 않은가. 저장 가드와 같은 조건이다. */
@@ -2051,23 +2280,24 @@
 
         /** 고른 보드 가운데 템플릿을 하나도 고르지 않은 보드(id). 제출 전 검사가 저장을 막는다. */
         function boardsMissingTemplate() {
-            const checked = bsTemplateChecks().filter(chk => chk.checked);
-            return bsBoardIds().filter(boardId => !checked.some(chk => chk.dataset.boardModelId === boardId));
+            const chosen = chosenTemplateRows();
+            return bsBoardIds().filter(boardId => !chosen.some(row => row.dataset.boardModelId === boardId));
         }
 
         /**
          * 메인보드마다 구울 BIOS 펌웨어를 선언한 템플릿이 있는지 알린다. 저장은 막지 않는다. 막는 것은 할당과 개시다.
          * 굽기 목표(data-flash-target), 템플릿의 펌웨어 목록(data-firmware-ids), 문장의 틀은 서버가 내려 주고 여기서는 목록에 들어 있는지만 본다.
          * 템플릿이 하나인 보드는 그 템플릿을, 여럿인 보드는 메인보드를 짚는다(BiosTemplateFirmwarePolicy.noneDeclaredReason 과 같다).
+         * 보드 하나에 버전을 지정한 정의서는 줄마다 사유가 붙고 제출 전 검사가 막으므로 여기서 되풀이하지 않는다(U12).
          */
         function refreshBsFirmwareNotice() {
             const notice = document.getElementById('bsFirmwareNotice');
             if (!notice) return;
             const lines = [];
-            if (stepOpen('BASIC_SETTING') && stepOpen('BASIC_UPDATE')) {
-                const checked = bsTemplateChecks().filter(chk => chk.checked);
+            if (stepOpen('BASIC_SETTING') && stepOpen('BASIC_UPDATE') && pinnedBios() === null) {
+                const chosen = chosenTemplateRows();
                 bsBoardIds().forEach(boardId => {
-                    const own = checked.filter(chk => chk.dataset.boardModelId === boardId);
+                    const own = chosen.filter(row => row.dataset.boardModelId === boardId);
                     if (own.length === 0) return; // 템플릿이 빠진 보드는 제출 전 검사가 막는다
                     const target = biosTargetOf(boardId);
                     if (!target) {
@@ -2077,7 +2307,7 @@
                         }
                         return;
                     }
-                    if (own.some(chk => firmwareIdsOf(chk).includes(target.id))) return;
+                    if (own.some(row => firmwareIdsOf(row).includes(target.id))) return;
                     lines.push(own.length === 1
                         ? notice.dataset.notDeclaredPattern.split('{1}').join(target.version).split('{0}').join(own[0].dataset.templateName)
                         : notice.dataset.noneDeclaredPattern.split('{1}').join(target.version).split('{0}').join(boardNameOf(boardId)));
@@ -2091,62 +2321,168 @@
             notice.hidden = lines.length === 0;
         }
 
-        /** 그 템플릿을 고를 수 없는 사유. 고를 수 있으면 null. 사유는 잠긴 칸의 title 로 보인다. */
-        function templateLockReason(chk, checked, boards) {
-            if (!boards.includes(chk.dataset.boardModelId)) {
-                return '고른 메인보드의 템플릿이 아닙니다.';
-            }
-            const ids = firmwareIdsOf(chk);
-            const clash = checked.find(other => other !== chk
-                && other.dataset.boardModelId === chk.dataset.boardModelId
-                && firmwareIdsOf(other).some(id => ids.includes(id)));
-            return clash ? "템플릿 '" + clash.dataset.templateName + "' 와 같은 BIOS 펌웨어를 기준이나 호환으로 두고 있습니다." : null;
+        /** 보드 하나에 BIOS 버전을 지정했으면 {id, version}, 아니면 null(BasicUpdateRequest.pinnedBiosFirmwareId 와 같은 조건). */
+        function pinnedBios() {
+            if (!buBios || !stepOpen('BASIC_UPDATE') || singleBoardId() === null || buBios.value === FIRMWARE_LATEST) return null;
+            const option = selectedOption(buBios);
+            return option && option.value ? {id: option.value, version: option.textContent.trim()} : null;
+        }
+
+        /** 지정 버전을 선언하지 않은 고른 템플릿의 사유. 서버 BiosTemplateFirmwarePolicy.pinnedBlockReason 과 같은 판정과 문장이다. */
+        function pinnedReasonOf(row, pinned) {
+            if (!pinned || firmwareIdsOf(row).includes(pinned.id)) return null;
+            return (bsTemplatePanel.dataset.pinnedPattern || '').split('{0}').join(pinned.version);
+        }
+
+        /** 고른 템플릿 가운데 지정 버전을 선언하지 않은 것. 제출 전 검사가 막는다. */
+        function pinnedViolations() {
+            const pinned = pinnedBios();
+            return chosenTemplateRows()
+                .map(row => ({row: row, reason: pinnedReasonOf(row, pinned)}))
+                .filter(item => item.reason !== null);
         }
 
         /**
-         * 선택 규칙 재평가 — 활성/비활성 정렬 + 규칙 위반이 된 기존 체크 자동 해제.
-         * 훅 : 보드 체크 change / 단계 추가·제거(addStep·removeStep) / 패널 change / pre-fill 말미.
-         * 체크는 위에서부터 남긴다. 고른 보드 밖이 되거나 앞의 체크와 선언이 겹치게 된 체크는 푼다.
+         * 선택 규칙 재평가. 훅 : 보드 체크 change / 단계 추가·제거 / BIOS 버전 change / 조회 창 적용 / pre-fill 말미.
+         * 고른 보드 밖이 된 템플릿은 지금처럼 뺀다. 지정 버전을 선언하지 않게 된 템플릿은 빼지 않고 사유를 보인다(U12 D5).
          */
         function refreshBsTemplateRules() {
-            const checks = bsTemplateChecks();
-            if (checks.length === 0) {
+            const rows = bsTemplateRows();
+            if (rows.length === 0) {
                 refreshBsFirmwareNotice();
                 return;
             }
             const boards = bsBoardIds();
-            // 보드를 아직 하나도 고르지 않았으면(새 폼, 옛 '자동 감지' 정의서의 수정 화면) 저장돼 있던 체크를 풀지 않는다.
-            // 보드를 고르면 그 보드 밖의 체크만 풀린다. 저장은 보드 0 개를 제출 전 검사가 막는다.
-            const holdChecks = boards.length === 0;
-            const kept = [];
-            checks.forEach(chk => {
-                if (chk.checked && (holdChecks || templateLockReason(chk, kept, boards) === null)) kept.push(chk);
-                else chk.checked = false;
-            });
-            checks.forEach(chk => {
-                const reason = chk.checked ? null : templateLockReason(chk, kept, boards);
-                chk.disabled = reason !== null;
-                // 비활성 항목 시각 처리 — 숨김(.unavailable)이 아닌 흐림(기존 .n-muted 재사용): 사유 인지 목적
-                const label = chk.closest('label.n-checkbox');
-                if (label) label.classList.toggle('n-muted', chk.disabled);
-                // 사유는 감싸개가 플랫폼에 맞게 보인다(마우스 말풍선, 터치 아래 글자). 고를 수 있으면 끈다.
-                const wrap = chk.closest('.n-btn-tooltip-wrap');
-                if (wrap) {
-                    wrap.setAttribute('data-tooltip', reason || '');
-                    wrap.setAttribute('data-tooltip-active', reason ? 'true' : 'false');
+            // 보드를 아직 하나도 고르지 않았으면(새 폼, 옛 '자동 감지' 정의서의 수정 화면) 저장돼 있던 선택을 풀지 않는다.
+            if (boards.length > 0) {
+                setChosenTemplates(chosenTemplateRows()
+                    .filter(row => boards.includes(row.dataset.boardModelId))
+                    .map(row => row.dataset.templateId));
+            }
+            const pinned = pinnedBios();
+            rows.forEach(row => {
+                const reason = row.hidden ? null : pinnedReasonOf(row, pinned);
+                const slot = row.querySelector('[data-pinned-reason]');
+                if (slot) {
+                    slot.textContent = reason || '';
+                    slot.hidden = reason === null;
                 }
             });
-            refreshBsFirmwareNotice(); // 체크가 정해진 뒤, 고른 템플릿과 구울 BIOS 펌웨어의 관계를 알린다
+            const opener = document.getElementById('bsTemplatePickerOpen');
+            if (opener) opener.disabled = boards.length === 0;
+            refreshBsFirmwareNotice();
+        }
+
+        /* ─────────────────────────── BASIC_SETTING : 템플릿 조회 창(U12) ─────────────────────────── */
+
+        // 창의 줄은 서버가 그린다(지정 판정과 사유, 굽기 목표 배지). 같은 보드에서 선언이 겹치는 줄은 고른 것에 따라 바뀌어 여기서 흐린다.
+        const templatePicker = document.getElementById('biosTemplatePicker');
+        const templatePickerBody = document.getElementById('biosTemplatePickerBody');
+        const templatePickerApply = document.getElementById('biosTemplatePickerApply');
+        let templatePickerSearch = null;
+        let templatePickerMulti = null;
+
+        function templatePickerUrl() {
+            const query = new URLSearchParams();
+            bsBoardIds().forEach(id => query.append('boardIds', id));
+            const pinned = pinnedBios();
+            if (pinned) query.set('pinnedFirmwareId', pinned.id);
+            return templatePicker.dataset.fetchUrl + '?' + query.toString();
+        }
+
+        function overlapText(other) {
+            return "템플릿 '" + other.dataset.templateName + "' 와 같은 BIOS 펌웨어를 기준이나 호환으로 두고 있습니다.";
+        }
+
+        /** 고른 줄과 같은 보드에서 선언이 겹치는 줄. 없으면 null. */
+        function overlapWith(row, chosen) {
+            const ids = firmwareIdsOf(row);
+            return chosen.find(other => other.dataset.pickerId !== row.dataset.pickerId
+                && other.dataset.boardModelId === row.dataset.boardModelId
+                && firmwareIdsOf(other).some(id => ids.includes(id))) || null;
+        }
+
+        /**
+         * 겹침 잠금. 위 묶음의 줄끼리 겹치면(머리 체크 칸으로 한꺼번에 골랐을 때) 뒤의 것을 내린다. 체크는 위에서부터 남긴다.
+         * 아래 묶음의 줄은 고른 줄과 겹치면 흐리고 사유를 단다. 서버가 막은 줄(data-server-selectable 없음)은 건드리지 않는다.
+         */
+        function applyTemplateOverlapLocks() {
+            const area = templatePickerBody.querySelector('[data-template-picker]');
+            if (!area || !templatePickerMulti) return;
+            const chosen = Array.from(area.querySelectorAll('[data-picker-chosen] tr[data-picker-id]'));
+            const clash = chosen.find((row, index) => overlapWith(row, chosen.slice(0, index)) !== null);
+            if (clash) {
+                clash.querySelector('[data-picker-check]').click(); // 내리면 onChange 로 다시 들어온다
+                return;
+            }
+            area.querySelectorAll('[data-picker-results] tr[data-picker-id][data-server-selectable]').forEach(row => {
+                const other = overlapWith(row, chosen);
+                const check = row.querySelector('[data-picker-check]');
+                const reason = row.querySelector('[data-overlap-reason]');
+                if (other) row.removeAttribute('data-picker-selectable');
+                else row.setAttribute('data-picker-selectable', 'true');
+                row.classList.toggle('n-lookup-row-disabled', !!other);
+                if (check) check.disabled = !!other;
+                if (reason) {
+                    reason.textContent = other ? overlapText(other) : '';
+                    reason.hidden = !other;
+                }
+            });
+            templatePickerMulti.render();
+        }
+
+        function closeTemplatePicker() {
+            if (templatePickerSearch) templatePickerSearch.cancel();
+            templatePicker.hidden = true;
+            templatePickerMulti = null;
+            const opener = document.getElementById('bsTemplatePickerOpen');
+            if (opener) opener.focus({preventScroll: true});
+        }
+
+        async function openTemplatePicker() {
+            templatePickerApply.disabled = true;
+            templatePickerMulti = null;
+            templatePicker.hidden = false;
+            await templatePickerSearch.open(templatePickerUrl());
+            const area = templatePickerBody.querySelector('[data-template-picker]');
+            if (!area || templatePicker.hidden) return;
+            templatePickerMulti = window.PickerMulti.attach(area, {
+                initialIds: chosenTemplateRows().map(row => row.dataset.templateId),
+                onChange: applyTemplateOverlapLocks
+            });
+            applyTemplateOverlapLocks();
+            templatePickerApply.disabled = false;
+            const q = area.querySelector('[data-picker-q]');
+            if (q) q.focus({preventScroll: true});
+        }
+
+        if (templatePicker && templatePickerBody && window.PickerSearch && window.PickerMulti) {
+            templatePickerSearch = window.PickerSearch.attach(templatePickerBody, {
+                onResults: function () {
+                    if (!templatePickerMulti) return;
+                    templatePickerMulti.sync();
+                    applyTemplateOverlapLocks();
+                }
+            });
+            const opener = document.getElementById('bsTemplatePickerOpen');
+            if (opener) opener.addEventListener('click', openTemplatePicker);
+            templatePicker.querySelectorAll('[data-picker-close]').forEach(button =>
+                button.addEventListener('click', closeTemplatePicker));
+            templatePicker.addEventListener('keydown', e => {
+                if (e.key === 'Escape' && !e.target.closest('[data-picker-filter]')) closeTemplatePicker();
+            });
+            templatePickerApply.addEventListener('click', () => {
+                if (!templatePickerMulti) return;
+                setChosenTemplates(templatePickerMulti.chosenIds());
+                closeTemplatePicker();
+                refreshBsTemplateRules();
+            });
         }
 
         if (bsTemplatePanel) {
-            bsTemplatePanel.addEventListener('change', function (e) {
-                const chk = e.target;
-                if (!chk || chk.type !== 'checkbox') return;
-                refreshBsTemplateRules();
-            });
             // 보드 체크 변경 재평가 — 기존 listener(펌웨어 정렬/deprecated 뱃지) 뒤에 등록해 최종 값 기준으로 실행
             if (buBoardPanel) buBoardPanel.addEventListener('change', syncBsBoardLock);
+            setChosenTemplates([]);
             refreshBsTemplateRules(); // 초기 정렬 (생성 폼 기본 상태)
         }
 
@@ -2208,9 +2544,8 @@
                 return {
                     type: 'BASIC_SETTING',
                     boardModel: {mode: 'SPECIFIED', boardModelIds: bsBoardIds().map(intOrNull)},
-                    biosSettingTemplateIds: bsTemplateChecks()
-                        .filter(chk => chk.checked)
-                        .map(chk => intOrNull(chk.value))
+                    biosSettingTemplateIds: chosenTemplateRows()
+                        .map(row => intOrNull(row.dataset.templateId))
                         .filter(id => id != null)
                 };
             },
@@ -2398,6 +2733,14 @@
                 const container = cardOf('BASIC_SETTING').querySelector('[data-error-field="biosSettingTemplateIds"]');
                 if (container) paintFieldError(container,
                     (bsTemplatePanel.dataset.missingPattern || '').split('{0}').join(missingBoards.map(boardNameOf).join(', ')));
+                ok = false;
+            }
+            // U12: 보드 하나에 지정한 버전을 선언하지 않은 템플릿. 서버 400 과 같은 문장이다(InvalidBiosTemplateSelectionException.pinnedNotDeclared).
+            const pinnedViolation = stepTypeByIndex.includes('BASIC_SETTING') ? pinnedViolations()[0] : null;
+            if (pinnedViolation) {
+                const container = cardOf('BASIC_SETTING').querySelector('[data-error-field="biosSettingTemplateIds"]');
+                if (container) paintFieldError(container,
+                    'BIOS 세팅 템플릿(' + pinnedViolation.row.dataset.templateName + '): ' + pinnedViolation.reason);
                 ok = false;
             }
             payload.processList.forEach((proc, i) => {
@@ -2662,9 +3005,9 @@
 
         const stepPrefillers = {
             BASIC_UPDATE: function (proc) {
-                // 옛 '자동 감지' 저장본은 보드가 없어 아무것도 체크하지 않는다. 그대로는 저장할 수 없다(U10 Q2). 선택지에서 사라진 보드는 건너뛴다.
-                const saved = ((proc.boardModel || {}).boardModelIds || []).map(String);
-                boardChecks().forEach(chk => { chk.checked = saved.includes(chk.value); });
+                // 옛 '자동 감지' 저장본은 보드가 없어 아무것도 체크하지 않는다. 그대로는 저장할 수 없다(U10 Q2).
+                // 더 고를 수 없는 보드(비활성, 휴지통)는 체크하지 않고 안내로 넘긴다.
+                staleBoardIds = restoreSavedBoards((proc.boardModel || {}).boardModelIds || []);
                 onBoardModelChange();
                 prefillFirmwareSelector(buBios, proc.bios);
                 prefillFirmwareSelector(buBmc, proc.bmc);
@@ -2676,16 +3019,10 @@
                 // 저장돼 있던 보드 선택. 펌웨어 업데이트 단계가 없던 옛 정의서가 그 단계를 넣을 때 이어받는다.
                 savedBsBoardIds = (proc.boardModel || {}).boardModelIds || [];
                 const ids = Array.isArray(proc.biosSettingTemplateIds) ? proc.biosSettingTemplateIds : [];
-                let missing = false;
-                ids.forEach(id => {
-                    const chk = bsTemplatePanel
-                        ? bsTemplatePanel.querySelector('input[type="checkbox"][value="' + UiUtil.cssEscape(String(id)) + '"]')
-                        : null;
-                    if (chk) chk.checked = true;
-                    else missing = true; // 선택지에서 사라진 템플릿(삭제 레이스) — 무시하고 경고만
-                });
+                savedBsTemplateIds = ids;
+                // 선택지에서 사라진 템플릿(삭제 레이스)은 건너뛰고 경고만 한다
+                const missing = setChosenTemplates(ids) > 0;
                 if (missing && bsPrefillWarning) bsPrefillWarning.hidden = false;
-                // 저장본은 이미 규칙 준수라 위반 해제는 발동하지 않는다 — 활성/비활성 정렬 목적
                 refreshBsTemplateRules();
             },
             RAID_CONFIGURATION: function (proc) {
@@ -2828,6 +3165,7 @@
             }
             if (data.name) document.getElementById('settingName').value = data.name;
             if (data.firmwareVersions) savedFirmwareVersions = data.firmwareVersions;
+            if (data.boardNames) savedBoardNames = data.boardNames;
             (Array.isArray(data.processList) ? data.processList : []).forEach(proc => {
                 const type = proc && proc.type;
                 if (!type || !cardOf(type)) return;
@@ -2837,8 +3175,10 @@
             });
             // pre-fill 말미 재평가 — BASIC_UPDATE 의 보드 복원은 change 미발화(프로그램적 대입)라
             // 단계 pre-fill 순서와 무관하게 최종 보드 상태 기준으로 템플릿 규칙을 정렬한다
-            // (저장본은 서버 검증 통과분이라 위반 해제는 발동하지 않는다).
+            // (저장본은 서버 검증 통과분이라 위반 해제는 발동하지 않는다. 더 고를 수 없는 보드의 템플릿만 풀리고 안내가 그 이름을 싣는다).
+            refreshStaleBoardHint(savedBsTemplateIds);
             refreshBsTemplateRules();
+            openInitialBoardView();
         }
 
         initEditPrefill();

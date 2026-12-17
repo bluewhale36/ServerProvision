@@ -1,22 +1,24 @@
 <!DOCTYPE html>
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <!--
-  S23-2-3. 메인보드 목록 셋째 칸 기본 정보 표의 '지원 상태' 행.
+  메인보드 목록 셋째 칸 상태 정보 구획의 '지원 상태' 필드(div.n-accordion-field). 감싸는 dl 은 부르는 쪽이 둔다.
   support : BoardSupportResponse (statusLabel, supported, changedAt, changedBy, actionBlockReason)
   boardId : 보드 id
+  label   : 확인 창 문장의 대상 이름(메인보드 모델 '제조사 모델명'). 같은 칸의 활성 상태 확인 창과 같은 값이다.
   상태를 바꾸는 조작은 그 상태가 보이는 행에 둔다(상태 · 사용 중단 권고 행과 같은 방식). 막힌 사유는 감싸개가 버튼 아래 글자로 그린다.
+  badge(label, supported) : 지원 상태의 배지만. 조작이 없는 화면(세팅 정의서 폼의 메인보드 고르기)이 함께 쓴다.
 -->
 <body>
-<tr th:fragment="row(support, boardId)">
-    <th>지원 상태</th>
-    <td>
+<div th:fragment="row(support, boardId, label)" class="n-accordion-field">
+    <dt>지원 상태</dt>
+    <dd>
         <div class="n-actions">
-            <span class="n-badge" th:classappend="${support.supported} ? 'n-badge-green' : 'n-badge-gray'"
-                  th:text="${support.statusLabel}">미검증</span>
+            <span th:replace="~{fragments/management/board/support-row :: badge(${support.statusLabel}, ${support.supported})}"></span>
             <th:block th:with="actionUrl=${support.supported} ? @{/management/board/{id}/support/revoke(id=${boardId})} : @{/management/board/{id}/support/approve(id=${boardId})},
                                actionLabel=${support.supported} ? '미검증으로 되돌리기' : '지원으로 승인',
                                actionClass=${support.supported} ? 'n-btn-outline' : 'n-btn-outline-success'">
-                <form th:if="${support.canAct()}" th:action="${actionUrl}" method="post">
+                <form th:if="${support.canAct()}" th:action="${actionUrl}" method="post"
+                      th:data-confirm-toggle="${support.supported} ? 'support-revoke' : 'support-approve'" th:data-resource-label="${label}">
                     <button type="submit" class="n-btn n-btn-sm" th:classappend="${actionClass}" th:text="${actionLabel}">지원으로 승인</button>
                 </form>
                 <span th:unless="${support.canAct()}" class="n-btn-tooltip-wrap" th:data-tooltip="${support.actionBlockReason}">
@@ -25,7 +27,9 @@
             </th:block>
         </div>
         <div class="n-note" th:if="${support.changedAt != null}" th:text="|${support.changedAt} ${support.changedBy}|">2026-11-21 14:00 sbxadmin</div>
-    </td>
-</tr>
+    </dd>
+</div>
+<span th:fragment="badge(label, supported)" class="n-badge" th:classappend="${supported} ? 'n-badge-green' : 'n-badge-gray'"
+      th:text="${label}">미검증</span>
 </body>
 </html>

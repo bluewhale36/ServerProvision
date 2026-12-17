@@ -63,6 +63,28 @@ public interface ProvisioningPhaseExecutor {
     }
 
     /**
+     * 이 phase 의 진입이 자원 결손으로 대기에 들어간 직후, 같은 트랜잭션에서 호출된다. 그 사실을 자기 원장에 남길 phase 가 구현한다.
+     * 원장을 '그 세부 단계의 최신 행' 으로 판정하는 phase 는 구현하기 전에 그 판정이 사건 행을 읽지 않게 해야 한다. default no-op.
+     */
+    default void onHoldEntered(GuestServer server, ProvisioningProgress progress, LocalDateTime now) {
+    }
+
+    /** 자원이 돌아와 대기가 풀린 직후, 같은 트랜잭션에서 호출된다. default no-op. */
+    default void onHoldReleased(GuestServer server, ProvisioningProgress progress, LocalDateTime now) {
+    }
+
+    /**
+     * 커서가 이 phase 의 진입 자리로 옮겨진 직후, 같은 트랜잭션에서 호출된다. 진입 시각을 자기 원장에 남길 phase 가 구현한다.
+     * 원장을 '그 세부 단계의 최신 행' 으로 판정하는 phase 는 구현하기 전에 그 판정이 사건 행을 읽지 않게 해야 한다. default no-op.
+     */
+    default void onEntered(GuestServer server, ProvisioningProgress progress, LocalDateTime now) {
+    }
+
+    /** 운영자의 재시도가 받아들여져 실패가 걷힌 직후, 같은 트랜잭션에서 호출된다. default no-op. */
+    default void onRetried(GuestServer server, ProvisioningProgress progress, LocalDateTime now) {
+    }
+
+    /**
      * 운영자 재시도가 이 phase 의 커서를 어느 step 에 다시 세울지(HF15-2 · 실기 3호 F-8). 기본값은 실패 지점
      * 그대로다 — 대부분의 phase 는 실패한 step 을 다시 하면 된다. 재시도 전에 다시 채집해야 하는 phase(RAID 구성:
      * 계획이 인벤토리에서 나오므로 옛 인벤토리로 세운 계획은 잔여 볼륨을 모른다)만 진입 step 으로 되감는다.

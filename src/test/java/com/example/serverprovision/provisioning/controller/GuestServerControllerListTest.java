@@ -70,7 +70,7 @@ class GuestServerControllerListTest {
     @Autowired MockMvc mvc;
 
     @MockitoBean GuestServerQueryService queryService;
-    @MockitoBean com.example.serverprovision.global.redfish.RedfishPowerService redfishPowerService;
+    @MockitoBean com.example.serverprovision.execution.service.GuestPowerControlService guestPowerControlService;
     @MockitoBean GuestServerCommandService commandService;
     @MockitoBean AssignmentCommandService assignmentCommandService;
     @MockitoBean AssignmentQueryService assignmentQueryService;
@@ -100,7 +100,7 @@ class GuestServerControllerListTest {
         return new GuestServerSummaryResponse(
                 UUID.randomUUID(), name, UUID.randomUUID(), null, "MS03-CE0",
                 GuestServerStatus.PROVISIONING, ProvisioningPhase.DIAGNOSE_LINUX,
-                null, LocalDateTime.now(), null, false, null, false,
+                null, LocalDateTime.now(), null, false, null, com.example.serverprovision.execution.enums.GuestSilence.NOT_EXPECTED,
                 new SpecGroupKey("k-fixture"), "MS03-CE0 · 6338 ×2");
     }
 
@@ -478,4 +478,40 @@ class GuestServerControllerListTest {
                 .andExpect(content().string(containsString("검색 결과가 없습니다.")));
     }
 
+
+    private static GuestServerSummaryResponse silentRow(String name, com.example.serverprovision.execution.enums.GuestSilence silence) {
+        return new GuestServerSummaryResponse(
+                UUID.randomUUID(), name, UUID.randomUUID(), null, "MS03-CE0",
+                GuestServerStatus.PROVISIONING, ProvisioningPhase.FIRMWARE_UPDATING,
+                null, LocalDateTime.now(), LocalDateTime.now().minusMinutes(5), false, null, silence,
+                new SpecGroupKey("k-fixture"), "MS03-CE0 · 6338 ×2");
+    }
+
+    @Test
+    @DisplayName("HF48-2 목록의 연결 칸: 조용한 서버는 까닭에 따라 주황 '자원 대기', 파란 '집행 중', 회색 '연결 단절' 을 보인다")
+    void contactCellShowsTheReasonOfSilence() throws Exception {
+        given(queryService.findGrouped(any(), any())).willReturn(bucketOf("MS03-CE0 · 6338 ×2",
+                silentRow("srv-hold", com.example.serverprovision.execution.enums.GuestSilence.HOLDING)));
+        mvc.perform(get("/provisioning/server"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("n-badge n-badge-orange")))
+                .andExpect(content().string(containsString(">자원 대기</span>")))
+                .andExpect(content().string(not(containsString(">연결 단절</span>"))))
+                .andExpect(content().string(not(containsString(">집행 중</span>"))));
+
+        given(queryService.findGrouped(any(), any())).willReturn(bucketOf("MS03-CE0 · 6338 ×2",
+                silentRow("srv-run", com.example.serverprovision.execution.enums.GuestSilence.WORKER_DRIVING)));
+        mvc.perform(get("/provisioning/server"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("n-badge n-badge-blue")))
+                .andExpect(content().string(containsString(">집행 중</span>")))
+                .andExpect(content().string(not(containsString(">자원 대기</span>"))));
+
+        given(queryService.findGrouped(any(), any())).willReturn(bucketOf("MS03-CE0 · 6338 ×2",
+                silentRow("srv-lost", com.example.serverprovision.execution.enums.GuestSilence.NOT_EXPECTED)));
+        mvc.perform(get("/provisioning/server"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString(">연결 단절</span>")))
+                .andExpect(content().string(not(containsString(">자원 대기</span>"))));
+    }
 }

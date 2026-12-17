@@ -30,10 +30,11 @@ class PhaseCursorAdvancerTest {
     private static final LocalDateTime T = LocalDateTime.of(2026, 8, 2, 21, 0);
 
     @Mock OwnedPhasesProvider ownedPhasesProvider;
+    @Mock org.springframework.context.ApplicationEventPublisher eventPublisher;
 
 
     private PhaseCursorAdvancer advancer() {
-        return new PhaseCursorAdvancer(ownedPhasesProvider);
+        return new PhaseCursorAdvancer(ownedPhasesProvider, eventPublisher);
     }
 
     /** 진단 리눅스 커서(수집 step)에서 시작한, 개시된 진행 상태(전진 가드 통과 전제). */
@@ -58,6 +59,39 @@ class PhaseCursorAdvancerTest {
         assertThat(progress.currentPhase()).isEqualTo(ProvisioningPhase.FIRMWARE_UPDATING);
         assertThat(progress.isCompleted()).isFalse();
         assertThat(progress.getLastTransitionAt()).isEqualTo(T.plusMinutes(1));
+    }
+
+    @Test
+    @DisplayName("다음 단계로 들어가면 그 단계와 시각을 실은 진입 사실을 알린다. 커서를 옮긴 뒤에 알린다")
+    void present_publishesEntered() {
+        UUID guestId = UUID.randomUUID();
+        given(ownedPhasesProvider.ownedPhasesOf(guestId)).willReturn(Set.of(ProvisioningPhase.FIRMWARE_UPDATING));
+        ProvisioningProgress progress = diagnoseProgress();
+        org.mockito.ArgumentCaptor<com.example.serverprovision.execution.engine.phase.PhaseEnteredEvent> entered =
+                org.mockito.ArgumentCaptor.forClass(com.example.serverprovision.execution.engine.phase.PhaseEnteredEvent.class);
+        org.mockito.BDDMockito.willAnswer(call -> {
+            // 받는 쪽이 원장의 자리를 커서에서 읽으므로, 알릴 때 커서는 이미 새 단계의 진입 자리여야 한다.
+            assertThat(progress.getCurrentStep()).isEqualTo(ProvisioningPhaseStep.BIOS_UPDATING);
+            return null;
+        }).given(eventPublisher).publishEvent(org.mockito.ArgumentMatchers.any(Object.class));
+
+        advancer().advanceOrComplete(progress, guestId, T.plusMinutes(1));
+
+        org.mockito.Mockito.verify(eventPublisher).publishEvent(entered.capture());
+        assertThat(entered.getValue().progress()).isSameAs(progress);
+        assertThat(entered.getValue().phase()).isEqualTo(ProvisioningPhase.FIRMWARE_UPDATING);
+        assertThat(entered.getValue().at()).isEqualTo(T.plusMinutes(1));
+    }
+
+    @Test
+    @DisplayName("더 들어갈 단계가 없어 종단하면 진입 사실을 알리지 않는다")
+    void empty_publishesNothing() {
+        UUID guestId = UUID.randomUUID();
+        given(ownedPhasesProvider.ownedPhasesOf(guestId)).willReturn(Set.of());
+
+        advancer().advanceOrComplete(diagnoseProgress(), guestId, T.plusMinutes(1));
+
+        org.mockito.Mockito.verifyNoInteractions(eventPublisher);
     }
 
     @Test

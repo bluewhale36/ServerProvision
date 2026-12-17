@@ -20,6 +20,8 @@ enum ConventionRule {
 			"MacAddress · IpAddress 같은 값 객체를 쓴다(CLAUDE.md Primitive Obsession 금지)."),
 	A7(Engine.ARCHITECTURE, "패키지 이름은 소문자다.",
 			"패키지 이름을 소문자로 바꾼다(CLAUDE.md 네이밍)."),
+	A8(Engine.ARCHITECTURE, "컨트롤러는 BMC 에 요청을 보내는 클래스(global.redfish · global.bmcweb 의 Service · Client · Api)를 직접 쓰지 않는다.",
+			"서버를 아는 서비스를 거친다. 그 서비스가 명령 앞에 BMC 신원을 대조한다(GuestPowerControlService 선례)."),
 
 	S1(Engine.SOURCE, "컨트롤러 메서드 안에 try 문을 두지 않는다.",
 			"예외를 HTTP 응답으로 바꾸는 일은 @ControllerAdvice · resolver 로 올린다(CLAUDE.md 조건분기 legacy 확장 금지)."),

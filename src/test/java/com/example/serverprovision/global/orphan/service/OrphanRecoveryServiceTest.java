@@ -59,7 +59,7 @@ class OrphanRecoveryServiceTest {
 		return OrphanQuarantine.builder()
 				.recoveryId("r1").resourceType(ResourceType.OS_ISO).parentId(7L)
 				.resolvedPath(resolvedPath).quarantinePath(quarantinePath).originalFilename("rocky.iso")
-				.registerExisting(false).payload(new IsoRecoveryPayload("rocky", "hash123"))
+				.registerExisting(false).payload(new IsoRecoveryPayload("rocky", "hash123", "dvd.iso"))
 				.failureClass(OrphanFailureClass.DB_CONSTRAINT).state(OrphanRecoveryState.PENDING).retryCount(0);
 	}
 

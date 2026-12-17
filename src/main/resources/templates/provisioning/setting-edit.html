@@ -56,8 +56,11 @@
      modal 은 body 말단 자산이라 자체 body 를 가진 본 페이지에 별도 include 가 필요하다.
      ConfirmModal.open() 이 title/message/confirmLabel 을 전부 덮어쓴다 (S5-6 선례). -->
 <div th:replace="~{fragments/management/confirm-soft-delete :: confirmSoftDeleteModal('deprecatedUse')}"></div>
+<div th:replace="~{provisioning/setting-new :: biosTemplatePickerModal}"></div>
 <script th:src="@{/management/common/confirm-modal-base.js}"></script>
 <script th:src="@{/global/row-drag.js}"></script>
+<script th:src="@{/global/picker-search.js}"></script>
+<script th:src="@{/global/picker-multi.js}"></script>
 <script th:src="@{/provisioning/setting-form.js}"></script>
 </body>
 </html>

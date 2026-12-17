@@ -319,6 +319,12 @@
     color: var(--n-text);
 }
 
+/* 그룹 표준 고르기의 멤버별 적용 표. 자동 배치에서 사유 열이 남는 폭을 다 가져가 서버와 보드 모델이 하이픈에서 꺾였다(U11 CP7).
+   이름 열에 폭을 주고 남는 폭은 사유가 쓴다. 칸의 n-break 와 함께 써서 끊을 자리 없는 긴 이름도 이 폭 안에서 접힌다. */
+.n-picker-members th:nth-child(1) { width: 120px; }
+.n-picker-members th:nth-child(2) { width: 112px; }
+.n-picker-members th:nth-child(3) { width: 96px; }
+
 /* 휴대폰(640 이하) — 정의서 고르기 창은 화면을 다 쓰는 판이 되고, 목록 칸이 남는 높이를 더 받는다(R21-2).
    목록이 화면의 36% 에 묶여 정의서가 두 개 반만 보였다. */
 @media (max-width: 640px) {
@@ -605,6 +611,7 @@
     margin-left: 4px;
     font-variant-numeric: tabular-nums;
     color: var(--n-text-muted);
+    white-space: nowrap;
 }
 .n-firmware-hold {
     margin: 12px 0 0;
@@ -627,12 +634,22 @@
     font-size: 13px;
     color: var(--n-text-muted);
 }
+/* 굽는 중 BMC 에 닿지 못하는 동안의 진행률은 마지막으로 읽은 값이라 흐리게 보인다 */
+.n-flash-progress.is-stale {
+    opacity: 0.45;
+}
+/* 구간 문구 아래 접촉 한 줄의 주의색. .n-firmware-detail 이 전역 .n-hint-warn 과 명시도가 같고 뒤에 실려 색을 덮으므로 두 클래스를 함께 건다 */
+.n-firmware-detail.n-hint-warn {
+    color: var(--n-yellow);
+}
 
 /* ---- E1.5 : 전원 제어 카드 ------------------------------------------------ */
 .n-power-status {
     display: flex;
+    flex-wrap: wrap;   /* 결과 문장이 길면 문장만 다음 줄로 내린다. 라벨이 눌려 두 줄로 꺾이지 않게 한다 */
     align-items: center;
     gap: 10px;
+    row-gap: 4px;
     margin-bottom: 12px;
 }
 .n-power-actions {

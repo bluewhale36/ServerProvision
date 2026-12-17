@@ -141,12 +141,25 @@ public record PlannedPhaseRailResponse(
             List<GuestServerDetailResponse.Step> own = steps.stream().filter(s -> s.phase() == phase).toList();
             entries.add(new Entry(phase, phase.getDescription(),
                     runStateOf(phase, cursor, failed, completed, decommissioned), own,
-                    own.isEmpty() ? null : own.get(0).startedAt(),
-                    own.isEmpty() ? null : own.get(own.size() - 1).finishedAt()));
+                    own.isEmpty() ? null : own.get(0).startedAt(), lastFinishedAt(own)));
         }
         String badgeClass = plan.state() != null ? AssignmentStateView.badgeClass(plan.state()) : null;
         return new PlannedPhaseRailResponse(plan.assigned(), plan.definitionName(), plan.state(),
                 badgeClass, plan.reassignBlockReason(), plan.hardwareMismatchReason(), List.copyOf(entries));
+    }
+
+    /**
+     * 그 단계의 끝 시각. 마지막 줄이 열려 있으면 아직 없다. 아니면 줄들 가운데 가장 늦은 끝 시각이다. 마지막 줄의 끝이 아니다.
+     * 줄은 시작 시각 순이라, 오래 열려 있던 줄(굽기 기록)이 닫힌 시각이 그 사이에 적힌 줄(BMC 연결 단절)의 시각보다 늦다.
+     */
+    private static java.time.LocalDateTime lastFinishedAt(List<GuestServerDetailResponse.Step> own) {
+        if (own.isEmpty() || own.get(own.size() - 1).finishedAt() == null) {
+            return null;
+        }
+        return own.stream().map(GuestServerDetailResponse.Step::finishedAt)
+                .filter(java.util.Objects::nonNull)
+                .max(java.util.Comparator.naturalOrder())
+                .orElse(null);
     }
 
     private static RunState runStateOf(ProvisioningPhase phase, ProvisioningPhase cursor, boolean failed,

@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>수정 창 1 평일 작업 최종 보고</title>
+<style>
+  :root {
+    --bg:#f6f8fa; --card:#fff; --text:#1f2328; --text-muted:#57606a;
+    --border:#d0d7de; --border-soft:#eaecef;
+    --blue:#0075de; --blue-bg:#e6f0ff; --orange:#dd5b00; --orange-bg:rgba(221,91,0,0.10);
+    --yellow:#C29343; --yellow-bg:#FAF3DD; --green:#1aae39; --green-bg:rgba(26,174,57,0.10);
+    --red:#bf2626; --red-bg:rgba(191,38,38,0.10); --purple:#6f4cdd; --purple-bg:rgba(111,76,221,0.10);
+    --code-kw:#cf222e; --code-str:#0a3069; --code-com:#6e7781; --code-ann:#8250df; --code-type:#953800; --code-key:#0550ae;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+    --header-top:#fff; --header-bottom:#fbfcfd;
+  }
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif;
+    margin:0; background:var(--bg); color:var(--text); line-height:1.65; font-size:14px; }
+
+  /* 헤더 (top sticky) */
+  header.page-header { background:linear-gradient(180deg,var(--header-top) 0%,var(--header-bottom) 100%);
+    border-bottom:1px solid var(--border); padding:18px 24px; position:sticky; top:0; z-index:100; }
+  header h1 { margin:0 0 6px; font-size:20px; font-weight:700; letter-spacing:-0.2px; }
+  .meta { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--text-muted); }
+  .meta strong { color:var(--text); font-weight:600; }
+  .v2-badge { background:var(--blue-bg); color:var(--blue); font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; }
+
+  /* 2단 레이아웃 + ToC */
+  .layout { display:grid; grid-template-columns:220px 1fr; gap:24px; max-width:1680px; margin:0 auto; padding:24px; }
+  main { min-width:0; }
+  nav.toc { position:sticky; top:108px; align-self:start; background:var(--card); border:1px solid var(--border); border-radius:8px; padding:14px 16px; font-size:12px; max-height:calc(100vh - 130px); overflow-y:auto; }
+  nav.toc strong { display:block; margin-bottom:6px; font-size:11px; text-transform:uppercase; color:var(--text-muted); letter-spacing:0.5px; }
+  nav.toc ol { list-style:none; padding:0; margin:0 0 12px; }
+  nav.toc li { padding:3px 0; }
+  nav.toc a { color:var(--text-muted); text-decoration:none; display:block; padding:3px 6px; border-radius:4px; }
+  nav.toc a:hover { background:var(--bg); color:var(--blue); }
+  nav.toc a.preview { color:var(--orange); font-weight:600; }
+  nav.toc .toc-actions { display:flex; gap:6px; flex-wrap:wrap; }
+  nav.toc button { border:1px solid var(--border); background:var(--card); padding:4px 8px; font-size:11px; border-radius:4px; cursor:pointer; flex:1; }
+
+  /* 검색 */
+  .filter-box { width:100%; padding:9px 12px; font-size:13px; border:1px solid var(--border); border-radius:6px; margin-bottom:14px; background:var(--card); }
+  .filter-box:focus { outline:2px solid var(--blue); outline-offset:-1px; border-color:var(--blue); }
+
+  /* 접이식 섹션 */
+  details.section { background:var(--card); border:1px solid var(--border); border-radius:8px; margin-bottom:14px; overflow:hidden; }
+  details.section > summary { cursor:pointer; padding:14px 18px; font-size:15px; font-weight:600; list-style:none; user-select:none; display:flex; align-items:center; gap:10px; }
+  details.section > summary::-webkit-details-marker { display:none; }
+  details.section > summary::before { content:'›'; color:var(--text-muted); font-size:18px; transition:transform 0.15s; display:inline-block; width:14px; }
+  details.section[open] > summary::before { transform:rotate(90deg); color:var(--blue); }
+  details.section .body { padding:0 18px 18px; border-top:1px solid var(--border-soft); padding-top:14px; }
+  details.section.preview > summary { background:linear-gradient(90deg,var(--orange-bg) 0%,transparent 60%); }
+
+  /* 타이포 / 표 / 코드 / 링크 / 인용 */
+  h4 { margin:16px 0 6px; font-size:13.5px; color:var(--blue); }
+  h4:first-child { margin-top:0; }
+  p { margin:8px 0; }
+  a { color:var(--blue); overflow-wrap:break-word; }
+  blockquote { margin:8px 0 0; padding:8px 12px; border-left:3px solid var(--blue); background:var(--card); border-radius:0 6px 6px 0; font-size:13.5px; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; font-size:13px; }
+  .table-scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  th,td { border-bottom:1px solid var(--border-soft); padding:7px 9px; text-align:left; vertical-align:middle; word-break:keep-all; overflow-wrap:break-word; min-width:10em; }
+  th:first-child, td:first-child { min-width:7em; }
+  th { background:var(--bg); font-weight:600; font-size:12px; color:var(--text-muted); }
+  tr:last-child td { border-bottom:none; }
+  code { background:var(--bg); padding:1px 5px; border-radius:3px; font-size:0.92em; font-family:var(--mono); }
+  pre { background:var(--bg); padding:12px 14px; border-radius:6px; overflow-x:auto; font-size:12px; font-family:var(--mono); line-height:1.5; }
+  pre code { background:none; padding:0; }
+  ul,ol { padding-left:22px; } li { padding:2px 0; }
+
+  /* chip */
+  .chip { display:inline-block; white-space:nowrap; padding:1px 7px; border-radius:9px; font-size:11px; font-weight:600; letter-spacing:0.3px; }
+  .chip.cp1{background:var(--blue-bg);color:var(--blue);}  .chip.cp2{background:var(--green-bg);color:var(--green);}
+  .chip.cp3{background:var(--yellow-bg);color:var(--yellow);} .chip.cp4{background:var(--orange-bg);color:var(--orange);}
+  .chip.cp5{background:var(--red-bg);color:var(--red);} .chip.cp6{background:var(--purple-bg);color:var(--purple);}
+  .chip.cp7{background:var(--bg);color:var(--text-muted);}
+  .chip.new,.chip.add{background:var(--green-bg);color:var(--green);} .chip.mod{background:var(--yellow-bg);color:var(--yellow);}
+  .chip.keep{background:var(--bg);color:var(--text-muted);}
+
+  /* callout */
+  .callout { border-left:3px solid var(--blue); background:var(--blue-bg); padding:10px 14px; border-radius:0 6px 6px 0; margin:10px 0; font-size:13px; }
+  .callout.warn { border-color:var(--yellow); background:var(--yellow-bg); }
+  .callout.success { border-color:var(--green); background:var(--green-bg); }
+  .callout.danger { border-color:var(--red); background:var(--red-bg); }
+
+  /* check-list (4 동작 훅 유지용) */
+  ul.check-list { list-style:none; padding:0; }
+  ul.check-list li { padding:4px 0; }
+  ul.check-list label { cursor:pointer; display:inline-flex; align-items:flex-start; gap:8px; }
+  ul.check-list input[type="checkbox"] { margin-top:4px; cursor:pointer; }
+  ul.check-list label.done span { color:var(--text-muted); text-decoration:line-through; }
+  .hidden { display:none !important; }
+
+  /* 반응형 (명세 3장, 데스크톱 무변경) */
+  html { -webkit-text-size-adjust:100%; -moz-text-size-adjust:100%; text-size-adjust:100%; }
+  @media (max-width:1024px){
+    .layout { grid-template-columns:1fr; gap:16px; padding:16px; }
+    header.page-header { position:static; }
+    nav.toc { position:static; max-height:none; top:auto; }
+    code { overflow-wrap:break-word; }
+  }
+  @media (max-width:600px){
+    body { font-size:13.5px; line-height:1.6; }
+    header.page-header { padding:14px 16px; }
+    header h1 { font-size:17px; line-height:1.35; }
+    .meta { gap:6px 12px; font-size:11px; }
+    .layout { padding:12px; gap:12px; }
+    details.section > summary { padding:12px 14px; font-size:14px; }
+    pre { font-size:11.5px; }
+    table { display:block; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    th, td { padding:9px 13px; }
+    th:first-child, td:first-child { white-space:nowrap; }
+    th:not(:first-child), td:not(:first-child) { min-width:15em; }
+    table code { font-size:11px; padding:1px 4px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="page-header">
+  <h1>수정 창 1 평일 작업 최종 보고 <span class="v2-badge">캠페인 완료 보고</span></h1>
+  <div class="meta">
+    <span><strong>대상</strong> HF50, HF49, HF51-1, HF51-2, MA12, U12</span>
+    <span><strong>수행</strong> 앵커, M 세션, UE 세션, 디자인 세션</span>
+    <span><strong>dev</strong> 17e708bb</span>
+    <span><strong>CP7 실기</strong> 2026-12-19</span>
+    <span><strong>작성</strong> 2026-12-17 17:12:18 KST</span>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc">
+    <strong>목차</strong>
+    <ol id="toc-list">
+      <li><a href="#s1">1. 한 줄 요약</a></li>
+      <li><a href="#s2">2. 지시와 분배</a></li>
+      <li><a href="#s3">3. 단계별 결과</a></li>
+      <li><a href="#s4">4. 단계별 요지</a></li>
+      <li><a href="#s5">5. 승인 없이 정한 것</a></li>
+      <li><a href="#s6" class="preview">6. 사용자가 정할 것</a></li>
+      <li><a href="#s7">7. 병합 때 볼 것</a></li>
+      <li><a href="#s8">8. 2026-12-19 현장에서 볼 것</a></li>
+      <li><a href="#s9">9. 디자인 세션이 한 일</a></li>
+      <li><a href="#s10">10. 고치지 않고 남긴 것</a></li>
+    </ol>
+    <div class="toc-actions">
+      <button id="btn-expand">전부 펴기</button>
+      <button id="btn-collapse">전부 접기</button>
+    </div>
+  </nav>
+
+  <main>
+    <input type="text" class="filter-box" placeholder="섹션 / 단어 검색" id="filter">
+
+    <!-- 1. 한 줄 요약 -->
+    <details class="section" id="s1" open>
+      <summary>1. 한 줄 요약</summary>
+      <div class="body">
+        <div class="callout"><b>한 줄 요약</b> : 2026-12-12 실기 뒤 수정 창 1 에 남아 있던 일을 2026-12-17 하루에 세 세션이 나눠 끝냈다. 앵커가 HF49, HF50 을 dev 에 병합했고 HF51-1, HF51-2 를 CP6 까지, M 세션이 MA12 를, UE 세션이 U12 를 CP6 까지 마쳤다. 여섯 단계 모두 CP5 검증을 했고 남은 결함은 없다(통과로 가르지 않은 항목 둘의 사정은 3 절 표 아래에 적었다). 커밋 전인 넷(HF51-1, HF51-2, MA12, U12)의 커밋과 병합, 운영 배포는 사용자 지시를 기다린다.</div>
+      </div>
+    </details>
+
+    <!-- 2. 지시와 분배 -->
+    <details class="section" id="s2" open>
+      <summary>2. 지시와 분배</summary>
+      <div class="body">
+        <div class="callout"><b>사용자 지시 (2026-12-17, 원문)</b>
+          <blockquote>"권고대로 진행. hf49,50 dev pr merge까지. 이 외 잔여 작업 권고대로 네가 직접 분배해서 cp6까지 무중단 진행. 각 승인 포인트별로 애매해서 승인이 필요한 경우가 아니라면 권고안을 도출해서 적용. 전체 작업 완료 시 최종 보고서 별도 작성. 여기에는 타 세션의 작업 내용도 포함된다."</blockquote>
+        </div>
+        <div class="table-scroll"><table>
+          <thead><tr><th>일</th><th>맡은 세션</th><th>까닭</th></tr></thead>
+          <tbody>
+            <tr><td>HF49, HF50 의 커밋, PR, dev 병합</td><td>앵커</td><td>통합은 앵커 몫이다</td></tr>
+            <tr><td>세션 종료 문구, Aptio 구획 높이(HF51-1)</td><td>앵커</td><td>파일 한둘의 화면 소수정이다</td></tr>
+            <tr><td>펌웨어 단계 머리의 시작 시각(HF51-2)</td><td>앵커</td><td>HF48 의 굽기 원장을 앵커가 만들었다</td></tr>
+            <tr><td>메인보드 지원 확인 창(MA12)</td><td>M 세션</td><td>자원 관리 화면의 확인 창 체계가 M 세션의 MA11 에 있다</td></tr>
+            <tr><td>템플릿 조회 창과 지정 차단(U12)</td><td>UE 세션</td><td>정의서 폼과 BIOS 템플릿 호환 판정이 UE 세션의 S25 에 있다</td></tr>
+            <tr><td>화면의 위계와 문구 판정</td><td>디자인 세션</td><td>규약의 정본(<code>DESIGN.md</code>)이 디자인 세션 몫이다</td></tr>
+          </tbody>
+        </table></div>
+        <p>승인 게이트(CP1, CP4, CP6)는 기다리지 않았다. 대신 단계마다 CP1 자리와 CP4 자리에서 반박 검토(Opus 하위 에이전트, 읽기 전용)를 돌리고 받아들인 지적을 반영했다. CP 는 모두 수행했다(plan, 전체 테스트, CP5 샌드박스 검증, report, Notion 임베드).</p>
+      </div>
+    </details>
+
+    <!-- 3. 단계별 결과 -->
+    <details class="section" id="s3" open>
+      <summary>3. 단계별 결과</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>단계</th><th>세션</th><th>상태</th><th>브랜치와 PR</th><th>전체 테스트</th><th>CP5</th></tr></thead>
+          <tbody>
+            <tr><td>HF50 운영자 전원 조작의 BMC 신원 확인</td><td>앵커</td><td><span class="chip add">dev 병합</span></td><td>PR #165, 병합 커밋 25ca24b7</td><td>5,445</td><td>14 항목 통과, 재검증 셋 통과, 결함 0</td></tr>
+            <tr><td>HF49 RAID 구성 뒤 옛 OS 부팅</td><td>앵커</td><td><span class="chip add">dev 병합</span></td><td>PR #166, 병합 커밋 17e708bb</td><td>5,445(병합한 트리)</td><td>BusyBox 하네스 43 사례 통과</td></tr>
+            <tr><td>HF51-1 세션 종료 뒤 새로 고침, Aptio 구획 높이</td><td>앵커</td><td><span class="chip mod">CP6 완료, 커밋 전</span></td><td><code>fix/HF51_fix-window-1-leftovers</code></td><td>5,453</td><td>9 항목 가운데 통과 7, 계획 문장 오류 1, 결과 기록 1, 결함 0</td></tr>
+            <tr><td>HF51-2 펌웨어 단계 머리의 시작 시각</td><td>앵커</td><td><span class="chip mod">CP6 완료, 커밋 전</span></td><td>위와 같은 브랜치</td><td>5,453</td><td>9 항목 가운데 통과 8, 일부 미수행 1, 결함 0</td></tr>
+            <tr><td>MA12 메인보드 지원 승인과 되돌리기의 확인 창</td><td>M</td><td><span class="chip mod">CP6 완료, 커밋 전</span></td><td><code>feat/MA12_board-support-confirm</code></td><td>5,447</td><td>12 항목 통과, 결함 0</td></tr>
+            <tr><td>U12 정의서 폼의 BIOS 템플릿 조회 창과 지정 차단</td><td>UE</td><td><span class="chip mod">CP6 완료, 커밋 전</span></td><td><code>feat/U12_template-picker</code></td><td>5,459</td><td>13 항목, 결함 1 건을 고쳐 재검증 R1 ~ R6 통과</td></tr>
+          </tbody>
+        </table></div>
+        <ul>
+          <li>HF51-1 의 '계획 문장 오류' 는 계획이 "새 템플릿 화면은 1280x720 에서도 페이지 스크롤이 없다" 고 적은 것이다. 그 화면은 고치기 전에도 15px 스크롤했다. 회귀가 아니라 계획 문장을 바로잡았다. '결과 기록' 은 디자인 스캐너가 낸 줄을 그대로 적는 항목이고, 걸린 줄은 모두 전부터 있던 것이다.</li>
+          <li>HF51-2 의 '일부 미수행' 은 펌웨어 업데이트 단계가 없는 정의서로 완주한 서버를 샌드박스에서 만들지 못한 것이다(모의 BMC 로는 다른 단계가 끝까지 가지 않는다). 다른 단계에 진입 줄이 생기지 않는 것은 원장 전체 조회와 단위 테스트로 확인했다.</li>
+          <li>dev 는 17e708bb 이고 열린 PR 은 없다. 커밋 전인 세 브랜치는 모두 origin/dev 17e708bb 에서 땄다.</li>
+          <li>운영(12-12 배포본)보다 dev 가 HF48, MA9, U11, MA11, HF49, HF50 만큼 앞서 있다.</li>
+          <li>전체 테스트 건수가 브랜치마다 다른 것은 각자 더한 테스트 수가 달라서다.</li>
+        </ul>
+      </div>
+    </details>
+
+    <!-- 4. 단계별 요지 -->
+    <details class="section" id="s4" open>
+      <summary>4. 단계별 요지</summary>
+      <div class="body">
+        <h4>HF50 운영자 전원 조작의 BMC 신원 확인 <span class="chip add">앵커, 병합됨</span></h4>
+        <ul>
+          <li>결함: 서버 상세의 전원 조작과 [재시도 후 전원 켜기] 가 보드 시리얼 대조 없이 저장된 BMC 주소로 명령을 보냈다. BMC 주소가 바뀐 뒤에는 다른 장비를 끄거나 재시작할 수 있었다.</li>
+          <li>고친 것: 운영자 전원 조작을 <code>GuestPowerControlService</code> 하나로 모으고 명령 앞에 굽기 엔진과 같은 신원 확인을 지나게 했다. 보낼지는 판정 값(일치)으로만 가른다. 보드 시리얼이 없는 서버는 버튼부터 막는다.</li>
+          <li>CP6 뒤 사용자 지시("hf50 조회에도 대조 넣는다.")로 [상태 조회] 도 대조한다.</li>
+          <li>규약 검사 A8 을 더했다(컨트롤러는 BMC 클라이언트를 직접 쓰지 않는다).</li>
+          <li>Notion <a href="https://app.notion.com/p/439ef0e868f981129b88eacbae300589">https://app.notion.com/p/439ef0e868f981129b88eacbae300589</a></li>
+        </ul>
+
+        <h4>HF49 RAID 구성 뒤 옛 OS 부팅 <span class="chip add">앵커, 병합됨</span></h4>
+        <ul>
+          <li>결함(12-12 실기): '기존 구성 파괴' 로 RAID 를 새로 만든 뒤 옛 OS 가 부팅됐다.</li>
+          <li>고친 것(사용자 결정): MegaRAID 는 기존 볼륨을 빠른 초기화한 뒤 지우고 새로 구성한다. IR 계열은 볼륨을 지울 때 지워지므로 명령을 더하지 않는다. 바뀐 파일은 진단 리눅스의 <code>agent.sh</code> 다.</li>
+          <li>CP6 뒤 사용자 지시("hf49 초기화 대기는 30초 내로 줄인다.")로 초기화 대기를 5 초 × 6 으로 했다. 12-19 실기에서 체감 시간을 재어 조정한다.</li>
+          <li>운영 반영은 jar 와 무관한 자산 교체다(<code>docs/deploy/pending/HF49.md</code>).</li>
+          <li>Notion <a href="https://app.notion.com/p/434ef0e868f98144a586eb0c4f2ce543">https://app.notion.com/p/434ef0e868f98144a586eb0c4f2ce543</a></li>
+        </ul>
+
+        <h4>HF51-1 세션 종료 뒤 새로 고침, Aptio 구획 높이 <span class="chip mod">앵커, 커밋 전</span></h4>
+        <ul>
+          <li>세션이 끝난 화면이 '서버 응답이 없어 페이지를 새로고침합니다' 를 약 25 초 뒤에 보이던 것을, 폴링의 401 을 따로 받아 문구 없이 곧바로 로그인 화면으로 가게 했다. CP5 실측으로 1.4 ~ 2.1 초다.</li>
+          <li>BIOS 세팅 템플릿 수정 화면의 Aptio 구획이 호환 펌웨어 표 때문에 낮아지던 것을, 끝까지 내리면 뷰포트를 채우게 했다. 1440x900 화면에서 300px 였던 항목 영역이 720px 가 됐다. 범위와 수치는 디자인 세션이 재어 정했다.</li>
+          <li>구현 검토가 찾아 고친 것: 401 되풀이 방지가 10 초마다 끝없이 새로 고칠 수 있던 것, CSS 캐시 표지, 세션 표지가 풀리지 않던 것.</li>
+          <li>Notion <a href="https://app.notion.com/p/439ef0e868f981369efbf74b3dc67ced">https://app.notion.com/p/439ef0e868f981369efbf74b3dc67ced</a></li>
+        </ul>
+
+        <h4>HF51-2 펌웨어 단계 머리의 시작 시각 <span class="chip mod">앵커, 커밋 전</span></h4>
+        <ul>
+          <li>결함(12-12 실기): 펌웨어 업데이트 단계 머리가 재시도 뒤에도 앞 시도의 실패 시각을 시작으로 보였다.</li>
+          <li>고친 것(사용자 결정: 머리의 시작은 단계에 처음 들어간 시각): 단계에 들어가는 순간 원장에 '단계 진입' 줄을 남긴다. 옛 원장은 소급하지 않는다.</li>
+          <li>CP5 의 재현: 실패 16:50:46, 진입 16:50:38, 재시도 뒤 머리가 16:50:38 부터 진행 중.</li>
+          <li>알고 둔 변화: 굽기 전에 회수한 서버의 그 단계 머리가 '미진행' 에서 '진입 시각 → 회수로 중단' 으로 바뀌고 패널이 펼쳐진다.</li>
+          <li>Notion <a href="https://app.notion.com/p/439ef0e868f98175825fec98424d4c14">https://app.notion.com/p/439ef0e868f98175825fec98424d4c14</a></li>
+        </ul>
+
+        <h4>MA12 메인보드 지원 승인과 되돌리기의 확인 창 <span class="chip mod">M 세션, 커밋 전</span></h4>
+        <ul>
+          <li>메인보드의 지원 승인과 되돌리기에 확인 창을 붙였다. 되돌리기 확인 창은 고정 문장 하나다(사용자 결정: 영향 수는 넣지 않는다).</li>
+          <li>확인 창 체계(<code>ConfirmModalType</code>)에 두 종류를 더하고, 같은 본문 아홉 벌을 기본 구현으로 모았다. 기준선(<code>baseline.txt</code>)이 10 줄 줄었다.</li>
+          <li>CP5: 관리자 등급의 직접 요청은 403, 연타와 Enter 반복에도 요청은 1 건, 다른 확인 창에 회귀 없음. 한계: 긴 이름 창은 값을 모사해 봤다(긴 이름 보드에 승인된 BIOS 가 없다).</li>
+          <li>Notion <a href="https://app.notion.com/p/439ef0e868f981f7b42af9710e60157c">https://app.notion.com/p/439ef0e868f981f7b42af9710e60157c</a></li>
+        </ul>
+
+        <h4>U12 정의서 폼의 BIOS 템플릿 조회 창과 지정 차단 <span class="chip mod">UE 세션, 커밋 전</span></h4>
+        <ul>
+          <li>정의서 폼에서 BIOS 템플릿을 체크 칸 나열 대신 조회 창으로 고른다. 보드가 하나이고 BIOS 버전을 지정했을 때, 그 버전을 선언하지 않은 템플릿은 창에서 사유와 함께 비활성이고 저장도 400 으로 막는다. 화면의 비활성 사유와 서버 가드가 판정 메서드 하나(<code>BiosTemplateFirmwarePolicy.pinnedBlockReason</code>)를 함께 부른다.</li>
+          <li>CP5 가 찾은 결함 F-1: 버전을 바꿔 미선언이 된 고른 템플릿이 창의 [적용] 에서 말없이 빠졌다. 사유를 보이고 제출 전에 검사하도록 고쳐 재검증했다.</li>
+          <li>배포 때 할 일이 있다: 읽기 전용 점검 SQL(<code>sql/U12_pinned_template_check.sql</code>, 기대 0 행). 항목 파일 <code>docs/deploy/pending/U12.md</code>.</li>
+          <li>Notion <a href="https://app.notion.com/p/439ef0e868f98175a975f99c4e2d78d5">https://app.notion.com/p/439ef0e868f98175a975f99c4e2d78d5</a></li>
+        </ul>
+      </div>
+    </details>
+
+    <!-- 5. 승인 없이 정한 것 -->
+    <details class="section" id="s5" open>
+      <summary>5. 승인 없이 정한 것 (사용자가 뒤집을 수 있다)</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>단계</th><th>정한 것</th><th>달리 정했다면</th></tr></thead>
+          <tbody>
+            <tr><td>HF50</td><td>보드 시리얼이 없는 서버는 전원 버튼과 [상태 조회] 를 막는다</td><td>진단을 다시 수집하기 전까지 콘솔에서 전원을 쓸 수 없다</td></tr>
+            <tr><td>HF50</td><td>[재시도 후 전원 켜기] 는 재시도를 먼저 접수하고 대조한다(순서 유지)</td><td>대조에 걸려도 재시도는 접수된 채다</td></tr>
+            <tr><td>HF49</td><td>초기화나 삭제가 거절돼도 넘어간다(최선 노력)</td><td>거절을 실패로 닫으면 RAID 단계가 멈춘다</td></tr>
+            <tr><td>HF51-1</td><td>401 이면 새 문구 없이 바로 새로 고친다. 안내는 로그인 화면이 맡는다</td><td>세션 종료 문구를 따로 띄우는 안은 같은 말을 두 번 한다</td></tr>
+            <tr><td>HF51-1</td><td>로그인하지 않은 채 그려지는 오류 화면의 폴링은 그대로 둔다</td><td>공용 레이아웃을 고쳐야 한다</td></tr>
+            <tr><td>HF51-2</td><td>진입 줄은 펌웨어 업데이트 단계만 남긴다</td><td>다른 단계는 '최신 행' 으로 판정하는 자리가 있어 따로 봐야 한다</td></tr>
+            <tr><td>HF51-2</td><td>굽기 전에 회수한 서버의 머리가 '회수로 중단' 으로 바뀌는 것을 그대로 둔다</td><td>종전 표시를 지키려면 사건 줄만 있는 단계를 '밟지 않음' 으로 볼지 정해야 한다</td></tr>
+            <tr><td>MA12</td><td>확인 창 스크립트를 새로 만들지 않고 기존 것을 넓힌다</td><td>새 파일을 만들면 같은 확인 창 동작이 두 벌이 된다</td></tr>
+            <tr><td>MA12</td><td>되돌리기 확인 창의 둘째 문장은 디자인 세션의 권고 문장</td><td>문장을 바꾸려면 <code>DESIGN.md</code> 6절 행과 함께 고친다</td></tr>
+            <tr><td>U12</td><td>'호환되지 않음' 은 선언 여부만으로 본다</td><td>UE 세션이 인계 문서의 해석을 다시 살펴 같은 판단을 했다</td></tr>
+            <tr><td>U12</td><td>버전을 나중에 바꾸면 고른 템플릿을 말없이 빼지 않고 사유를 보인다</td><td>말없이 빼면 템플릿이 빠진 것을 모른 채 저장한다(CP5 의 결함 F-1)</td></tr>
+            <tr><td>U12</td><td>조회 창을 새 컨트롤러와 서비스로 분리한다</td><td>정의서 컨트롤러에 넣으면 그 통합 테스트 여섯 곳이 영향을 받는다</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- 6. 사용자가 정할 것 (열어 둔 채, 강조) -->
+    <details class="section preview" id="s6" open>
+      <summary>6. 사용자가 정할 것</summary>
+      <div class="body">
+        <div class="callout warn"><b>사용자가 정할 것</b> : 아래 다섯 건은 사용자 지시를 기다린다. 오른쪽 칸은 앵커 권고다.</div>
+        <div class="table-scroll"><table>
+          <thead><tr><th>번호</th><th>정할 것</th><th>앵커 권고</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td>HF51, MA12, U12 의 커밋과 PR, dev 병합</td><td>셋 다 커밋해 PR 을 열고 MA12, U12, HF51 순으로 병합한다. <code>DESIGN.md</code> 를 세 브랜치가 서로 다른 절에서 고치므로 앵커가 순서대로 받아 전체 테스트를 다시 돌린다</td></tr>
+            <tr><td>2</td><td>운영 배포(12-19 전)</td><td>병합 뒤 한 번에 한다. 순서는 취약점 보완(커널 갱신), 기능 배포(jar), HF49 의 <code>agent.sh</code> 교체, U12 의 점검 SQL 이다. 평일에 조용히 해 두고 12-19 에 시험한다</td></tr>
+            <tr><td>3</td><td>BIOS 자료 수집 엔진의 대조 없는 두 자리(수집 때의 BIOS 굽기 요청, 그만둘 때의 전원 복구)</td><td>HF50 과 같은 원칙으로 다음 HF 에서 고친다. 12-19 회차에는 수집을 쓰지 않으면 급하지 않다</td></tr>
+            <tr><td>4</td><td>정상 종료를 지켜보는 1 분 동안 신원 대조에 걸려도 화면이 까닭을 보이지 않는 것</td><td>디자인 세션과 함께 다음 수정 창에서 본다</td></tr>
+            <tr><td>5</td><td>문서 셋(배포 대기 목록의 MA9 행, 회차 3 시나리오 문장, stage-start 참고 문서의 5차를 6차로)</td><td>배포 기록을 고치는 문서 PR 에 함께 넣는다</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- 7. 병합 때 볼 것 -->
+    <details class="section" id="s7" open>
+      <summary>7. 병합 때 볼 것</summary>
+      <div class="body">
+        <ul>
+          <li><code>DESIGN.md</code>: MA12 는 6절의 '메인보드 지원' 행, U12 는 모달 '쓰는 곳' 줄, HF51 은 9절 BIOS 설정 편집기 문단이다.</li>
+          <li><code>docs/deploy/README.md</code> 의 대기 목록: U12 만 고친다. HF49 의 줄은 이미 dev 에 있다.</li>
+          <li><code>convention/baseline.txt</code>: MA12 만 고친다(10 줄 삭제).</li>
+          <li>세 브랜치가 겹쳐 고치는 Java 파일은 통보로 본 범위에서는 없다. 병합한 트리에서 전체 테스트를 다시 돌려 확인한다.</li>
+        </ul>
+      </div>
+    </details>
+
+    <!-- 8. 2026-12-19 현장에서 볼 것 -->
+    <details class="section" id="s8" open>
+      <summary>8. 2026-12-19 현장에서 볼 것 (CP7 실기 일괄)</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>단계</th><th>볼 것</th></tr></thead>
+          <tbody>
+            <tr><td>HF48, MA9, U11, MA11</td><td><code>docs/T3-checklist.md</code> 의 해당 절(앞서 병합된 것)</td></tr>
+            <tr><td>HF50</td><td>실제 BMC 에서 전원 조작과 상태 조회의 신원 대조. 굽기 엔진이 구워 보지 않은 보드 모델에서 두 시리얼의 글자가 같은지</td></tr>
+            <tr><td>HF49</td><td>'기존 구성 파괴' 뒤 옛 OS 가 부팅되지 않는지. 초기화의 체감 시간을 재어 대기를 조정</td></tr>
+            <tr><td>HF51-1</td><td>등급을 바꾼 계정의 열린 화면이 문구 없이 로그인 화면으로 가는지. 호환 펌웨어가 여럿인 템플릿의 수정 화면</td></tr>
+            <tr><td>HF51-2</td><td>첫 시도가 실패한 뒤 재시도했을 때 펌웨어 단계 머리의 시작 시각</td></tr>
+            <tr><td>MA12</td><td>지원 승인과 되돌리기의 확인 창</td></tr>
+            <tr><td>U12</td><td>보드 하나와 BIOS 버전을 지정한 정의서에서 템플릿 조회 창의 비활성 사유와 저장 차단</td></tr>
+          </tbody>
+        </table></div>
+        <p>새 기능 시험을 먼저 하고 회차 4 로 간다.</p>
+      </div>
+    </details>
+
+    <!-- 9. 디자인 세션이 한 일 -->
+    <details class="section" id="s9" open>
+      <summary>9. 디자인 세션이 한 일</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>대상</th><th>판정</th></tr></thead>
+          <tbody>
+            <tr><td>HF50</td><td>보드 시리얼 없음의 문장, 전원 상태 줄의 줄바꿈(원장 D-91). 사후 확인 통과</td></tr>
+            <tr><td>HF51-1</td><td>Aptio 구획 높이의 범위(호환 구획이 있는 화면, 1024 초과)와 수치(100vh)를 샌드박스에서 재어 정함. <code>DESIGN.md</code> 9절 문장</td></tr>
+            <tr><td>HF51-2</td><td>진입 줄 이름 '단계 진입' 통과, 사유 문장 '단계를 시작했습니다.'</td></tr>
+            <tr><td>MA12</td><td>되돌리기 확인 창 문장, <code>DESIGN.md</code> 6절 행</td></tr>
+            <tr><td>U12</td><td>화면 판정 통과(고칠 것 0), <code>DESIGN.md</code> 모달 줄</td></tr>
+            <tr><td>원장에 남은 것</td><td>D-93(HF48 의 세 자리에 남은 옛 문장), D-94(조회 창의 빈 줄 문장), D-95(휴대폰의 모두 선택), D-90(360 폭의 지원 상태 줄)</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- 10. 고치지 않고 남긴 것 -->
+    <details class="section" id="s10" open>
+      <summary>10. 고치지 않고 남긴 것</summary>
+      <div class="body">
+        <ul>
+          <li>BIOS 자료 수집 엔진의 대조 없는 두 자리(<a href="#s6">6 절 3 번</a>).</li>
+          <li>HF49: 볼륨이 둘 이상이고 초기화와 삭제가 끝까지 거절되면 약 120 초 동안 보고가 없다. 서버의 접촉 기준 90 초보다 길다.</li>
+          <li>HF51-1: 새 템플릿 화면은 1280x720 에서 전부터 15px 스크롤한다. 로그인하지 않은 채 그려지는 오류 화면의 폴링.</li>
+          <li>HF51-2: 옛 원장은 고쳐지지 않는다. 다른 단계의 머리에 같은 증상이 있는지는 보지 않았다.</li>
+          <li>MA12: 활성 토글 뒤 알림이 없다(종전 동작). docs 세션에 확인 창 문구를 알려야 한다(M 세션이 보낸다).</li>
+          <li>샌드박스: <code>extra.env</code> 에서 HF48 검증 때의 시한 단축이 빠져 첫 접촉 한도가 기본값(5 분)이다.</li>
+          <li>미룬 것(사용자 결정): BMC 주소가 바뀐 경우의 탐색.</li>
+        </ul>
+      </div>
+    </details>
+
+  </main>
+</div>
+
+<script>
+  // 1. ToC 클릭 시 해당 섹션을 펴고 부드럽게 스크롤
+  document.querySelectorAll('nav.toc a, main a[href^="#"]').forEach(a => {
+    a.addEventListener('click', e => {
+      const href = a.getAttribute('href');
+      if (!href || !href.startsWith('#')) return;
+      e.preventDefault();
+      const target = document.querySelector(href);
+      if (!target) return;
+      target.open = true;
+      window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - 108, behavior: 'smooth' });
+    });
+  });
+  // 2. 전부 펴기 / 접기
+  document.getElementById('btn-expand').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = true));
+  document.getElementById('btn-collapse').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = false));
+  // 3. filter 입력 시 매칭 섹션만 표시
+  document.getElementById('filter').addEventListener('input', e => {
+    const q = e.target.value.trim().toLowerCase();
+    document.querySelectorAll('details.section').forEach(d => {
+      if (!q) { d.classList.remove('hidden'); return; }
+      if (d.textContent.toLowerCase().includes(q)) { d.classList.remove('hidden'); d.open = true; }
+      else d.classList.add('hidden');
+    });
+  });
+  // 4. check-list localStorage 동기화
+  document.querySelectorAll('ul.check-list').forEach(ul => {
+    const key = ul.dataset.storage;
+    let stored = {};
+    try { stored = JSON.parse(localStorage.getItem(key) || '{}'); } catch (err) { stored = {}; }
+    ul.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      cb.checked = !!stored[cb.dataset.key];
+      cb.closest('label').classList.toggle('done', cb.checked);
+      cb.addEventListener('change', () => {
+        stored[cb.dataset.key] = cb.checked;
+        try { localStorage.setItem(key, JSON.stringify(stored)); } catch (err) {}
+        cb.closest('label').classList.toggle('done', cb.checked);
+      });
+    });
+  });
+</script>
+</body>
+</html>

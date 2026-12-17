@@ -12,4 +12,9 @@ public record RedfishTarget(String bmcIp, String boardSerial) {
     public boolean bmcDetected() {
         return bmcIp != null && !bmcIp.isBlank();
     }
+
+    /** 이 BMC 가 그 서버의 것인지 대조할 수 있는가. BMC 가 검출됐고 대조할 보드 시리얼이 있어야 한다. */
+    public boolean identityCheckable() {
+        return bmcDetected() && boardSerial != null && !boardSerial.isBlank();
+    }
 }

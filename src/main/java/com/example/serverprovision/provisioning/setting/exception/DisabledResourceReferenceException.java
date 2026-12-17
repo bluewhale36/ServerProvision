@@ -3,13 +3,11 @@ package com.example.serverprovision.provisioning.setting.exception;
 import com.example.serverprovision.global.exception.FieldBoundConflictException;
 
 /**
- * 비활성(disabled, effective 기준) 자원을 정의서가 참조하려 할 때의 거절 (409).
+ * 비활성 자원을 정의서가 가리킬 때의 거절(409). 그 자원을 고르는 폼의 칸에 오류로 붙는다.
  *
- * <p>UI 는 비활성 자원을 옵션에서 아예 렌더하지 않으므로(1차 차단) 이 예외는 direct POST /
- * 편집 중 자원 상태 변경 레이스에서만 발동하는 안전망이다. '존재하나 상태상 사용 불가'를 409 로
- * 매핑하는 관례({@code ChildLifecycleBlockedByParentException} 선례)를 따르고, field-bound 라
- * 폼의 해당 selector 에 fieldErrors 로 귀속된다. deprecated 자원은 거절하지 않는다(사용자 확정) —
- * 화면 modal 확인 + 뱃지 표시로만 다룬다.</p>
+ * <p>폼은 메인보드를 고를 수 없게 막아 그리고, 그 밖의 비활성 자원은 후보에서 뺀다.
+ * 그래서 이 예외는 직접 보낸 요청이나 편집 중에 자원 상태가 바뀐 경우에만 나온다.
+ * 사용 중단 권고 자원은 거절하지 않는다. 화면이 확인 창과 배지로 알린다.</p>
  */
 public class DisabledResourceReferenceException extends FieldBoundConflictException {
 

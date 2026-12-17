@@ -4,7 +4,7 @@
   A1. 신규 ISO 등록 폼 (OSMetadata 서브 리소스)
   ─────────────────────────────────────────────
   Model:
-    isoForm      : ISOCreateRequest  @ModelAttribute (isoPath, description)
+    isoForm      : ISOCreateRequest  @ModelAttribute (isoPath, name, description)
     osId         : Long              경로 파라미터
     contextLabel : String            "Rocky Linux 9.6" 등
   파일 업로드 : enctype="multipart/form-data" + optional `file` 파라미터.
@@ -55,8 +55,8 @@
                 <!-- HF4-3 (F-5) — 서버 렌더 글로벌 오류 배너: 전용 슬롯(isoPath)이 없는 바인딩 오류를 표면화.
                      direct POST 로 checkbox 마커(_allowCreateDirectory)가 빠지면 boolean 바인딩 오류가 생기는데,
                      표시 슬롯이 없어 조용히 사라지던 것(silent 200)을 여기서 나열한다.
-                     제외 목록('isoPath'·'description')은 아래 인라인 슬롯과 같은 파일 안의 SSOT-인접 — 슬롯 추가/삭제 시 함께 수정. -->
-                <th:block th:with="slotlessErrors=${#fields.detailedErrors().?[global or (fieldName != 'isoPath' and fieldName != 'description')]}">
+                     제외 목록('isoPath' · 'name' · 'description')은 아래 인라인 슬롯과 같은 파일 안의 SSOT-인접 — 슬롯 추가/삭제 시 함께 수정. -->
+                <th:block th:with="slotlessErrors=${#fields.detailedErrors().?[global or (fieldName != 'isoPath' and fieldName != 'name' and fieldName != 'description')]}">
                     <div class="n-alert n-alert-danger" role="alert"
                          th:if="${not #lists.isEmpty(slotlessErrors)}">
                         <strong>입력값을 처리하지 못한 항목이 있습니다.</strong>
@@ -101,6 +101,16 @@
                     <div class="n-hint">
                         비워 두면 위 경로의 ISO 를 등록합니다.
                     </div>
+                </div>
+
+                <div class="n-form-group">
+                    <label class="n-label strong" for="name">이름</label>
+                    <input id="name" type="text" th:field="*{name}"
+                           class="n-input"
+                           data-error-field="name"
+                           th:classappend="${#fields.hasErrors('name')} ? 'is-invalid'">
+                    <div class="n-error" th:if="${#fields.hasErrors('name')}"
+                         th:errors="*{name}"></div>
                 </div>
 
                 <div class="n-form-group">

@@ -4,6 +4,7 @@ import com.example.serverprovision.execution.entity.ProvisioningProgress;
 import com.example.serverprovision.execution.enums.ProvisioningPhase;
 import com.example.serverprovision.execution.enums.ProvisioningPhaseStep;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
@@ -28,6 +29,7 @@ import java.util.UUID;
 public class PhaseCursorAdvancer {
 
     private final OwnedPhasesProvider ownedPhasesProvider;
+    private final ApplicationEventPublisher eventPublisher;
 
     /**
      * {@code progress} 의 현재 phase 를 완주한 시점에 호출한다. 소유 다음 phase 가 있으면 그 phase 의
@@ -38,7 +40,13 @@ public class PhaseCursorAdvancer {
         Set<ProvisioningPhase> owned = ownedPhasesProvider.ownedPhasesOf(guestId);
         PhaseSequence.nextAfter(progress.currentPhase(), owned)
                 .ifPresentOrElse(                                          // 소유 phase 있음 → 진입 step 으로 pre-position
-                        next -> progress.advanceToEntry(ProvisioningPhaseStep.entryOf(next), now),
+                        next -> enter(progress, next, now),
                         () -> progress.markCompleted(now));                // 없음 → 종단(무할당 = 현 동작 보존)
+    }
+
+    /** 커서를 다음 단계의 진입 자리로 옮기고 그 사실을 알린다. 그 단계가 진입 시각을 자기 원장에 남길 수 있다. */
+    private void enter(ProvisioningProgress progress, ProvisioningPhase next, LocalDateTime now) {
+        progress.advanceToEntry(ProvisioningPhaseStep.entryOf(next), now);
+        eventPublisher.publishEvent(new PhaseEnteredEvent(progress, next, now));
     }
 }

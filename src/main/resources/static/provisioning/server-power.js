@@ -41,7 +41,13 @@
     function busy(on) {
         const s = section(), m = message();
         if (!s) return;
-        s.querySelectorAll('button').forEach(function (btn) { btn.disabled = on; });
+        // 서버가 사유와 함께 막아 둔 버튼은 요청이 끝나도 풀지 않는다. 전원 버튼과 [상태 조회] 는 막히는 조건이 다르다:
+        // [상태 조회] 는 회수됨, 굽는 중에도 눌리고 BMC 신원을 대조할 수 없는 서버에서만 막힌다.
+        const blocked = s.dataset.powerBlocked === 'true';
+        const queryBlocked = s.dataset.powerQueryBlocked === 'true';
+        s.querySelectorAll('button').forEach(function (btn) {
+            btn.disabled = on || (btn.hasAttribute('data-power-reset') ? blocked : queryBlocked);
+        });
         if (on && m) {
             // BMC 무응답이면 연결 타임아웃(약 10초)까지 침묵하므로 진행 중임을 말한다(CP5 F-3). 결과가 오면 paint 가 덮는다.
             m.textContent = 'BMC 응답을 기다리는 중입니다.';
@@ -91,6 +97,25 @@
         return resp.ok ? resp.json() : null;
     }
 
+    // 지켜보는 동안 전원 상태를 확인하지 못했는가. 조회도 BMC 신원을 대조하므로 다른 장비가 답하거나 닿지 못하면 거절된다(HF52-2).
+    // BMC 가 전원 상태를 모른다고 답한 것도 확인하지 못한 것이다.
+    // 이것을 '아직 안 꺼짐' 으로 읽으면 까닭이 틀린 문구('응답하지 않습니다')와 같은 대조에 걸릴 [강제 끄기] 를 권하게 된다.
+    function refused(state) { return !state || state.kind === 'FAILED' || state.powerState === 'UNKNOWN'; }
+    function refusalReason(state) { return state && state.kind === 'FAILED' && state.message ? state.message : ''; }
+
+    function paintRefusedCycle(state, seconds) {
+        const reason = refusalReason(state);
+        paint({kind: 'SENT', powerState: 'UNKNOWN', message: reason
+                ? '정상 종료를 요청했습니다. ' + reason + ' 전원 상태를 다시 확인하는 중(' + seconds + '초)…'
+                : '정상 종료를 요청했습니다. 전원 상태를 확인하지 못해 다시 확인하는 중(' + seconds + '초)…'});
+    }
+
+    function paintRefusedTimeout(state) {
+        const reason = refusalReason(state);
+        paint({kind: 'FAILED', powerState: null,
+            message: '정상 종료를 요청했지만 전원 상태를 확인하지 못했습니다.' + (reason ? ' ' + reason : '')});
+    }
+
     function watchGraceful(sentAt, gen) {
         if (gen === undefined) gen = watchGen;
         watchTimer = setTimeout(async function () {
@@ -102,17 +127,29 @@
                 stopWatch();
                 return;
             }
-            if (Date.now() - sentAt >= GRACEFUL_WATCH_MS) {
-                paint({kind: 'FAILED', powerState: state ? state.powerState : null,
+            const elapsed = Date.now() - sentAt;   // 한 번만 읽는다. 두 번 읽으면 시한의 경계에서 두 판정이 갈린다
+            const seconds = Math.round(elapsed / 1000);
+            if (elapsed >= GRACEFUL_WATCH_MS && refused(state)) {
+                paintRefusedTimeout(state);   // [강제 끄기] 를 강조하지 않는다. 그 버튼도 같은 대조에 걸린다
+                watchTimer = null;
+                return;
+            }
+            if (elapsed >= GRACEFUL_WATCH_MS) {
+                paint({kind: 'FAILED', powerState: state.powerState,
                     message: '서버가 정상 종료 요청에 응답하지 않습니다. 전원 버튼을 처리할 OS 가 없는 상태(진단 리눅스, 설치 화면, UEFI 셸)일 수 있으니 [강제 끄기] 로 꺼야 합니다.'});
                 const f = forceOffBtn();
                 if (f) f.classList.replace('n-btn-outline-danger', 'n-btn-danger');   // 기존 클래스 재사용 — 채움 빨강으로 강조
                 watchTimer = null;
                 return;
             }
+            if (refused(state)) {
+                paintRefusedCycle(state, seconds);
+                watchGraceful(sentAt, gen);
+                return;
+            }
             // 문구만 바꾸지 않고 배지까지 다시 칠한다 — 영역이 교체되면 배지가 서버 초기값(미조회)으로 돌아가 있기 때문(CP5 F-1)
             paint({kind: 'SENT', powerState: state && state.powerState ? state.powerState : lastPower,
-                message: '정상 종료를 요청했습니다. 서버 응답을 기다리는 중(' + Math.round((Date.now() - sentAt) / 1000) + '초)…'});
+                message: '정상 종료를 요청했습니다. 서버 응답을 기다리는 중(' + seconds + '초)…'});
             watchGraceful(sentAt, gen);
         }, GRACEFUL_STEP_MS);
     }

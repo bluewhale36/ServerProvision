@@ -168,6 +168,72 @@ class ProvisioningProgressTest {
         assertThat(flashing.isDisruptionBlocked()).isFalse();
     }
 
+    @Test
+    @DisplayName("HF48-1 전원 제어 사유: 굽는 중이면 그 사유, 착수 전이면 준비 중, 자원 대기와 다른 단계는 막지 않는다")
+    void powerControlBlockReason_byState() {
+        ProvisioningProgress beforeStart = started();
+        beforeStart.advanceToEntry(ProvisioningPhaseStep.BIOS_UPDATING, T1);
+        assertThat(beforeStart.powerControlBlockReason()).isEqualTo(ProvisioningProgress.PREPARING_BLOCK_REASON);
+
+        beforeStart.positionAt(ProvisioningPhaseStep.BIOS_UPDATING, T1);
+        assertThat(beforeStart.powerControlBlockReason()).isEqualTo(ProvisioningProgress.FLASHING_BLOCK_REASON);
+
+        ProvisioningProgress holding = started();
+        holding.advanceToEntry(ProvisioningPhaseStep.BIOS_UPDATING, T1);
+        holding.holdForShortage(T1);
+        assertThat(holding.powerControlBlockReason()).isNull();
+        assertThat(started().powerControlBlockReason()).isNull();
+    }
+
+    @Test
+    @DisplayName("침묵이 설계인 구간과 그 까닭: 펌웨어 업데이트 단계의 착수 전과 굽는 중은 워커가 다루는 중, 자원 대기는 자원 대기, 실패와 다른 단계는 아니다")
+    void guestSilence_byFirmwarePhaseState() {
+        ProvisioningProgress beforeStart = started();
+        beforeStart.advanceToEntry(ProvisioningPhaseStep.BIOS_UPDATING, T1);
+        assertThat(beforeStart.guestSilence(null)).isEqualTo(com.example.serverprovision.execution.enums.GuestSilence.WORKER_DRIVING);
+        assertThat(beforeStart.isDisruptionBlocked()).isFalse();   // 조작을 막는 판정과는 뜻이 다르다
+
+        beforeStart.positionAt(ProvisioningPhaseStep.BIOS_UPDATING, T1);
+        assertThat(beforeStart.guestSilence(null)).isEqualTo(com.example.serverprovision.execution.enums.GuestSilence.WORKER_DRIVING);
+
+        // 자원 대기도 워커가 서버와 상관없이 풀므로 조용한 것이 고장이 아니다(HF48-2). 까닭은 따로 든다.
+        ProvisioningProgress holding = started();
+        holding.advanceToEntry(ProvisioningPhaseStep.BIOS_UPDATING, T1);
+        holding.holdForShortage(T1);
+        assertThat(holding.guestSilence(null)).isEqualTo(com.example.serverprovision.execution.enums.GuestSilence.HOLDING);
+        assertThat(holding.guestSilence(null).isShownInHeader()).isFalse();
+
+        assertThat(holding.isWaitingForResources(null)).isTrue();
+        assertThat(beforeStart.isWaitingForResources(null)).isFalse();
+
+        // 회수한 서버는 워커가 다루지 않는다. 대기 중이었어도 조용한 것이 설계가 아니고, 풀릴 대기도 아니다.
+        assertThat(holding.isWaitingForResources(T1)).isFalse();
+        assertThat(holding.guestSilence(T1)).isEqualTo(com.example.serverprovision.execution.enums.GuestSilence.NOT_EXPECTED);
+        assertThat(beforeStart.guestSilence(T1)).isEqualTo(com.example.serverprovision.execution.enums.GuestSilence.NOT_EXPECTED);
+
+        beforeStart.markFailed(T1);
+        assertThat(beforeStart.guestSilence(null)).isEqualTo(com.example.serverprovision.execution.enums.GuestSilence.NOT_EXPECTED);
+        assertThat(started().guestSilence(null).isExpected()).isFalse();
+    }
+
+    @Test
+    @DisplayName("HF48-1 재시도와 함께 전원을 켜는 것은 펌웨어 업데이트 단계의 실패에서만 막는다")
+    void retryBootBlocked_onlyForFirmwarePhaseFailure() {
+        ProvisioningProgress firmwareFailed = started();
+        firmwareFailed.advanceToEntry(ProvisioningPhaseStep.BIOS_UPDATING, T1);
+        firmwareFailed.markFailed(T1);
+        assertThat(firmwareFailed.isRetryBootBlocked()).isTrue();
+
+        ProvisioningProgress laterFailed = started();
+        laterFailed.advanceToEntry(ProvisioningPhaseStep.OS_INSTALLING, T1);
+        laterFailed.markFailed(T1);
+        assertThat(laterFailed.isRetryBootBlocked()).isFalse();
+
+        ProvisioningProgress running = started();
+        running.advanceToEntry(ProvisioningPhaseStep.BIOS_UPDATING, T1);
+        assertThat(running.isRetryBootBlocked()).isFalse();   // 실패가 아니면 재시도 자체가 없다
+    }
+
     // ==== advanceToEntry — phase 경계 pre-position (ES-2 D-1 ⓑ) ================
 
     @Test
@@ -419,5 +485,48 @@ class ProvisioningProgressTest {
         ProvisioningProgress p = started();
         p.advanceToEntry(ProvisioningPhaseStep.RAID_INVENTORY_COLLECTING, T1);
         assertThat(p.currentPhase()).isEqualTo(ProvisioningPhase.RAID_CONFIGURATION);
+    }
+
+    @Test
+    @DisplayName("HF48-1 착수 전(부팅 대기)에는 장비에 보낸 명령이 없어 수동 실패 전환과 회수를 막지 않는다. 전원 제어는 워커가 곧 전원을 끊으므로 막는다")
+    void beforeStart_opensStopAndRecallButKeepsPowerControlBlocked() {
+        ProvisioningProgress beforeStart = started();
+        beforeStart.advanceToEntry(ProvisioningPhaseStep.BIOS_UPDATING, T1);
+
+        assertThat(beforeStart.isDisruptionBlocked()).isFalse();
+        assertThat(beforeStart.isManualFailable(null)).isTrue();
+        assertThat(beforeStart.isPowerControlBlocked()).isTrue();
+    }
+
+    @Test
+    @DisplayName("HF48-1 재시도로 착수 전에 돌아온 서버도 같다. 커서가 BMC 굽기에 있어도 명령을 보내기 전이다")
+    void retriedToBeforeStart_isNotDisruptionBlocked() {
+        ProvisioningProgress retried = started();
+        retried.advanceToEntry(ProvisioningPhaseStep.BIOS_UPDATING, T1);
+        retried.positionAt(ProvisioningPhaseStep.BMC_UPDATING, T1);
+        retried.markFailed(T1);
+        retried.clearFailed(T1);
+
+        assertThat(retried.isDisruptionBlocked()).isFalse();
+        assertThat(retried.isManualFailable(null)).isTrue();
+        assertThat(retried.isPowerControlBlocked()).isTrue();
+    }
+
+    @Test
+    @DisplayName("HF48-1 커서를 고정한 뒤에는 둘 다 막고, 결손 대기에서는 둘 다 막지 않는다")
+    void afterStartBlocksBoth_holdBlocksNeither() {
+        ProvisioningProgress running = started();
+        running.advanceToEntry(ProvisioningPhaseStep.BIOS_UPDATING, T1);
+        running.positionAt(ProvisioningPhaseStep.BIOS_UPDATING, T1);
+        assertThat(running.isDisruptionBlocked()).isTrue();
+        assertThat(running.isPowerControlBlocked()).isTrue();
+
+        ProvisioningProgress holding = started();
+        holding.advanceToEntry(ProvisioningPhaseStep.BIOS_UPDATING, T1);
+        holding.holdForShortage(T1);
+        assertThat(holding.isDisruptionBlocked()).isFalse();
+        assertThat(holding.isPowerControlBlocked()).isFalse();
+
+        assertThat(started().isPowerControlBlocked()).isFalse();   // 진단 커서
     }
 }

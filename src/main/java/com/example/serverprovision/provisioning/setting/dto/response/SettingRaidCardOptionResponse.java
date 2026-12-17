@@ -19,7 +19,7 @@ import java.util.Map;
  * 문구를 JS 가 조립하지 않으므로 SSOT 가 하나다(U4-1-1 D9). 개수 규칙은 {@code memberRules} · {@code spanMemberRules}
  * 가 서버에서 계산된 채로 실린다(R17-1 — 레벨 옵션의 data-min-disks 대체).</p>
  *
- * <p>lifecycle 유효성은 {@link SettingBoardOptionResponse} 관례 — disabled 는 렌더 배제, deprecated 는 포함 + 메타.</p>
+ * <p>비활성 카드는 후보에 들지 않는다. 사용 중단 권고 카드는 들고 권고 일자를 함께 싣는다.</p>
  */
 public record SettingRaidCardOptionResponse(
         Long id,

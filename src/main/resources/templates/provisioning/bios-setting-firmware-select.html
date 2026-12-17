@@ -9,10 +9,9 @@
                · options[] : firmware(version, badges), blockReason(고를 수 없는 사유, 고를 수 있으면 null),
                              approvedAt, currentBase(복제하는 원본의 기준 펌웨어인가)
                · copy : 복제하는 원본 템플릿(templateId, templateName). 새로 작성하면 null
-               · blockReasons() : 고를 수 없는 행의 사유를 겹치지 않게 모은 것
 
   고를 수 있는 행을 누르면 /provisioning/bios-setting/new/{boardModelId}/firmware/{biosId} 작성 편집 화면으로 간다.
-  복제면 주소에 from={원본 id} 가 붙는다. 고를 수 없는 행은 링크가 없고 사유는 표 아래에 한 번 보인다.
+  복제면 주소에 from={원본 id} 가 붙는다. 고를 수 없는 행은 링크가 없고 흐린 줄(n-lookup-row-disabled)이며, 사유는 그 행의 버전 아래에 둔다.
   고를 수 있는지는 서버의 작성 가드와 같은 판정(BiosTemplateFirmwarePolicy.eligibilityBlock)이다.
 -->
 <head>
@@ -51,11 +50,12 @@
                 th:with="editorUrl=${select.copying()}
                              ? @{/provisioning/bios-setting/new/{b}/firmware/{f}(b=${select.boardModelId},f=${option.firmware.biosId},from=${select.copy.templateId})}
                              : @{/provisioning/bios-setting/new/{b}/firmware/{f}(b=${select.boardModelId},f=${option.firmware.biosId})}"
-                th:classappend="${option.selectable()} ? 'n-row-clickable'"
+                th:classappend="${option.selectable()} ? 'n-row-clickable' : 'n-lookup-row-disabled'"
                 th:data-href="${option.selectable()} ? ${editorUrl}">
                 <td>
                     <a th:if="${option.selectable()}" class="n-row-link" th:href="${editorUrl}"><code th:text="${option.firmware.version}">F31</code></a>
                     <code th:unless="${option.selectable()}" th:text="${option.firmware.version}">F29</code>
+                    <div th:unless="${option.selectable()}" class="n-option-reason" th:text="${option.blockReason}">승인되지 않은 펌웨어는 고를 수 없습니다.</div>
                 </td>
                 <td>
                     <span th:each="badge : ${option.firmware.badges}" class="n-badge" th:classappend="${badge.cssClass}" th:text="${badge.label}">최신</span>
@@ -71,8 +71,6 @@
             </tbody>
         </table>
     </div>
-    <!--/* 고를 수 없는 행의 사유. 행마다 되풀이하지 않고 표 아래에서 한 번 말한다. */-->
-    <p class="n-hint" th:each="reason : ${select.blockReasons()}" th:text="${reason}">승인되지 않은 펌웨어는 고를 수 없습니다.</p>
 
     <th:block th:if="${#lists.isEmpty(select.options)}">
         <div th:replace="~{fragments/ui/empty :: state(title='등록된 BIOS 펌웨어가 없습니다.', desc='BIOS 파일 관리에서 펌웨어를 등록하고 승인해야 합니다.')}"></div>

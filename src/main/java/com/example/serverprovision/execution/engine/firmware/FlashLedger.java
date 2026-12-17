@@ -40,19 +40,31 @@ public class FlashLedger {
     public static final String POWER_ON = "power-on";
     /** PXE 미도착 재무장 사건(HF17) — HF24 로 재무장을 없애 새로 쓰지 않는다. 이미 남은 과거 행을 phase 수준 사건으로 읽기 위해 둔다. */
     public static final String PXE_REARM = "pxe-rearm";
+    /** 커서가 이 단계에 들어온 사건. 단계의 첫 줄이 되어 단계 머리의 시작 시각을 준다. */
+    public static final String PHASE_ENTERED = "phase-enter";
+    /** 자원 대기에 들어간 사건. 무엇이 없었는지를 문장으로 함께 적는다. */
+    public static final String HOLD_ENTERED = "hold-enter";
+    public static final String HOLD_RELEASED = "hold-release";
+    /** 운영자가 재시도한 사건. 접촉 사건을 이번 시도의 것으로 가르는 경계가 된다. */
+    public static final String RETRIED = "retry";
+    /** 구운 버전을 다시 읽어 목표와 같음을 확인한 사건. 이 줄이 단계의 끝 시각이 된다. */
+    public static final String VERIFIED = "verify-completed";
+    public static final String BMC_LOST = "bmc-lost";
+    public static final String BMC_RECOVERED = "bmc-recovered";
 
-    /**
-     * BIOS 나 BMC 한쪽 굽기의 결과가 아니라 <b>단계 전체에서 일어난 사건</b>의 사유들. 기록은 실패 지점이 커서라는 규약에 따라
-     * 커서 step 자리에 남지만 그쪽 굽기의 결과는 아니다. 전원 사건과, 굽기를 시작하기 전의 실패인 자원 대기 시한 만료가 여기 든다.
-     * 이 목록에 없으면 화면이 그쪽 굽기를 실패로 보이고, 처리 판정({@code FlashContext.closedRowOf})이 그쪽을 끝난 것으로 읽어
-     * 재시도한 뒤 굽지 않는다.
-     */
-    private static final java.util.Set<String> PHASE_LEVEL_REASONS = java.util.Set.of(RETURN_TIMEOUT, IDENTITY_MISMATCH,
-            BMC_UNREACHABLE, POWER_OFF, POWER_ON, PXE_REARM, ProvisioningHistory.HOLD_TTL_ORIGIN);
+    /** 전원을 켠 사건의 사유인가. 복귀 대기의 기점이 된다. 옛 재무장 기록도 전원을 켠 사건으로 읽는다. */
+    public static boolean isPowerOnEvent(String reason) {
+        return POWER_ON.equals(reason) || PXE_REARM.equals(reason);
+    }
 
-    /** 이 사유가 축의 결과인가, 아니면 phase 수준 사건인가. */
+    /** 연결이 끊긴 채인지 가릴 때 보는 사유인가. 단절과 복구, 그리고 시도의 경계인 재시도다. */
+    public static boolean isContactMark(String reason) {
+        return BMC_LOST.equals(reason) || BMC_RECOVERED.equals(reason) || RETRIED.equals(reason);
+    }
+
+    /** 이 사유가 축의 결과인가, 아니면 phase 수준 사건인가. 사건의 목록은 {@link FlashEvent} 가 든다. */
     public static boolean isPhaseLevel(String reason) {
-        return reason != null && PHASE_LEVEL_REASONS.contains(reason);
+        return FlashEvent.of(reason).isPresent();
     }
 
     private final ProvisioningHistoryRecorder recorder;
@@ -76,6 +88,13 @@ public class FlashLedger {
                              String reason, String detail, LocalDateTime now) {
         recorder.recordInstant(server, step, ProvisioningStatus.SUCCEEDED,
                 ProvisioningHistory.flashOutcomeMeta(reason, detail), now);
+    }
+
+    /** 그 자리에서 닫히는 사건 한 줄. 커서의 세부 단계 자리에 남고 사유 코드가 어떤 사건인지 가른다. */
+    public void event(GuestServer server, ProvisioningProgress progress, FlashEvent event, String detail,
+                      LocalDateTime now) {
+        recorder.recordInstant(server, progress.getCurrentStep(), ProvisioningStatus.SUCCEEDED,
+                ProvisioningHistory.flashOutcomeMeta(event.getOrigin(), detail), now);
     }
 
     /** 굽지 않고 지나가는 축 — 그 사실만 남긴다. */
@@ -111,6 +130,14 @@ public class FlashLedger {
         progress.markFailed(now);
     }
 
+    /** 커서 자리에 실패를 적으면서 그 실패가 닫은 대기를 함께 적는다. 같은 사유가 여러 대기에서 나는 실패에 쓴다. */
+    public void failWait(GuestServer server, ProvisioningProgress progress, FlashWaitKind closedWait,
+                         String reason, String detail, LocalDateTime now) {
+        recorder.recordInstant(server, progress.getCurrentStep(), ProvisioningStatus.FAILED,
+                ProvisioningHistory.flashOutcomeMeta(reason, detail, closedWait), now);
+        progress.markFailed(now);
+    }
+
     /** 그 축 자리에 실패를 적는다. */
     public void failAxis(GuestServer server, ProvisioningProgress progress, FirmwareAxis axis,
                          String reason, String detail, LocalDateTime now) {
@@ -121,7 +148,7 @@ public class FlashLedger {
 
     /** 굽기 기록이 아닌 행에 적혔을 때 이어 갈 수 있는 사유. 굽기 전이나 다 구운 뒤에 그 자리에서 적는 행의 것이다. */
     private static final java.util.Set<String> RESUMABLE_REASONS =
-            java.util.Set.of(RETURN_TIMEOUT, IDENTITY_MISMATCH, BMC_UNREACHABLE);
+            java.util.Set.of(RETURN_TIMEOUT, IDENTITY_MISMATCH, BMC_UNREACHABLE, ProvisioningHistory.OPERATOR_ORIGIN);
 
     /**
      * 실패 행이 재시도에 대해 어떤 종류인가. 같은 사유 코드가 굽기 전과 굽는 중에 함께 쓰이므로 행이 굽기 기록인지를 먼저 본다.

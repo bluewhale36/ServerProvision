@@ -55,7 +55,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Import({
         com.example.serverprovision.execution.engine.boot.PhaseEntryGate.class,
         com.example.serverprovision.execution.engine.phase.HoldTtlPolicy.class,
-        com.example.serverprovision.execution.engine.firmware.FirmwareUpdatingExecutor.class, BootService.class, BootScriptDispatcher.class, PhaseExecutorRegistry.class,
+        com.example.serverprovision.execution.engine.firmware.FirmwareUpdatingExecutor.class,
+        com.example.serverprovision.execution.engine.firmware.FlashLedger.class, BootService.class, BootScriptDispatcher.class, PhaseExecutorRegistry.class,
         DiagnoseLinuxExecutor.class, PxeAssetsProperties.class, PxeAssetsConfig.class,
         com.example.serverprovision.execution.config.PxeBootProperties.class, com.example.serverprovision.execution.engine.boot.PxeBootUrls.class,   // S19-2 — 자격 URL 조립
         com.example.serverprovision.execution.engine.diagnose.DiagnosticReportParser.class,

@@ -44,7 +44,7 @@ public class IsoLifecycleController {
 	) {
 		ISOResponse iso = osMetadataService.findISO(osId, isoId);
 		OSMetadataResponse os = osMetadataService.findById(osId);
-		model.addAttribute("isoForm", new ISOUpdateRequest(iso.isoPath(), OSControllerSupport.nullToEmpty(iso.description())));
+		model.addAttribute("isoForm", new ISOUpdateRequest(iso.isoPath(), iso.name(), OSControllerSupport.nullToEmpty(iso.description())));
 		OSControllerSupport.populateIsoFormContext(model, osId, isoId, os);
 		return "management/os/iso-edit";
 	}

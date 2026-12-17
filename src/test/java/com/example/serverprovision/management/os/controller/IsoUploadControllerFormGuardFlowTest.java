@@ -75,6 +75,7 @@ class IsoUploadControllerFormGuardFlowTest {
 		mvc.perform(multipart("/management/os/1/iso")
 							.file(new MockMultipartFile("file", "dvd.iso", "application/octet-stream", new byte[]{1}))
 							.param("isoPath", "/opt/iso/rocky9")
+							.param("name", "dvd.iso")
 							.param("description", "")
 							.param("allowCreateDirectory", "false")
 							.param("_allowCreateDirectory", "on"))
@@ -89,6 +90,7 @@ class IsoUploadControllerFormGuardFlowTest {
 
 		mvc.perform(multipart("/management/os/1/iso")
 							.param("isoPath", "/mnt/iso/new.iso")
+							.param("name", "dvd.iso")
 							.param("description", ""))
 				.andExpect(status().isOk())
 				.andExpect(content().string(containsString("입력값을 처리하지 못한 항목이 있습니다")));
@@ -107,6 +109,7 @@ class IsoUploadControllerFormGuardFlowTest {
 		mvc.perform(multipart("/management/os/1/iso/upload")
 							.file(new MockMultipartFile("file", "dvd.iso", "application/octet-stream", new byte[]{1}))
 							.param("isoPath", "/opt/iso/rocky9")
+							.param("name", "dvd.iso")
 							.param("description", "")
 							.param("allowCreateDirectory", "false")
 							.param("_allowCreateDirectory", "on")

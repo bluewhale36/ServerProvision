@@ -9,7 +9,7 @@ import java.util.Optional;
 /**
  * 한 메인보드의 템플릿 가운데 그 BIOS 펌웨어를 선언(기준 · 호환)한 것들(U10 Q5). 정의서는 펌웨어 하나에 템플릿 하나를 고르므로
  * 정상은 하나다. 없으면 그 펌웨어 위에 적용할 값이 없고, 둘 이상이면 어느 값을 쓸지 정할 수 없다.
- * 판정(할당 · 개시 · 굽기 직전) · 실행 · 정의서 경고 · 승인 창이 같은 고르기를 쓴다.
+ * 판정(할당, 개시, 굽기 직전)과 실행, 정의서 경고가 같은 고르기를 쓴다.
  */
 public record TemplateChoice(List<BiosSettingTemplate> candidates, List<BiosSettingTemplate> declaring) {
 

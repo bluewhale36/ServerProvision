@@ -140,7 +140,8 @@ class BiosTemplateAuthoringQueryServiceTest {
         assertThat(select.options().get(1).firmware().badges()).containsExactly(new Badge("비활성", "n-badge-off"));
         assertThat(select.options().get(0).approvedAt()).isEqualTo(AT);
         assertThat(select.options().get(2).approvedAt()).isNull();
-        assertThat(select.blockReasons()).containsExactly("승인되지 않은 펌웨어는 고를 수 없습니다.");
+        assertThat(select.options()).extracting(Option::blockReason)
+                .containsExactly(null, null, "승인되지 않은 펌웨어는 고를 수 없습니다.");
     }
 
     @Test

@@ -132,6 +132,7 @@ public class SettingController {
         model.addAttribute("biosNoneBlocksStart", FirmwareStepWarnings.BIOS_NONE_BLOCKS_START);
         model.addAttribute("boardBiosNonePattern", FirmwareStepWarnings.BOARD_BIOS_NONE_PATTERN);
         model.addAttribute("biosTemplateNotDeclaredPattern", BiosTemplateFirmwarePolicy.NOT_DECLARED_PATTERN);
+        model.addAttribute("biosTemplatePinnedPattern", BiosTemplateFirmwarePolicy.PINNED_NOT_DECLARED_PATTERN);   // U12
         model.addAttribute("biosTemplateNoneDeclaredPattern", BiosTemplateFirmwarePolicy.NONE_DECLARED_PATTERN);
         model.addAttribute("noBoardChosen", BoardModelSelectionRequest.NO_BOARD_CHOSEN);
         model.addAttribute("firmwareNeedsSingleBoard", BasicUpdateRequest.FIRMWARE_NEEDS_SINGLE_BOARD);
@@ -199,6 +200,8 @@ public class SettingController {
         // 지정한 펌웨어가 선택지에서 사라졌을 때 폼이 그 이름을 안내에 실을 수 있게 저장된 지정의 버전을 함께 준다
         payload.put("firmwareVersions", Map.of(
                 "bios", setting.references().biosVersions(), "bmc", setting.references().bmcVersions()));
+        // 저장된 메인보드를 더 고를 수 없게 됐을 때 폼이 그 이름을 안내에 싣는다. 휴지통에 있는 메인보드의 이름도 든다
+        payload.put("boardNames", setting.references().boards());
         return objectMapper.writeValueAsString(payload);
     }
 }

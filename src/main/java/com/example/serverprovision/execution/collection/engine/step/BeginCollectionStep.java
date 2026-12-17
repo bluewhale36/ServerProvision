@@ -1,13 +1,13 @@
 package com.example.serverprovision.execution.collection.engine.step;
 
 import com.example.serverprovision.execution.collection.engine.CollectionContext;
+import com.example.serverprovision.execution.collection.engine.CollectionIdentity;
 import com.example.serverprovision.execution.collection.engine.CollectionTimeouts;
 import com.example.serverprovision.execution.collection.entity.BiosCollection;
 import com.example.serverprovision.execution.collection.enums.BiosCollectionFailure;
 import com.example.serverprovision.execution.collection.enums.BiosCollectionStage;
 import com.example.serverprovision.execution.collection.service.BiosCollectionEligibility;
 import com.example.serverprovision.execution.engine.firmware.BmcIdentity;
-import com.example.serverprovision.execution.service.BmcIdentityProbe;
 import com.example.serverprovision.global.redfish.PowerControlResult;
 import com.example.serverprovision.global.redfish.RedfishPowerService;
 import com.example.serverprovision.global.redfish.RedfishResetType;
@@ -27,7 +27,7 @@ import java.util.Optional;
 public class BeginCollectionStep implements CollectionStep {
 
     private final BiosCollectionEligibility eligibility;
-    private final BmcIdentityProbe identityProbe;
+    private final CollectionIdentity identity;
     private final RedfishPowerService powerService;
     private final CollectionTimeouts timeouts;
 
@@ -52,13 +52,12 @@ public class BeginCollectionStep implements CollectionStep {
             return;
         }
         boolean expired = timeouts.isExpired(collection.getWaitSince(), timeouts.returnLimit(), context.now());
-        BmcIdentity identity = identityProbe.probe(context.provider(), context.target(),
-                context.detail().getBoardSerial(), context.detail(), "collection");
-        if (identity == BmcIdentity.MISMATCHED) {
+        BmcIdentity bmc = identity.of(context);
+        if (bmc == BmcIdentity.MISMATCHED) {
             collection.fail(BiosCollectionFailure.BMC_IDENTITY_MISMATCH, null, context.now());
             return;
         }
-        if (identity == BmcIdentity.UNREACHABLE) {
+        if (bmc == BmcIdentity.UNREACHABLE) {
             failIfExpired(context, expired, BiosCollectionFailure.BMC_UNREACHABLE, null);
             return;
         }

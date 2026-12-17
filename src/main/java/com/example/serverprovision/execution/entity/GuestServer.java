@@ -99,10 +99,7 @@ public class GuestServer extends BaseTimeEntity {
         if (decommissionedAt != null) {
             return "회수된 서버는 전원을 조작할 수 없습니다.";
         }
-        if (progress != null && progress.isDisruptionBlocked()) {
-            return "펌웨어를 굽는 중에는 사용할 수 없습니다.";
-        }
-        return null;
+        return progress == null ? null : progress.powerControlBlockReason();
     }
 
     /**

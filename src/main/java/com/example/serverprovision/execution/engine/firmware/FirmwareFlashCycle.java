@@ -38,7 +38,7 @@ public class FirmwareFlashCycle {
     private final ProvisioningHistoryRepository historyRepository;
     private final GuestServerDetailRepository detailRepository;
     private final FirmwareResolutionProvider resolutionProvider;
-    private final List<FirmwareUpdateProvider> providers;
+    private final FirmwareUpdateProviders providers;
     private final FlashStepRegistry stepRegistry;
     private final ApplicationEventPublisher eventPublisher;
     private final com.example.serverprovision.execution.engine.WorkerObservations observations;
@@ -64,9 +64,7 @@ public class FirmwareFlashCycle {
         GuestServerDetail detail = detailRepository.findByServerIdWithBoardModel(guestServerId).orElse(null);
         List<ProvisioningHistory> history = historyRepository.findAllByServerIdOrderByStartedAt(guestServerId);
         FirmwareResolution resolution = resolutionProvider.resolveFor(guestServerId).orElse(null);
-        FirmwareUpdateProvider provider = providers.stream()
-                .filter(candidate -> candidate.supports(progress.getGuestServer(), detail))
-                .findFirst().orElse(null);
+        FirmwareUpdateProvider provider = providers.forServer(progress.getGuestServer(), detail).orElse(null);
         return new FlashContext(progress.getGuestServer(), progress, detail, history, resolution, provider, now);
     }
 }

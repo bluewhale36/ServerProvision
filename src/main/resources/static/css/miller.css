@@ -23,8 +23,8 @@
    .n-miller-empty           아무것도 선택되지 않았을 때 안내 문구
    .n-rank-handle            버전 순서 드래그 핸들 (E2-1-a, 조작은 global/row-drag.js 공용)
    .n-miller-latest          버전 옆 'latest' 병기 표시 (순위 1위 활성 항목)
-   .n-miller-item-choice     폼 안 고르기 항목(div · 맨 앞 radio 가 값, 나머지 자리는 상세만 엶 · E4-1-b-2)
-     .n-miller-choice          고르기 항목에서 상세를 여는 버튼(radio 의 형제)
+   .n-miller-item-choice     폼 안 고르기 항목(div · 맨 앞 radio 나 checkbox 가 값, 나머지 자리는 상세만 엶 · E4-1-b-2, U11)
+     .n-miller-choice          고르기 항목에서 상세를 여는 버튼(입력의 형제)
      .n-miller-choice-reason   고를 수 없는 항목의 사유 줄
    .n-miller-status-tag-danger 막는 실패 표지 (빨강, 전역 .n-badge-red 와 같은 값)
    ============================================================ */
@@ -123,13 +123,25 @@
 .n-miller-item-split {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 10px;
+    gap: 6px;
 }
 
 .n-miller-item-split > .n-miller-version-label {
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
+}
+
+/* 이름 곁의 표지(최신, 사용 중단 점, 미검증, 삭제)는 라벨의 형제다. 이름이 길어도 눌리거나 말줄임에 묻히지 않는다(D-74) */
+.n-miller-item-split > :is(.n-miller-latest, .n-note, .n-deprecated-dot) {
+    flex-shrink: 0;
+    white-space: nowrap;
+    margin-left: 0;
+}
+
+.n-miller-item-split > .n-miller-status-tag {
+    flex-shrink: 0;
+    margin-left: auto;
 }
 
 /* ---- 상태 배지 (표시 전용, 클릭·토글 없음) -------------- */
@@ -225,9 +237,11 @@
 }
 
 /* 보조 문구 두 가지 — 컬럼 상단의 순서 안내와 버전 옆의 'latest' 는 같은 층위의 부연이라 크기 · 색을
-   하나로 묶는다(E2-1-a 개정). 값을 나눠 적으면 한쪽만 바뀌어 어긋나므로 선택자를 함께 둔다. */
+   하나로 묶는다(E2-1-a 개정). 값을 나눠 적으면 한쪽만 바뀌어 어긋나므로 선택자를 함께 둔다.
+   항목 안의 표지(미검증, 삭제)도 같은 층위다. */
 .n-miller-col .n-section-hint,
-.n-miller-latest {
+.n-miller-latest,
+.n-miller-item .n-note {
     font-size: 12.5px;
     font-weight: 400;
     line-height: 1.4;
@@ -240,11 +254,6 @@
     border-bottom: 1px solid var(--n-border);
 }
 
-/* 'latest' — 버전 이름 옆에 병기하는 표시. 배지가 아니라 부연이므로 굵기 · 배경을 두지 않는다. */
-.n-miller-latest {
-    margin-left: 6px;
-}
-
 /* 열 하단의 등록 버튼 자리 · 안내문 — 다섯 자원 화면이 인라인 padding 으로 각자 그리던 것(S17-2) */
 .n-miller-col-foot { padding: 8px 12px; }
 /* 칸 아래 꽉 찬 버튼(n-btn-block)을 막힌 사유 감싸개로 감쌀 때, 감싸개가 inline-block 이면 버튼의 width: 100% 가
@@ -254,14 +263,14 @@
     .n-miller-col-foot > .n-btn-tooltip-wrap[data-tooltip] { display: flex; align-items: stretch; }
 }
 .n-miller-col-note { padding: 10px 12px; font-size: 12px; color: var(--n-text-muted); }
-.n-miller-item .n-note { font-size: 12px; }
 
 /* Driver · Utility 두 Miller 를 세로로 쌓는 화면 — 묶음 사이 간격 */
 .n-subprogram-section + .n-subprogram-section { margin-top: 32px; }
 
 /* ---- 고르기 항목 (폼 안 Miller, E4-1-b-2) ----
-   radio 는 값을 고르고, 나머지 자리(.n-miller-choice 버튼)는 상세만 연다. 두 조작이 한 항목에 있어 항목을 button 이 아닌 div 로 두고
-   radio 와 버튼을 형제로 놓는다(조작 요소 중첩 금지). 상세를 보는 중 = .n-miller-selected(파랑 면), 고른 것 = radio checked(왼쪽 파랑 띠). */
+   radio 또는 checkbox 가 값을 고르고(하나를 고르면 radio, 여럿을 고르면 checkbox), 나머지 자리(.n-miller-choice 버튼)는 상세만 연다.
+   두 조작이 한 항목에 있어 항목을 button 이 아닌 div 로 두고 입력과 버튼을 형제로 놓는다(조작 요소 중첩 금지).
+   상세를 보는 중 = .n-miller-selected(파랑 면), 고른 것 = 입력 checked(왼쪽 파랑 띠). */
 .n-miller-item-choice {
     display: flex;
     align-items: flex-start;
@@ -270,13 +279,13 @@
     cursor: default;
 }
 
-.n-miller-item-choice > input[type="radio"] {
+.n-miller-item-choice > input:is([type="radio"], [type="checkbox"]) {
     flex-shrink: 0;
     margin: 16px 10px 0 0;
     cursor: pointer;
 }
 
-.n-miller-item-choice > input[type="radio"]:disabled {
+.n-miller-item-choice > input:is([type="radio"], [type="checkbox"]):disabled {
     cursor: not-allowed;
 }
 
@@ -292,29 +301,16 @@
     cursor: pointer;
 }
 
-.n-miller-item-choice:has(> input[type="radio"]:checked) {
+.n-miller-item-choice:has(> input:is([type="radio"], [type="checkbox"]):checked) {
     box-shadow: inset 3px 0 0 var(--n-blue);
 }
 
-.n-miller-item-choice:has(> input[type="radio"]:checked) .n-miller-version-label {
+.n-miller-item-choice:has(> input:is([type="radio"], [type="checkbox"]):checked) .n-miller-version-label {
     font-weight: 600;
-}
-
-.n-miller-item-choice .n-miller-item-split {
-    justify-content: flex-start;
 }
 
 .n-miller-item-choice .n-miller-version-label {
     white-space: nowrap;
-    min-width: 0;
-}
-
-.n-miller-item-choice .n-deprecated-dot {
-    flex-shrink: 0;
-}
-
-.n-miller-item-choice .n-miller-status-tag {
-    margin-left: auto;
 }
 
 /* 고르기 항목에서 굵은 이름은 '고른 것' 의 표지다 — 상세 보는 중(.n-miller-selected)은 파랑 면과 글자만 */
@@ -331,6 +327,9 @@
     line-height: 1.5;
     color: var(--n-text-sec);
 }
+
+/* 칸 위 노트에 든 사유는 노트의 위 여백이 띄우므로 항목 안 사유의 위 여백을 뺀다 */
+.n-miller-col-note > .n-miller-choice-reason { margin-top: 0; }
 
 /* 막는 실패(등록 실패) — 전역 .n-badge-red 와 같은 값 */
 .n-miller-status-tag-danger {
@@ -368,6 +367,9 @@
         overflow-wrap: anywhere;
     }
 
+    /* 표지와 상태 태그는 이름 곁에 들지 않을 때만 다음 줄로 내린다. 표지가 라벨의 형제라, 줄을 바꾸지 않으면 표지가 자리를 먼저 차지해 이름이 글자 몇 개 폭으로 눌린다(MA11 D-3) */
+    .n-miller-item-split { flex-wrap: wrap; row-gap: 4px; }
+
     .n-miller-col-versions {
         border-right: none;
     }
@@ -389,3 +391,30 @@
         border-bottom: none;
     }
 }
+
+/* 목록 칸이 둘인 고르기 Miller 의 항목은 휴대폰 폭에서 이름이 한 줄을 다 쓰고 표지는 다음 줄로 내린다.
+   두 목록 칸이 첫 줄을 나눠 가지면 입력과 표지를 빼고 이름에 남는 폭이 없다(U11 검토, 360 폭).
+   목록 칸이 하나인 고르기(ISO)는 그 칸이 한 줄을 혼자 써서 해당하지 않는다. */
+@media (max-width: 640px) {
+    .n-miller-col-names ~ .n-miller-col-versions .n-miller-item-choice .n-miller-item-split {
+        flex-wrap: wrap;
+        row-gap: 4px;
+    }
+
+    .n-miller-col-names ~ .n-miller-col-versions .n-miller-item-choice .n-miller-version-label {
+        flex: 1 0 100%;
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+
+    .n-miller-col-names ~ .n-miller-col-versions .n-miller-item-choice .n-miller-status-tag {
+        margin-left: 0;
+    }
+}
+
+/* 칸에 직접 놓인 속성 목록만 덮는다. 칸 안의 아코디언(OS 의 ISO)은 아코디언 본문의 치수를 그대로 쓴다 */
+.n-miller-detail-panel > .n-accordion-fields { grid-template-columns: 120px 1fr; }
+/* 값 칸 안의 블록(주석, 관측 블록)은 줄을 새로 연다. dd 는 flex 줄이라 짧은 값 곁에 블록이 붙어 선다 */
+.n-miller-detail-panel > .n-accordion-fields > .n-accordion-field > dd > div { flex-basis: 100%; }
+/* 값이 표인 필드는 dd 가 두 열을 모두 쓴다. 라벨 칸 곁의 좁은 값 칸에서는 표가 넘치거나 칸마다 꺾인다(MA11 D-2) */
+.n-miller-detail-panel > .n-accordion-fields > .n-accordion-field:has(> dd .n-table) > dd { grid-column: 1 / -1; }

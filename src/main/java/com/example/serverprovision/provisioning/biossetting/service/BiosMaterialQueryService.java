@@ -32,6 +32,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -58,7 +59,7 @@ public class BiosMaterialQueryService {
     private final BiosFirmwareUseProbe firmwareUseProbe;
 
     /** 두 자료 행의 id 로 찾는 대조 문장. 행은 불변이라 한 번 만든 문장을 다시 쓴다. */
-    private final Map<String, String> coverageNotes = new ConcurrentHashMap<>();
+    private final Map<String, List<String>> coverageNotes = new ConcurrentHashMap<>();
 
     /** 목록에 그려지는 펌웨어마다 자료 행을 만든다. 휴지통 펌웨어는 자료를 다루지 않으므로 빠진다. */
     @Transactional(readOnly = true)
@@ -136,10 +137,10 @@ public class BiosMaterialQueryService {
                 row.getOrigin().badge(row.getCapturedAt(), null), source, address, countLabel, deletable);
     }
 
-    /** 메뉴 XML 에 놓인 속성과 속성 JSON 을 견준 한 줄. 두 자료가 모두 있을 때만 만든다. */
-    private String coverageOf(BoardBIOS bios, BiosMaterialSummary registry, BiosMaterialSummary menu) {
+    /** 메뉴 XML 에 놓인 속성과 속성 JSON 을 견준 줄 목록. 두 자료가 모두 있을 때만 만들고, 아니면 빈 목록이다. */
+    private List<String> coverageOf(BoardBIOS bios, BiosMaterialSummary registry, BiosMaterialSummary menu) {
         if (registry == null || menu == null) {
-            return null;
+            return List.of();
         }
         return coverageNotes.computeIfAbsent(registry.getId() + ":" + menu.getId(), key -> coverageNote(bios, registry, menu));
     }
@@ -148,15 +149,15 @@ public class BiosMaterialQueryService {
      * 두 자료를 함께 읽지 못하면 그 사실을 한 줄로 낸다. 예외로 두면 한 펌웨어의 자료 때문에 목록 전체가 열리지 않는다.
      * 그 자료를 지우거나 다시 올릴 버튼이 이 목록에만 있어, 목록이 열려야 되돌릴 수 있다.
      */
-    private String coverageNote(BoardBIOS bios, BiosMaterialSummary registry, BiosMaterialSummary menu) {
+    private List<String> coverageNote(BoardBIOS bios, BiosMaterialSummary registry, BiosMaterialSummary menu) {
         try {
             BiosSetupMenu parsed = loader.load(bios.getBoardModel().getModelName(),
                     registryRepository.findById(registry.getId()).orElseThrow(),
                     setupDataRepository.findById(menu.getId()).orElseThrow());
-            return coverageSentence(parsed.coverage());
+            return coverageLines(parsed.coverage());
         } catch (BiosResourceLoadException unreadable) {
             log.warn("[bios-material] BIOS 자료를 읽을 수 없습니다. biosId={}, 사유={}", bios.getId(), unreadable.getMessage());
-            return UNREADABLE_NOTE;
+            return List.of(UNREADABLE_NOTE);
         }
     }
 
@@ -164,16 +165,17 @@ public class BiosMaterialQueryService {
         return rows.stream().collect(Collectors.toMap(row -> row.getBoardBios().getId(), Function.identity(), (a, b) -> a));
     }
 
-    /** 편집 화면에서 설정이 서는 자리를 센 한 줄. 편집 화면에 보이지 않는 설정과 속성 JSON 에 없는 설정은 있을 때만 적는다. */
-    static String coverageSentence(BiosMenuCoverage coverage) {
-        StringBuilder note = new StringBuilder("메뉴 XML 에 놓인 속성 ").append(coverage.placed()).append("개, 편집 화면에 덧붙이는 속성 ")
-                .append(coverage.appended()).append("개");
+    /** 편집 화면에서 설정이 서는 자리를 센 줄 목록. 편집 화면에 보이지 않는 설정과 속성 JSON 에 없는 설정은 있을 때만 적는다. */
+    static List<String> coverageLines(BiosMenuCoverage coverage) {
+        List<String> lines = new ArrayList<>(List.of(
+                "메뉴 XML 에 놓인 속성 " + coverage.placed() + "개",
+                "편집 화면에 덧붙이는 속성 " + coverage.appended() + "개"));
         if (coverage.unplaced() > 0) {
-            note.append(", 편집 화면에 보이지 않는 속성 ").append(coverage.unplaced()).append("개");
+            lines.add("편집 화면에 보이지 않는 속성 " + coverage.unplaced() + "개");
         }
         if (coverage.missingFromRegistry() > 0) {
-            note.append(", 속성 JSON 에 없는 속성 ").append(coverage.missingFromRegistry()).append("개");
+            lines.add("속성 JSON 에 없는 속성 " + coverage.missingFromRegistry() + "개");
         }
-        return note.toString();
+        return List.copyOf(lines);
     }
 }

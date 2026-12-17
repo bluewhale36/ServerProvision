@@ -91,4 +91,46 @@ class BmcIdentityProbeTest {
                 .boardSerial("QG260700082")
                 .build();
     }
+
+    // ==== HF48-1 — 닿지 못한 사유 문장 ==========================================
+
+    @Test
+    @DisplayName("닿지 못한 사유: 새 주소를 찾아볼 수단이 있었을 때만 찾지 못했다고 말한다. 상세가 없으면 수단도 없다")
+    void unreachableDetailDependsOnWhetherASearchWasPossible() {
+        GuestServerDetail detail = detail();
+        given(rediscovery.canSearch(detail.getBmcMac())).willReturn(true);
+        assertThat(probe.unreachableDetail(detail)).isEqualTo("BMC 에 닿지 못했고 새 주소도 찾지 못했습니다.");
+
+        given(rediscovery.canSearch(detail.getBmcMac())).willReturn(false);
+        assertThat(probe.unreachableDetail(detail)).isEqualTo("BMC 에 닿지 못했습니다.");
+        assertThat(probe.unreachableDetail(null)).isEqualTo("BMC 에 닿지 못했습니다.");
+    }
+
+    @Test
+    @DisplayName("닿지 못한 사유: 까닭이 연결 실패가 아니면 그 까닭의 문장을 쓴다")
+    void unreachableDetailFollowsTheFailure() {
+        GuestServerDetail detail = detail();
+
+        assertThat(probe.unreachableDetail(detail, com.example.serverprovision.execution.engine.firmware.IdentityFailure.NO_EXPECTED_SERIAL))
+                .isEqualTo("보드 시리얼이 없어 BMC 신원을 확인할 수 없습니다.");
+        assertThat(probe.unreachableDetail(detail, com.example.serverprovision.execution.engine.firmware.IdentityFailure.RESPONDED_WITHOUT_IDENTITY))
+                .isEqualTo("BMC 가 응답했지만 신원을 확인하지 못했습니다.");
+        assertThat(probe.unreachableDetail(detail, com.example.serverprovision.execution.engine.firmware.IdentityFailure.NOT_CONNECTED))
+                .isEqualTo("BMC 에 닿지 못했습니다.");
+    }
+
+    @Test
+    @DisplayName("까닭을 함께 받는 확인도 닿지 못하면 주소를 다시 찾아 갱신한다")
+    void inspectAlsoRediscovers() {
+        given(provider.checkIdentity(any(), any())).willReturn(
+                com.example.serverprovision.execution.engine.firmware.IdentityCheck.unreachable(
+                        com.example.serverprovision.execution.engine.firmware.IdentityFailure.NOT_CONNECTED));
+        given(rediscovery.currentAddressOf(MacAddressVO.of("00:1f:c6:e2:1b:01")))
+                .willReturn(Optional.of(IpAddressVO.of("10.10.0.77")));
+        GuestServerDetail detail = detail();
+
+        assertThat(probe.inspect(provider, TARGET, "QG260700082", detail, "t").failure())
+                .isEqualTo(com.example.serverprovision.execution.engine.firmware.IdentityFailure.NOT_CONNECTED);
+        assertThat(detail.getBmcIp()).isEqualTo(IpAddressVO.of("10.10.0.77"));
+    }
 }

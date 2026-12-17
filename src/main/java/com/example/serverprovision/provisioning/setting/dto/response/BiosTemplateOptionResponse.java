@@ -11,13 +11,15 @@ import java.util.stream.Stream;
  * 펌웨어 목록은 고른 템플릿이 구울 BIOS 펌웨어를 기준이나 호환으로 두는지 알리는 데 쓴다.
  *
  * @param firmwareIds 템플릿이 기준이나 호환으로 둔 BIOS 펌웨어의 id. 기준이 맨 앞이다
+ * @param baseVersion 기준 BIOS 펌웨어의 버전. 폼의 고른 템플릿 표가 보인다(U12)
  */
 public record BiosTemplateOptionResponse(
         Long id,
         String name,
         Long boardModelId,
         String boardModelName,
-        List<Long> firmwareIds
+        List<Long> firmwareIds,
+        String baseVersion
 ) {
 
     public BiosTemplateOptionResponse {
@@ -30,6 +32,7 @@ public record BiosTemplateOptionResponse(
                 template.getBoardModel().getId(), template.getBoardModel().getModelName(),
                 Stream.concat(Stream.of(template.getBaseBios()), template.getCompatibleFirmwares().stream())
                         .map(BoardBIOS::getId)
-                        .toList());
+                        .toList(),
+                template.getBaseBios().getVersion());
     }
 }

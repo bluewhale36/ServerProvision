@@ -47,7 +47,7 @@ class BiosFirmwareApprovalScreenFlowTest {
     private static final String EDIT_DENIED = "BIOS 펌웨어는 관리자만 등록하거나 바꿀 수 있습니다.";
     private static final String MATERIAL_DENIED = "BIOS 자료는 관리자만 올리거나 지울 수 있습니다.";
     private static final String APPROVAL_DENIED = "승인은 최고 관리자만 할 수 있습니다.";
-    private static final String COVERAGE = "메뉴 XML 에 놓인 속성 4100개, 편집 화면에 덧붙이는 속성 221개";
+    private static final List<String> COVERAGE = List.of("메뉴 XML 에 놓인 속성 4100개", "편집 화면에 덧붙이는 속성 221개");
 
     @Autowired MockMvc mvc;
     @MockitoBean BiosService biosService;
@@ -116,6 +116,12 @@ class BiosFirmwareApprovalScreenFlowTest {
                 .andExpect(content().string(containsString("<span class=\"n-badge n-badge-gray\">미검증</span>")))
                 .andExpect(content().string(containsString("<div class=\"n-note\">2026-11-30 14:00 root</div>")))
                 .andExpect(content().string(containsString("<span class=\"n-note\">미검증</span>")))
+                // '미검증' 표지는 이름 라벨의 형제다. 이름이 말줄임에 잘려도 표지가 남는다(D-74)
+                .andExpect(content().string(matchesPattern("(?s).*<span>F32</span>\\s*</span>\\s*<span class=\"n-note\">미검증</span>.*")))
+                // 상세 칸은 기본 정보, 상태 정보, 기타 세 구획이고 승인 상태는 상태 정보의 첫 필드다
+                .andExpect(content().string(matchesPattern("(?s).*<div class=\"n-section\">기본 정보</div>.*<div class=\"n-section\">상태 정보</div>\\s*"
+                        + "<dl class=\"n-accordion-fields\">\\s*<div class=\"n-accordion-field\">\\s*<dt>승인 상태</dt>.*<dt>활성 상태</dt>.*"
+                        + "<div class=\"n-section\">기타</div>.*<dt>저장 디렉토리</dt>.*")))
                 .andExpect(content().string(not(containsString(APPROVAL_DENIED))))
                 .andExpect(content().string(not(containsString(EDIT_DENIED))));
     }
@@ -132,12 +138,12 @@ class BiosFirmwareApprovalScreenFlowTest {
                 7L, new BiosMaterialsResponse(7L,
                         cell("registry", "2026-11-30 업로드", "ops", "속성 4321개", true),
                         cell("setup-data", "2026-11-30 업로드", "ops", "페이지 798개", true),
-                        null, unreadable)));
+                        null, List.of(unreadable))));
 
         mvc.perform(get("/management/bios"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("<dt>자료 대조</dt>")))
-                .andExpect(content().string(containsString("<dd>" + unreadable + "</dd>")))
+                .andExpect(content().string(matchesPattern("(?s).*<dd class=\"n-accordion-lines\">\\s*<span>" + unreadable + "</span>\\s*</dd>.*")))
                 .andExpect(content().string(containsString("action=\"/management/bios/10/bios/7/materials/registry/delete\"")))
                 .andExpect(content().string(containsString("action=\"/management/bios/10/bios/7/materials/setup-data/delete\"")))
                 .andExpect(content().string(containsString("<a href=\"/management/bios/10/bios/7/materials/new\"")));
@@ -171,7 +177,9 @@ class BiosFirmwareApprovalScreenFlowTest {
                 .andExpect(content().string(containsString("<span class=\"n-note\">ops</span>")))
                 .andExpect(content().string(containsString("<span class=\"n-badge n-badge-gray\">배포 이관</span>")))
                 .andExpect(content().string(containsString("<dt>자료 대조</dt>")))
-                .andExpect(content().string(containsString("<dd>" + COVERAGE + "</dd>")))
+                // 자료 대조는 줄마다 한 span 이다. 쉼표로 이은 한 문장이 아니다
+                .andExpect(content().string(matchesPattern("(?s).*<dd class=\"n-accordion-lines\">\\s*<span>" + COVERAGE.get(0)
+                        + "</span>\\s*<span>" + COVERAGE.get(1) + "</span>\\s*</dd>.*")))
                 .andExpect(content().string(containsString("action=\"/management/bios/10/bios/7/materials/registry/delete\"")))
                 .andExpect(content().string(containsString("action=\"/management/bios/10/bios/7/materials/setup-data/delete\"")))
                 .andExpect(content().string(containsString("data-confirm-material-delete data-resource-label=\"BIOS F32 메뉴 XML\"")))
@@ -245,7 +253,7 @@ class BiosFirmwareApprovalScreenFlowTest {
                 7L, new BiosFirmwareApprovalResponse("미검증", false, null, null,
                         "속성 JSON 과 메뉴 XML 이 모두 있어야 승인할 수 있습니다.")));
         given(materialQueryService.forFirmwares(any(), any())).willReturn(Map.of(
-                7L, new BiosMaterialsResponse(7L, null, null, null, null)));
+                7L, new BiosMaterialsResponse(7L, null, null, null, List.of())));
 
         mvc.perform(get("/management/bios?includeDeleted=true"))
                 .andExpect(status().isOk())

@@ -217,4 +217,29 @@ class RetryPolicyTest {
 
         assertThat(retryPolicy.blockOf(progress, List.of())).contains(com.example.serverprovision.execution.enums.RetryBlock.FIRMWARE_FLASH);
     }
+
+    @Test
+    @DisplayName("HF48-1 착수 전 대기에서 운영자가 그만둔 실패 → 차단하지 않는다 : 굽기 명령을 보낸 적이 없다")
+    void operatorStopBeforeStart_isRetryable() {
+        ProvisioningProgress progress = failedAt(ProvisioningPhaseStep.BIOS_UPDATING);
+        List<ProvisioningHistory> history = List.of(
+                failureRow(ProvisioningPhaseStep.BIOS_UPDATING, ProvisioningHistory.OPERATOR_ORIGIN_META));
+
+        assertThat(retryPolicy.isBlocked(progress, history)).isFalse();
+        assertThat(retryPolicy.isRetryable(progress, history)).isTrue();
+    }
+
+    @Test
+    @DisplayName("HF48-1 굽기 기록이 열린 채 남아 있으면 실패 행이 운영자의 것이어도 차단한다 : 굽는 중일 수 있다")
+    void openFlashRecord_blocksWhateverTheFailureRowSays() {
+        ProvisioningProgress progress = failedAt(ProvisioningPhaseStep.BIOS_UPDATING);
+        ProvisioningHistory open = ProvisioningHistory.openRunning(server, ProvisioningPhaseStep.BIOS_UPDATING, T.minusMinutes(5),
+                ProvisioningHistory.flashTargetMeta("BIOS F47", "F47", 9L, "/redfish/v1/TaskService/Tasks/1"));
+        List<ProvisioningHistory> history = List.of(open,
+                failureRow(ProvisioningPhaseStep.BIOS_UPDATING, ProvisioningHistory.OPERATOR_ORIGIN_META));
+
+        assertThat(retryPolicy.isBlocked(progress, history)).isTrue();
+        assertThat(retryPolicy.blockOf(progress, history))
+                .contains(com.example.serverprovision.execution.enums.RetryBlock.FIRMWARE_FLASH);
+    }
 }

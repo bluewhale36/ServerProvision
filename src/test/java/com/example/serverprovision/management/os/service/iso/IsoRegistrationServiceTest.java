@@ -20,6 +20,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.mock.web.MockMultipartFile;
@@ -80,6 +81,28 @@ class IsoRegistrationServiceTest {
 	// ==== finalize (실제 임시 파일 — @TempDir) ==========================
 
 	@Test
+	@DisplayName("finalize : 사용자가 쓴 이름을 저장한다. 파일 이름과 다른 이름이어도 파일은 그대로다(MA9)")
+	void finalize_savesName(@TempDir Path dir) throws Exception {
+		Path isoFile = dir.resolve("dvd.iso");
+		Files.writeString(isoFile, "iso-bytes");
+		OSMetadata p = parent(1L);
+		given(osMetadataRepository.findByIdAndIsDeletedFalse(1L)).willReturn(Optional.of(p));
+		given(isoRepository.findFirstByOsMetadata_IdAndIsoPathAndIsDeletedFalse(1L, isoFile.toString())).willReturn(Optional.empty());
+		given(isoRepository.findAllByOsMetadata_IdAndManifestHashAndIsDeletedFalse(eq(1L), anyString())).willReturn(List.of());
+		given(isoRepository.save(any(ISO.class))).willAnswer(inv -> inv.getArgument(0));
+		var prepared = new PreparedIsoRegistration(1L, isoFile.toString(), "Rocky 9.5 설치본", "desc", "dvd.iso", true, null);
+
+		service.finalize(null, prepared);
+
+		ArgumentCaptor<ISO> saved = ArgumentCaptor.forClass(ISO.class);
+		verify(isoRepository).save(saved.capture());
+		assertThat(saved.getValue().getName()).isEqualTo("Rocky 9.5 설치본");
+		assertThat(saved.getValue().getIsoPath()).isEqualTo(isoFile.toString());
+		assertThat(saved.getValue().displayName()).isEqualTo(p.displayName() + " Rocky 9.5 설치본");
+		assertThat(Files.exists(isoFile)).isTrue();
+	}
+
+	@Test
 	@DisplayName("finalize(happy) : 충돌 없음 → 영속화 + 마커 + isoId 반환")
 	void finalize_happy(@TempDir Path dir) throws Exception {
 		Path isoFile = dir.resolve("dvd.iso");
@@ -89,7 +112,7 @@ class IsoRegistrationServiceTest {
 		given(isoRepository.findFirstByOsMetadata_IdAndIsoPathAndIsDeletedFalse(1L, isoFile.toString())).willReturn(Optional.empty());
 		given(isoRepository.findAllByOsMetadata_IdAndManifestHashAndIsDeletedFalse(eq(1L), anyString())).willReturn(List.of());
 		given(isoRepository.save(any(ISO.class))).willReturn(iso(303L, p));
-		var prepared = new PreparedIsoRegistration(1L, isoFile.toString(), "desc", "dvd.iso", true);
+		var prepared = new PreparedIsoRegistration(1L, isoFile.toString(), "dvd.iso", "desc", "dvd.iso", true, null);
 
 		Long id = service.finalize(null, prepared);
 
@@ -105,7 +128,7 @@ class IsoRegistrationServiceTest {
 		given(osMetadataRepository.findByIdAndIsDeletedFalse(1L)).willReturn(Optional.of(parent(1L)));
 		given(markerService.resolveMarkerFile(any(Path.class), eq(MarkerLayout.SIDECAR)))
 				.willReturn(dir.resolve("dvd.iso.provision.json"));
-		var prepared = new PreparedIsoRegistration(1L, isoFile.toString(), "desc", "dvd.iso", true, "deadbeef");
+		var prepared = new PreparedIsoRegistration(1L, isoFile.toString(), "dvd.iso", "desc", "dvd.iso", true, "deadbeef");
 
 		assertThatThrownBy(() -> service.finalize(null, prepared))
 				.isInstanceOf(IsoClientHashMismatchException.class);
@@ -121,7 +144,7 @@ class IsoRegistrationServiceTest {
 		given(isoRepository.findAllByOsMetadata_IdAndManifestHashAndIsDeletedFalse(eq(1L), anyString())).willReturn(List.of(iso(9L, parent(1L))));
 		given(markerService.resolveMarkerFile(any(Path.class), eq(MarkerLayout.SIDECAR)))
 				.willReturn(dir.resolve("dvd.iso.provision.json"));
-		var prepared = new PreparedIsoRegistration(1L, isoFile.toString(), "desc", "dvd.iso", true);
+		var prepared = new PreparedIsoRegistration(1L, isoFile.toString(), "dvd.iso", "desc", "dvd.iso", true, null);
 
 		assertThatThrownBy(() -> service.finalize(null, prepared))
 				.isInstanceOf(DuplicateISOContentException.class);
@@ -137,7 +160,7 @@ class IsoRegistrationServiceTest {
 		given(isoRepository.findFirstByOsMetadata_IdAndIsoPathAndIsDeletedFalse(1L, isoFile.toString())).willReturn(Optional.empty());
 		given(isoRepository.findAllByOsMetadata_IdAndManifestHashAndIsDeletedFalse(eq(1L), anyString())).willReturn(List.of());
 		given(isoRepository.save(any(ISO.class))).willReturn(iso(304L, p));
-		var prepared = new PreparedIsoRegistration(1L, isoFile.toString(), "desc", "dvd.iso", true);
+		var prepared = new PreparedIsoRegistration(1L, isoFile.toString(), "dvd.iso", "desc", "dvd.iso", true, null);
 
 		Long id = service.finalize(null, prepared);
 
@@ -151,7 +174,7 @@ class IsoRegistrationServiceTest {
 	void prepare_legacyOs_throws() {
 		given(osMetadataRepository.findByIdAndIsDeletedFalse(1L)).willReturn(Optional.of(OSMetadata.builder()
 				.id(1L).osName(OSName.CENTOS).osVersion("7.9").isEnabled(true).isDeleted(false).isDeprecated(false).build()));
-		var request = new ISOCreateRequest("/opt/iso/c.iso", "desc", false);
+		var request = new ISOCreateRequest("/opt/iso/c.iso", "dvd.iso", "desc", false);
 
 		assertThatThrownBy(() -> service.prepare(1L, request, null))
 				.isInstanceOf(com.example.serverprovision.management.os.exception.UnsupportedOsIsoRegistrationException.class);
@@ -163,7 +186,7 @@ class IsoRegistrationServiceTest {
 	void prepare_directoryPath_throws(@TempDir Path dir) {
 		given(osMetadataRepository.findByIdAndIsDeletedFalse(1L)).willReturn(Optional.of(parent(1L)));
 		given(pathPolicyService.assertWritablePath(dir.toString())).willReturn(dir);
-		var request = new ISOCreateRequest(dir.toString(), "desc", false);
+		var request = new ISOCreateRequest(dir.toString(), "dvd.iso", "desc", false);
 		var file = new MockMultipartFile("file", "dvd.iso", "application/octet-stream", new byte[]{1});
 
 		IsoPathIsDirectoryException thrown = catchThrowableOfType(
@@ -183,12 +206,14 @@ class IsoRegistrationServiceTest {
 				.willReturn(Optional.empty());
 		given(markerService.resolveMarkerFile(target, MarkerLayout.SIDECAR))
 				.willReturn(dir.resolve("new.iso.provision.json"));
-		var request = new ISOCreateRequest(target.toString(), "desc", false);
+		var request = new ISOCreateRequest(target.toString(), "Rocky 9.5 설치본", "desc", false);
 		var file = new MockMultipartFile("file", "dvd.iso", "application/octet-stream", "iso-bytes".getBytes());
 
 		var prepared = service.prepare(1L, request, file);
 
 		assertThat(prepared.resolvedPath()).isEqualTo(target.toString());
+		assertThat(prepared.name()).isEqualTo("Rocky 9.5 설치본");   // 사용자가 쓴 이름. 파일 이름(dvd.iso)과 따로 간다
+		assertThat(prepared.originalFilename()).isEqualTo("dvd.iso");
 		assertThat(prepared.uploadedFile()).isTrue();
 		assertThat(Files.exists(target)).isTrue();
 	}

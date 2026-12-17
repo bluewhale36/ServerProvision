@@ -95,7 +95,7 @@ class BiosMaterialQueryServiceTest {
         assertThat(row.registry().deletable()).isTrue();
         assertThat(row.registry().kindPath()).isEqualTo("registry");
         assertThat(row.setupData()).isNull();
-        assertThat(row.coverageNote()).isNull();
+        assertThat(row.coverageLines()).isEmpty();
     }
 
     @Test
@@ -109,7 +109,7 @@ class BiosMaterialQueryServiceTest {
     }
 
     @Test
-    @DisplayName("승인된 펌웨어: 자료가 잠긴다. 넘긴 자료는 날짜 없는 배지를 쓰고 두 자료의 대조 한 줄이 붙는다")
+    @DisplayName("승인된 펌웨어: 자료가 잠긴다. 넘긴 자료는 날짜 없는 배지를 쓰고 두 자료의 대조 줄이 붙는다")
     void approved_lockedWithCoverage() {
         BiosMaterialsResponse row = service.forFirmwares(IDS, ADMIN).get(8L);
 
@@ -118,22 +118,25 @@ class BiosMaterialQueryServiceTest {
         assertThat(row.registry().source()).isNull();
         assertThat(row.registry().deletable()).isFalse();
         assertThat(row.setupData().countLabel()).isEqualTo("페이지 1개");
-        assertThat(row.coverageNote()).isEqualTo("메뉴 XML 에 놓인 속성 1개, 편집 화면에 덧붙이는 속성 0개");
+        assertThat(row.coverageLines()).containsExactly("메뉴 XML 에 놓인 속성 1개", "편집 화면에 덧붙이는 속성 0개");
     }
 
     @Test
-    @DisplayName("대조 한 줄: 편집 화면에 보이지 않는 속성과 속성 JSON 에 없는 속성은 있을 때만 적는다")
-    void coverageSentence() {
-        assertThat(BiosMaterialQueryService.coverageSentence(new BiosMenuCoverage(4100, 221, 0, 0)))
-                .isEqualTo("메뉴 XML 에 놓인 속성 4100개, 편집 화면에 덧붙이는 속성 221개");
-        assertThat(BiosMaterialQueryService.coverageSentence(new BiosMenuCoverage(10, 2, 3, 0)))
-                .isEqualTo("메뉴 XML 에 놓인 속성 10개, 편집 화면에 덧붙이는 속성 2개, 편집 화면에 보이지 않는 속성 3개");
-        assertThat(BiosMaterialQueryService.coverageSentence(new BiosMenuCoverage(10, 0, 3, 5)))
-                .isEqualTo("메뉴 XML 에 놓인 속성 10개, 편집 화면에 덧붙이는 속성 0개, 편집 화면에 보이지 않는 속성 3개, 속성 JSON 에 없는 속성 5개");
+    @DisplayName("대조 줄: 앞의 두 줄은 늘 있고, 편집 화면에 보이지 않는 속성과 속성 JSON 에 없는 속성은 있을 때만 줄을 더한다")
+    void coverageLines() {
+        assertThat(BiosMaterialQueryService.coverageLines(new BiosMenuCoverage(4100, 221, 0, 0)))
+                .containsExactly("메뉴 XML 에 놓인 속성 4100개", "편집 화면에 덧붙이는 속성 221개");
+        assertThat(BiosMaterialQueryService.coverageLines(new BiosMenuCoverage(10, 2, 3, 0)))
+                .containsExactly("메뉴 XML 에 놓인 속성 10개", "편집 화면에 덧붙이는 속성 2개", "편집 화면에 보이지 않는 속성 3개");
+        assertThat(BiosMaterialQueryService.coverageLines(new BiosMenuCoverage(10, 0, 3, 5)))
+                .containsExactly("메뉴 XML 에 놓인 속성 10개", "편집 화면에 덧붙이는 속성 0개",
+                        "편집 화면에 보이지 않는 속성 3개", "속성 JSON 에 없는 속성 5개");
+        assertThat(BiosMaterialQueryService.coverageLines(new BiosMenuCoverage(10, 0, 0, 5)))
+                .containsExactly("메뉴 XML 에 놓인 속성 10개", "편집 화면에 덧붙이는 속성 0개", "속성 JSON 에 없는 속성 5개");
     }
 
     @Test
-    @DisplayName("대조 한 줄은 두 행의 id 로 한 번만 만든다. 목록을 다시 열어도 본문을 다시 읽지 않는다")
+    @DisplayName("대조 줄은 두 행의 id 로 한 번만 만든다. 목록을 다시 열어도 본문을 다시 읽지 않는다")
     void coverageIsCached() {
         service.forFirmwares(IDS, ADMIN);
         service.forFirmwares(IDS, ADMIN);
@@ -156,11 +159,11 @@ class BiosMaterialQueryServiceTest {
         service.forFirmwares(IDS, ADMIN);
 
         BiosMaterialsResponse broken = rows.get(7L);
-        assertThat(broken.coverageNote()).isEqualTo("BIOS 자료를 읽을 수 없습니다. 자료를 다시 올려야 합니다.");
+        assertThat(broken.coverageLines()).containsExactly("BIOS 자료를 읽을 수 없습니다. 자료를 다시 올려야 합니다.");
         assertThat(broken.canUpload()).isTrue();
         assertThat(broken.registry().deletable()).isTrue();
         assertThat(broken.setupData().deletable()).isTrue();
-        assertThat(rows.get(8L).coverageNote()).isEqualTo("메뉴 XML 에 놓인 속성 1개, 편집 화면에 덧붙이는 속성 0개");
+        assertThat(rows.get(8L).coverageLines()).containsExactly("메뉴 XML 에 놓인 속성 1개", "편집 화면에 덧붙이는 속성 0개");
         // 읽지 못한 것도 두 행의 id 로 기억한다. 목록을 열 때마다 같은 본문을 다시 읽지 않는다
         verify(registryRepository, times(1)).findById(71L);
     }

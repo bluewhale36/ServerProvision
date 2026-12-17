@@ -9,7 +9,7 @@
        <details class="n-accordion-item">
          <summary class="n-accordion-head">
            <span class="n-accordion-chevron"></span>
-           <code class="n-accordion-title">제목</code>
+           <span class="n-accordion-title">제목</span>
            <span class="n-badge n-badge-green n-accordion-badge">상태</span>
          </summary>
          <div class="n-accordion-body">
@@ -97,10 +97,12 @@
     transform: rotate(45deg);
 }
 
+/* 제목은 이름이다. 한국어 어절과 영문 단어는 공백에서만 접고, 끊을 자리가 없는 긴 파일 이름이나 경로만 넘칠 때 끊는다. */
 .n-accordion-title {
     flex: 1;
     font-size: 14px;
-    word-break: break-all;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
 }
 
 .n-accordion-badge {
@@ -194,3 +196,6 @@
         padding-right: 0;
     }
 }
+
+/* 값 칸 안의 짧은 목록. 줄마다 하나를 쌓는다. dd 의 기본은 flex 줄이라 조각이 옆으로 이어 붙는다 */
+.n-accordion-field dd.n-accordion-lines { flex-direction: column; align-items: flex-start; gap: 2px; }

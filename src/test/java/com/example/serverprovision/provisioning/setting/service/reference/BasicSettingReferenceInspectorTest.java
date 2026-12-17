@@ -7,15 +7,19 @@ import com.example.serverprovision.management.board.repository.BoardModelReposit
 import com.example.serverprovision.provisioning.biossetting.entity.BiosSettingTemplate;
 import com.example.serverprovision.provisioning.biossetting.exception.BiosSettingTemplateNotFoundException;
 import com.example.serverprovision.provisioning.biossetting.repository.BiosSettingTemplateRepository;
+import com.example.serverprovision.provisioning.biossetting.service.BiosRegistryResolver;
+import com.example.serverprovision.provisioning.biossetting.service.BiosTemplateFirmwarePolicy;
 import com.example.serverprovision.provisioning.setting.dto.request.BasicSettingRequest;
+import com.example.serverprovision.provisioning.setting.dto.request.BasicUpdateRequest;
+import com.example.serverprovision.provisioning.setting.dto.request.FirmwareSelectionRequest;
 import com.example.serverprovision.provisioning.setting.dto.request.BoardModelSelectionRequest;
 import com.example.serverprovision.provisioning.setting.enums.BoardModelSelectionMode;
+import com.example.serverprovision.provisioning.setting.enums.FirmwareSelectionMode;
 import com.example.serverprovision.provisioning.setting.exception.DisabledResourceReferenceException;
 import com.example.serverprovision.provisioning.setting.exception.InvalidBiosTemplateSelectionException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -41,7 +45,15 @@ class BasicSettingReferenceInspectorTest {
     @Mock BiosSettingTemplateRepository repository;
     @Mock BoardModelRepository boardModelRepository;
     @Mock BiosRepository biosRepository;
-    @InjectMocks BasicSettingReferenceInspector inspector;
+    BasicSettingReferenceInspector inspector;
+
+    @org.junit.jupiter.api.BeforeEach
+    void setUp() {
+        inspector = new BasicSettingReferenceInspector(
+                repository, new ChosenBoardReader(boardModelRepository, new BoardSelectionPolicy()),
+                boardModelRepository, biosRepository,
+                new BiosTemplateFirmwarePolicy(Mockito.mock(BiosRegistryResolver.class)));
+    }
 
     private BiosSettingTemplate template(Long boardId, String boardName) {
         BiosSettingTemplate template = Mockito.mock(BiosSettingTemplate.class);
@@ -162,6 +174,59 @@ class BasicSettingReferenceInspectorTest {
         BiosSettingTemplate ms73 = template(6L, "MS73-HB1");
         given(repository.findById(1L)).willReturn(Optional.of(ms73));
         assertThatCode(() -> inspector.validateReferences(specified(6L, List.of(1L)), CTX))
+                .doesNotThrowAnyException();
+    }
+
+    /** 펌웨어 업데이트 단계가 그 보드들에 BIOS 를 지정(또는 최신)한 문맥. */
+    private static ProcessValidationContext firmwareStep(List<Long> boardIds, Long pinnedBiosId) {
+        FirmwareSelectionRequest bios = pinnedBiosId == null
+                ? new FirmwareSelectionRequest(FirmwareSelectionMode.LATEST, null)
+                : new FirmwareSelectionRequest(FirmwareSelectionMode.SPECIFIED, pinnedBiosId);
+        BasicUpdateRequest update = new BasicUpdateRequest(
+                new BoardModelSelectionRequest(BoardModelSelectionMode.SPECIFIED, boardIds),
+                bios, new FirmwareSelectionRequest(FirmwareSelectionMode.LATEST, null));
+        return new ProcessValidationContext(List.of(update));
+    }
+
+    @Test
+    @DisplayName("U12 — 보드 하나에 BIOS 를 지정했으면 그 버전을 선언하지 않은 템플릿은 400 + 템플릿 이름과 지정 버전")
+    void pinnedBios_undeclaredTemplateRejected() {
+        stubEnabledBoard(6L);
+        BiosSettingTemplate forF32 = declaring(6L, "MS74 F32", 32L);
+        given(repository.findById(1L)).willReturn(Optional.of(forF32));
+        BoardBIOS f33 = Mockito.mock(BoardBIOS.class);
+        given(f33.getId()).willReturn(33L);
+        given(f33.getVersion()).willReturn("F33");
+        given(biosRepository.findById(33L)).willReturn(Optional.of(f33));
+
+        assertThatThrownBy(() -> inspector.validateReferences(specified(6L, List.of(1L)), firmwareStep(List.of(6L), 33L)))
+                .isInstanceOf(InvalidBiosTemplateSelectionException.class)
+                .hasFieldOrPropertyWithValue("fieldName", "biosSettingTemplateIds")
+                .hasMessage("BIOS 세팅 템플릿(MS74 F32): 지정한 BIOS 펌웨어(F33)를 기준이나 호환으로 두지 않은 템플릿입니다.");
+    }
+
+    @Test
+    @DisplayName("U12 — 지정 버전을 선언한 템플릿은 통과")
+    void pinnedBios_declaredTemplatePasses() {
+        stubEnabledBoard(6L);
+        BiosSettingTemplate both = declaring(6L, "MS74 F32+F33", 32L, 33L);
+        given(repository.findById(1L)).willReturn(Optional.of(both));
+        BoardBIOS f33 = Mockito.mock(BoardBIOS.class);
+        given(f33.getId()).willReturn(33L);
+        given(biosRepository.findById(33L)).willReturn(Optional.of(f33));
+
+        assertThatCode(() -> inspector.validateReferences(specified(6L, List.of(1L)), firmwareStep(List.of(6L), 33L)))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("U12 — '최신 버전' 정의서는 선언 여부로 막지 않는다(S25-3 D5, U10 A9)")
+    void latestBios_notBlockedByDeclaration() {
+        stubEnabledBoard(6L);
+        BiosSettingTemplate forF32 = declaring(6L, "MS74 F32", 32L);
+        given(repository.findById(1L)).willReturn(Optional.of(forF32));
+
+        assertThatCode(() -> inspector.validateReferences(specified(6L, List.of(1L)), firmwareStep(List.of(6L), null)))
                 .doesNotThrowAnyException();
     }
 }

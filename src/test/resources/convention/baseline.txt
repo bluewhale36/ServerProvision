@@ -413,16 +413,6 @@ J3	com/example/serverprovision/global/trash/service/internal/PurgeLogServiceImpl
 J3	com/example/serverprovision/global/trash/service/internal/TrashSettingsServiceImpl.java	TrashSettingsServiceImpl
 J3	com/example/serverprovision/global/trash/service/internal/TypedNameVerifierImpl.java	TypedNameVerifierImpl
 J3	com/example/serverprovision/global/ui/controller/ConfirmModalFragmentController.java	ConfirmModalFragmentController
-J3	com/example/serverprovision/global/ui/enums/ConfirmModalType.java	ConfirmModalType
-J3	com/example/serverprovision/global/ui/enums/ConfirmModalType.java	ConfirmModalType#DEPRECATE
-J3	com/example/serverprovision/global/ui/enums/ConfirmModalType.java	ConfirmModalType#DRIFT_APPLY
-J3	com/example/serverprovision/global/ui/enums/ConfirmModalType.java	ConfirmModalType#DRIFT_SNOOZE
-J3	com/example/serverprovision/global/ui/enums/ConfirmModalType.java	ConfirmModalType#EXTEND_TTL
-J3	com/example/serverprovision/global/ui/enums/ConfirmModalType.java	ConfirmModalType#PURGE
-J3	com/example/serverprovision/global/ui/enums/ConfirmModalType.java	ConfirmModalType#RESTORE
-J3	com/example/serverprovision/global/ui/enums/ConfirmModalType.java	ConfirmModalType#SOFT_DELETE
-J3	com/example/serverprovision/global/ui/enums/ConfirmModalType.java	ConfirmModalType#TRASH_RESULT
-J3	com/example/serverprovision/global/ui/enums/ConfirmModalType.java	ConfirmModalType#UNDEPRECATE
 J3	com/example/serverprovision/global/ui/exception/ModalContextNotFoundException.java	ModalContextNotFoundException
 J3	com/example/serverprovision/maintenance/reconciliation/controller/ReconciliationController.java	ReconciliationController#driftDetail(Long,Model)
 J3	com/example/serverprovision/maintenance/reconciliation/controller/ReconciliationController.java	ReconciliationController#reportDetail(Long,Model)
@@ -668,7 +658,6 @@ J3	com/example/serverprovision/management/os/dto/response/ISOResponse.java	ISORe
 J3	com/example/serverprovision/management/os/dto/response/IsoUploadIntentResponse.java	IsoUploadIntentResponse
 J3	com/example/serverprovision/management/os/dto/response/OSMetadataCreateResponse.java	OSMetadataCreateResponse
 J3	com/example/serverprovision/management/os/dto/response/OSMetadataResponse.java	OSMetadataResponse#ofAssembled(OSMetadata,List,List,List)
-J3	com/example/serverprovision/management/os/entity/ISO.java	ISO#displayName()
 J3	com/example/serverprovision/management/os/entity/ISO.java	ISO#getParentMarkable()
 J3	com/example/serverprovision/management/os/entity/ISO.java	ISO#markRegistrationFailed(String)
 J3	com/example/serverprovision/management/os/entity/ISO.java	ISO#registrationFailure
@@ -775,7 +764,6 @@ J4	com/example/serverprovision/execution/engine/raid/RaidConfigurationExecutor.j
 J4	com/example/serverprovision/execution/engine/raid/RaidInventoryParser.java	RaidInventoryParser#familyOf(JsonNode)
 J4	com/example/serverprovision/execution/engine/raid/RaidLedger.java	RaidLedger
 J4	com/example/serverprovision/execution/engine/raid/RaidResultVerifier.java	RaidResultVerifier#takeMatch(List,PlannedVolume)
-J4	com/example/serverprovision/execution/engine/setting/BiosSettingTarget.java	BiosSettingTarget
 J4	com/example/serverprovision/execution/engine/setting/step/BeginBmcSettingStep.java	BeginBmcSettingStep
 J4	com/example/serverprovision/execution/engine/setting/step/BeginSettingStep.java	BeginSettingStep
 J4	com/example/serverprovision/execution/engine/windows/InstallBatRenderer.java	InstallBatRenderer#hostOf(String)
@@ -1004,7 +992,6 @@ J4	com/example/serverprovision/provisioning/assignment/service/plan/RaidReported
 J4	com/example/serverprovision/provisioning/assignment/vo/OwnedPhases.java	OwnedPhases
 J4	com/example/serverprovision/provisioning/biossetting/dto/response/BiosSettingTemplateDetailResponse.java	BiosSettingTemplateDetailResponse.Entry
 J4	com/example/serverprovision/provisioning/controller/BmcPasswordController.java	BmcPasswordController
-J4	com/example/serverprovision/provisioning/controller/GuestServerPowerRestController.java	GuestServerPowerRestController#targetOf(UUID)
 J4	com/example/serverprovision/provisioning/domain/BiosSetupMenu.java	BiosSetupMenu
 J4	com/example/serverprovision/provisioning/domain/enums/BiosAttributeType.java	BiosAttributeType#from(String)
 J4	com/example/serverprovision/provisioning/dto/response/BiosPageResponse.java	BiosPageResponse#of(BiosPage,BiosSetupMenu,Predicate,Map)

@@ -25,6 +25,7 @@ public class FlashRequestConfirmation {
             return;
         }
         FlashTaskLookup lookup = request.lookUpActiveTask();
+        verdict.observed(lookup);
         Optional<String> active = lookup.activeTaskPath();
         if (active.isPresent()) {
             verdict.resumeWith(active.get());

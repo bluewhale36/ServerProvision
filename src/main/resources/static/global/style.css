@@ -974,11 +974,6 @@ kbd {
     font-weight: 400;
 }
 
-/* 상세 표의 식별자 값(경로, 해시)은 어디서든 끊는다 — break-word 는 최소 폭 계산에 들지 않아 긴 경로가 라벨 열을 누른다 */
-.n-detail-table .n-table-mono {
-    overflow-wrap: anywhere;
-}
-
 /* 행의 이름 · ID 가 상세로 가는 링크일 때 — 표 · 묶음 목록 · 정의서 목록이 같은 모양(S17-2 로 한 벌) */
 .n-row-link {
     font-weight: 600;
@@ -1469,11 +1464,19 @@ kbd {
     vertical-align: middle;
 }
 
+/* 값은 끊을 자리가 없어도 칸 폭 안에서 끊는다. break-word 는 표의 최소 폭 계산에 들지 않아, 공백 없는 긴 값(경로, 해시, 장비가 보고한 긴 모델명)이
+   값 칸을 넓혀 라벨 열을 누르고 칸 밖으로 넘쳤다(U11 CP7). 어절 단위 줄바꿈(keep-all)은 그대로라 넘칠 때만 낱말 안에서 끊긴다. */
 .n-detail-table td {
     padding: 13px 0;
     font-size: 14px;
     color: var(--n-text);
     vertical-align: middle;
+    overflow-wrap: anywhere;
+}
+
+/* code 는 reset.css 가 break-word 로 정해 값 칸의 규칙을 물려받지 않는다. 식별자 값(경로, 해시, 모델명)이 code 로 감싸이므로 같이 정한다. */
+.n-detail-table td code {
+    overflow-wrap: anywhere;
 }
 
 /* 값 칸의 첫 조각이 부연(.n-meta)으로 감싸인 배지면 왼쪽 여백을 없앤다 — 배지 조각을 머리 띠와 같이 쓰는 상세 표에서
@@ -1608,6 +1611,14 @@ kbd {
 
 .n-chip:hover {
     background: var(--n-sunken);
+}
+
+/* 조건 줄의 칩은 줄 폭을 넘지 않는다. 자료의 이름(메인보드 모델명)이 칩이 되는 줄에서 끊을 자리 없는 긴 이름이 조건 창을 가로로 밀었다(U11 CP7).
+   줄은 칩째 줄을 바꾸므로 이 규칙은 칩 하나가 줄보다 넓을 때만 글자를 끊는다. */
+.n-filter-row-field > .n-chip {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
 }
 
 /* 라디오 · 체크박스는 보이지 않되 키보드 포커스와 접근성은 남긴다 */
@@ -1948,7 +1959,9 @@ kbd {
 /* 조회 표(n-table)의 흐린 줄 글자. 위 규칙은 n-table 의 칸 글자색보다 명시도가 낮아 글자가 흐려지지 않았다(S25-8 디자인 검수).
    바탕은 위 규칙 그대로 둔다. 휴대폰 카드에서는 칸 바탕을 쓰지 않는다.
    이름 버튼(n-lookup-pick)도 칸 글자색을 따른다. 사유를 보려고 고를 수 있는 줄이라 버튼은 비활성이 아니다. */
-.n-lookup-table tbody tr.n-lookup-row-disabled td { color: var(--n-text-muted); }
+.n-table tbody tr.n-lookup-row-disabled td { color: var(--n-text-muted); }
+/* 조회 창 밖의 목록 표에서 흐린 줄은 누를 자리가 없다. 조회 창의 흐린 줄은 사유를 보려고 고를 수 있어 커서를 바꾸지 않는다 */
+.n-table:not(.n-lookup-table) tbody tr.n-lookup-row-disabled { cursor: not-allowed; }
 .n-lookup-table tbody tr.n-lookup-row-disabled .n-lookup-pick { color: inherit; }
 
 .n-lookup-row-chosen td {

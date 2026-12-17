@@ -27,30 +27,38 @@ public class BmcIdentityGuard {
     private final BmcIdentityProbe identityProbe;
     private final FlashTimeoutPolicy timeoutPolicy;
     private final FlashLedger ledger;
+    private final BmcContactJournal contactJournal;
 
     /**
      * 확인되면 참. 아니면 <b>그 아래 호출을 내지 않도록</b> 거짓을 돌려주고, 필요한 처리(즉시 실패 ·
      * 주소 갱신 · 시한 만료)를 여기서 마친다.
      *
-     * @param axis 시한을 재는 기준 축 — 없으면 복귀 시한을 쓴다
+     * @param axis 시한을 재는 기준 축 — 없으면 복귀 시한을 쓴다. 착수 전에는 축과 무관하게 첫 접촉 한도를 쓴다
      */
     public boolean confirm(FlashContext ctx, FirmwareAxis axis) {
         // 판정과 주소 재발견은 phase 무관 Probe(E3-1 에서 추출)가, 원장 기록은 여기가 맡는다.
-        BmcIdentity identity = identityProbe.probe(ctx.provider(), ctx.target(),
+        IdentityCheck check = identityProbe.inspect(ctx.provider(), ctx.target(),
                 ctx.detail().getBoardSerial(), ctx.detail(), "flash");
+        BmcIdentity identity = check.identity();
+        Duration limit = axis == null ? timeoutPolicy.returnLimit()
+                : timeoutPolicy.identityLimit(ctx.beforeStart(), axis);
+        boolean givingUp = identity == BmcIdentity.UNREACHABLE
+                && timeoutPolicy.isExpired(ctx.progress().getLastTransitionAt(), limit, ctx.now());
+        // 전이 시각은 이 확인 뒤에 바뀔 수 있다. 접촉은 이 확인을 낸 대기의 것으로 적는다.
+        if (givingUp) {
+            contactJournal.recordClosing(ctx, check.contactEffect());
+            ledger.failWait(ctx.server(), ctx.progress(), ctx.identityWait(), FlashLedger.BMC_UNREACHABLE,
+                    identityProbe.unreachableDetail(ctx.detail(), check.failure()), ctx.now());
+            return false;
+        }
+        contactJournal.record(ctx, check.contactEffect());
         if (identity == BmcIdentity.MATCHED) {
             return true;
         }
         if (identity == BmcIdentity.MISMATCHED) {
             log.error("[flash] {} — 신원 불일치, 집행 중단(남의 장비일 수 있다)", ctx.server().getId());
-            ledger.failAtCursor(ctx.server(), ctx.progress(), FlashLedger.IDENTITY_MISMATCH,
-                    "응답한 장비의 보드 시리얼이 이 서버와 다릅니다", ctx.now());
-            return false;
-        }
-        Duration limit = axis == null ? timeoutPolicy.returnLimit() : timeoutPolicy.limitFor(axis);
-        if (timeoutPolicy.isExpired(ctx.progress().getLastTransitionAt(), limit, ctx.now())) {
-            ledger.failAtCursor(ctx.server(), ctx.progress(), FlashLedger.BMC_UNREACHABLE,
-                    "BMC 에 닿지 못했고 새 주소도 찾지 못했습니다", ctx.now());
+            ledger.failWait(ctx.server(), ctx.progress(), ctx.identityWait(), FlashLedger.IDENTITY_MISMATCH,
+                    IdentityCheck.MISMATCH_DETAIL, ctx.now());
         }
         return false;
     }

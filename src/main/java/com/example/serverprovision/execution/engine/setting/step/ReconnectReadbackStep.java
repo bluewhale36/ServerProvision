@@ -1,6 +1,7 @@
 package com.example.serverprovision.execution.engine.setting.step;
 
 import com.example.serverprovision.execution.engine.firmware.BmcIdentity;
+import com.example.serverprovision.execution.engine.firmware.IdentityCheck;
 import com.example.serverprovision.execution.engine.firmware.FlashTimeoutPolicy;
 import com.example.serverprovision.execution.engine.setting.BmcItemOutcome;
 import com.example.serverprovision.execution.engine.setting.BmcSettingItem;
@@ -60,11 +61,11 @@ public class ReconnectReadbackStep implements SettingStep {
         BmcIdentity identity = identityProbe.probe(context.provider(), target,
                 context.detail().getBoardSerial(), context.detail(), "setting");
         if (identity == BmcIdentity.MISMATCHED) {
-            failure.close(context, row, SettingLedger.IDENTITY_MISMATCH, "응답한 장비의 보드 시리얼이 이 서버와 다릅니다");
+            failure.close(context, row, SettingLedger.IDENTITY_MISMATCH, IdentityCheck.MISMATCH_DETAIL);
             return;
         }
         if (identity == BmcIdentity.UNREACHABLE) {
-            waitOrExpire(context, row, bondAt, "BMC 에 닿지 못했고 새 주소도 찾지 못했습니다");
+            waitOrExpire(context, row, bondAt, identityProbe.unreachableDetail(context.detail()));
             return;
         }
 

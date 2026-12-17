@@ -1,0 +1,757 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MA12 Plan : 메인보드 지원 승인과 되돌리기의 확인 창</title>
+<style>
+  :root {
+    --bg:#f6f8fa; --card:#fff; --text:#1f2328; --text-muted:#57606a;
+    --border:#d0d7de; --border-soft:#eaecef;
+    --blue:#0075de; --blue-bg:#e6f0ff; --orange:#dd5b00; --orange-bg:rgba(221,91,0,0.10);
+    --yellow:#C29343; --yellow-bg:#FAF3DD; --green:#1aae39; --green-bg:rgba(26,174,57,0.10);
+    --red:#bf2626; --red-bg:rgba(191,38,38,0.10); --purple:#6f4cdd; --purple-bg:rgba(111,76,221,0.10);
+    --code-kw:#cf222e; --code-str:#0a3069; --code-com:#6e7781; --code-ann:#8250df; --code-type:#953800; --code-key:#0550ae;
+    --overlay:rgba(31,35,40,0.45);
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  }
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif;
+    margin:0; background:var(--bg); color:var(--text); line-height:1.65; font-size:14px; }
+
+  /* 헤더 (top sticky) */
+  header.page-header { background:linear-gradient(180deg,#fff 0%,#fbfcfd 100%);
+    border-bottom:1px solid var(--border); padding:18px 24px; position:sticky; top:0; z-index:100; }
+  header h1 { margin:0 0 6px; font-size:20px; font-weight:700; letter-spacing:-0.2px; }
+  .meta { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--text-muted); }
+  .meta strong { color:var(--text); font-weight:600; }
+  .meta a { color:var(--blue); }
+  .v2-badge { background:var(--blue-bg); color:var(--blue); font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; }
+
+  /* 2단 레이아웃 + ToC */
+  .layout { display:grid; grid-template-columns:220px 1fr; gap:24px; max-width:1680px; margin:0 auto; padding:24px; }
+  main { min-width:0; }
+  nav.toc { position:sticky; top:108px; align-self:start; background:var(--card); border:1px solid var(--border); border-radius:8px; padding:14px 16px; font-size:12px; max-height:calc(100vh - 130px); overflow-y:auto; }
+  nav.toc strong { display:block; margin-bottom:6px; font-size:11px; text-transform:uppercase; color:var(--text-muted); letter-spacing:0.5px; }
+  nav.toc ol { list-style:none; padding:0; margin:0 0 12px; }
+  nav.toc li { padding:3px 0; }
+  nav.toc a { color:var(--text-muted); text-decoration:none; display:block; padding:3px 6px; border-radius:4px; }
+  nav.toc a:hover { background:var(--bg); color:var(--blue); }
+  nav.toc a.preview { color:var(--orange); font-weight:600; }
+  nav.toc .toc-actions { display:flex; gap:6px; flex-wrap:wrap; }
+  nav.toc button { border:1px solid var(--border); background:var(--card); padding:4px 8px; font-size:11px; border-radius:4px; cursor:pointer; flex:1; }
+
+  /* 검색 */
+  .filter-box { width:100%; padding:9px 12px; font-size:13px; border:1px solid var(--border); border-radius:6px; margin-bottom:14px; background:var(--card); }
+  .filter-box:focus { outline:2px solid var(--blue); outline-offset:-1px; border-color:var(--blue); }
+
+  /* 접이식 섹션 */
+  details.section { background:var(--card); border:1px solid var(--border); border-radius:8px; margin-bottom:14px; overflow:hidden; }
+  details.section > summary { cursor:pointer; padding:14px 18px; font-size:15px; font-weight:600; list-style:none; user-select:none; display:flex; align-items:center; gap:10px; }
+  details.section > summary::-webkit-details-marker { display:none; }
+  details.section > summary::before { content:'›'; color:var(--text-muted); font-size:18px; transition:transform 0.15s; display:inline-block; width:14px; }
+  details.section[open] > summary::before { transform:rotate(90deg); color:var(--blue); }
+  details.section .body { padding:0 18px 18px; border-top:1px solid var(--border-soft); padding-top:14px; }
+  details.section.preview > summary { background:linear-gradient(90deg,var(--orange-bg) 0%,transparent 60%); }
+
+  /* 타이포 / 표 / 코드 */
+  h4 { margin:16px 0 6px; font-size:13.5px; color:var(--blue); }
+  h4:first-child { margin-top:0; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; font-size:13px; }
+  .table-scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  th,td { border-bottom:1px solid var(--border-soft); padding:7px 9px; text-align:left; vertical-align:middle; word-break:keep-all; overflow-wrap:break-word; min-width:10em; }
+  th:first-child, td:first-child { min-width:7em; }
+  th { background:var(--bg); font-weight:600; font-size:12px; color:var(--text-muted); }
+  tr:last-child td { border-bottom:none; }
+  td ul { margin:0; padding-left:18px; }
+  code { background:var(--bg); padding:1px 5px; border-radius:3px; font-size:0.92em; font-family:var(--mono); }
+  pre { background:var(--bg); padding:12px 14px; border-radius:6px; overflow-x:auto; font-size:12px; font-family:var(--mono); line-height:1.5; }
+  pre code { background:none; padding:0; }
+  .tok-kw{color:var(--code-kw);font-weight:600;} .tok-str{color:var(--code-str);} .tok-com{color:var(--code-com);font-style:italic;} .tok-ann{color:var(--code-ann);} .tok-type{color:var(--code-type);} .tok-key{color:var(--code-key);}
+  ul,ol { padding-left:22px; } li { padding:2px 0; }
+  .mono { font-family:var(--mono); font-size:0.92em; }
+
+  /* chip */
+  .chip { display:inline-block; white-space:nowrap; padding:1px 7px; border-radius:9px; font-size:11px; font-weight:600; letter-spacing:0.3px; }
+  .chip.cp1{background:var(--blue-bg);color:var(--blue);}  .chip.cp2{background:var(--green-bg);color:var(--green);}
+  .chip.cp3{background:var(--yellow-bg);color:var(--yellow);} .chip.cp4{background:var(--orange-bg);color:var(--orange);}
+  .chip.cp5{background:var(--red-bg);color:var(--red);} .chip.cp6{background:var(--purple-bg);color:var(--purple);}
+  .chip.cp7{background:var(--bg);color:var(--text-muted);}
+  .chip.new,.chip.add{background:var(--green-bg);color:var(--green);} .chip.mod{background:var(--yellow-bg);color:var(--yellow);} .chip.fact{background:var(--green-bg);color:var(--green);} .chip.guess{background:var(--yellow-bg);color:var(--yellow);}
+  .chip.move{background:var(--blue-bg);color:var(--blue);} .chip.del{background:var(--red-bg);color:var(--red);}
+  .chip.keep{background:var(--bg);color:var(--text-muted);} .chip.force{background:var(--red-bg);color:var(--red);}
+  .chip.opt{background:var(--blue-bg);color:var(--blue);}
+
+  /* callout */
+  .callout { border-left:3px solid var(--blue); background:var(--blue-bg); padding:10px 14px; border-radius:0 6px 6px 0; margin:10px 0; font-size:13px; }
+  .callout.warn { border-color:var(--yellow); background:var(--yellow-bg); }
+  .callout.success { border-color:var(--green); background:var(--green-bg); }
+  .callout.danger { border-color:var(--red); background:var(--red-bg); }
+  .callout ul { margin:4px 0 0; }
+
+  /* 진행 체크리스트 */
+  ul.check-list { list-style:none; padding:0; }
+  ul.check-list li { padding:4px 0; }
+  ul.check-list label { cursor:pointer; display:inline-flex; align-items:flex-start; gap:8px; }
+  ul.check-list input[type="checkbox"] { margin-top:4px; cursor:pointer; }
+  ul.check-list label.done span { color:var(--text-muted); text-decoration:line-through; }
+  .hidden { display:none !important; }
+
+  /* split-grid */
+  .split-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:12px; margin:12px 0; }
+  .split-card { background:var(--card); border:1px solid var(--border-soft); border-radius:6px; padding:14px; min-width:0; overflow:hidden; }
+  .split-card h4 { margin:0 0 8px; font-size:13px; font-family:var(--mono); }
+  .split-card.before { border-color:var(--red); border-width:2px; background:var(--red-bg); }
+  .split-card.before h4 { color:var(--red); }
+  .split-card.after { border-color:var(--green); border-width:2px; background:var(--green-bg); }
+  .split-card.after h4 { color:var(--green); }
+  .split-card p { margin:0; }
+
+  /* 🎬 인터랙티브 미리보기 */
+  .ux-wrap { border:1px solid var(--border); border-radius:8px; background:var(--bg); padding:16px; margin:12px 0; }
+  .ux-toolbar { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px; align-items:center; }
+  .ux-toolbar .group-label { font-size:11px; color:var(--text-muted); margin-right:4px; min-width:118px; }
+  .ux-toolbar .seg { padding:5px 12px; font-size:12px; font-weight:600; border:1px solid var(--border); background:var(--card); border-radius:6px; cursor:pointer; font-family:var(--mono); }
+  .ux-toolbar .seg:hover { background:var(--blue-bg); }
+  .ux-toolbar .seg.active { background:var(--blue); color:#fff; border-color:var(--blue); }
+  .ux-row { display:flex; align-items:center; gap:10px; padding:9px 12px; background:var(--card); border:1px solid var(--border-soft); border-radius:6px; margin-bottom:6px; font-size:13px; }
+  .ux-row.muted { opacity:0.6; } .ux-row.child { margin-left:26px; }
+  .ux-row .label { flex:1; }
+  .ux-row .badge { font-size:10px; padding:2px 7px; border-radius:8px; font-weight:600; }
+  .ux-row .badge.on { background:var(--green-bg); color:var(--green); } .ux-row .badge.off { background:rgba(0,0,0,0.06); color:var(--text-muted); }
+  .ux-row .badge.dep { background:var(--yellow-bg); color:var(--yellow); } .ux-row .badge.del { background:var(--red-bg); color:var(--red); }
+  .n-demo-btn { padding:4px 11px; font-size:12px; border:1px solid var(--blue); color:var(--blue); background:var(--card); border-radius:5px; cursor:pointer; font-weight:600; }
+  .n-demo-btn:hover:not(:disabled) { background:var(--blue-bg); }
+  /* 확인 버튼 색 = 제품 버튼 색(D5). success = n-btn-outline-success, outline = n-btn-outline, secondary = n-btn-secondary */
+  .n-demo-btn[data-tone="success"]:not(:disabled) { border-color:var(--green); color:var(--green); }
+  .n-demo-btn[data-tone="success"]:hover:not(:disabled) { background:var(--green-bg); }
+  .n-demo-btn[data-tone="outline"]:not(:disabled) { border-color:var(--text-muted); color:var(--text); }
+  .n-demo-btn[data-tone="outline"]:hover:not(:disabled) { background:var(--bg); }
+  .n-demo-btn[data-tone="secondary"]:not(:disabled) { border-color:var(--border); color:var(--text); background:var(--bg); }
+  .n-demo-btn[data-tone="secondary"]:hover:not(:disabled) { background:var(--border-soft); }
+  .n-demo-btn:disabled { opacity:1; cursor:not-allowed; background:rgba(0,0,0,0.07); border-color:transparent; color:var(--text-muted); }
+  .tip { position:relative; display:inline-block; }
+  .tip[data-tip]:hover::after { content:attr(data-tip); position:absolute; bottom:calc(100% + 7px); left:50%; transform:translateX(-50%);
+    background:rgba(31,35,40,0.92); color:#fff; font-size:11px; line-height:1.4; padding:7px 10px; border-radius:6px; width:240px; z-index:5; box-shadow:0 4px 14px rgba(0,0,0,0.2); }
+  .tip[data-tip]:hover::before { content:''; position:absolute; bottom:calc(100% + 1px); left:50%; transform:translateX(-50%); border:6px solid transparent; border-top-color:rgba(31,35,40,0.92); z-index:5; }
+  .ux-caps { font-family:var(--mono); font-size:11.5px; background:var(--card); border:1px solid var(--border-soft); border-radius:6px; padding:10px 12px; margin-top:10px; white-space:pre; overflow-x:auto; }
+  .ux-caps .t { color:var(--red); font-weight:700; } .ux-caps .f { color:var(--green); font-weight:700; }
+  .ux-message { padding:10px 12px; border-radius:6px; font-size:12.5px; min-height:20px; border:1px solid var(--border-soft); background:var(--card); margin-top:10px; }
+  .ux-message.error { background:var(--red-bg); border-color:var(--red); color:var(--red); }
+  .ux-message.success { background:var(--green-bg); border-color:var(--green); color:var(--green); }
+  /* 데모 확인 창 = 제품 cm-overlay + cm-card 의 재현. 오버레이는 native dialog 의 ::backdrop */
+  dialog#demo-confirm { border:1px solid var(--border); border-radius:8px; padding:0; width:min(440px, calc(100vw - 32px)); background:var(--card); color:var(--text); }
+  dialog#demo-confirm::backdrop { background:var(--overlay); }
+  dialog#demo-confirm > div { padding:18px; }
+  dialog#demo-confirm h4 { margin:0 0 8px; font-size:15px; color:var(--text); }
+  dialog#demo-confirm p { margin:0 0 14px; font-size:13px; }
+  dialog#demo-confirm .ux-toolbar { justify-content:flex-end; margin:0; }
+
+  /* .seq : 3 주체 흐름 */
+  .seq { display:grid; grid-template-columns:repeat(3,1fr); gap:0; background:var(--bg); border:1px solid var(--border-soft); border-radius:6px; margin:10px 0; overflow:hidden; }
+  .seq .actor { padding:8px 10px; font-family:var(--mono); font-size:11px; font-weight:700; text-align:center; color:var(--text-muted); background:var(--card); border-bottom:1px solid var(--border-soft); }
+  .seq .actor.a1 { color:var(--blue); } .seq .actor.a2 { color:var(--green); } .seq .actor.a3 { color:var(--orange); }
+  .seq .step { padding:6px 12px; font-size:12px; line-height:1.55; border-bottom:1px solid var(--border-soft); }
+  .seq .step:nth-last-child(-n+3) { border-bottom:none; }
+  .seq .step.a1 { background:rgba(0,117,222,0.04); } .seq .step.a2 { background:rgba(26,174,57,0.04); } .seq .step.a3 { background:rgba(221,91,0,0.04); }
+
+  /* 반응형 (명세 3장, 데스크톱 무변경) */
+  html { -webkit-text-size-adjust:100%; -moz-text-size-adjust:100%; text-size-adjust:100%; }
+  @media (max-width:1024px){
+    .layout { grid-template-columns:1fr; gap:16px; padding:16px; }
+    header.page-header { position:static; }
+    nav.toc { position:static; max-height:none; top:auto; }
+    .split-grid { grid-template-columns:1fr; }
+    code { overflow-wrap:break-word; }
+    .seq { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  }
+  @media (max-width:600px){
+    body { font-size:13.5px; line-height:1.6; }
+    header.page-header { padding:14px 16px; }
+    header h1 { font-size:17px; line-height:1.35; }
+    .meta { gap:6px 12px; font-size:11px; }
+    .layout { padding:12px; gap:12px; }
+    details.section > summary { padding:12px 14px; font-size:14px; }
+    pre { font-size:11.5px; }
+    .ux-toolbar .group-label { min-width:0; width:100%; margin:0 0 2px; }
+    .ux-row { flex-wrap:wrap; }
+    table { display:block; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    th, td { padding:9px 13px; }
+    th:first-child, td:first-child { white-space:nowrap; }
+    th:not(:first-child), td:not(:first-child) { min-width:15em; }
+    table code { font-size:11px; padding:1px 4px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="page-header">
+  <h1>MA12 : 메인보드 지원 승인과 되돌리기의 확인 창 <span class="v2-badge">CP1 plan</span></h1>
+  <div class="meta">
+    <span><strong>슬라이스</strong> MA12 (feature)</span>
+    <span><strong>브랜치</strong> <code>feat/MA12_board-support-confirm</code> (origin/dev 17e708bb)</span>
+    <span><strong>요약</strong> 메인보드 모델 관리 화면의 [지원으로 승인] 과 [미검증으로 되돌리기] 에 MA11 과 같은 틀의 확인 창을 단다.</span>
+    <span><strong>진행</strong> 사용자 지시(12-17)로 CP1 ~ CP6 무중단, 승인 지점은 권고안 적용. 커밋 · PR 없이 CP6 에서 멈춘다.</span>
+    <span><strong>생성</strong> 2026-12-17 16:21:15 KST</span>
+    <span><strong>Notion</strong> <a href="https://app.notion.com/p/439ef0e868f981f7b42af9710e60157c">MA12 단계 페이지</a></span>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc">
+    <strong>목차</strong>
+    <ol id="toc-list">
+      <li><a href="#s1">§1 현재 상태</a></li>
+      <li><a href="#s2">§2 요구사항 + 비목표</a></li>
+      <li><a href="#s2-preview" class="preview">🎬 미리보기 (라이브 데모)</a></li>
+      <li><a href="#s3">§3 데이터 흐름</a></li>
+      <li><a href="#s4">§4 판정 · 모델</a></li>
+      <li><a href="#s5">§5 12단계 + CP</a></li>
+      <li><a href="#s6">§6 테스트</a></li>
+      <li><a href="#s7">§7 예외 계층</a></li>
+      <li><a href="#s8">§8 결정 · 위험</a></li>
+      <li><a href="#s9">§9 Verification (CP5)</a></li>
+      <li><a href="#s10">§10 Critical Files</a></li>
+      <li><a href="#s11">§11 다음 마일스톤</a></li>
+    </ol>
+    <div class="toc-actions">
+      <button id="btn-expand">전부 펴기</button>
+      <button id="btn-collapse">전부 접기</button>
+    </div>
+  </nav>
+
+  <main>
+    <input type="text" class="filter-box" placeholder="섹션 / 단어 검색 …" id="filter">
+
+    <!-- §1 현재 상태 -->
+    <details class="section" id="s1" open>
+      <summary>§1. 현재 상태 (진단)</summary>
+      <div class="body">
+        <h4>출발</h4>
+        <ul>
+          <li>수정 창 1 '고치기로 한 것 8' 셋째 줄(12-06 S25 체크리스트의 '승인과 미승인 조작에 확인 창')</li>
+          <li>MA11 plan Q3 답('따로 적립')</li>
+        </ul>
+        <h4>지금</h4>
+        <ul>
+          <li>BIOS 펌웨어 승인 · 승인 취소에는 S25-6 의 확인 창이 있다.</li>
+          <li>MA11 은 활성 상태 토글에 확인 창을 넣었다.</li>
+          <li>메인보드의 두 조작만 누르면 바로 POST 한다.</li>
+        </ul>
+        <h4>현행 코드 (12-17 실측)</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>자리</th><th>지금</th></tr></thead>
+          <tbody>
+            <tr><td><code>fragments/management/board/support-row.html</code> <code>row(support, boardId)</code></td><td>확인 없이 POST 하는 form. 막히면 disabled 버튼 + tooltip(사유)</td></tr>
+            <tr><td><code>BoardSupportController</code></td><td><code>/management/board/{id}/support/approve</code> · <code>/revoke</code>, 처리 뒤 flash + 목록으로 redirect</td></tr>
+            <tr><td><code>BoardSupportPolicy.actionBlock</code></td><td>권한(최고 관리자) 먼저, 그다음 승인 사유(이미 지원 · 비활성 · 승인된 BIOS 없음) 또는 해제 사유(이미 미검증). 버튼 disabled 와 서버 403 · 409 가 같은 메서드</td></tr>
+            <tr><td><code>management/board/list.html</code> 228행</td><td><code>confirm-modals :: lazyShell</code> 을 이미 싣는다(confirm-toggle.js 포함)</td></tr>
+            <tr><td><code>ConfirmModalType</code></td><td>상수 12 개. 그중 9 개(SOFT_DELETE, DEPRECATE, UNDEPRECATE, ENABLE, DISABLE, RESTORE, EXTEND_TTL, DRIFT_APPLY, DRIFT_SNOOZE)의 resolveModel 본문이 같은 두 줄(resourceType, resourceId 를 model 에)</td></tr>
+          </tbody>
+        </table></div>
+        <div class="callout warn"><b>되돌리면 바뀌는 것</b> : <code>ProvisioningStartBlocks</code> 의 개시 차단 하나. 미검증 보드의 서버는 최고 관리자가 지원으로 승인하거나 검증 개시해야 시작할 수 있다.</div>
+      </div>
+    </details>
+
+    <!-- §2 요구사항 + 비목표 -->
+    <details class="section" id="s2" open>
+      <summary>§2. 요구사항 (확정) + 비목표</summary>
+      <div class="body">
+        <h4>사용자가 정한 것 (다시 묻지 않음)</h4>
+        <ol>
+          <li>되돌리기 확인 창은 고정 문장 하나. 영향받는 서버 수는 보이지 않는다(12-17 사용자 "Q1. 권장안").</li>
+          <li>틀은 MA11 의 활성 토글 확인 창과 같다(<code>ConfirmModalType</code> 상수, confirm-toggle 카드, 폼의 data 표지).</li>
+        </ol>
+        <h4>범위</h4>
+        <ul>
+          <li>두 조작의 확인 창</li>
+          <li><code>ConfirmModalType</code> 정리(D2)</li>
+          <li>목록 화면의 보드 라벨 한 곳 공유(D4)</li>
+          <li>테스트</li>
+        </ul>
+        <div class="callout warn"><b>비 목표</b> :
+          <ul>
+            <li>영향 수를 보이는 창(사용자 결정)</li>
+            <li>지원 정책 · 권한 판정 변경(<code>BoardSupportPolicy</code> 그대로, <code>permissions.md</code> 그대로)</li>
+            <li>템플릿 고르기 조회 창(별도 단계)</li>
+          </ul>
+        </div>
+      </div>
+    </details>
+
+    <!-- 🎬 미리보기 -->
+    <details class="section preview" id="s2-preview" open>
+      <summary>🎬 미리보기 : 지원 상태 줄과 확인 창</summary>
+      <div class="body">
+        <p>메인보드 상세 셋째 칸의 '상태 정보' 구획 중 '지원 상태' 한 줄과 확인 창을 재현한다. 프리셋이나 토글로 상태를 바꾸고 버튼을 누르면 확인 창이 뜨거나, 버튼이 막히고 사유가 버튼 아래에 보인다. 판정 순서는 서버 <code>BoardSupportPolicy.actionBlock</code> 과 같다.</p>
+
+        <div class="ux-wrap">
+          <div class="ux-toolbar">
+            <span class="group-label">프리셋</span>
+            <button class="n-demo-btn" id="preset-1" onclick="demoPreset(1)">① 최고 관리자 · 미검증 · 활성 · BIOS 있음</button>
+            <button class="n-demo-btn" id="preset-2" onclick="demoPreset(2)">② 최고 관리자 · 지원</button>
+            <button class="n-demo-btn" id="preset-3" onclick="demoPreset(3)">③ 관리자</button>
+            <button class="n-demo-btn" id="preset-4" onclick="demoPreset(4)">④ 최고 관리자 · 미검증 · 비활성</button>
+          </div>
+          <div class="ux-toolbar">
+            <span class="group-label">계정 등급</span>
+            <button class="seg" data-axis="role" data-val="SUPER_ADMIN" onclick="demoSet('role','SUPER_ADMIN')">최고 관리자</button>
+            <button class="seg" data-axis="role" data-val="ADMIN" onclick="demoSet('role','ADMIN')">관리자</button>
+          </div>
+          <div class="ux-toolbar">
+            <span class="group-label">보드 지원 상태</span>
+            <button class="seg" data-axis="supported" data-val="false" onclick="demoSet('supported',false)">미검증</button>
+            <button class="seg" data-axis="supported" data-val="true" onclick="demoSet('supported',true)">지원</button>
+          </div>
+          <div class="ux-toolbar">
+            <span class="group-label">보드 활성 상태</span>
+            <button class="seg" data-axis="enabled" data-val="true" onclick="demoSet('enabled',true)">활성</button>
+            <button class="seg" data-axis="enabled" data-val="false" onclick="demoSet('enabled',false)">비활성</button>
+          </div>
+          <div class="ux-toolbar">
+            <span class="group-label">승인된 BIOS 펌웨어</span>
+            <button class="seg" data-axis="bios" data-val="true" onclick="demoSet('bios',true)">있음</button>
+            <button class="seg" data-axis="bios" data-val="false" onclick="demoSet('bios',false)">없음</button>
+          </div>
+
+          <h4>상태 정보</h4>
+          <div class="ux-row">
+            <strong>메인보드 모델</strong><span class="label">Gigabyte MS74-HB0</span>
+            <span class="badge on" id="demo-enabled-badge">활성</span>
+          </div>
+          <div class="ux-row" id="demo-row"><!-- JS 렌더 --></div>
+          <div class="ux-message hidden" id="demo-reason"></div>
+          <div class="ux-caps" id="demo-caps"></div>
+          <div class="ux-message" id="demo-message">프리셋이나 토글로 상태를 바꾼 뒤 지원 상태 버튼을 눌러 본다. 막힌 버튼에 마우스를 올리면 사유가 뜬다.</div>
+        </div>
+
+        <dialog id="demo-confirm">
+          <div>
+            <h4 id="demo-confirm-title">지원으로 승인</h4>
+            <p id="demo-confirm-message"></p>
+            <div class="ux-toolbar">
+              <button class="n-demo-btn" data-tone="secondary" id="demo-cancel" onclick="demoCancel()">취소</button>
+              <button class="n-demo-btn" data-tone="success" id="demo-ok" onclick="demoConfirm()">지원으로 승인</button>
+            </div>
+          </div>
+        </dialog>
+
+        <p>문구는 디자인 세션 판정(12-17)을 반영한 것이다(§8 D3 표).</p>
+        <div class="split-grid">
+          <div class="split-card before"><h4>지금</h4><p>버튼을 누르면 바로 바뀐다.</p></div>
+          <div class="split-card after"><h4>바뀐 뒤</h4><p>확인 창을 거친다.</p></div>
+        </div>
+        <div class="callout success"><b>드리프트 0</b> : 데모의 막힘 판정은 <code>BoardSupportPolicy.actionBlock</code> 순서(권한 → 지원이면 해제 쪽 → 미검증이면 승인 쪽)를 그대로 따른다. 화면 버튼과 서버 403 · 409 가 같은 메서드다.</div>
+      </div>
+    </details>
+
+    <!-- §3 데이터 흐름 -->
+    <details class="section" id="s3">
+      <summary>§3. URL / 데이터 흐름</summary>
+      <div class="body">
+        <div class="seq">
+          <div class="actor a1">브라우저 (confirm-toggle.js)</div><div class="actor a2">/ui/confirm-modal</div><div class="actor a3">BoardSupportController</div>
+          <div class="step a1">1. 최고 관리자가 상세 칸 '지원 상태' 의 버튼을 누른다.</div><div class="step a2"></div><div class="step a3"></div>
+          <div class="step a1">2. 폼의 <code>data-confirm-toggle</code>(support-approve / support-revoke)로 조각을 요청한다.</div><div class="step a2"><code>SUPPORT_APPROVE</code> 또는 <code>SUPPORT_REVOKE</code> 조각을 돌려준다.</div><div class="step a3"></div>
+          <div class="step a1">문장의 <code>{resource}</code> 를 <code>data-resource-label</code> 로 채워 띄운다.</div><div class="step a2"></div><div class="step a3"></div>
+          <div class="step a1">3. 확인 → <code>ConfirmModal.approveAndSubmit(form)</code> → <code>FormSubmit.sendAsync</code></div><div class="step a2"></div><div class="step a3">기존 POST <code>/management/board/{id}/support/approve</code> · <code>/revoke</code>. 서버 동작과 flash 는 지금 그대로.</div>
+          <div class="step a1">4. 취소 → 아무것도 보내지 않는다.</div><div class="step a2"></div><div class="step a3"></div>
+          <div class="step a1">5. 막힌 버튼(권한 · 비활성 · BIOS 없음 · 이미 같은 상태)은 form 이 없으므로 확인 창도 뜨지 않는다.</div><div class="step a2"></div><div class="step a3">서버 가드(403 · 409)는 그대로 안전망.</div>
+        </div>
+      </div>
+    </details>
+
+    <!-- §4 판정 · 모델 -->
+    <details class="section" id="s4">
+      <summary>§4. 판정 · 모델 (SSOT)</summary>
+      <div class="body">
+        <p>Entity · VO 변경 없음. 판정은 현행 코드 그대로다(변경 없음). 데모가 따르는 순서가 이것이다.</p>
+        <h4>BoardSupportPolicy (유지)</h4>
+<pre data-lang="java">&lt;code&gt;<span class="tok-com">/** 지금 상태에서 할 수 있는 동작(승인 또는 해제)을 막는 사유. 권한이 먼저다. 셋째 칸 버튼이 이것을 본다. */</span>
+<span class="tok-kw">public</span> <span class="tok-type">Optional</span>&lt;<span class="tok-type">String</span>&gt; actionBlock(<span class="tok-type">BoardModel</span> board, <span class="tok-type">Collection</span>&lt;<span class="tok-type">Role</span>&gt; roles) {
+    <span class="tok-kw">return</span> permissionBlock(roles).or(() -&gt; board.isSupported() ? revokeBlock(board) : approveBlock(board));
+}
+
+<span class="tok-kw">public</span> <span class="tok-type">Optional</span>&lt;<span class="tok-type">String</span>&gt; approveBlock(<span class="tok-type">BoardModel</span> board) {
+    <span class="tok-kw">if</span> (board.isSupported()) {
+        <span class="tok-kw">return</span> <span class="tok-type">Optional</span>.of(<span class="tok-type">BoardSupportBlock</span>.ALREADY_SUPPORTED.message());
+    }
+    <span class="tok-kw">if</span> (!board.isEnabled()) {
+        <span class="tok-kw">return</span> <span class="tok-type">Optional</span>.of(<span class="tok-type">BoardSupportBlock</span>.DISABLED.message());
+    }
+    <span class="tok-kw">return</span> prerequisites.stream()
+            .map(prerequisite -&gt; prerequisite.blockReason(board).orElse(<span class="tok-kw">null</span>))
+            .filter(<span class="tok-type">Objects</span>::nonNull)
+            .findFirst();
+}&lt;/code&gt;</pre>
+        <h4>ConfirmModalType (D2)</h4>
+        <ul>
+          <li><code>resolveModel</code> 을 enum 의 기본 구현(resourceType, resourceId 를 model 에)으로 올린다.</li>
+          <li>다른 일을 하는 <code>PURGE</code> · <code>DRIFT_ACCEPT_HASH</code> · <code>TRASH_RESULT</code> 만 재정의한다.</li>
+          <li><code>fragmentView</code> 는 생성자 인자로 받는다. 새 상수는 한 줄이다.</li>
+        </ul>
+<pre data-lang="java">&lt;code&gt;SUPPORT_APPROVE(<span class="tok-str">"fragments/management/confirm-toggle :: supportApproveCard"</span>),
+SUPPORT_REVOKE(<span class="tok-str">"fragments/management/confirm-toggle :: supportRevokeCard"</span>),&lt;/code&gt;</pre>
+        <h4>confirm-toggle.js (D1)</h4>
+        <ul>
+          <li><code>KINDS</code> 에 <code>support-approve</code> · <code>support-revoke</code> 두 줄을 더한다.</li>
+          <li>폼 표지는 같은 <code>data-confirm-toggle</code> 에 새 값을 쓴다.</li>
+        </ul>
+      </div>
+    </details>
+
+    <!-- §5 12단계 + CP -->
+    <details class="section" id="s5">
+      <summary>§5. 수직 슬라이스 12 단계 + CP 묶음</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>Step</th><th>산출물</th><th>CP</th><th>경계</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td>plan html (본 문서)</td><td><span class="chip cp1">CP1</span></td><td>권고안 적용, 무중단</td></tr>
+            <tr><td>2~5</td><td>confirm-toggle 카드 · support-row 표지 · list.html 라벨 · <code>ConfirmModalType</code> · confirm-toggle.js</td><td><span class="chip cp2">CP2</span></td><td>보고</td></tr>
+            <tr><td>6~7</td><td>N/A (Repository · Entity 변경 없음)</td><td><span class="chip cp3">CP3</span></td><td>보고</td></tr>
+            <tr><td>8~9</td><td>테스트 2 종 + 전체 테스트 green(코딩 · 디자인 규약 검사 포함). 스키마 N/A (DDL 없음)</td><td><span class="chip cp4">CP4</span></td><td>권고안 적용, 무중단</td></tr>
+            <tr><td>10</td><td>샌드박스 브라우저 검증 (sbx-ma9, §9)</td><td><span class="chip cp5">CP5</span></td><td>보고</td></tr>
+            <tr><td>11</td><td>report html · Notion report 탭</td><td><span class="chip cp6">CP6</span></td><td>여기서 멈춘다</td></tr>
+            <tr><td>12</td><td>브라우저 E2E (사용자 단독)</td><td><span class="chip cp7">CP7</span></td><td>승인</td></tr>
+          </tbody>
+        </table></div>
+        <div class="callout">승인 게이트는 본래 <b>CP1 · CP4 · CP6 · CP7</b> 넷이다. 이 슬라이스는 사용자 지시(12-17)로 CP1 ~ CP6 을 무중단으로 진행하고 승인 지점에서는 권고안을 적용한다. 커밋 · PR 은 하지 않고 CP6 에서 멈춘다.</div>
+      </div>
+    </details>
+
+    <!-- §6 테스트 -->
+    <details class="section" id="s6">
+      <summary>§6. Step 8 테스트</summary>
+      <div class="body">
+        <ul>
+          <li><b>성공 (2)</b> : <code>ConfirmModalFragmentControllerTest</code> 두 종류의 조각 응답(제목 · 문장 · 확인 버튼 색).</li>
+          <li><b>성공 (3)</b> : <code>BoardModelMetadataControllerTest</code> (또는 같은 화면 렌더 테스트). 최고 관리자: 미검증 보드 form 에 <code>support-approve</code> + 라벨, 지원 보드 form 에 <code>support-revoke</code>. 관리자: form 없음(표지 없음), disabled 버튼 + 사유.</li>
+          <li><b>403 · 409</b> : 서버 동작이 바뀌지 않으므로 <code>BoardSupportController</code> 의 기존 성공 · 403 · 409 테스트가 그대로 통과해야 한다. 신규 0.</li>
+          <li><b>400 · 404 · 500</b> : 해당 없음 · 0. 새 입력 · 조회 · 예외가 없다.</li>
+          <li><b>회귀</b> : <code>ConfirmModalType</code> 정리는 기존 13 종 조각 테스트가 덮는다.</li>
+        </ul>
+        <div class="callout">CP4 green 조건 : 위 두 테스트 + 전체 테스트(코딩 · 디자인 규약 검사 포함).</div>
+      </div>
+    </details>
+
+    <!-- §7 예외 계층 -->
+    <details class="section" id="s7">
+      <summary>§7. 예외 계층</summary>
+      <div class="body">
+        <div class="callout"><span class="chip keep">재사용</span> 신규 예외 없음. 서버 가드(403 · 409)는 <code>BoardSupportPolicy.actionBlock</code> 을 쓰는 지금 그대로이며, 확인 창이 생긴 뒤에도 direct POST 의 안전망으로 남는다.</div>
+      </div>
+    </details>
+
+    <!-- §8 결정 · 위험 -->
+    <details class="section" id="s8">
+      <summary>§8. 결정 · 질문 · 위험</summary>
+      <div class="body">
+        <h4>결정 (채택 + 탈락 대안 + 사유)</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>번호</th><th>결정</th><th>채택</th><th>탈락 대안과 사유</th></tr></thead>
+          <tbody>
+            <tr><td>D1</td><td>확인 창의 틀</td><td>confirm-toggle 을 넓힌다. <code>confirm-toggle.js</code> 의 KINDS 에 <code>support-approve</code> · <code>support-revoke</code> 두 줄, <code>ConfirmModalType</code> 에 SUPPORT_APPROVE · SUPPORT_REVOKE, <code>confirm-toggle.html</code> 에 카드 둘. 폼 표지는 같은 <code>data-confirm-toggle</code> 에 새 값</td><td><ul>
+              <li>새 JS 파일 <code>confirm-board-support.js</code>: confirm-toggle.js 와 같은 30 줄이 두 벌(중복 금지 원칙).</li>
+              <li>BIOS 승인 취소 꼴(영향을 서버가 계산): 사용자 결정으로 제외, 파일 8 ~ 10 개.</li>
+              <li>정적 <code>ConfirmModal.open</code>: DESIGN.md 5절이 자원 단위 확인은 서버가 내려 주는 지연 모달로 정함.</li>
+            </ul></td></tr>
+            <tr><td>D2</td><td>ConfirmModalType 의 같은 본문</td><td>resolveModel 을 enum 의 기본 구현(resourceType, resourceId 를 model 에)으로 올리고, 다른 일을 하는 PURGE · DRIFT_ACCEPT_HASH · TRASH_RESULT 만 재정의. fragmentView 는 생성자 인자로 받는다. 새 상수는 한 줄</td><td>새 상수 둘에도 같은 본문을 복사: 같은 두 줄이 11 벌이 된다. 상수마다 하는 일이 다른 enum 다형성의 뜻(정말 다른 것만 재정의)과도 어긋난다.</td></tr>
+            <tr><td>D3</td><td>확인 창 문구(디자인 세션 판정 반영)</td><td>아래 표</td><td>되돌리기 창에 영향 서버 수: 사용자 결정으로 제외.</td></tr>
+            <tr><td>D4</td><td>확인 창의 자원 이름</td><td>목록 화면의 상세 칸에서 <code>메인보드 모델 '&lt;제조사&gt; &lt;모델명&gt;'</code> 을 한 번 만들어(<code>th:with</code>) 그 칸의 확인 창 여섯(지원 상태, 활성 상태, 사용 중단 권고, 삭제, 복구, 영구 삭제)이 함께 쓴다. <code>support-row :: row</code> 에 <code>label</code> 인자를 더한다</td><td>지원 상태 줄에서 따로 조립: 같은 문자열이 여섯 벌(지금 다섯 벌에 하나 더).</td></tr>
+            <tr><td>D5</td><td>확인 버튼 색</td><td>결과 상태를 말한다(DESIGN.md 6절). 승인 = <code>n-btn-outline-success</code>, 되돌리기 = <code>n-btn-outline</code>. 그 줄의 버튼 색과 같다</td><td>-</td></tr>
+          </tbody>
+        </table></div>
+
+        <h4>D3 문구</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>창</th><th>제목</th><th>문장</th><th>확인 버튼</th></tr></thead>
+          <tbody>
+            <tr><td>지원 승인</td><td>지원으로 승인</td><td><code>{메인보드 모델 '…'}</code> 을(를) 지원으로 승인하시겠습니까? 다시 미검증으로 되돌릴 수 있습니다.</td><td>지원으로 승인 (초록 테두리)</td></tr>
+            <tr><td>미검증으로 되돌리기</td><td>미검증으로 되돌리기</td><td><code>{메인보드 모델 '…'}</code> 을(를) 미검증으로 되돌리시겠습니까? 되돌리면 다시 지원으로 승인하기 전까지 이 메인보드의 서버는 최고 관리자의 검증 개시로만 프로비저닝을 시작할 수 있습니다.</td><td>미검증으로 되돌리기 (기본 테두리)</td></tr>
+          </tbody>
+        </table></div>
+        <ul>
+          <li>이름이 없을 때의 대체 문장은 <code>{…}</code> 자리를 '이 메인보드' 로 쓴다.</li>
+          <li>'을(를)' 은 병기형이고 화면에서는 <code>KoreanParticle</code> 이 앞 글자로 해소한다(기존 확인 창과 같은 방식).</li>
+           <li>디자인 세션 판정(12-17): 틀 · 버튼 색 · 승인 창 문장 통과. 되돌리기 둘째 문장은 권고 문장으로 바꿨다(막히는 것과 남는 길을 한 조건문에 묶지 않고, '검증 개시' 를 서버 상세와 같은 명사로). DESIGN.md 6절에 '메인보드 지원' 행을 더한다.</li>
+        </ul>
+
+        <h4>질문</h4>
+        <ul>
+          <li>사용자에게 물을 것 없음. 권고안으로 진행한다.</li>
+          <li>디자인 세션(SPV_Design)에 D3 문구와 D5 버튼 색의 판정을 묻는다. 판정에 따라 문구를 고친다.</li>
+        </ul>
+
+        <h4>위험</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>위험</th><th>대응</th></tr></thead>
+          <tbody>
+            <tr><td>D2 정리가 다른 확인 창을 깨뜨림</td><td>기존 조각 테스트 13 종 + CP5 C2</td></tr>
+            <tr><td><code>data-confirm-toggle</code> 값이 늘어 이름과 뜻이 벌어짐</td><td>머리 주석을 '두 상태를 오가는 조작의 확인 창(활성 상태, 메인보드 지원 상태)' 으로 고친다</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- §9 Verification -->
+    <details class="section" id="s9">
+      <summary>§9. Verification : CP5 검증 계획</summary>
+      <div class="body">
+        <p>샌드박스 sbx-ma9 재사용. 폭 1440 · 1024 · 360.</p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>식별자</th><th>확인할 것</th></tr></thead>
+          <tbody>
+            <tr><td>A1</td><td>최고 관리자, 미검증 보드에서 [지원으로 승인] → 확인 창(제목 · 문장 · 초록 확인 버튼) → 확인 → '지원' 배지와 flash</td></tr>
+            <tr><td>A2</td><td>지원 보드에서 [미검증으로 되돌리기] → 고정 문장 창 → 확인 → '미검증' 배지와 flash</td></tr>
+            <tr><td>A3</td><td>두 창에서 [취소] 와 배경 클릭 → 상태 그대로, 요청 0 건</td></tr>
+            <tr><td>A4</td><td>360 폭에서 두 창의 배치(넘침 0)</td></tr>
+            <tr><td>B1</td><td>관리자 등급 계정: 버튼 disabled + 사유, 눌러도 창이 뜨지 않음</td></tr>
+            <tr><td>B2</td><td>관리자 등급으로 approve · revoke 를 직접 POST → 403(서버 가드 그대로)</td></tr>
+            <tr><td>B3</td><td>비활성 보드 · 승인된 BIOS 없는 보드: 승인 버튼 disabled + 각 사유</td></tr>
+            <tr><td>B4</td><td>확인 버튼 두 번 누르기 · Enter 반복 → 요청 한 건</td></tr>
+            <tr><td>C1</td><td>확인 창 문구를 DESIGN.md 7절에 대어 봄(합니다체, '~하시겠습니까?', 대시 · 가운뎃점 없음)</td></tr>
+            <tr><td>C2</td><td>회귀: 같은 화면의 활성 토글 확인 창(MA11), 삭제 · 사용 중단 확인 창이 그대로 뜸(ConfirmModalType 정리 영향)</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- §10 Critical Files -->
+    <details class="section" id="s10">
+      <summary>§10. Critical Files</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>분류</th><th>파일</th><th>바뀌는 것</th></tr></thead>
+          <tbody>
+            <tr><td><span class="chip mod">수정</span></td><td><code>global/ui/enums/ConfirmModalType.java</code></td><td>D2 정리 + SUPPORT_APPROVE · SUPPORT_REVOKE</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>templates/fragments/management/confirm-toggle.html</code></td><td>카드 둘(<code>supportApproveCard</code>, <code>supportRevokeCard</code>), 머리 주석</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>static/management/common/confirm-toggle.js</code></td><td>KINDS 두 줄, 머리 주석</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>templates/fragments/management/board/support-row.html</code></td><td><code>row(support, boardId, label)</code>, form 에 <code>data-confirm-toggle</code> · <code>data-resource-label</code></td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>templates/management/board/list.html</code></td><td>보드 라벨 <code>th:with</code> 한 곳(상세 칸), 확인 창 여섯이 함께 씀</td></tr>
+             <tr><td><span class="chip mod">수정</span></td><td><code>DESIGN.md</code></td><td>6절 상태 어휘 표에 '메인보드 지원' 행(디자인 세션 판정 문장)</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td>테스트 <code>ConfirmModalFragmentControllerTest</code></td><td>두 종류의 조각 응답(제목 · 문장 · 확인 버튼 색)</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td>테스트 <code>BoardModelMetadataControllerTest</code> (또는 같은 화면 렌더 테스트)</td><td>최고 관리자: 미검증 보드 form 에 <code>support-approve</code> + 라벨, 지원 보드 form 에 <code>support-revoke</code>. 관리자: form 없음(표지 없음), disabled 버튼 + 사유</td></tr>
+            <tr><td><span class="chip keep">유지</span></td><td><code>BoardSupportController</code> · <code>BoardSupportPolicy</code> · <code>docs/dev/permissions.md</code></td><td>변경 없음 (서버 동작 · 지원 정책 · 권한 판정 그대로)</td></tr>
+          </tbody>
+        </table></div>
+        <div class="callout">DDL 없음, env 없음, 배포 대기 없음, 권한 원장(permissions.md) 변경 없음, 관리 포인트 없음.</div>
+      </div>
+    </details>
+
+    <!-- §11 다음 마일스톤 -->
+    <details class="section" id="s11">
+      <summary>§11. 다음 마일스톤</summary>
+      <div class="body">
+        <ul class="check-list" data-storage="MA12-milestone">
+          <li><label><input type="checkbox" data-key="cp4"> <span>CP2 ~ CP4 구현 · 전체 테스트 green</span></label></li>
+          <li><label><input type="checkbox" data-key="design"> <span>디자인 세션 문구 판정 반영</span></label></li>
+          <li><label><input type="checkbox" data-key="cp5"> <span>CP5 A1 ~ C2</span></label></li>
+          <li><label><input type="checkbox" data-key="cp6"> <span>CP6 report · Notion report 탭</span></label></li>
+          <li><label><input type="checkbox" data-key="anchor"> <span>앵커 통보(커밋 없이 CP6 에서 멈춤)</span></label></li>
+        </ul>
+      </div>
+    </details>
+
+  </main>
+</div>
+
+<script>
+  // ① ToC 클릭 → 해당 섹션 펼치고 부드럽게 스크롤
+  document.querySelectorAll('nav.toc a').forEach(a => {
+    a.addEventListener('click', e => {
+      const href = a.getAttribute('href');
+      if (!href || !href.startsWith('#')) return;
+      e.preventDefault();
+      const target = document.querySelector(href);
+      if (!target) return;
+      target.open = true;
+      window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - 108, behavior: 'smooth' });
+    });
+  });
+  // ② 전부 펴기 / 접기
+  document.getElementById('btn-expand').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = true));
+  document.getElementById('btn-collapse').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = false));
+  // ③ filter 입력 → 매칭 섹션만 표시
+  document.getElementById('filter').addEventListener('input', e => {
+    const q = e.target.value.trim().toLowerCase();
+    document.querySelectorAll('details.section').forEach(d => {
+      if (!q) { d.classList.remove('hidden'); return; }
+      if (d.textContent.toLowerCase().includes(q)) { d.classList.remove('hidden'); d.open = true; }
+      else d.classList.add('hidden');
+    });
+  });
+  // ④ check-list localStorage 동기화
+  document.querySelectorAll('ul.check-list').forEach(ul => {
+    const key = ul.dataset.storage;
+    let stored = {};
+    try { stored = JSON.parse(localStorage.getItem(key) || '{}'); } catch (err) { stored = {}; }
+    ul.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      cb.checked = !!stored[cb.dataset.key];
+      cb.closest('label').classList.toggle('done', cb.checked);
+      cb.addEventListener('change', () => {
+        stored[cb.dataset.key] = cb.checked;
+        try { localStorage.setItem(key, JSON.stringify(stored)); } catch (err) { /* 저장 불가 환경 */ }
+        cb.closest('label').classList.toggle('done', cb.checked);
+      });
+    });
+  });
+
+  // 🎬 데모 : 지원 상태 줄 + 확인 창. demoBlocks = BoardSupportPolicy.actionBlock 순서.
+  const DEMO_LABEL = "메인보드 모델 'Gigabyte MS74-HB0'";
+  const DEMO_REASON = {
+    permission: '지원 상태는 최고 관리자만 바꿀 수 있습니다.',
+    disabled: '비활성 보드는 지원으로 바꿀 수 없습니다.',
+    bios: '승인된 BIOS 펌웨어가 있어야 지원으로 승인할 수 있습니다.'
+  };
+  const DEMO_KINDS = {
+    approve: {
+      button: '지원으로 승인', tone: 'success',
+      title: '지원으로 승인',
+      template: '{resource} 을(를) 지원으로 승인하시겠습니까? 다시 미검증으로 되돌릴 수 있습니다.',
+      confirm: '지원으로 승인', flash: '지원으로 승인했습니다.'
+    },
+    revoke: {
+      button: '미검증으로 되돌리기', tone: 'outline',
+      title: '미검증으로 되돌리기',
+      template: '{resource} 을(를) 미검증으로 되돌리시겠습니까? 되돌리면 다시 지원으로 승인하기 전까지 이 메인보드의 서버는 최고 관리자의 검증 개시로만 프로비저닝을 시작할 수 있습니다.',
+      confirm: '미검증으로 되돌리기', flash: '미검증으로 되돌렸습니다.'
+    }
+  };
+  const DEMO_PRESETS = {
+    1: { role: 'SUPER_ADMIN', supported: false, enabled: true, bios: true },
+    2: { role: 'SUPER_ADMIN', supported: true, enabled: true, bios: true },
+    3: { role: 'ADMIN', supported: false, enabled: true, bios: true },
+    4: { role: 'SUPER_ADMIN', supported: false, enabled: false, bios: true }
+  };
+  let demoState = Object.assign({}, DEMO_PRESETS[1]);
+
+  // 서버 판정 순서 : ① 권한 ② 지원이면 해제 쪽(지원 상태에서는 사유 없음) ③ 미검증이면 승인 쪽(비활성 → BIOS 없음)
+  function demoBlocks(s) {
+    const side = s.supported ? 'revoke' : 'approve';
+    if (s.role !== 'SUPER_ADMIN') return { side: side, reason: DEMO_REASON.permission, by: 'permission' };
+    if (s.supported) return { side: side, reason: null, by: 'revoke' };
+    if (!s.enabled) return { side: side, reason: DEMO_REASON.disabled, by: 'approve' };
+    if (!s.bios) return { side: side, reason: DEMO_REASON.bios, by: 'approve' };
+    return { side: side, reason: null, by: 'approve' };
+  }
+
+  // 병기형 '을(를)' 해소 : 제품 korean-particle.js 의 판정 규칙(따옴표 · 공백 건너뜀, 숫자 · 라틴 받침, 한글 아니면 한 칸)
+  function demoParticle(text) {
+    const token = '을(를)';
+    const idx = text.indexOf(token);
+    if (idx === -1) return text;
+    const head = text.slice(0, idx);
+    let ch = null;
+    for (let i = head.length - 1; i >= 0; i--) {
+      if (!/[\s()\[\]{}'"“”‘’`]/.test(head.charAt(i))) { ch = head.charAt(i); break; }
+    }
+    let hangul = false, batchim = false;
+    if (ch !== null) {
+      const code = ch.charCodeAt(0);
+      if (code >= 0xAC00 && code <= 0xD7A3) { hangul = true; batchim = (code - 0xAC00) % 28 !== 0; }
+      else if (ch >= '0' && ch <= '9') { batchim = '013678'.indexOf(ch) !== -1; }
+      else if (/[a-z]/i.test(ch)) { batchim = 'lmn'.indexOf(ch.toLowerCase()) !== -1; }
+    }
+    const trimmed = head.replace(/\s+$/, '');
+    const glue = (trimmed === '' || hangul) ? '' : ' ';
+    return trimmed + glue + (batchim ? '을' : '를') + text.slice(idx + token.length);
+  }
+
+  function demoSet(axis, val) {
+    demoState[axis] = val;
+    demoNote('프리셋이나 토글로 상태를 바꾼 뒤 지원 상태 버튼을 눌러 본다. 막힌 버튼에 마우스를 올리면 사유가 뜬다.', '');
+    demoRender();
+  }
+  function demoPreset(n) {
+    demoState = Object.assign({}, DEMO_PRESETS[n]);
+    demoRender();
+    const b = demoBlocks(demoState);
+    if (b.reason) {
+      demoNote('버튼이 막혔다. form 이 없으므로 확인 창도 뜨지 않는다.', 'error');
+    } else {
+      demoNote('버튼을 눌렀다. 확인 창이 떴다.', '');
+      demoOpen();
+    }
+  }
+  function demoNote(text, kind) {
+    const m = document.getElementById('demo-message');
+    m.className = 'ux-message' + (kind ? ' ' + kind : '');
+    m.textContent = text;
+  }
+  function demoOpen() {
+    const b = demoBlocks(demoState);
+    if (b.reason) return;
+    const k = DEMO_KINDS[b.side];
+    document.getElementById('demo-confirm-title').textContent = k.title;
+    document.getElementById('demo-confirm-message').textContent = demoParticle(k.template.replace('{resource}', DEMO_LABEL));
+    const ok = document.getElementById('demo-ok');
+    ok.textContent = k.confirm;
+    ok.setAttribute('data-tone', k.tone);
+    const dlg = document.getElementById('demo-confirm');
+    if (!dlg.open) dlg.showModal();
+  }
+  function demoCancel() {
+    const dlg = document.getElementById('demo-confirm');
+    if (dlg.open) dlg.close();
+    demoNote('취소했다. 요청을 보내지 않았고 상태는 그대로다.', '');
+  }
+  function demoConfirm() {
+    const dlg = document.getElementById('demo-confirm');
+    if (!dlg.open) return;
+    const k = DEMO_KINDS[demoBlocks(demoState).side];
+    dlg.close();
+    demoState.supported = !demoState.supported;
+    demoRender();
+    demoNote(k.flash, 'success');
+  }
+  document.getElementById('demo-confirm').addEventListener('click', e => {
+    if (e.target.id === 'demo-confirm') demoCancel();
+  });
+  document.getElementById('demo-confirm').addEventListener('cancel', e => {
+    e.preventDefault();
+    demoCancel();
+  });
+
+  function demoRender() {
+    const s = demoState, b = demoBlocks(s), k = DEMO_KINDS[b.side];
+    document.querySelectorAll('.ux-toolbar .seg[data-axis]').forEach(el => {
+      el.classList.toggle('active', String(s[el.dataset.axis]) === el.dataset.val);
+    });
+    const eb = document.getElementById('demo-enabled-badge');
+    eb.textContent = s.enabled ? '활성' : '비활성';
+    eb.className = 'badge ' + (s.enabled ? 'on' : 'off');
+
+    const badge = s.supported ? '<span class="badge on">지원</span>' : '<span class="badge off">미검증</span>';
+    const tip = b.reason ? ' data-tip="' + b.reason + '"' : '';
+    const dis = b.reason ? ' disabled' : '';
+    document.getElementById('demo-row').innerHTML =
+      '<strong>지원 상태</strong><span class="label">' + badge + '</span>' +
+      '<span class="tip"' + tip + '><button class="n-demo-btn" id="demo-action" data-tone="' + k.tone + '"' + dis +
+      ' onclick="demoOpen()">' + k.button + '</button></span>';
+
+    const reason = document.getElementById('demo-reason');
+    reason.textContent = b.reason || '';
+    reason.classList.toggle('hidden', !b.reason);
+
+    const t = v => '<span class="t">' + v + '</span>';
+    const f = v => '<span class="f">' + v + '</span>';
+    const perm = s.role === 'SUPER_ADMIN' ? f('통과') : t('막힘');
+    let side, result;
+    if (b.by === 'permission') {
+      side = '건너뜀';
+    } else {
+      side = s.supported ? '지원 → 해제 쪽(revokeBlock)' : '미검증 → 승인 쪽(approveBlock)';
+    }
+    result = b.reason ? t('disabled · 창 없음') : f('form 있음 · 확인 창');
+    document.getElementById('demo-caps').innerHTML =
+      '① 권한 permissionBlock : ' + perm + '\n' +
+      '② 지원 상태            : ' + side + '\n' +
+      '③ 버튼                 : ' + result;
+  }
+  demoRender();   // 불가침 : 파일 끝에서 1회 호출
+</script>
+</body>
+</html>

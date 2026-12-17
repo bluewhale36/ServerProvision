@@ -56,7 +56,7 @@ class GuestServerControllerWindowsInstallViewTest {
 
     @Autowired MockMvc mvc;
     @MockitoBean GuestServerQueryService queryService;
-    @MockitoBean com.example.serverprovision.global.redfish.RedfishPowerService redfishPowerService;   // HF15-1 — [재시도 후 네트워크 부팅]
+    @MockitoBean com.example.serverprovision.execution.service.GuestPowerControlService guestPowerControlService;
     @MockitoBean GuestServerCommandService commandService;
     @MockitoBean AssignmentCommandService assignmentCommandService;
     @MockitoBean AssignmentQueryService assignmentQueryService;
@@ -163,7 +163,7 @@ class GuestServerControllerWindowsInstallViewTest {
     }
 
     @Test
-    @DisplayName("결손 대기 — BLOCKED 사유 목록(어디를 고칠지) + 대기 잔여 분")
+    @DisplayName("결손 대기 — BLOCKED 사유 목록(어디를 고칠지) + 남은 시간")
     void holding() throws Exception {
         UUID id = detailWith(card(ReadinessGrade.BLOCKED,
                 List.of("install.wim 미배치: 대시보드 Windows 설치 소스 영역", "제품 키 ServerStandard 미설정: 환경변수"),
@@ -172,8 +172,8 @@ class GuestServerControllerWindowsInstallViewTest {
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("install.wim 미배치: 대시보드 Windows 설치 소스 영역")))   // S22-3 — 사유는 한 줄에 하나씩
                 .andExpect(content().string(containsString("제품 키 ServerStandard 미설정: 환경변수")))
-                .andExpect(content().string(containsString("자원이 갖춰지기를 기다리는 중입니다")))
-                .andExpect(content().string(containsString("대기 잔여 100분")));
+                .andExpect(content().string(containsString("시한 안에 자원을 되살리면 자동으로 다시 진행합니다.")))
+                .andExpect(content().string(containsString("남은 시간 1시간 40분")));
     }
 
     @Test

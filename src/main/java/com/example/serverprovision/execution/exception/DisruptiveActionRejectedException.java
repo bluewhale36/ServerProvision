@@ -6,8 +6,8 @@ import java.util.UUID;
 
 /**
  * 펌웨어를 굽는 중의 중단성 조작(전원 제어 · 수동 실패 전환 · 회수) 거절(R13 후속, 2026-08-25).
- * 정상 흐름은 UI 가 버튼을 막으므로 direct POST 안전망이다. 판정 SSOT 는
- * {@code ProvisioningProgress.isDisruptionBlocked}.
+ * 정상 흐름은 UI 가 버튼을 막으므로 direct POST 안전망이다. 수동 실패 전환과 회수의 판정은
+ * {@code ProvisioningProgress.isDisruptionBlocked}, 전원 제어의 판정은 {@code GuestServer.powerControlBlockReason} 이다.
  */
 public class DisruptiveActionRejectedException extends ConflictException {
 

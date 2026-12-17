@@ -102,10 +102,15 @@
     const RELOAD_TS_KEY = 'bgjob:lastReloadAt';
     const PERMA_NOTICE_MSG = '서버와 연결이 끊어졌습니다. 잠시 후 다시 시도해야 합니다.';
     const RELOAD_NOTICE_MSG = '서버 응답이 없어 페이지를 새로고침합니다.';
+    // 폴링의 401 은 로그인 상태가 아니라는 뜻 하나다(세션이 끝났거나 없다). 서버 무응답과 다르다.
+    // 까닭은 서버가 고른 로그인 화면이 말하므로 문구 없이 바로 새로 고친다.
+    // 새로 고쳐도 401 이 이어지는 화면이 있으므로, 그 길은 폴링이 한 번 성공하기 전에는 다시 타지 않는다.
+    const AUTH_RELOAD_KEY = 'bgjob:authReloaded';
 
     let consecutiveFailures = 0;
     let reloadScheduled = false;       // 이미 reload 예약 (지연 중) 인지
     let permaNoticeShown = false;      // 무한 reload 가드 메시지 1회만
+    let sessionLost = false;           // 폴링이 401 을 받았다. 업로드가 끝나면 그때 새로 고친다
 
     // 업로드 진행 카운터 — 동시 다중 업로드도 정확히 추적.
     // 외부 모듈은 `bgjob:uploadStart` / `bgjob:uploadEnd` document event 로 통보한다.
@@ -116,6 +121,9 @@
     });
     document.addEventListener('bgjob:uploadEnd', () => {
         uploadInProgressCount = Math.max(0, uploadInProgressCount - 1);
+        if (uploadInProgressCount === 0 && sessionLost && reloadForLostSession()) {
+            return;
+        }
         // 업로드가 모두 끝난 시점에 임계 초과가 누적된 상태였으면 그때 reload 시도
         if (uploadInProgressCount === 0 && consecutiveFailures >= FAIL_THRESHOLD) {
             tryScheduleReload();
@@ -143,6 +151,41 @@
             sessionStorage.setItem(RELOAD_TS_KEY, String(Date.now()));
         } catch (_) { /* no-op */
         }
+    }
+
+    // 401 로 이미 한 번 새로 고쳤고 그 뒤 성공한 폴링이 없는가. 표지를 읽지 못하면 그렇다고 본다(끝없이 새로 고치지 않는 쪽).
+    function authReloadSpent() {
+        try {
+            return sessionStorage.getItem(AUTH_RELOAD_KEY) !== null;
+        } catch (_) {
+            return true;
+        }
+    }
+
+    function markAuthReload() {
+        try {
+            sessionStorage.setItem(AUTH_RELOAD_KEY, '1');
+            return true;
+        } catch (_) {
+            return false;
+        }
+    }
+
+    function clearAuthReload() {
+        try {
+            sessionStorage.removeItem(AUTH_RELOAD_KEY);
+        } catch (_) { /* no-op */
+        }
+    }
+
+    // 새로 고침으로 넘어갔으면 참. 업로드 중이거나 이 길을 이미 쓴 뒤면 거짓이고, 그때는 종전의 실패 세기로 간다.
+    function reloadForLostSession() {
+        sessionLost = true;
+        if (reloadScheduled) return true;
+        if (isUploadActive() || authReloadSpent() || !markAuthReload()) return false;
+        reloadScheduled = true;
+        window.location.reload();
+        return true;
     }
 
     function tryScheduleReload() {
@@ -180,6 +223,8 @@
 
     function recordSuccess() {
         consecutiveFailures = 0;
+        sessionLost = false;
+        clearAuthReload();
     }
 
     // 이전 폴링 결과의 종료 상태 기록 — 신규 종료 전이를 감지해 이벤트 디스패치
@@ -362,6 +407,9 @@
         let succeeded = false;
         try {
             const resp = await fetch('/jobs', {headers: {'Accept': 'application/json'}});
+            if (resp.status === 401 && reloadForLostSession()) {
+                return;   // 새로 고침으로 넘어갔다. 실패로 세지 않는다
+            }
             if (!resp.ok) {
                 // 비-2xx (5xx 우선, 4xx 도 포함) — 실패로 카운트
                 recordFailure();

@@ -28,6 +28,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.time.Instant;
 import java.util.List;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
@@ -370,10 +371,59 @@ class BoardModelMetadataControllerTest {
 
         mvc.perform(get("/management/board"))
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString("<th>지원 상태</th>")))
+                .andExpect(content().string(containsString("<dt>지원 상태</dt>")))
                 .andExpect(content().string(containsString("/management/board/1/support/approve")))
                 .andExpect(content().string(containsString(">지원으로 승인</button>")))
                 .andExpect(content().string(containsString("<span class=\"n-note\">미검증</span>")));
+    }
+
+    @Test
+    @WithMockUser(roles = {"SUPER_ADMIN", "ADMIN", "USER"})
+    @DisplayName("GET /management/board: 셋째 칸의 읽기 전용 네 필드와 지원 상태 배지가 조각으로 뗀 뒤에도 같은 자리에 같은 값으로 그려진다. 상세는 기본 정보와 상태 정보 두 구획이다")
+    void detailPane_readOnlyRowsAndSupportBadgeThroughFragments() throws Exception {
+        BoardModelResponse deprecatedBoard = new BoardModelResponse(
+                7L, Vendor.GIGABYTE, "MS04-CE0", "", true, true, false, LifecycleStage.ACTIVE, null);
+        BoardModelResponse describedBoard = new BoardModelResponse(
+                8L, Vendor.GIGABYTE, "MS73-HB1", "2U 서버용", true, false, false, LifecycleStage.ACTIVE, null);
+        given(boardModelService.findAllGrouped(ResourceListQuery.unfiltered(false))).willReturn(List.of(
+                VendorGroupResponse.of(Vendor.GIGABYTE, List.of(deprecatedBoard, describedBoard))));
+        given(boardSupportQueryService.forBoards(eq(List.of(7L, 8L)), any())).willReturn(Map.of(
+                7L, new com.example.serverprovision.management.board.dto.response.BoardSupportResponse("미검증", false, null, null, null),
+                8L, new com.example.serverprovision.management.board.dto.response.BoardSupportResponse("지원", true, null, null, null)));
+
+        String html = mvc.perform(get("/management/board"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        String vendorName = Vendor.GIGABYTE.getDisplayName();
+        // 조각의 인자 순서가 바뀌면 제조사와 모델명이 뒤바뀐다. 값이 제 라벨 아래에 있는지 본다.
+        assertThat(html).containsPattern("<dt>ID</dt>\\s*<dd>7</dd>");
+        assertThat(html).containsPattern("<dt>제조사</dt>\\s*<dd class=\"n-strong\">" + vendorName + "</dd>");
+        assertThat(html).containsPattern("<dt>모델명</dt>\\s*<dd>\\s*<span>MS04-CE0</span>\\s*<span class=\"n-badge n-badge-yellow n-meta\">사용 중단</span>");
+        assertThat(html).containsPattern("<dt>모델명</dt>\\s*<dd>\\s*<span>MS73-HB1</span>\\s*</dd>");
+        assertThat(html).containsPattern("<dt>설명</dt>\\s*<dd>-</dd>");
+        assertThat(html).containsPattern("<dt>설명</dt>\\s*<dd>2U 서버용</dd>");
+        // 지원 상태가 상태 정보 구획의 첫 필드다
+        assertThat(html).containsPattern("<div class=\"n-section\">기본 정보</div>\\s*<dl class=\"n-accordion-fields\">");
+        assertThat(html).containsPattern("<div class=\"n-section\">상태 정보</div>\\s*<dl class=\"n-accordion-fields\">\\s*"
+                + "(<!--.*?-->\\s*)?<div class=\"n-accordion-field\">\\s*<dt>지원 상태</dt>");
+        // 지원 상태 배지는 조각이 그리고, 승인과 되돌리기 조작은 행에 그대로 붙는다.
+        assertThat(html).contains("<span class=\"n-badge n-badge-gray\">미검증</span>");
+        assertThat(html).contains("<span class=\"n-badge n-badge-green\">지원</span>");
+        assertThat(html).contains("/management/board/7/support/approve");
+        assertThat(html).contains("/management/board/8/support/revoke");
+        // MA12: 승인과 되돌리기 폼은 확인 창 표지를 달고, 문장의 대상 이름은 활성 토글과 같은 값이다.
+        assertThat(html).containsPattern("action=\"/management/board/7/support/approve\" method=\"post\"\\s*"
+                + "data-confirm-toggle=\"support-approve\" data-resource-label=\"메인보드 모델 &#39;" + vendorName + " MS04-CE0&#39;\"");
+        assertThat(html).containsPattern("action=\"/management/board/8/support/revoke\" method=\"post\"\\s*"
+                + "data-confirm-toggle=\"support-revoke\" data-resource-label=\"메인보드 모델 &#39;" + vendorName + " MS73-HB1&#39;\"");
+        // 활성 상태와 사용 중단 권고의 조작 필드는 조각 밖에 그대로 있다. 활성 토글은 확인 창 표지를 단다.
+        assertThat(html).contains("<dt>활성 상태</dt>");
+        assertThat(html).contains("<dt>사용 중단 권고</dt>");
+        assertThat(html).contains("data-confirm-toggle=\"disable\" data-resource-label=\"메인보드 모델 &#39;" + vendorName + " MS04-CE0&#39;\"");
+        assertThat(html).doesNotContain("<th>상태</th>");
+        // 상세 dl 의 격자는 accordion.css 가 그린다. 이 화면은 n-detail-table 을 쓰던 화면이라 시트를 싣지 않았다(CP4 디자인 검수)
+        assertThat(html).contains("href=\"/css/accordion.css\"");
     }
 
     @Test
@@ -393,7 +443,9 @@ class BoardModelMetadataControllerTest {
                 .andExpect(content().string(containsString("data-tooltip=\"지원 상태는 최고 관리자만 바꿀 수 있습니다.\"")))
                 .andExpect(content().string(containsString("disabled>미검증으로 되돌리기</button>")))
                 .andExpect(content().string(containsString("2026-11-21 16:00 S23-2-3 배포")))
-                .andExpect(content().string(org.hamcrest.Matchers.not(containsString("/management/board/1/support/revoke"))));
+                .andExpect(content().string(org.hamcrest.Matchers.not(containsString("/management/board/1/support/revoke"))))
+                // MA12: 막힌 버튼에는 폼이 없으므로 확인 창 표지도 없다.
+                .andExpect(content().string(org.hamcrest.Matchers.not(containsString("data-confirm-toggle=\"support-"))));
     }
 
     @Test

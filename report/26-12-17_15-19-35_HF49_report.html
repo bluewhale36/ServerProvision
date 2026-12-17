@@ -1,0 +1,971 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HF49 Report: RAID 구성 뒤 옛 OS 부팅</title>
+<style>
+  :root {
+    --bg:#f6f8fa; --card:#fff; --text:#1f2328; --text-muted:#57606a;
+    --border:#d0d7de; --border-soft:#eaecef;
+    --blue:#0075de; --blue-bg:#e6f0ff; --orange:#dd5b00; --orange-bg:rgba(221,91,0,0.10);
+    --yellow:#C29343; --yellow-bg:#FAF3DD; --green:#1aae39; --green-bg:rgba(26,174,57,0.10);
+    --red:#bf2626; --red-bg:rgba(191,38,38,0.10); --purple:#6f4cdd; --purple-bg:rgba(111,76,221,0.10);
+    --code-kw:#cf222e; --code-str:#0a3069; --code-com:#6e7781; --code-ann:#8250df; --code-type:#953800; --code-key:#0550ae;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  }
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif;
+    margin:0; background:var(--bg); color:var(--text); line-height:1.65; font-size:14px; }
+
+  header.page-header { background:linear-gradient(180deg,#fff 0%,#fbfcfd 100%);
+    border-bottom:1px solid var(--border); padding:18px 24px; position:sticky; top:0; z-index:100; }
+  header h1 { margin:0 0 6px; font-size:20px; font-weight:700; letter-spacing:-0.2px; }
+  .meta { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--text-muted); }
+  .meta strong { color:var(--text); font-weight:600; }
+  .v2-badge { background:var(--blue-bg); color:var(--blue); font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; }
+
+  .layout { display:grid; grid-template-columns:220px 1fr; gap:24px; max-width:1680px; margin:0 auto; padding:24px; }
+  main { min-width:0; }
+  nav.toc { position:sticky; top:108px; align-self:start; background:var(--card); border:1px solid var(--border); border-radius:8px; padding:14px 16px; font-size:12px; max-height:calc(100vh - 130px); overflow-y:auto; }
+  nav.toc strong { display:block; margin-bottom:6px; font-size:11px; text-transform:uppercase; color:var(--text-muted); letter-spacing:0.5px; }
+  nav.toc ol { list-style:none; padding:0; margin:0 0 12px; }
+  nav.toc li { padding:3px 0; }
+  nav.toc a { color:var(--text-muted); text-decoration:none; display:block; padding:3px 6px; border-radius:4px; }
+  nav.toc a:hover { background:var(--bg); color:var(--blue); }
+  nav.toc a.preview { color:var(--orange); font-weight:600; }
+  nav.toc .toc-actions { display:flex; gap:6px; flex-wrap:wrap; }
+  nav.toc button { border:1px solid var(--border); background:var(--card); padding:4px 8px; font-size:11px; border-radius:4px; cursor:pointer; flex:1; }
+
+  .filter-box { width:100%; padding:9px 12px; font-size:13px; border:1px solid var(--border); border-radius:6px; margin-bottom:14px; background:var(--card); }
+  .filter-box:focus { outline:2px solid var(--blue); outline-offset:-1px; border-color:var(--blue); }
+
+  details.section { background:var(--card); border:1px solid var(--border); border-radius:8px; margin-bottom:14px; overflow:hidden; }
+  details.section > summary { cursor:pointer; padding:14px 18px; font-size:15px; font-weight:600; list-style:none; user-select:none; display:flex; align-items:center; gap:10px; }
+  details.section > summary::-webkit-details-marker { display:none; }
+  details.section > summary::before { content:'›'; color:var(--text-muted); font-size:18px; transition:transform 0.15s; display:inline-block; width:14px; }
+  details.section[open] > summary::before { transform:rotate(90deg); color:var(--blue); }
+  details.section .body { padding:0 18px 18px; border-top:1px solid var(--border-soft); padding-top:14px; }
+  details.section.preview > summary { background:linear-gradient(90deg,var(--orange-bg) 0%,transparent 60%); }
+
+  h4 { margin:16px 0 6px; font-size:13.5px; color:var(--blue); }
+  h4:first-child { margin-top:0; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; font-size:13px; }
+  .table-scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  th,td { border-bottom:1px solid var(--border-soft); padding:7px 9px; text-align:left; vertical-align:middle; word-break:keep-all; overflow-wrap:break-word; min-width:10em; }
+  th:first-child, td:first-child { min-width:7em; }
+  th { background:var(--bg); font-weight:600; font-size:12px; color:var(--text-muted); }
+  tr:last-child td { border-bottom:none; }
+  code { background:var(--bg); padding:1px 5px; border-radius:3px; font-size:0.92em; font-family:var(--mono); }
+  pre { background:var(--bg); padding:12px 14px; border-radius:6px; overflow-x:auto; font-size:12px; font-family:var(--mono); line-height:1.5; }
+  pre code { background:none; padding:0; }
+  ul,ol { padding-left:22px; } li { padding:2px 0; }
+
+  .chip { display:inline-block; white-space:nowrap; padding:1px 7px; border-radius:9px; font-size:11px; font-weight:600; letter-spacing:0.3px; }
+  .chip.cp1{background:var(--blue-bg);color:var(--blue);}  .chip.cp2{background:var(--green-bg);color:var(--green);}
+  .chip.cp3{background:var(--yellow-bg);color:var(--yellow);} .chip.cp4{background:var(--orange-bg);color:var(--orange);}
+  .chip.cp5{background:var(--red-bg);color:var(--red);} .chip.cp6{background:var(--purple-bg);color:var(--purple);}
+  .chip.cp7{background:var(--bg);color:var(--text-muted);}
+  .chip.new,.chip.add{background:var(--green-bg);color:var(--green);} .chip.mod{background:var(--yellow-bg);color:var(--yellow);} .chip.fact{background:var(--green-bg);color:var(--green);} .chip.guess{background:var(--yellow-bg);color:var(--yellow);}
+  .chip.move{background:var(--blue-bg);color:var(--blue);} .chip.del{background:var(--red-bg);color:var(--red);}
+  .chip.keep{background:var(--bg);color:var(--text-muted);}
+
+  .callout { border-left:3px solid var(--blue); background:var(--blue-bg); padding:10px 14px; border-radius:0 6px 6px 0; margin:10px 0; font-size:13px; }
+  .callout.warn { border-color:var(--yellow); background:var(--yellow-bg); }
+  .callout.success { border-color:var(--green); background:var(--green-bg); }
+  .callout.danger { border-color:var(--red); background:var(--red-bg); }
+
+  ul.check-list { list-style:none; padding:0; }
+  ul.check-list li { padding:4px 0; }
+  ul.check-list label { cursor:pointer; display:inline-flex; align-items:flex-start; gap:8px; }
+  ul.check-list input[type="checkbox"] { margin-top:4px; cursor:pointer; }
+  ul.check-list label.done span { color:var(--text-muted); text-decoration:line-through; }
+  .hidden { display:none !important; }
+
+  .split-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:12px; margin:12px 0; }
+  .split-card { background:var(--card); border:1px solid var(--border-soft); border-radius:6px; padding:14px; min-width:0; overflow:hidden; }
+  .split-card h4 { margin:0 0 8px; font-size:13px; font-family:var(--mono); }
+  .split-card.before { border-color:var(--red); border-width:2px; background:var(--red-bg); }
+  .split-card.before h4 { color:var(--red); }
+  .split-card.after { border-color:var(--green); border-width:2px; background:var(--green-bg); }
+  .split-card.after h4 { color:var(--green); }
+
+  html { -webkit-text-size-adjust:100%; -moz-text-size-adjust:100%; text-size-adjust:100%; }
+  @media (max-width:1024px){
+    .layout { grid-template-columns:1fr; gap:16px; padding:16px; }
+    header.page-header { position:static; }
+    nav.toc { position:static; max-height:none; top:auto; }
+    .split-grid { grid-template-columns:1fr; }
+    code { overflow-wrap:break-word; }
+  }
+  @media (max-width:600px){
+    body { font-size:13.5px; line-height:1.6; }
+    header.page-header { padding:14px 16px; }
+    header h1 { font-size:17px; line-height:1.35; }
+    .meta { gap:6px 12px; font-size:11px; }
+    .layout { padding:12px; gap:12px; }
+    details.section > summary { padding:12px 14px; font-size:14px; }
+    pre { font-size:11.5px; }
+    table { display:block; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    th, td { padding:9px 13px; }
+    th:first-child, td:first-child { white-space:nowrap; }
+    th:not(:first-child), td:not(:first-child) { min-width:15em; }
+    table code { font-size:11px; padding:1px 4px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="page-header">
+  <h1>HF49 RAID 구성 뒤 옛 OS 부팅 <span class="v2-badge">CP6 제출</span></h1>
+  <div class="meta">
+    <span><strong>인벤토리 코드</strong> HF49 (hotfix)</span>
+    <span><strong>상위</strong> 6차 개발 (<a href="https://app.notion.com/p/434ef0e868f98144a586eb0c4f2ce543">Notion 단계 페이지</a>)</span>
+    <span><strong>브랜치</strong> <code>fix/HF49_raid-init-before-delete</code> (origin/dev 37e596f5, 커밋 전)</span>
+    <span><strong>테스트</strong> 전체 5,389 건 통과, 실패 0, 건너뜀 8. 저장소 하네스 43 개 통과</span>
+    <span><strong>CP5</strong> 1 차 14 항목 통과, 재검증 6 항목 통과, 결함 0 건</span>
+    <span><strong>진행</strong> 사용자 지시로 CP1, CP4, CP6 승인 생략. CP7 은 2026-12-19 실기</span>
+    <span><strong>plan</strong> <code>plan/26-12-17_14-51-46_HF49_plan.html</code></span>
+    <span><strong>작성</strong> 2026-12-17 15:19 KST</span>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc">
+    <strong>목차</strong>
+    <ol id="toc-list">
+      <li><a href="#s1">&sect;1 무엇을 고쳤는가</a></li>
+      <li><a href="#s2">&sect;2 진단</a></li>
+      <li><a href="#s3">&sect;3 구현</a></li>
+      <li><a href="#s4">&sect;4 강제 장치와 테스트</a></li>
+      <li><a href="#s5" class="preview">&sect;5 CP5 검증 계획</a></li>
+      <li><a href="#s6" class="preview">&sect;6 CP5 수행 기록</a></li>
+      <li><a href="#s7" class="preview">&sect;7 CP6 뒤 사용자 지시의 반영과 재검증 2</a></li>
+<li><a href="#s8">&sect;8 미수행 항목과 사유</a></li>
+      <li><a href="#s9">&sect;9 검증 중 발견한 것</a></li>
+      <li><a href="#s10">&sect;10 승인 없이 정한 것</a></li>
+      <li><a href="#s11">&sect;11 Critical Files</a></li>
+      <li><a href="#s12">&sect;12 남은 일</a></li>
+    </ol>
+    <div class="toc-actions">
+      <button id="btn-expand">전부 펴기</button>
+      <button id="btn-collapse">전부 접기</button>
+    </div>
+  </nav>
+
+  <main>
+    <input type="text" class="filter-box" placeholder="섹션 / 단어 검색 …" id="filter">
+
+    <!-- ===== §1 ===== -->
+    <details class="section" id="s1" open>
+      <summary>&sect;1. 무엇을 고쳤는가</summary>
+      <div class="body">
+        <div class="callout"><b>한 줄 요약</b> : '기존 구성 파괴' 정책으로 같은 디스크를 다시 묶으면 디스크에 남은 옛 OS 가 부팅해 OS 설치로 넘어가지 못했다(2026-12-12 실기 회차 2). 진단 에이전트가 MegaRAID 의 기존 볼륨을 지우기 전에 빠른 초기화를 먼저 하게 했다. 출처: Notion 수정 창 1 의 '고치기로 한 것 2'.</div>
+        <p>CP6 뒤 사용자 지시로 초기화 대기를 볼륨마다 30 초로 줄이고 재검증했다(&sect;7).</p>
+
+        <h4>진행 방식</h4>
+        <p>사용자 지시(2026-12-17, 원문 "q4 승인 및 hf49 진행 승인. 마찬가지로 중간 승인은 필수적일 때만. 완료 후 보고.")로 CP1, CP4, CP6 의 승인을 기다리지 않고 CP 를 모두 수행했다. CP7 은 2026-12-19 실기다.</p>
+      </div>
+    </details>
+
+    <!-- ===== §2 ===== -->
+    <details class="section" id="s2">
+      <summary>&sect;2. 진단</summary>
+      <div class="body">
+        <h4>겪은 일과 원인</h4>
+        <ul>
+          <li><b>겪은 일</b>(2026-12-12 실기 회차 2): RAID 구성을 지우고 같은 디스크로 RAID 1 을 다시 묶자 디스크에 남아 있던 옛 OS 가 부팅했다. 서버가 네트워크로 돌아오지 않아 OS 설치로 넘어가지 못했다.</li>
+          <li><b>원인</b>(코드로 확인): 진단 에이전트(<code>scripts/diag-image/agent/agent.sh</code> 의 <code>do_raid_apply</code>)는 파괴 정책이면 <code>storcli /c0/vall del force</code> 로 볼륨을 지우고 곧바로 새 볼륨을 만든다. 볼륨을 지워도 디스크의 데이터는 남는다. 같은 디스크를 같은 레벨로 다시 묶으면 옛 부트 영역이 새 볼륨의 같은 자리에 그대로 보인다. 새 볼륨의 초기화는 정의서의 선택이고 기본값이 '생략' 이다(2026-09-02 결정, HII 기본과 같게).</li>
+          <li>이 시스템은 디스크에 부팅할 것이 없으면 서버가 네트워크로 넘어오는 성질에 기댄다. 서버의 부트 순서를 바꾸는 것은 범위 밖이다(2026-12-08 결정).</li>
+        </ul>
+
+        <h4>사용자가 정한 것 (2026-12-17)</h4>
+        <ul>
+          <li>기존 구성을 파괴하는 경우 '빠른 초기화, 파괴, 신규 구성' 순서로 간다. (원문: "기존 구성 파괴 선택의 경우 볼륨 'fast initialize - 파괴 - 신규 구성' 의 순서로 가도록 할 것")</li>
+          <li>IR 계열(sas3ircu)에는 명령을 더하지 않는다. (원문: "IR 계열 타입의 경우 볼륨 삭제 시 지워지니 굳이 다른 명령 추가할 필요 없다")</li>
+        </ul>
+      </div>
+    </details>
+
+    <!-- ===== §3 ===== -->
+    <details class="section" id="s3">
+      <summary>&sect;3. 구현</summary>
+      <div class="body">
+        <p><code>scripts/diag-image/agent/agent.sh</code> 의 <code>do_raid_apply</code>, MegaRAID 구간. <code>deleteExisting</code> 이 참일 때의 순서다.</p>
+        <div class="table-scroll"><table>
+          <tr><th>순서</th><th>하는 일</th><th>명령</th></tr>
+          <tr><td>1</td><td>기존 볼륨 목록을 읽고 집행 로그에 남긴다</td><td><code>storcli /c0/vall show</code></td></tr>
+          <tr><td>2</td><td>볼륨마다 배경 초기화를 멈춘다(실패해도 넘어간다)</td><td><code>storcli /c0/v&lt;번호&gt; stop bgi</code></td></tr>
+          <tr><td>3</td><td>볼륨마다 빠른 초기화를 낸다(실패해도 넘어간다)</td><td><code>storcli /c0/v&lt;번호&gt; start init force</code></td></tr>
+          <tr><td>4</td><td>초기화가 성공한 볼륨은 진행 중이라고 답하는 동안 기다린다(5 초 간격, 6 번까지. 볼륨마다 30 초)</td><td><code>storcli /c0/v&lt;번호&gt; show init</code></td></tr>
+          <tr><td>5</td><td>지운다. 볼륨이 남아 있으면 5 초 간격으로 12 번까지 다시 지운다</td><td><code>storcli /c0/vall del force</code></td></tr>
+          <tr><td>6</td><td>새 볼륨 생성, 설정, 초기화(정의서의 선택)</td><td>종전과 같다</td></tr>
+        </table></div>
+        <ul>
+          <li><b>바꾸지 않은 것</b>: IR 계열(사용자 결정), 보존 정책, 새 볼륨의 초기화 기본값, 서버(Java), 화면, 서버와 에이전트 사이의 계약.</li>
+          <li><b>명령 문법의 근거</b>: Broadcom StorCLI Reference Manual(<a href="https://docs.broadcom.com/doc/12352476">https://docs.broadcom.com/doc/12352476</a>)의 <code>storcli /cx/vx start init [full][Force]</code>("The default initialization type is fast initialization"), <code>storcli /cx/vx stop bgi</code>, <code>storcli /cx/vx show init</code>, <code>storcli /cx/vx del force</code>.</li>
+        </ul>
+
+        <h4>plan 뒤에 달라진 것 (CP5 의 발견을 반영)</h4>
+        <div class="table-scroll"><table>
+          <tr><th>무엇</th><th>까닭</th></tr>
+          <tr><td>4 번(초기화가 끝나기를 기다림)을 더했다</td><td>plan 은 <code>show init</code> 의 글자를 해석하지 않기로 했다. CP5 가 '초기화가 도는 중에 삭제가 받아들여지면 덜 지워진 채 끝날 수 있다' 를 넘겼다(1 차 P-1). 진행 중이라고 답하는 동안만 기다리고, 그 글자를 읽지 못하면 기다리지 않게 했다. 글자가 다르면 고치기 전 흐름과 같다</td></tr>
+          <tr><td>1 번(읽은 목록을 로그에 남김)을 더했다</td><td>목록을 읽지 못해 초기화를 건너뛴 경우가 로그에 남지 않았다(1 차 P-2)</td></tr>
+          <tr><td>다 기다리고도 진행 중이면 로그에 '기다려도 진행 중이라 그대로 넘어감' 으로 적는다</td><td>재검증 P-1. 횟수만 남으면 끝났다고 읽힌다</td></tr>
+          <tr><td>저장소 하네스 사례를 29 개에서 43 개로</td><td>1 차 O-1 ~ O-3: 번호가 239 부터 내려가는 볼륨, 볼륨마다의 순서 단언, 기본값 고정</td></tr>
+          <tr><td>초기화 대기를 12 번에서 6 번으로</td><td>CP6 뒤 사용자 지시. 실기에서 체감 시간을 잰 뒤 다시 조정한다</td></tr>
+        </table></div>
+        <p>위 표의 앞 넷은 승인 게이트 없이 세션이 판정해 반영했다(&sect;1 진행 방식). 다섯째는 CP6 뒤 사용자 지시다(&sect;7).</p>
+      </div>
+    </details>
+
+    <!-- ===== §4 ===== -->
+    <details class="section" id="s4">
+      <summary>&sect;4. 강제 장치와 테스트</summary>
+      <div class="body">
+        <ul>
+          <li><b>저장소 하네스</b>(<code>scripts/mock-guest/agent-apply/run-in-busybox.sh</code>, Alpine 3.20 의 BusyBox): 43 개 통과, 0 개 실패. 가짜 storcli 가 볼륨 목록을 기억하게 바꿨다(생성은 줄을 더하고 삭제는 비운다). 초기화 거절, 삭제 거절, 초기화 진행 중, 진행 표시 없음, 목록 읽기 실패를 파일 표지로 만든다.</li>
+          <li><b>전체 테스트</b>(gradle): 5,389 건 통과, 실패 0, 건너뜀 8. Java 가 바뀌지 않아 dev 와 같다.</li>
+          <li><b>독립 확인</b>: 승인 게이트가 없는 단계다. 독립 확인은 CP5 의 검증 에이전트가 맡았다. 자기 사례(1 차 52 개, 재검증 57 개)와 돌연변이(구현을 일부러 틀리게 바꾼 것. 재검증에서 15 개)를 돌려 저장소 사례가 틀린 구현을 잡는지 봤다. 1 차에서 저장소 사례가 놓친 돌연변이 셋(M7, M8, M9)은 사례를 보강한 뒤 모두 잡힌다.</li>
+        </ul>
+      </div>
+    </details>
+
+    <!-- ===== §5 ===== -->
+    <details class="section preview" id="s5">
+      <summary>&sect;5. CP5 검증 계획</summary>
+      <div class="body">
+        <p>화면이 없는 실행 엔진 수정이라 브라우저 대신 BusyBox 하네스로 검증했다. 계획은 1 차 브리프(<code>sbx-s23-2-1/hf49/cp5-brief.md</code> 3 절)와 재검증 브리프(<code>sbx-s23-2-1/hf49/cp5-brief-r1.md</code> 3 절)의 표를 옮긴 것이다.</p>
+
+        <h4>1 차 (A1 ~ A5, B1 ~ B6, C1 ~ C3)</h4>
+        <p>A 와 B, C 의 앞부분은 저장소의 하네스 사례가 이미 덮는다. 먼저 저장소의 하네스를 그대로 돌려 결과를 적고, 그다음 자기 사례로 독립해서 다시 확인한다. 저장소 사례의 단언이 약하거나 틀렸으면(구현이 틀려도 통과할 단언) 그것도 발견으로 적는다.</p>
+        <div class="table-scroll"><table>
+          <tr><th>식별자</th><th>확인하는 것</th><th>기대</th></tr>
+          <tr><td>A1</td><td>파괴 정책, 기존 볼륨 둘</td><td>볼륨마다 <code>stop bgi</code> 다음 <code>start init force</code>, 모든 초기화 뒤 <code>vall del force</code>, 그 뒤 <code>add vd</code>. 성공 보고</td></tr>
+          <tr><td>A2</td><td>기존 볼륨의 초기화 종류</td><td><code>full</code> 이 붙지 않는다</td></tr>
+          <tr><td>A3</td><td>파괴 정책, 기존 볼륨 없음</td><td><code>stop bgi</code> 와 <code>start init</code> 이 없다. 삭제는 한 번 부르고 생성이 성공한다</td></tr>
+          <tr><td>A4</td><td>새 볼륨의 초기화(정의서의 선택)</td><td><code>init</code> 이 <code>none</code> 이면 생성 뒤 초기화가 없고, <code>fast</code> 면 <code>start init force</code>, <code>full</code> 이면 <code>start init full force</code> 가 생성 뒤에 그 볼륨 번호로 나간다</td></tr>
+          <tr><td>A5</td><td>집행 로그</td><td>성공 보고의 <code>log_b64</code> 를 풀면 새로 더한 명령과 그 출력이 순서대로 들어 있다</td></tr>
+          <tr><td>B1</td><td>보존 정책(<code>deleteExisting</code> 거짓), 기존 볼륨 있음</td><td><code>stop bgi</code>, 기존 볼륨의 <code>start init</code>, <code>del</code> 이 하나도 없다</td></tr>
+          <tr><td>B2</td><td>기존 볼륨의 초기화가 거절됨</td><td>지우고 만들어 성공으로 보고한다. 로그에 거절 출력이 있다</td></tr>
+          <tr><td>B3</td><td>삭제가 몇 번 거절된 뒤 됨</td><td>삭제 횟수가 거절 횟수 + 1 이고 그 뒤 생성해 성공한다</td></tr>
+          <tr><td>B4</td><td>삭제가 계속 거절됨</td><td>처음 1 번과 <code>RAID_DEL_RETRIES</code> 번만 지우고, 생성이 거절돼 실패(<code>CREATE_REJECTED</code>)로 보고한다. 끝없이 돌지 않는다</td></tr>
+          <tr><td>B5</td><td>이상한 입력에 대한 견고함(자기 사례로 만든다)</td><td>예: <code>vall show</code> 가 실패하거나 빈 출력일 때, 볼륨 이름에 특이한 글자가 있을 때, 볼륨이 여럿(셋 이상)이고 번호가 239 부터 내려가는 칩일 때, <code>stop bgi</code> 가 성공으로 답할 때, 초기화는 되고 삭제만 한 번 거절될 때. 각각 스크립트가 멈추거나 엉뚱한 볼륨 번호로 명령을 내지 않는지 본다</td></tr>
+          <tr><td>B6</td><td>기다림의 기본값</td><td><code>RAID_DEL_RETRY_SECONDS</code> 와 <code>RAID_DEL_RETRIES</code> 를 주지 않았을 때 5 초와 12 번이 쓰인다(코드를 읽어 확인하고, 삭제가 한 번 거절되는 사례를 기본값으로 돌려 실제로 5 초쯤 기다리는지 시간을 잰다)</td></tr>
+          <tr><td>C1</td><td>IR 계열(<code>MPT_IR</code>), 파괴 정책</td><td>종전대로 <code>sas3ircu 0 delete</code> 다음 <code>create</code> 뿐이다. storcli 를 부르지 않는다</td></tr>
+          <tr><td>C2</td><td>돌아봄</td><td>저장소 사례 D1-1 ~ D1-6 이 통과한다. 고치기 전(<code>git stash</code> 는 쓰지 않는다. <code>/usr/bin/git show origin/dev:scripts/diag-image/agent/agent.sh</code> 로 옛 파일을 <code>cp5/</code> 에 꺼내 쓴다)의 <code>agent.sh</code> 로 같은 A1 사례를 돌리면 <code>stop bgi</code> 와 기존 볼륨의 <code>start init</code> 이 없다는 것을 보여 전후를 대조한다</td></tr>
+          <tr><td>C3</td><td>문법과 범위</td><td><code>sh -n</code> 과 BusyBox <code>ash -n</code> 이 통과한다. 워크트리의 <code>/usr/bin/git diff</code> 로 <code>agent.sh</code> 의 변경이 MegaRAID 구간과 IR 구간의 주석 한 줄뿐인지 본다. 진단 이미지에서 쓸 수 없는 명령(BusyBox 에 없는 것)을 새로 쓰지 않았는지 본다</td></tr>
+        </table></div>
+
+        <h4>재검증 (R1 ~ R6)</h4>
+        <p>1 차 뒤에 세션이 고친 것(초기화 대기, 읽은 목록의 로그 기록, 저장소 사례 보강)을 다시 본다.</p>
+        <div class="table-scroll"><table>
+          <tr><th>식별자</th><th>확인하는 것</th><th>기대</th></tr>
+          <tr><td>R1</td><td>저장소 하네스를 그대로 돌린다</td><td>42 개 통과, 0 개 실패</td></tr>
+          <tr><td>R2</td><td>초기화 대기(P-1): 진행 중이 N 번이면, 계속 진행 중이면, 진행 표시가 없으면, 초기화가 거절되면</td><td>N 번이면 N + 1 번 묻고 그 뒤에 지운다. 계속 진행 중이면 정해진 횟수만 묻고 지운다(끝없이 돌지 않는다). 표시가 없으면 한 번 묻고 바로 지운다. 거절된 볼륨은 묻지 않는다. 볼륨이 여럿이면 볼륨마다 따로 기다린다. 자기 사례로 독립해서 확인한다</td></tr>
+          <tr><td>R3</td><td>초기화 대기의 기본값</td><td>5 초, 12 번. 코드를 읽어 확인하고, 진행 중이 한 번인 사례를 기본값으로 돌려 실제 기다린 시간을 잰다</td></tr>
+          <tr><td>R4</td><td>목록 기록(P-2): 정상 목록과 읽기 실패</td><td>둘 다 집행 로그의 첫 명령이 <code>vall show</code> 와 그 출력이다. 읽기 실패면 초기화 명령이 없다</td></tr>
+          <tr><td>R5</td><td>돌아봄: 앞 검증의 A1 ~ A5, B1 ~ B6, C1 ~ C3 을 자기 사례로 다시 돌린다</td><td>앞 검증의 기대가 그대로 성립한다. 달라진 것은 파괴 정책에서 <code>vall show</code> 가 한 번 더 불리는 것, 초기화가 성공한 볼륨마다 <code>show init</code> 이 불리는 것뿐이다. 앞 검증의 돌연변이(M7, M8, M9)를 새 저장소 사례가 잡는지 다시 본다</td></tr>
+          <tr><td>R6</td><td>문법과 범위</td><td><code>sh -n</code> 과 BusyBox <code>ash -n</code> 통과. 새로 쓴 명령이 BusyBox 에 있다. <code>agent.sh</code> 의 변경이 MegaRAID 구간의 함수들과 IR 구간의 주석 한 줄뿐이다</td></tr>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- ===== §6 ===== -->
+    <details class="section preview" id="s6">
+      <summary>&sect;6. CP5 수행 기록 (조작과 증거)</summary>
+      <div class="body">
+        <div class="callout success"><b>결과</b> : 1 차(결과 문서 <code>sbx-s23-2-1/hf49/cp5-result.md</code>)는 14 항목 통과 14, 실패 0, 미수행 0, 결함 0 건. 재검증(<code>sbx-s23-2-1/hf49/cp5-result-r1.md</code>)은 6 항목 통과 6, 결함 0 건.</div>
+        <p>화면이 없는 단계라 사진이 없다. 항목마다 '증거 출처' 줄에 증거 파일 이름을 적었다. 대표 증거 둘(재검증 A1 의 명령 순서, 1 차 C2 의 고치기 전 명령 순서)은 원문을 코드 블록으로 실었다.</p>
+
+        <h4>1 차 머리 (2026-12-17 14:59 ~ 15:06 KST, cp5-verifier)</h4>
+        <ul>
+          <li>검증한 트리: 단기 워크트리 <code>ServerProvision-HF49</code>, 브랜치 <code>fix/HF49_raid-init-before-delete</code>, HEAD = origin/dev = 37e596f5, 변경은 커밋 전</li>
+          <li>방식: 화면이 없는 실행 엔진 수정이라 브라우저 대신 BusyBox 하네스(CLAUDE.md 'CP5, CP7 의 E 단계 예외')</li>
+          <li>결론: 항목 14 개(A1 ~ A5, B1 ~ B6, C1 ~ C3) 모두 통과. 결함(D) 없음. 판단을 넘길 것 2 건(P-1, P-2), 관찰 5 건(O-1 ~ O-5)</li>
+        </ul>
+        <p>자기 점검 값. 워크트리 <code>ServerProvision-HF49</code> 에서 잰 값(앞 12 자리). 계산식은 브리프 2 절 그대로다(<code>/usr/bin/git status --porcelain | /usr/bin/shasum</code>, <code>/usr/bin/git diff | /usr/bin/shasum</code>, <code>find scripts docs -type f -print0 | LC_ALL=C sort -z | xargs -0 /usr/bin/shasum | /usr/bin/shasum</code>).</p>
+        <div class="table-scroll"><table>
+          <tr><th>값</th><th>브리프</th><th>시작(14:59)</th><th>끝(15:06)</th></tr>
+          <tr><td>status</td><td><code>39ca991613c7</code></td><td><code>39ca991613c7</code></td><td><code>39ca991613c7</code></td></tr>
+          <tr><td>diff</td><td><code>f779eb26a338</code></td><td><code>f779eb26a338</code></td><td><code>f779eb26a338</code></td></tr>
+          <tr><td>내용</td><td><code>7fe95d9a2cc3</code></td><td><code>7fe95d9a2cc3</code></td><td><code>7fe95d9a2cc3</code></td></tr>
+        </table></div>
+        <p>판정: 시작과 끝이 같고 브리프와도 같다. 워크트리를 건드리지 않았다.</p>
+        <p>앵커 워크트리(<code>ServerProvision-dev</code>, HF50 진행 중)도 참고로 쟀다. status <code>a1525537c11d</code>, diff <code>92b1b1168a37</code> 로 시작과 끝이 같다. 이 검증이 쓴 <code>sbx-s23-2-1/hf49/</code> 는 <code>.git/info/exclude</code> 의 <code>sbx-*/</code> 로 추적 밖이다.</p>
+        <div class="table-scroll"><table>
+          <tr><th>항목</th><th>값</th></tr>
+          <tr><td>검증 대상 <code>scripts/diag-image/agent/agent.sh</code> sha256 앞 16 자리</td><td><code>2c35987ebd4073d4</code></td></tr>
+          <tr><td>대조용 옛 <code>agent.sh</code>(origin/dev 37e596f5, <code>cp5/agent-origin-dev.sh</code>) sha256 앞 16 자리</td><td><code>56e533b2ab3b8bec</code></td></tr>
+          <tr><td>컨테이너 이미지</td><td><code>alpine:3.20</code> (이미지 ID <code>sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc</code>, BusyBox v1.36.1). 모두 <code>docker run --rm</code> 일회용. 다른 컨테이너, 샌드박스 앱(7807), 모의 BMC 는 건드리지 않았다</td></tr>
+        </table></div>
+
+        <h4>1 차 검증 방법</h4>
+        <ol>
+          <li>저장소 하네스를 그대로 돌린다: <code>sh scripts/mock-guest/agent-apply/run-in-busybox.sh</code> (워크트리에서). 출력은 <code>cp5/evidence/repo-harness-run.txt</code>.</li>
+          <li>자기 사례로 독립 확인한다. 워크트리의 <code>run-in-busybox.sh</code> 와 <code>cases.sh</code> 를 <code>cp5/</code> 에 복사해 고쳤다.
+            <ul>
+              <li><code>cp5/run-in-busybox.sh</code>: <code>REPO</code> 를 워크트리로 두고, 돌릴 <code>agent.sh</code> 와 사례 파일, 증거 폴더를 인자로 받는다. 증거 폴더를 컨테이너의 <code>/e</code> 로 붙인다.</li>
+              <li><code>cp5/fake-cli.sh</code>: 가짜 <code>storcli64</code> 와 <code>sas3ircu</code>. 저장소의 가짜를 바탕으로 실제 storcli 의 <code>vall show</code> 출력 모양(머리 줄, 구분 줄, 범례 줄)을 흉내 내고, 이상한 입력을 만드는 표지(<code>show_fail</code>, <code>show_fail_n</code>, <code>show_empty</code>, <code>show_fail_after_del</code>, <code>bgi_ok</code>)와 호출 시각 기록(<code>storcli-ts.log</code>, <code>/proc/uptime</code>)을 더했다.</li>
+              <li><code>cp5/cases.sh</code>(A1 ~ A5, B1 ~ B5, C1), <code>cp5/cases-b6.sh</code>(B6, 기본값 시간 측정), <code>cp5/cases-c2.sh</code>(C2 전후 대조).</li>
+              <li>저장소 사례는 명령이 나온 줄 번호를 서로 비교한다. 자기 사례는 가능한 곳에서 storcli 가 받은 명령 순서를 줄 전체로 대조한다.</li>
+            </ul>
+          </li>
+          <li>저장소 사례의 단언 세기를 재려고 <code>agent.sh</code> 를 일부러 틀리게 고친 복사본(돌연변이) 9 개를 <code>cp5/mutants/</code> 에 만들고(<code>cp5/make-mutants.py</code>), 저장소 사례와 자기 사례를 각각 돌렸다. 옛 <code>agent.sh</code> 도 같이 돌렸다. 요약은 <code>cp5/evidence/mutation/summary.txt</code>.</li>
+        </ol>
+        <p>증거는 항목마다 <code>cp5/evidence/&lt;식별자&gt;/</code> 에 <code>storcli.log</code>(가짜 storcli 가 받은 인자), <code>sas3ircu.log</code>, <code>report.log</code>(보고 기록), <code>log_b64-decoded.txt</code>(보고의 집행 로그를 푼 것), <code>storcli-ts.log</code>(호출 시각)를 둔다. 화면이 없으므로 사진 대신 이 기록이 증거다. 저장소 하네스는 작업 폴더를 지우므로 항목별 기록이 없고, 그 출력 전체가 <code>repo-harness-run.txt</code> 다.</p>
+        <p>1 차 항목의 경로는 모두 <code>sbx-s23-2-1/hf49/cp5/</code> 기준이다.</p>
+
+        <h4>1 차: 저장소 하네스 그대로</h4>
+        <p><b>조작</b>: 워크트리에서 <code>sh scripts/mock-guest/agent-apply/run-in-busybox.sh</code>. 종료 코드 0, 0.57 초.<br>
+           <b>본 것</b>: <code>결과: 통과 29 · 실패 0</code>. D1-1 ~ D1-6, H-A1a ~ H-C1b 모두 <code>ok</code>. 마지막 인자 원문:</p>
+<pre>/c0/vall show
+/c0/v0 stop bgi
+/c0/v0 start init force
+/c0/v1 stop bgi
+/c0/v1 start init force
+/c0/vall del force
+/c0/vall show
+/c0 add vd type=raid1 name=spvR1V1 drives=252:0,252:1 wb ra direct strip=256 pdcache=default
+/c0/vall show
+/c0/v239 set autobgi=on</pre>
+        <p>증거 출처: <code>evidence/repo-harness-run.txt</code></p>
+
+        <h4>1 차: 자기 사례</h4>
+        <p><b>조작</b>: <code>cp5/</code> 에서 <code>sh run-in-busybox.sh "" cases.sh evidence</code>(첫 인자가 비면 워크트리의 <code>agent.sh</code>). 종료 코드 0, <code>결과: 통과 52 · 실패 0</code>. B6 은 <code>sh run-in-busybox.sh "" cases-b6.sh evidence</code>, 종료 코드 0, <code>통과 4 · 실패 0</code>. 출력 원문은 <code>evidence/self-cases-run.txt</code>, <code>evidence/b6-run.txt</code>.</p>
+
+        <h4>A1 &nbsp;파괴 정책, 기존 볼륨 둘</h4>
+        <p><b>조작</b>: 파괴 정책(<code>deleteExisting:true</code>), 기존 볼륨 <code>0/0 oldOS</code>, <code>1/1 oldData</code>, 새 볼륨 RAID1 init none<br>
+           <b>기대</b>: 볼륨마다 <code>stop bgi</code> 다음 <code>start init force</code>, 모든 초기화 뒤 <code>vall del force</code>, 그 뒤 <code>add vd</code>, 성공<br>
+           <b>본 것</b>: 명령 순서 전체가 <code>/c0/vall show</code>, <code>/c0/v0 stop bgi</code>, <code>/c0/v0 start init force</code>, <code>/c0/v1 stop bgi</code>, <code>/c0/v1 start init force</code>, <code>/c0/vall del force</code>, <code>/c0/vall show</code>, <code>/c0 add vd type=raid1 …</code>, <code>/c0/vall show</code>, <code>/c0/v239 set autobgi=on</code> 와 일치. 마지막 <code>start init</code> 줄(5) &lt; <code>vall del force</code> 줄(6). 보고 <code>RAID_APPLYING SUCCEEDED</code>. 저장소 H-A1a ~ H-A1f 도 <code>ok</code><br>
+           <b>판정</b>: 통과</p>
+        <p>증거 출처: <code>evidence/A1/</code> (storcli.log 에 위 10 줄, report.log 에 SUCCEEDED)</p>
+
+        <h4>A2 &nbsp;기존 볼륨의 초기화 종류</h4>
+        <p><b>조작</b>: A1 과 같은 사례의 기존 볼륨 초기화 줄<br>
+           <b>기대</b>: <code>full</code> 이 붙지 않는다<br>
+           <b>본 것</b>: <code>full</code> 을 담은 줄 0. 초기화 줄 원문 <code>/c0/v0 start init force</code>, <code>/c0/v1 start init force</code>. 저장소 H-A2 <code>ok</code><br>
+           <b>판정</b>: 통과</p>
+        <p>증거 출처: <code>evidence/A2/storcli.log</code> (A1 과 같은 실행의 기록)</p>
+
+        <h4>A3 &nbsp;파괴 정책, 기존 볼륨 없음</h4>
+        <p><b>조작</b>: 파괴 정책, 기존 볼륨 없음(빈 목록)<br>
+           <b>기대</b>: <code>stop bgi</code>, <code>start init</code> 이 없다. 삭제는 한 번, 생성 성공<br>
+           <b>본 것</b>: 순서 <code>/c0/vall show</code>, <code>/c0/vall del force</code>, <code>/c0/vall show</code>, <code>/c0 add vd …</code>, <code>/c0/vall show</code>, <code>/c0/v239 set autobgi=on</code>. 보고 SUCCEEDED. 저장소 H-A3a, H-A3b <code>ok</code><br>
+           <b>판정</b>: 통과</p>
+        <p>증거 출처: <code>evidence/A3/</code></p>
+
+        <h4>A4 &nbsp;새 볼륨의 초기화(정의서의 선택)</h4>
+        <p><b>조작</b>: 파괴 정책, 기존 볼륨 둘, 새 볼륨 init 을 <code>none</code>, <code>fast</code>, <code>full</code> 로 각각<br>
+           <b>기대</b>: none 은 생성 뒤 초기화 없음, fast 는 <code>start init force</code>, full 은 <code>start init full force</code> 가 생성 뒤에 새 볼륨 번호로<br>
+           <b>본 것</b>: none: <code>/c0/v239 start init</code> 0 회. fast: 끝 두 줄 <code>/c0/v239 set autobgi=on</code>, <code>/c0/v239 start init force</code>, SUCCEEDED. full: 끝 줄 <code>/c0/v239 start init full force</code>, 기존 볼륨 <code>v0</code>, <code>v1</code> 의 초기화에는 <code>full</code> 없음. 저장소 H-A4a ~ H-A4c <code>ok</code><br>
+           <b>판정</b>: 통과</p>
+        <p>증거 출처: <code>evidence/A4-none/</code>, <code>evidence/A4-fast/</code>, <code>evidence/A4-full/</code></p>
+
+        <h4>A5 &nbsp;집행 로그</h4>
+        <p><b>조작</b>: A1 과 같은 사례에서 보고의 <code>log_b64</code> 를 base64 로 풀었다<br>
+           <b>기대</b>: 새로 더한 명령과 출력이 순서대로<br>
+           <b>본 것</b>: 명령 줄 순서 <code>$ storcli64 /c0/v0 stop bgi</code>, <code>$ storcli64 /c0/v0 start init force</code>, <code>$ storcli64 /c0/v1 stop bgi</code>, <code>$ storcli64 /c0/v1 start init force</code>, <code>$ storcli64 /c0/vall del force</code>, <code>$ storcli64 /c0 add vd …</code>, <code>$ storcli64 /c0/v239 set autobgi=on</code>. 각 명령 바로 다음에 출력(<code>Status = Failure</code> / <code>Description = BGI is not in progress (fake)</code>, <code>Status = Success</code> / <code>Description = Start INIT Operation Success (fake)</code> 등). 목록 읽기(<code>vall show</code>)는 로그에 없다(P-2)<br>
+           <b>판정</b>: 통과</p>
+        <p>증거 출처: <code>evidence/A5/log_b64-decoded.txt</code></p>
+
+        <h4>B1 &nbsp;보존 정책, 기존 볼륨 있음</h4>
+        <p><b>조작</b>: 보존 정책(<code>deleteExisting:false</code>), 기존 볼륨 둘<br>
+           <b>기대</b>: <code>stop bgi</code>, 기존 볼륨의 <code>start init</code>, <code>del</code> 이 없다<br>
+           <b>본 것</b>: 순서 전체가 <code>/c0 add vd …</code>, <code>/c0/vall show</code>, <code>/c0/v237 set autobgi=on</code> 셋뿐(기존 목록을 읽지도 않는다). 보고 SUCCEEDED. 저장소 H-B1 <code>ok</code><br>
+           <b>판정</b>: 통과</p>
+        <p>증거 출처: <code>evidence/B1/</code></p>
+
+        <h4>B2 &nbsp;기존 볼륨의 초기화가 거절됨</h4>
+        <p><b>조작</b>: 파괴 정책, 기존 볼륨 둘, 가짜 storcli 가 기존 볼륨 초기화를 거절(<code>Status = Failure</code>, <code>Start FGI not possible (fake)</code>)<br>
+           <b>기대</b>: 지우고 만들어 성공. 로그에 거절 출력<br>
+           <b>본 것</b>: 삭제 1 회, 생성 1 회, SUCCEEDED. 로그에서 <code>start init force</code> 바로 다음 줄이 <code>Status = Failure</code> 인 곳 2, <code>Start FGI not possible</code> 2. 저장소 H-B2a ~ H-B2c <code>ok</code><br>
+           <b>판정</b>: 통과</p>
+        <p>증거 출처: <code>evidence/B2/</code></p>
+
+        <h4>B3 &nbsp;삭제가 몇 번 거절된 뒤 됨</h4>
+        <p><b>조작</b>: 기존 볼륨 둘, 삭제를 두 번 거절<br>
+           <b>기대</b>: 삭제 = 거절 + 1, 그 뒤 생성해 성공<br>
+           <b>본 것</b>: <code>vall del force</code> 3 회. 삭제와 생성 사이 순서 <code>del</code>, <code>show</code>, <code>del</code>, <code>show</code>, <code>del</code>, <code>show</code>, <code>add vd</code>(삭제마다 목록으로 상태를 본다). <code>stop bgi</code> 2, <code>start init</code> 2(다시 지울 때 초기화를 되풀이하지 않는다). SUCCEEDED. 저장소 H-B3a, H-B3b <code>ok</code><br>
+           <b>판정</b>: 통과</p>
+        <p>증거 출처: <code>evidence/B3/</code></p>
+
+        <h4>B4 &nbsp;삭제가 계속 거절됨</h4>
+        <p><b>조작</b>: 기존 볼륨 둘, 삭제를 계속 거절, 볼륨이 남으면 생성 거절, <code>RAID_DEL_RETRIES=3</code><br>
+           <b>기대</b>: 처음 1 + 3 번만 지우고 <code>CREATE_REJECTED</code> 로 실패. 끝없이 돌지 않는다<br>
+           <b>본 것</b>: <code>vall del force</code> 4 회. 보고 <code>RAID_APPLYING FAILED {"reason":"CREATE_REJECTED","detail":"storcli64 /c0 add vd type=raid1 name=spvR1V1 drives=252:0,252:1 wb ra direct strip=256 pdcache=default",…</code>. 로그 끝 세 줄 <code>$ storcli64 /c0 add vd …</code>, <code>Status = Failure</code>, <code>Description = drives are in use (fake)</code>. 저장소 H-B4a ~ H-B4c <code>ok</code><br>
+           <b>판정</b>: 통과</p>
+        <p>증거 출처: <code>evidence/B4/</code></p>
+
+        <h4>B5 &nbsp;이상한 입력에 대한 견고함</h4>
+        <p><b>조작</b>: 이상한 입력 9 가지(아래 B5a ~ B5h)<br>
+           <b>기대</b>: 멈추지 않고, 엉뚱한 볼륨 번호로 명령을 내지 않는다<br>
+           <b>판정</b>: 통과. 세부는 아래와 같다.</p>
+        <ul>
+          <li><b>B5a</b>: 파괴 정책, 기존 볼륨 둘, <code>vall show</code> 가 늘 실패(종료 코드 1, <code>Status = Failure</code>). 본 것: <code>stop bgi</code> 0, <code>start init</code> 0, <code>vall del force</code> 1(다시 지우지 않는다). 생성 뒤 번호 찾기가 실패해 <code>FAILED</code>, 상세 <code>VD lookup by name spvR1V1</code>(고치기 전부터 있던 경로). 판정: 통과. 증거 출처: <code>evidence/B5a/</code></li>
+          <li><b>B5a2</b>: 같은 조건에서 <code>vall show</code> 가 처음 한 번만 실패. 본 것: 초기화 0, 삭제 1, SUCCEEDED. 기존 볼륨이 있었는데 초기화가 빠졌고, 집행 로그에 목록 읽기 실패의 흔적이 없다(<code>vall show</code> 0 줄). 멈추거나 엉뚱한 번호로 명령을 내지는 않으므로 이 항목은 통과로 두고 P-2 로 넘긴다. 판정: 통과(P-2). 증거 출처: <code>evidence/B5a2/</code></li>
+          <li><b>B5b</b>: <code>vall show</code> 가 빈 출력. 본 것: 초기화 0, 삭제 1, 보고 1 줄(SUCCEEDED). 판정: 통과. 증거 출처: <code>evidence/B5b/</code></li>
+          <li><b>B5c</b>: 볼륨 이름 <code>old OS</code>(공백), <code>*</code>, <code>$(touch /t/pwned)</code>, <code>0/9</code>, 그리고 앞에 공백이 있는 줄 <code>  4/4 … lead</code>. 본 것: 초기화 대상이 <code>/c0/v0</code> ~ <code>/c0/v4</code> 다섯뿐. <code>/t/pwned</code> 가 생기지 않았다(명령 치환 없음). <code>/c0/v9</code> 0 회. SUCCEEDED. 판정: 통과. 증거 출처: <code>evidence/B5c/</code></li>
+          <li><b>B5d</b>: SAS39xx 처럼 <code>0/239 a</code>, <code>1/238 b</code>, <code>2/237 c</code>. 본 것: 순서 <code>/c0/vall show</code>, <code>v239 stop bgi</code>, <code>v239 start init force</code>, <code>v238 …</code>, <code>v237 …</code>, <code>vall del force</code>, … <code>/c0/v239 set autobgi=on</code>. <code>v0</code>, <code>v1</code>, <code>v2</code> 로 낸 명령 0. SUCCEEDED. 판정: 통과. 증거 출처: <code>evidence/B5d/</code></li>
+          <li><b>B5e</b>: <code>stop bgi</code> 가 성공으로 답함. 본 것: <code>stop bgi</code> 2, <code>start init force</code> 2, 삭제 1, SUCCEEDED. 로그에 <code>Stop BGI Succeeded (fake)</code> 2. 판정: 통과. 증거 출처: <code>evidence/B5e/</code></li>
+          <li><b>B5f</b>: 초기화는 되고 삭제만 한 번 거절. 본 것: 삭제 2, 초기화 2(되풀이 없음), SUCCEEDED. 판정: 통과. 증거 출처: <code>evidence/B5f/</code></li>
+          <li><b>B5g</b>: 삭제 계속 거절, <code>RAID_DEL_RETRIES=abc</code> 와 <code>RAID_DEL_RETRIES=0</code>. 본 것: 둘 다 삭제 1 회, FAILED 로 보고하고 끝난다(<code>abc</code> 는 <code>[ -lt ]</code> 가 실패해 반복 조건이 거짓). 판정: 통과. 증거 출처: <code>evidence/B5g/</code>, <code>evidence/B5g0/</code></li>
+          <li><b>B5h</b>: 삭제가 거절된 뒤부터 <code>vall show</code> 가 실패. 본 것: 삭제 1 회 뒤 반복을 멈추고(목록이 비어 보임) 생성, 번호 찾기 실패로 FAILED. 판정: 통과. 증거 출처: <code>evidence/B5h/</code></li>
+        </ul>
+
+        <h4>B6 &nbsp;기다림의 기본값</h4>
+        <p><b>조작</b>: 두 환경 변수를 <code>unset</code> 하고 (a) 삭제 한 번 거절, (b) 삭제 계속 거절 + 생성 거절. 코드도 읽었다<br>
+           <b>기대</b>: 5 초 간격, 12 번<br>
+           <b>본 것</b>: 코드: <code>[ "$DEL_TRIES" -lt "${RAID_DEL_RETRIES:-12}" ]</code>, <code>sleep "${RAID_DEL_RETRY_SECONDS:-5}"</code>. (a) 두 삭제 시각 <code>2023512.12</code>, <code>2023517.13</code>(uptime 초), 사이 5.01 초, 전체 5.07 초, 삭제 2 회, SUCCEEDED. (b) 삭제 13 회(1 + 12), FAILED, 전체 60.27 초<br>
+           <b>판정</b>: 통과</p>
+        <p>증거 출처: <code>evidence/B6a/storcli-ts.log</code>, <code>evidence/B6b/</code>, <code>evidence/b6-run.txt</code></p>
+
+        <h4>C1 &nbsp;IR 계열, 파괴 정책</h4>
+        <p><b>조작</b>: IR 계열(<code>MPT_IR</code>), 파괴 정책. storcli 의 가짜 목록에 볼륨 둘을 넣어 두었다. 보존 정책도 따로<br>
+           <b>기대</b>: <code>sas3ircu 0 delete</code> 다음 <code>create</code> 뿐, storcli 를 부르지 않는다<br>
+           <b>본 것</b>: <code>sas3ircu.log</code> = <code>0 delete</code>, <code>0 create RAID1 MAX 252:0 252:1 spvR1V1</code>. <code>storcli.log</code> 0 줄. SUCCEEDED. 보존 정책은 <code>0 create …</code> 한 줄뿐. 저장소 H-C1a, H-C1b <code>ok</code><br>
+           <b>판정</b>: 통과</p>
+        <p>증거 출처: <code>evidence/C1/</code>, <code>evidence/C1-keep/</code></p>
+
+        <h4>C2 &nbsp;돌아봄 (고치기 전과의 대조)</h4>
+        <p><b>조작</b>: (a) 저장소 D1-1 ~ D1-6. (b) <code>/usr/bin/git show origin/dev:scripts/diag-image/agent/agent.sh</code> 로 꺼낸 옛 파일과 지금 파일로 같은 A1 사례(<code>cases-c2.sh</code>)를 돌렸다<br>
+           <b>기대</b>: D1 통과. 옛 파일은 <code>stop bgi</code> 와 기존 볼륨의 <code>start init</code> 이 없다<br>
+           <b>본 것</b>: (a) D1-1 ~ D1-6 <code>ok</code>(지금 파일과 옛 파일 모두). (b) 옛 파일: <code>/c0/vall del force</code>, <code>/c0 add vd …</code>, <code>/c0/vall show</code>, <code>/c0/v239 set autobgi=on</code>, 요약 <code>stop bgi 0 회 · 기존 볼륨(v0, v1) start init 0 회 · vall del force 1 회 · 보고 SUCCEEDED</code>. 지금 파일: <code>stop bgi 2 회 · 기존 볼륨(v0, v1) start init 2 회 · vall del force 1 회 · 보고 SUCCEEDED</code>. 옛 파일에 저장소 사례를 돌리면 <code>통과 22 · 실패 7</code>(H-A1a, H-A1b, H-A1c, H-A4a, H-B2c, H-B3a, H-B4a 실패)로, 저장소 사례가 고치기 전 동작을 잡아낸다<br>
+           <b>판정</b>: 통과</p>
+        <p><b>대표 증거 2</b>: 고치기 전 <code>agent.sh</code>(origin/dev 37e596f5)로 A1 과 같은 사례를 돌렸을 때 가짜 storcli 가 받은 명령의 순서. 오른쪽은 같은 1 차 실행에서 고친 <code>agent.sh</code> 가 받은 순서다. 두 파일 모두 원문 그대로다.</p>
+        <div class="split-grid">
+          <div class="split-card before"><h4>고치기 전 (cp5/evidence/C2-old/storcli.log)</h4>
+<pre>/c0/vall del force
+/c0 add vd type=raid1 name=spvR1V1 drives=252:0,252:1 wb ra direct strip=256 pdcache=default
+/c0/vall show
+/c0/v239 set autobgi=on</pre>
+          </div>
+          <div class="split-card after"><h4>고친 뒤, 1 차 (cp5/evidence/C2-new/storcli.log)</h4>
+<pre>/c0/vall show
+/c0/v0 stop bgi
+/c0/v0 start init force
+/c0/v1 stop bgi
+/c0/v1 start init force
+/c0/vall del force
+/c0/vall show
+/c0 add vd type=raid1 name=spvR1V1 drives=252:0,252:1 wb ra direct strip=256 pdcache=default
+/c0/vall show
+/c0/v239 set autobgi=on</pre>
+          </div>
+        </div>
+        <p>증거 출처: <code>evidence/C2-old/</code>, <code>evidence/C2-new/</code>, <code>evidence/mutation/agent-origin-dev.repo-cases.txt</code></p>
+
+        <h4>C3 &nbsp;문법과 범위</h4>
+        <p><b>조작</b>: macOS <code>sh -n</code>, 컨테이너의 BusyBox <code>ash -n</code> 과 <code>sh -n</code>(파일은 읽기 전용 마운트), 워크트리 <code>/usr/bin/git diff -U0</code>, 새로 쓴 명령의 BusyBox applet 여부<br>
+           <b>기대</b>: 문법 통과, 변경은 MegaRAID 구간과 IR 주석 한 줄, BusyBox 에 없는 명령 없음<br>
+           <b>본 것</b>: <code>sh -n</code> rc=0, <code>ash rc=0</code>, <code>sh rc=0</code>. diff 는 3 덩이: <code>@@ -343,0 +344,23 @@</code>(함수 <code>existing_vds</code>, <code>wipe_existing_vds</code>, <code>delete_existing_vds</code> 정의), <code>@@ -351 +374 @@</code>(MegaRAID 의 삭제 줄을 <code>wipe_existing_vds; delete_existing_vds</code> 로), <code>@@ -398,0 +422 @@</code>(IR 주석 한 줄). 새 줄이 쓰는 명령은 <code>awk</code>(split), <code>sleep</code>, 셸 내장(<code>for</code>, <code>while</code>, <code>[</code>, <code>$(( ))</code>)과 storcli 뿐이고 <code>awk</code>, <code>sleep</code> 은 BusyBox applet 이며 고치기 전 <code>agent.sh</code> 도 이미 쓴다. 세 함수 정의 자리는 O-4<br>
+           <b>판정</b>: 통과</p>
+        <p>증거 출처: <code>evidence/C3/c3-syntax-and-scope.txt</code></p>
+
+        <!-- 재검증 -->
+        <h4>재검증 머리 (2026-12-17 15:10 ~ 15:17 KST, cp5-verifier)</h4>
+        <ul>
+          <li>검증한 트리: 단기 워크트리 <code>ServerProvision-HF49</code>, 브랜치 <code>fix/HF49_raid-init-before-delete</code>, HEAD = origin/dev = 37e596f5, 변경은 커밋 전</li>
+          <li>앞 검증: <code>sbx-s23-2-1/hf49/cp5-result.md</code>. 이번 브리프: <code>sbx-s23-2-1/hf49/cp5-brief-r1.md</code></li>
+          <li>결론: R1 ~ R6 여섯 항목 모두 통과. 결함(D) 없음. 판단을 넘길 것 2 건(P-1, P-2), 관찰 4 건(O-1 ~ O-4). 앞 검증의 P-1, P-2, O-1 ~ O-3 은 모두 반영된 것을 확인했다(&sect;9 의 반영 확인 표)</li>
+        </ul>
+        <p>자기 점검 값. 워크트리 <code>ServerProvision-HF49</code> 에서 잰 값(앞 12 자리). 계산식은 <code>cp5-brief.md</code> 2 절과 같다.</p>
+        <div class="table-scroll"><table>
+          <tr><th>값</th><th>브리프</th><th>시작(15:10)</th><th>끝(15:17)</th></tr>
+          <tr><td>status</td><td><code>39ca991613c7</code></td><td><code>39ca991613c7</code></td><td><code>39ca991613c7</code></td></tr>
+          <tr><td>diff</td><td><code>1a2f606020d3</code></td><td><code>1a2f606020d3</code></td><td><code>1a2f606020d3</code></td></tr>
+          <tr><td>내용</td><td><code>ef997b86a31f</code></td><td><code>ef997b86a31f</code></td><td><code>ef997b86a31f</code></td></tr>
+          <tr><td><code>agent.sh</code> sha256 앞 16 자리</td><td><code>04f4a16b5a162edf</code></td><td><code>04f4a16b5a162edf</code></td><td><code>04f4a16b5a162edf</code></td></tr>
+        </table></div>
+        <p>판정: 시작과 끝이 같고 브리프와도 같다. 워크트리를 건드리지 않았다.</p>
+        <p>앵커 워크트리(<code>ServerProvision-dev</code>)는 시작 status <code>a1525537c11d</code>, diff <code>92b1b1168a37</code> 에서 끝 status <code>fce39a87c891</code>, diff <code>61a265f7e4a0</code> 으로 바뀌었다. 바뀐 파일은 HF50 의 것이다(<code>report/26-12-17_15-11-10_HF50_report.html</code> 이 새로 생겼고 <code>server.css</code>, <code>IdentityFailure.java</code> 등이 수정 목록에 더해졌다). 이 검증은 앵커의 추적 파일에 쓰지 않았다. 쓴 곳은 <code>sbx-s23-2-1/hf49/cp5-r1/</code> 와 이 문서뿐이고, <code>.git/info/exclude</code> 의 <code>sbx-*/</code> 로 추적 밖이다. 앵커의 변화는 같은 시간에 돈 HF50 세션의 작업으로 보인다(추정).</p>
+        <div class="table-scroll"><table>
+          <tr><th>항목</th><th>값</th></tr>
+          <tr><td>컨테이너 이미지</td><td><code>alpine:3.20</code> (이미지 ID <code>sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc</code>, BusyBox v1.36.1). 모두 <code>docker run --rm</code>. 끝난 뒤 남은 컨테이너 0. 샌드박스 앱(7807), 모의 BMC, 다른 컨테이너는 건드리지 않았다</td></tr>
+          <tr><td>대조용 옛 <code>agent.sh</code></td><td><code>cp5-r1/agent-origin-dev.sh</code>(앞 검증에서 꺼낸 origin/dev 37e596f5 의 사본, sha256 앞 16 자리 <code>56e533b2ab3b8bec</code>)</td></tr>
+        </table></div>
+
+        <h4>재검증 방법</h4>
+        <ul>
+          <li><code>cp5/</code> 의 스크립트를 <code>cp5-r1/</code> 로 복사해 고쳤다(<code>cp5/</code> 원본은 그대로).
+            <ul>
+              <li><code>fake-cli.sh</code>: 가짜 storcli 에 <code>show init</code> 을 더했다. 실제 storcli 의 표 모양(머리 줄 <code>VD Operation Progress% Status Estimated Time Left</code>)을 흉내 내고, 진행 중이면 <code>In progress</code>, 아니면 <code>Not in progress</code> 로 답한다. 표지: <code>init_progress</code>(진행 중 횟수, 99 이상은 계속), <code>init_progress_v&lt;N&gt;</code>(볼륨별 횟수), <code>init_unreadable</code>(표 없이 <code>Status = Success</code> 만), <code>init_capital</code>(<code>In Progress</code>, P 대문자), <code>init_show_fail</code>(종료 코드 1).</li>
+              <li><code>cases.sh</code>: R5(앞 검증의 A1 ~ A5, B1 ~ B5, C1 돌아봄) + R2 + R4. 기대 순서를 줄 전체로 대조한다.</li>
+              <li><code>cases-b6.sh</code>(B6, 초기화 대기 변수도 unset), <code>cases-r3.sh</code>(R3 시간 측정), <code>cases-c2.sh</code>(C2 전후 대조, <code>show init</code> 횟수 추가).</li>
+              <li><code>make-mutants.py</code>: 앞 검증의 돌연변이 M1 ~ M9 를 새 코드로 옮기고, 초기화 대기와 목록 기록의 M10 ~ M15 를 더했다(<code>cp5-r1/mutants/</code>).</li>
+            </ul>
+          </li>
+          <li>증거는 <code>cp5-r1/evidence/&lt;식별자&gt;/</code> 에 <code>storcli.log</code>, <code>sas3ircu.log</code>, <code>report.log</code>, <code>log_b64-decoded.txt</code>, <code>storcli-ts.log</code>(호출 시각). 화면이 없으므로 사진 대신 이 기록이 증거다.</li>
+        </ul>
+        <p>재검증 항목의 경로는 모두 <code>sbx-s23-2-1/hf49/cp5-r1/</code> 기준이다.</p>
+
+        <h4>R1 &nbsp;저장소 하네스 그대로</h4>
+        <p><b>조작</b>: 워크트리에서 <code>sh scripts/mock-guest/agent-apply/run-in-busybox.sh</code> 를 그대로<br>
+           <b>기대</b>: 42 개 통과, 0 개 실패<br>
+           <b>본 것</b>: 종료 코드 0, 1.02 초. <code>결과: 통과 42 · 실패 0</code>. 마지막 인자 원문 <code>/c0/vall show</code>, <code>/c0/v0 stop bgi</code>, <code>/c0/v0 start init force</code>, <code>/c0/v0 show init</code>, <code>/c0/v1 stop bgi</code>, <code>/c0/v1 start init force</code>, <code>/c0/v1 show init</code>, <code>/c0/vall del force</code>, <code>/c0/vall show</code>, <code>/c0 add vd …</code>, <code>/c0/vall show</code>, <code>/c0/v239 set autobgi=on</code><br>
+           <b>판정</b>: 통과</p>
+        <p>증거 출처: <code>evidence/R1-repo-harness-run.txt</code></p>
+
+        <h4>R2 &nbsp;초기화 대기</h4>
+        <p><b>조작</b>: 자기 사례 R2a ~ R2f(아래). <code>sh run-in-busybox.sh "" cases.sh evidence</code><br>
+           <b>기대</b>: N 번이면 N + 1 번 묻고 지운다. 계속이면 정해진 횟수만. 표시가 없으면 한 번. 거절된 볼륨은 묻지 않는다. 볼륨마다 따로<br>
+           <b>본 것</b>: 아래 세부 전부 기대대로. <code>cases.sh</code> 전체 <code>결과: 통과 57 · 실패 0</code><br>
+           <b>판정</b>: 통과</p>
+        <p>증거 출처: <code>evidence/self-cases-run.txt</code>, <code>evidence/R2*/</code></p>
+        <p>세부는 모두 기존 볼륨이 있는 파괴 정책, 새 볼륨 init none 이다. 사례 파일은 대기 간격을 0 초로 둔다.</p>
+        <ul>
+          <li><b>R2a</b>: 볼륨 <code>0/0</code> 하나, 진행 중 두 번. 본 것: 초기화부터 삭제까지 <code>/c0/v0 start init force</code>, <code>/c0/v0 show init</code> × 3, <code>/c0/vall del force</code>. 로그에 <code># /c0/v0 초기화가 끝나기를 2 번 기다림</code> 한 줄, 그 줄은 초기화 출력 뒤 삭제 명령 앞. SUCCEEDED. 판정: 통과. 증거 출처: <code>evidence/R2a/</code></li>
+          <li><b>R2b</b>: 계속 진행 중, <code>RAID_INIT_WAIT_RETRIES=3</code>. 본 것: <code>show init</code> 3 회만, 삭제 1, SUCCEEDED, 로그 <code># /c0/v0 초기화가 끝나기를 3 번 기다림</code>(P-1). 판정: 통과. 증거 출처: <code>evidence/R2b/</code></li>
+          <li><b>R2b2</b>: 계속 진행 중, <code>RAID_INIT_WAIT_RETRIES=abc</code> 와 <code>0</code>. 본 것: 둘 다 <code>show init</code> 0 회, 삭제 1, SUCCEEDED(멈추지 않는다). 판정: 통과. 증거 출처: <code>evidence/R2b-abc/</code>, <code>evidence/R2b-0/</code></li>
+          <li><b>R2c</b>: 진행 표 없이 <code>Status = Success</code> 만. 본 것: <code>show init</code> 1 회, 기다림 줄 없음, SUCCEEDED. 판정: 통과. 증거 출처: <code>evidence/R2c/</code></li>
+          <li><b>R2c2</b>: 기본 응답 <code>Not in progress</code>. 본 것: <code>show init</code> 1 회, 기다림 줄 없음(<code>Not in progress</code> 를 진행 중으로 읽지 않는다). 판정: 통과. 증거 출처: <code>evidence/R2c-not/</code></li>
+          <li><b>R2c3</b>: 진행 중이지만 글자가 <code>In Progress</code>(P 대문자). 본 것: <code>show init</code> 1 회, 기다림 줄 없음, SUCCEEDED. 글자가 다르면 기다리지 않는다는 설계대로다(O-2). 판정: 통과. 증거 출처: <code>evidence/R2c-capital/</code></li>
+          <li><b>R2c4</b>: <code>show init</code> 이 실패(종료 코드 1). 본 것: <code>show init</code> 1 회, 삭제 1, SUCCEEDED. 판정: 통과. 증거 출처: <code>evidence/R2c-fail/</code></li>
+          <li><b>R2d</b>: 초기화 거절 + 진행 중 표지를 켜 둠. 본 것: <code>show init</code> 0 회, SUCCEEDED. 판정: 통과. 증거 출처: <code>evidence/R2d/</code></li>
+          <li><b>R2e</b>: 볼륨 <code>0/239</code>, <code>1/238</code>, <code>2/237</code>, 진행 중 횟수 2, 0, 1. 본 것: 삭제까지의 순서 <code>/c0/vall show</code>, <code>v239 stop bgi</code>, <code>v239 start init force</code>, <code>v239 show init</code> × 3, <code>v238 stop bgi</code>, <code>v238 start init force</code>, <code>v238 show init</code> × 1, <code>v237 stop bgi</code>, <code>v237 start init force</code>, <code>v237 show init</code> × 2, <code>/c0/vall del force</code>. 로그 <code># /c0/v239 초기화가 끝나기를 2 번 기다림</code>, <code># /c0/v237 초기화가 끝나기를 1 번 기다림</code>. SUCCEEDED. 판정: 통과. 증거 출처: <code>evidence/R2e/</code></li>
+          <li><b>R2f</b>: 볼륨 둘, v0 만 진행 중 한 번 + 삭제 한 번 거절. 본 것: <code>v0 show init</code> 2, <code>v1 show init</code> 1, 삭제 2, SUCCEEDED. 판정: 통과. 증거 출처: <code>evidence/R2f/</code></li>
+        </ul>
+
+        <h4>R3 &nbsp;초기화 대기의 기본값</h4>
+        <p><b>조작</b>: <code>cases-r3.sh</code>: 네 변수를 모두 <code>unset</code>. (a) 진행 중 한 번 (b) 계속 진행 중 (c) 볼륨 둘이 계속 진행 중 + 삭제 계속 거절 + 생성 거절. 코드도 읽었다<br>
+           <b>기대</b>: 5 초, 12 번<br>
+           <b>본 것</b>: 코드 <code>[ "$INIT_WAITS" -lt "${RAID_INIT_WAIT_RETRIES:-12}" ]</code>, <code>sleep "${RAID_INIT_WAIT_SECONDS:-5}"</code>. (a) <code>2024091.57 /c0/v0 show init</code>, <code>2024096.58 /c0/v0 show init</code>, 사이 5.01 초, 전체 5.07 초, 로그 <code>1 번 기다림</code>, SUCCEEDED. (b) <code>show init</code> 12 회, 로그 <code>12 번 기다림</code>, 삭제 1, SUCCEEDED, 60.22 초. (c) <code>show init</code> 24, 삭제 13, FAILED, 180.55 초(그동안 서버에 보고가 없다, P-2)<br>
+           <b>판정</b>: 통과</p>
+        <p>증거 출처: <code>evidence/r3-run.txt</code>, <code>evidence/R3a/storcli-ts.log</code>, <code>evidence/R3b/</code>, <code>evidence/R3c/</code></p>
+
+        <h4>R4 &nbsp;목록 기록</h4>
+        <p><b>조작</b>: 자기 사례 R4a ~ R4d(아래)<br>
+           <b>기대</b>: 정상 목록과 읽기 실패 모두 로그 첫 명령이 <code>vall show</code> 와 그 출력. 읽기 실패면 초기화 없음<br>
+           <b>본 것</b>: 아래 세부 전부 기대대로<br>
+           <b>판정</b>: 통과</p>
+        <p>증거 출처: <code>evidence/R4a/</code> ~ <code>evidence/R4d/</code></p>
+        <ul>
+          <li><b>R4a</b>: 파괴 정책, 기존 볼륨 둘(정상 목록). 본 것: 로그 첫 줄 <code>$ storcli64 /c0/vall show</code>. 첫 <code>stop bgi</code> 앞에 <code>… oldOS</code>, <code>… oldData</code> 두 볼륨 줄이 있다. 판정: 통과. 증거 출처: <code>evidence/R4a/log_b64-decoded.txt</code></li>
+          <li><b>R4b</b>: <code>vall show</code> 가 계속 실패. 본 것: 로그 앞 세 줄 <code>$ storcli64 /c0/vall show</code>, <code>Status = Failure</code>, <code>Description = Controller 0 not found (fake)</code>. <code>stop bgi</code>, <code>start init</code>, <code>show init</code> 0. 판정: 통과. 증거 출처: <code>evidence/R4b/</code></li>
+          <li><b>R4c</b>: 첫 <code>vall show</code> 만 일시 실패(앞 검증 B5a2 의 경우). 본 것: 로그 앞 세 줄 <code>$ storcli64 /c0/vall show</code>, <code>Status = Failure</code>, <code>Description = busy (fake)</code>, 보고 SUCCEEDED. 앞 검증 P-2 의 '로그만으로 구분할 수 없다' 가 해소됐다. 판정: 통과. 증거 출처: <code>evidence/R4c/</code></li>
+          <li><b>R4d</b>: 보존 정책. 본 것: 로그에 <code>vall show</code> 0(목록을 읽지 않는다). 판정: 통과. 증거 출처: <code>evidence/R4d/</code></li>
+        </ul>
+
+        <h4>R5 &nbsp;돌아봄</h4>
+        <p><b>조작</b>: (a) 앞 검증 A1 ~ A5, B1 ~ B5, C1 을 기대 순서만 고쳐 다시(<code>cases.sh</code>) (b) B6 다시(<code>cases-b6.sh</code>) (c) C2 전후 대조 다시(<code>cases-c2.sh</code>) (d) C3 는 R6 으로 (e) 돌연변이 15 개와 옛 파일에 저장소 사례와 자기 사례를 각각<br>
+           <b>기대</b>: 앞 기대가 그대로 성립. 달라진 것은 파괴 정책의 <code>vall show</code> 한 번 더(로그에 남음)와 초기화가 성공한 볼륨마다 <code>show init</code> 뿐. M7, M8, M9 를 새 저장소 사례가 잡는다<br>
+           <b>본 것</b>: (a) 아래 앞 항목별 기록. 달라진 것은 기대한 두 가지뿐이다. (b) 삭제 사이 5.01 초, 기본 12 번이면 삭제 13 회, 60.21 초, <code>통과 4 · 실패 0</code>. (c) 옛 파일 <code>stop bgi 0 회 · 기존 볼륨(v0, v1) start init 0 회 · show init 0 회 · vall del force 1 회 · 보고 SUCCEEDED</code>, 지금 파일 <code>stop bgi 2 회 · … start init 2 회 · show init 2 회 · vall del force 1 회 · 보고 SUCCEEDED</code>. (e) 아래 돌연변이 표. 새 저장소 사례가 15 개 모두를 잡는다. M7 은 H-A6a ~ H-A6c, M8 은 H-B5, M9 는 H-A1c 외 7 개에서 실패<br>
+           <b>판정</b>: 통과</p>
+        <p>증거 출처: <code>evidence/self-cases-run.txt</code>, <code>evidence/b6-run.txt</code>, <code>evidence/C2-old/</code>, <code>evidence/C2-new/</code>, <code>evidence/mutation/summary.txt</code></p>
+
+        <p><b>R5 (a) 앞 검증 항목의 돌아봄</b></p>
+        <ul>
+          <li><b>A1</b>: 순서 전체 <code>/c0/vall show</code>, <code>v0 stop bgi</code>, <code>v0 start init force</code>, <code>v0 show init</code>, <code>v1 stop bgi</code>, <code>v1 start init force</code>, <code>v1 show init</code>, <code>vall del force</code>, <code>vall show</code>, <code>add vd …</code>, <code>vall show</code>, <code>v239 set autobgi=on</code>. 마지막 <code>start init</code> 과 마지막 <code>show init</code> 이 삭제 앞. SUCCEEDED. 판정: 통과. 증거 출처: <code>evidence/A1/</code></li>
+        </ul>
+        <p><b>대표 증거 1</b>: 파괴 정책, 기존 볼륨 둘(<code>0/0 oldOS</code>, <code>1/1 oldData</code>)일 때 고친 <code>agent.sh</code>(재검증 대상, sha256 앞 16 자리 <code>04f4a16b5a162edf</code>)에서 가짜 storcli 가 받은 명령의 순서. <code>cp5-r1/evidence/A1/storcli.log</code> 원문 그대로다.</p>
+<pre>/c0/vall show
+/c0/v0 stop bgi
+/c0/v0 start init force
+/c0/v0 show init
+/c0/v1 stop bgi
+/c0/v1 start init force
+/c0/v1 show init
+/c0/vall del force
+/c0/vall show
+/c0 add vd type=raid1 name=spvR1V1 drives=252:0,252:1 wb ra direct strip=256 pdcache=default
+/c0/vall show
+/c0/v239 set autobgi=on</pre>
+        <ul>
+          <li><b>A2</b>: <code>full</code> 0, 초기화 줄 <code>/c0/v0 start init force</code>, <code>/c0/v1 start init force</code>. 판정: 통과. 증거 출처: <code>evidence/A2/</code></li>
+          <li><b>A3</b>: 순서는 앞 검증과 같다(<code>show init</code> 없음). 로그 1 행 <code>$ storcli64 /c0/vall show</code>, 4 행 <code>Description = No VDs have been configured. (fake)</code>. 판정: 통과. 증거 출처: <code>evidence/A3/</code></li>
+          <li><b>A4</b>: none: v239 초기화 0. fast: 끝 두 줄 <code>/c0/v239 set autobgi=on</code>, <code>/c0/v239 start init force</code>, 새 볼륨에는 <code>show init</code> 을 묻지 않는다. full: 끝 줄 <code>/c0/v239 start init full force</code>. 판정: 통과. 증거 출처: <code>evidence/A4-none/</code>, <code>evidence/A4-fast/</code>, <code>evidence/A4-full/</code></li>
+          <li><b>A5</b>: 로그의 명령 줄 순서 <code>vall show</code>, <code>v0 stop bgi</code>, <code>v0 start init force</code>, <code>v1 stop bgi</code>, <code>v1 start init force</code>, <code>vall del force</code>, <code>add vd …</code>, <code>v239 set autobgi=on</code>(<code>show init</code> 은 로그 밖, 기다리지 않았으므로 기다림 줄도 없다). 판정: 통과. 증거 출처: <code>evidence/A5/log_b64-decoded.txt</code></li>
+          <li><b>B1</b>: <code>add vd …</code>, <code>vall show</code>, <code>v237 set autobgi=on</code> 셋뿐. <code>stop bgi</code>, <code>start init</code>, <code>show init</code>, <code>del</code> 0. 판정: 통과. 증거 출처: <code>evidence/B1/</code></li>
+          <li><b>B2</b>: 삭제 1, 생성 1, SUCCEEDED, 초기화 명령 다음 줄이 <code>Status = Failure</code> 둘, <code>show init</code> 0. 판정: 통과. 증거 출처: <code>evidence/B2/</code></li>
+          <li><b>B3</b>: 삭제 3 회, 삭제 사이마다 <code>vall show</code>, 초기화와 <code>show init</code> 은 볼륨당 한 번, SUCCEEDED. 판정: 통과. 증거 출처: <code>evidence/B3/</code></li>
+          <li><b>B4</b>: 삭제 4 회, FAILED, <code>CREATE_REJECTED</code> 1. 판정: 통과. 증거 출처: <code>evidence/B4/</code></li>
+          <li><b>B5</b>: B5a(목록 계속 실패), B5b(빈 출력, 로그 첫 줄 <code>$ storcli64 /c0/vall show</code>), B5c(특이한 이름: 대상 <code>v0</code> ~ <code>v4</code> 뿐, 명령 치환 없음, <code>v9</code> 없음, 로그에 이름 원문이 글자로 남는다), B5d(239, 238, 237 의 순서 전체), B5e, B5f, B5g(<code>abc</code>), B5h 모두 앞 기대대로. 판정: 통과. 증거 출처: <code>evidence/B5a/</code> ~ <code>evidence/B5h/</code></li>
+          <li><b>B6</b>: 위 R5 (b). 판정: 통과. 증거 출처: <code>evidence/b6-run.txt</code>, <code>evidence/B6a/</code>, <code>evidence/B6b/</code></li>
+          <li><b>C1</b>: <code>sas3ircu</code> = <code>0 delete</code>, <code>0 create RAID1 MAX 252:0 252:1 spvR1V1</code>, storcli 0 줄, SUCCEEDED. 판정: 통과. 증거 출처: <code>evidence/C1/</code></li>
+          <li><b>C2</b>: 위 R5 (c). D1-1 ~ D1-6 은 R1 에서 <code>ok</code>. 판정: 통과. 증거 출처: <code>evidence/C2-old/</code>, <code>evidence/C2-new/</code></li>
+          <li><b>C3</b>: R6. 판정: 통과. 증거 출처: <code>evidence/R6/</code></li>
+        </ul>
+
+        <p><b>R5 (e) 돌연변이</b>: 저장소 사례(42 개)와 자기 사례(<code>cases.sh</code>, 57 개)의 실패 수. 실패가 1 이상이면 그 사례가 돌연변이를 잡은 것이다. 원문은 <code>evidence/mutation/summary.txt</code> 와 <code>evidence/mutation/&lt;이름&gt;.*.txt</code>.</p>
+        <div class="table-scroll"><table>
+          <tr><th>돌연변이</th><th>무엇을 틀리게 했나</th><th>저장소</th><th>자기</th></tr>
+          <tr><td>옛 파일(origin/dev)</td><td>고치기 전</td><td>17</td><td>33</td></tr>
+          <tr><td>M1</td><td>기존 볼륨을 full 로 초기화</td><td>6</td><td>12</td></tr>
+          <tr><td>M2</td><td>첫 볼륨만 초기화</td><td>7</td><td>12</td></tr>
+          <tr><td>M3</td><td><code>stop bgi</code> 없음</td><td>2</td><td>5</td></tr>
+          <tr><td>M4</td><td>지운 뒤에 초기화</td><td>14</td><td>32</td></tr>
+          <tr><td>M5</td><td>다시 지우기 한 번 더</td><td>1</td><td>1</td></tr>
+          <tr><td>M6</td><td>다시 지우기 없음</td><td>2</td><td>7</td></tr>
+          <tr><td>M7</td><td>번호를 0 부터 센다(앞 검증 O-1)</td><td>3</td><td>3</td></tr>
+          <tr><td>M8</td><td>기본값 넷을 3 번, 0 초로(앞 검증 O-3)</td><td>1 (H-B5)</td><td>0 (시간 측정 사례만 잡는다)</td></tr>
+          <tr><td>M9</td><td>첫 볼륨 초기화를 삭제 뒤로(앞 검증 O-2)</td><td>8</td><td>20</td></tr>
+          <tr><td>M10</td><td>기다리지 않는다</td><td>5</td><td>16</td></tr>
+          <tr><td>M11</td><td>기다림 한 번 더</td><td>1</td><td>3</td></tr>
+          <tr><td>M12</td><td><code>grep -qi 'in progress'</code>(대소문자 무시, <code>Not in progress</code> 도 맞음)</td><td>3</td><td>12</td></tr>
+          <tr><td>M13</td><td>거절된 볼륨도 기다린다</td><td>1</td><td>2</td></tr>
+          <tr><td>M14</td><td>목록을 로그에 남기지 않는다</td><td>2</td><td>8</td></tr>
+          <tr><td>M15</td><td>기다림 줄을 남기지 않는다</td><td>1</td><td>4</td></tr>
+        </table></div>
+        <p>새 저장소 사례는 15 개 모두를 잡는다. 앞 검증 때 놓친 M7, M8, M9 도 이제 잡는다.</p>
+
+        <h4>R6 &nbsp;문법과 범위</h4>
+        <p><b>조작</b>: macOS <code>sh -n</code>, 컨테이너의 BusyBox <code>ash -n</code>, <code>sh -n</code>(읽기 전용 마운트). applet 확인. <code>/usr/bin/git diff -U0</code><br>
+           <b>기대</b>: 문법 통과, 새 명령이 BusyBox 에 있다, 변경은 MegaRAID 구간의 함수들과 IR 주석 한 줄<br>
+           <b>본 것</b>: <code>rc=0</code>, <code>ash rc=0</code>, <code>sh rc=0</code>. <code>awk</code>, <code>sleep</code>, <code>grep</code>, <code>printf</code>, <code>sed</code> 모두 applet. 이 명령들은 고치기 전 <code>agent.sh</code> 도 쓴다(<code>grep -q</code> 3 곳, <code>sleep</code> 6 곳 등). BusyBox <code>grep -q 'In progress'</code> 는 <code> 0 INIT 40 In progress 1</code> 에 맞고 <code> 0 INIT - Not in progress -</code> 에 맞지 않는다. diff 는 3 덩이: <code>@@ -343,0 +344,37 @@</code>(함수 <code>vd_numbers</code>, <code>existing_vds</code>, <code>wipe_existing_vds</code>, <code>wait_init_done</code>, <code>delete_existing_vds</code>), <code>@@ -351 +388 @@</code>(MegaRAID 의 삭제 줄), <code>@@ -398,0 +436 @@</code>(IR 주석 한 줄). 함수 다섯은 <code>do_raid_apply</code> 안, MegaRAID 분기(381 행) 앞에 정의되고 MegaRAID 분기에서만 불린다(앞 검증 O-4 와 같다)<br>
+           <b>판정</b>: 통과</p>
+        <p>증거 출처: <code>evidence/R6/r6-syntax-and-scope.txt</code></p>
+
+        <h4>재검증 뒤에 한 번 더 고친 것</h4>
+        <div class="callout warn">재검증 뒤에 로그 문구 하나(다 기다리고도 진행 중인 경우의 줄)와 그 사례(H-A7e), 기본값 단언의 세는 법을 한 번 더 고쳤다. 이것은 검증 에이전트가 다시 보지 않았고 세션이 저장소 하네스(43 개 통과)로만 확인했다. 로그 문구를 고친 때의 <code>agent.sh</code> sha256 앞 16 자리는 <code>9db7493bfc1c9ca9</code> 다(재검증 때는 <code>04f4a16b5a162edf</code>). 최종 <code>agent.sh</code> 의 sha256 앞 16 자리는 <code>37a1347e859084de</code> 다. 이 변경은 재검증 2 에서 검증받았다(&sect;7).</div>
+      </div>
+    </details>
+
+    <!-- ===== §7 ===== -->
+    <details class="section preview" id="s7">
+      <summary>&sect;7. CP6 뒤 사용자 지시의 반영과 재검증 2</summary>
+      <div class="body">
+        <h4>경위</h4>
+        <p>CP6 보고 뒤 사용자가 지시했다(2026-12-17, 원문): "hf49 초기화 대기는 30초 내로 줄인다. 이번 주말 실기에서 체감 시간 측정 후 추가 조정."</p>
+        <div class="table-scroll"><table>
+          <tr><th>바꾼 것</th><th>내용</th></tr>
+          <tr><td>초기화 대기의 기본 횟수</td><td>12 번에서 6 번으로. 간격은 5 초 그대로다. 볼륨마다 30 초까지만 기다린다. 환경 변수 <code>RAID_INIT_WAIT_RETRIES</code>, <code>RAID_INIT_WAIT_SECONDS</code> 로 바꿀 수 있다</td></tr>
+          <tr><td>삭제를 다시 지우는 쪽</td><td>그대로다(5 초 간격 12 번, 최대 1 분). 사용자 지시는 초기화 대기에 대한 것이다</td></tr>
+          <tr><td>로그 줄</td><td>다 기다리고도 진행 중이면 <code>기다려도 진행 중이라 그대로 넘어감</code>, 그 전에 끝났으면 <code>끝나기를 N 번 기다림</code>(앞 재검증의 P-1 로 이미 갈랐고 이번에 검증받았다)</td></tr>
+        </table></div>
+        <p>최종 <code>agent.sh</code> 의 sha256 앞 16 자리는 <code>37a1347e859084de</code> 다. 저장소 하네스는 43 개 통과다.</p>
+
+        <h4>재검증 2 계획 (S1 ~ S4)</h4>
+        <p>계획은 <code>sbx-s23-2-1/hf49/cp5-brief-r2.md</code> 3 절의 표를 옮긴 것이다.</p>
+        <div class="table-scroll"><table>
+          <tr><th>식별자</th><th>확인하는 것</th><th>기대</th></tr>
+          <tr><td>S1</td><td>저장소 하네스를 그대로 돌린다</td><td>43 개 통과, 0 개 실패</td></tr>
+          <tr><td>S2</td><td>초기화 대기의 기본값을 시간으로 잰다: 계속 진행 중인 볼륨 하나, 환경 변수 없이</td><td><code>show init</code> 을 6 번 묻고 약 30 초 뒤에 지운다. 로그에 <code>6 번 기다려도 진행 중이라 그대로 넘어감</code> 이 있고 <code>끝나기를</code> 줄은 없다. 가장 오래 걸리는 경우(볼륨 둘이 계속 진행 중이고 삭제도 계속 거절)의 전체 시간도 잰다(기대: 약 30 + 30 + 60 초)</td></tr>
+          <tr><td>S3</td><td>로그 줄의 두 갈래: 진행 중이 2 번 뒤 끝나는 경우와 다 기다리는 경우, 횟수 변수가 이상한 값(<code>abc</code>, 0)일 때</td><td>앞의 것은 <code>끝나기를 2 번 기다림</code>, 뒤의 것은 <code>기다려도 진행 중이라 그대로 넘어감</code>. 이상한 값에서 스크립트가 멈추거나 끝없이 돌지 않는다</td></tr>
+          <tr><td>S4</td><td>돌아봄: 앞 재검증의 R2, R4, R5 를 자기 사례로 다시 돌리고, 돌연변이(기본 횟수를 12 로 되돌린 것 포함)를 저장소 사례가 잡는지 본다. <code>sh -n</code>, BusyBox <code>ash -n</code></td><td>앞 재검증의 기대가 그대로 성립한다(달라진 것은 기본 횟수와 로그 줄뿐). 문법 통과</td></tr>
+        </table></div>
+
+        <h4>재검증 2 머리 (2026-12-17 15:39 ~ 15:43 KST, cp5-verifier)</h4>
+        <div class="callout success"><b>결과</b> : 결과 문서 <code>sbx-s23-2-1/hf49/cp5-result-r2.md</code>. 4 항목 통과 4, 결함 0 건, 판단을 넘길 것 0 건, 관찰 3 건.</div>
+        <ul>
+          <li>검증한 트리: 단기 워크트리 <code>ServerProvision-HF49</code>, 브랜치 <code>fix/HF49_raid-init-before-delete</code>, HEAD = origin/dev = 37e596f5, 변경은 커밋 전</li>
+          <li>브리프: <code>sbx-s23-2-1/hf49/cp5-brief-r2.md</code>. 앞 결과: <code>cp5-result.md</code>, <code>cp5-result-r1.md</code></li>
+          <li>결론: S1 ~ S4 네 항목 모두 통과. 결함(D) 없음. 판단을 넘길 것 0 건. 관찰 3 건(O-1 ~ O-3). 앞 재검증의 P-1(로그 갈래)은 반영된 것을 확인했다</li>
+        </ul>
+        <p>자기 점검 값. 워크트리 <code>ServerProvision-HF49</code> 에서 잰 값(앞 12 자리). 계산식은 <code>cp5-brief.md</code> 2 절과 같다.</p>
+        <div class="table-scroll"><table>
+          <tr><th>값</th><th>브리프</th><th>시작(15:39)</th><th>끝(15:43)</th></tr>
+          <tr><td>status</td><td><code>8ba367f9cfc7</code></td><td><code>8ba367f9cfc7</code></td><td><code>8ba367f9cfc7</code></td></tr>
+          <tr><td>diff</td><td><code>fa28e08fac89</code></td><td><code>fa28e08fac89</code></td><td><code>fa28e08fac89</code></td></tr>
+          <tr><td>내용</td><td><code>cecfe59f8f7a</code></td><td><code>cecfe59f8f7a</code></td><td><code>cecfe59f8f7a</code></td></tr>
+          <tr><td><code>agent.sh</code> sha256 앞 16 자리</td><td><code>37a1347e859084de</code></td><td><code>37a1347e859084de</code></td><td><code>37a1347e859084de</code></td></tr>
+        </table></div>
+        <p>판정: 시작과 끝이 같고 브리프와도 같다. 워크트리를 건드리지 않았다.</p>
+        <p>앵커 워크트리(<code>ServerProvision-dev</code>)는 시작과 끝 모두 status <code>fce39a87c891</code>, diff <code>cb6bbcda5d43</code> 이다. 이번 수행 동안에는 바뀌지 않았다. 앞 재검증 끝(diff <code>61a265f7e4a0</code>)과 이번 시작 사이에 diff 가 바뀐 것은 이 검증 밖의 시간이고, HF50 세션의 작업으로 보인다(추정). 이 검증이 쓴 곳은 <code>sbx-s23-2-1/hf49/cp5-r2/</code> 와 이 문서뿐이고 <code>.git/info/exclude</code> 의 <code>sbx-*/</code> 로 추적 밖이다.</p>
+        <div class="table-scroll"><table>
+          <tr><th>항목</th><th>값</th></tr>
+          <tr><td>컨테이너 이미지</td><td><code>alpine:3.20</code> (이미지 ID <code>sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc</code>, BusyBox v1.36.1). 모두 <code>docker run --rm</code>. 끝난 뒤 남은 컨테이너 0. 샌드박스 앱(7807), 모의 BMC, 다른 컨테이너는 건드리지 않았다</td></tr>
+          <tr><td>대조용 옛 <code>agent.sh</code></td><td><code>cp5-r2/agent-origin-dev.sh</code>(origin/dev 37e596f5 의 사본, sha256 앞 16 자리 <code>56e533b2ab3b8bec</code>)</td></tr>
+        </table></div>
+
+        <h4>재검증 2 방법</h4>
+        <ul>
+          <li><code>cp5-r1/</code> 의 스크립트를 <code>cp5-r2/</code> 로 복사해 고쳤다(<code>cp5-r1/</code> 원본은 그대로).
+            <ul>
+              <li><code>cases.sh</code>: 다 기다린 경우의 기대 로그 줄을 새 문구로 바꿨다(R2b-2). S3 사례(S3a ~ S3d, R2b-3b, R2b-5)를 더했다. 횟수 변수가 0 이나 -1 일 때의 로그 줄은 기대 없이 관찰 줄로 찍는다. 전체 63 개다.</li>
+              <li><code>cases-s2.sh</code>: <code>cp5-r1/cases-r3.sh</code> 를 바탕으로 기대만 6 번, 30 초로 고쳤다.</li>
+              <li><code>cases-b6.sh</code>, <code>cases-c2.sh</code>, <code>fake-cli.sh</code>, <code>run-in-busybox.sh</code>: 그대로 쓴다(<code>cases-b6.sh</code> 는 머리 주석만 고쳤다).</li>
+              <li><code>make-mutants.py</code>: 같은 글자가 여러 번 나올 때 모두 바꾸는 갈래를 더했다. M8, M11, M15 를 새 코드로 옮기고 M16 ~ M19 를 더했다(<code>cp5-r2/mutants/</code>).</li>
+            </ul>
+          </li>
+          <li>증거는 <code>cp5-r2/evidence/&lt;식별자&gt;/</code> 에 <code>storcli.log</code>, <code>sas3ircu.log</code>, <code>report.log</code>, <code>log_b64-decoded.txt</code>, <code>storcli-ts.log</code>(호출 시각)를 둔다. 화면이 없으므로 사진 대신 이 기록이 증거다.</li>
+        </ul>
+        <p>재검증 2 항목의 경로는 모두 <code>sbx-s23-2-1/hf49/cp5-r2/</code> 기준이다.</p>
+
+        <h4>S1 &nbsp;저장소 하네스 그대로</h4>
+        <p><b>조작</b>: 워크트리에서 <code>sh scripts/mock-guest/agent-apply/run-in-busybox.sh</code> 를 그대로<br>
+           <b>기대</b>: 43 개 통과, 0 개 실패<br>
+           <b>본 것</b>: 종료 코드 0, 0.88 초. <code>결과: 통과 43 · 실패 0</code>. <code>ok   H-A7e 다 기다리고도 진행 중이면 로그가 끝났다고 말하지 않는다</code>, <code>ok   H-B5 기본값: 다시 지우기 12 번 · 5 초, 초기화 기다림 6 번 · 5 초(볼륨마다 30 초까지)</code><br>
+           <b>판정</b>: 통과</p>
+        <p>증거 출처: <code>evidence/S1-repo-harness-run.txt</code></p>
+
+        <h4>S2 &nbsp;초기화 대기의 기본값(시간 측정)</h4>
+        <p><b>조작</b>: <code>cases-s2.sh</code>: 네 변수를 모두 <code>unset</code>. (a) 진행 중 한 번 (b) 계속 진행 중인 볼륨 하나 (c) 볼륨 둘이 계속 진행 중 + 삭제 계속 거절 + 생성 거절<br>
+           <b>기대</b>: (b) <code>show init</code> 6 번, 약 30 초 뒤 삭제, 로그에 넘어감 줄만. (c) 약 30 + 30 + 60 초<br>
+           <b>본 것</b>: (a) 두 <code>show init</code> 사이 5.01 초, <code>끝나기를 1 번 기다림</code>, SUCCEEDED. (b) <code>show init</code> 시각 <code>2025736.89</code>, <code>…741.90</code>, <code>…746.92</code>, <code>…751.93</code>, <code>…756.95</code>, <code>…761.97</code>, <code>vall del force</code> <code>2025766.98</code>. 첫 확인부터 삭제까지 30.09 초, <code>show init</code> 6 회, 삭제 1, SUCCEEDED. 로그 24 행 <code># /c0/v0 초기화가 6 번 기다려도 진행 중이라 그대로 넘어감</code>, 25 행 <code>$ storcli64 /c0/vall del force</code>, <code>끝나기를</code> 0. (c) <code>show init</code> 12, 삭제 13, FAILED, 넘어감 줄 2, 120.39 초<br>
+           <b>판정</b>: 통과</p>
+        <p>증거 출처: <code>evidence/s2-run.txt</code>, <code>evidence/S2a/</code>, <code>evidence/S2b/storcli-ts.log</code>, <code>evidence/S2b/log_b64-decoded.txt</code>, <code>evidence/S2c/</code></p>
+
+        <h4>S3 &nbsp;로그 줄의 두 갈래와 이상한 값</h4>
+        <p><b>조작</b>: <code>cases.sh</code> 의 S3 사례(아래 세부)<br>
+           <b>기대</b>: 2 번 뒤 끝나면 <code>끝나기를 2 번 기다림</code>, 다 기다리면 <code>기다려도 진행 중이라 그대로 넘어감</code>. 이상한 값에서 멈추거나 끝없이 돌지 않는다<br>
+           <b>본 것</b>: 아래 세부 전부 기대대로. 0 과 -1 에서는 확인하지 않은 볼륨에도 넘어감 줄이 남는다(O-1)<br>
+           <b>판정</b>: 통과</p>
+        <p>증거 출처: <code>evidence/self-cases-run.txt</code>, <code>evidence/S3*/</code>, <code>evidence/R2b*/</code></p>
+        <p>세부는 모두 기존 볼륨이 있는 파괴 정책, 새 볼륨 init none, 대기 간격 0 초다.</p>
+        <ul>
+          <li><b>S3a</b>: 진행 중 2 번, 기본 횟수(6). 본 것: <code>#</code> 줄은 <code># /c0/v0 초기화가 끝나기를 2 번 기다림</code> 하나. 판정: 통과. 증거 출처: <code>evidence/S3a/</code></li>
+          <li><b>S3b</b>: 진행 중 5 번(기본 횟수 바로 아래). 본 것: <code>show init</code> 6 회, <code># /c0/v0 초기화가 끝나기를 5 번 기다림</code>. 판정: 통과. 증거 출처: <code>evidence/S3b-5/</code></li>
+          <li><b>S3c</b>: 진행 중 6 번(기본 횟수와 같다). 본 것: <code>show init</code> 6 회(7 번째는 묻지 않는다), <code># /c0/v0 초기화가 6 번 기다려도 진행 중이라 그대로 넘어감</code>. 판정: 통과. 증거 출처: <code>evidence/S3b-6/</code></li>
+          <li><b>S3d</b>: 볼륨 둘, v0 계속 진행 중, v1 진행 중 한 번. 본 것: <code># /c0/v0 초기화가 6 번 기다려도 진행 중이라 그대로 넘어감</code>, <code># /c0/v1 초기화가 끝나기를 1 번 기다림</code>, SUCCEEDED. 판정: 통과. 증거 출처: <code>evidence/S3d/</code></li>
+          <li><b>R2b-2</b>: 계속 진행 중, <code>RAID_INIT_WAIT_RETRIES=3</code>. 본 것: <code># /c0/v0 초기화가 3 번 기다려도 진행 중이라 그대로 넘어감</code>, <code>끝나기를</code> 0, <code>show init</code> 3, 삭제 1, SUCCEEDED. 판정: 통과. 증거 출처: <code>evidence/R2b/</code></li>
+          <li><b>R2b-3</b>: 계속 진행 중, <code>RAID_INIT_WAIT_RETRIES=abc</code>. 본 것: <code>show init</code> 0, 삭제 1, SUCCEEDED, <code>#</code> 줄 0. 판정: 통과. 증거 출처: <code>evidence/R2b-abc/</code></li>
+          <li><b>R2b-4</b>: 계속 진행 중, <code>RAID_INIT_WAIT_RETRIES=0</code>. 본 것: <code>show init</code> 0, 삭제 1, SUCCEEDED. 관찰 줄 <code>[# /c0/v0 초기화가 0 번 기다려도 진행 중이라 그대로 넘어감]</code>. 판정: 통과(O-1). 증거 출처: <code>evidence/R2b-0/</code></li>
+          <li><b>R2b-4b</b>: 진행 중이 아닌 볼륨, <code>RAID_INIT_WAIT_RETRIES=0</code>. 본 것: <code>show init</code> 0 회인데도 <code>[# /c0/v0 초기화가 0 번 기다려도 진행 중이라 그대로 넘어감]</code>. 판정: 통과(O-1). 증거 출처: <code>evidence/R2b-0-notprog/</code></li>
+          <li><b>R2b-5</b>: 계속 진행 중, <code>RAID_INIT_WAIT_RETRIES=-1</code>. 본 것: <code>show init</code> 0, 삭제 1, SUCCEEDED. <code>[# /c0/v0 초기화가 0 번 기다려도 진행 중이라 그대로 넘어감]</code>. 판정: 통과(O-1). 증거 출처: <code>evidence/R2b-neg/</code></li>
+        </ul>
+
+        <h4>S4 &nbsp;돌아봄</h4>
+        <p><b>조작</b>: (a) 앞 재검증의 R2, R4, R5 를 <code>cases.sh</code> 로 다시(63 개 중 S3 외 전부) (b) B6 다시 (c) C2 전후 대조 다시 (d) 돌연변이 19 개와 옛 파일에 저장소 사례와 자기 사례를 각각 (e) <code>sh -n</code>, BusyBox <code>ash -n</code>, <code>sh -n</code><br>
+           <b>기대</b>: 앞 재검증의 기대가 그대로. 달라진 것은 기본 횟수와 로그 줄뿐. 문법 통과<br>
+           <b>본 것</b>: (a) <code>cases.sh</code> <code>결과: 통과 63 · 실패 0</code>, 종료 코드 0. 앞 재검증과 다르게 쓴 기대는 R2b-2 의 로그 문구 하나뿐이다. (b) 삭제 사이 5.01 초, 기본 12 번이면 삭제 13 회, 60.28 초, <code>통과 4 · 실패 0</code>. (c) 옛 파일 <code>stop bgi 0 회 · 기존 볼륨(v0, v1) start init 0 회 · show init 0 회 · vall del force 1 회 · 보고 SUCCEEDED</code>, 지금 파일 <code>stop bgi 2 회 · … start init 2 회 · show init 2 회 · vall del force 1 회 · 보고 SUCCEEDED</code>. (d) 아래 돌연변이 표. 저장소 사례가 19 개를 모두 잡는다. 기본 횟수를 12 로 되돌린 M16, M17 은 H-B5 가 잡는다. (e) <code>rc=0</code>, <code>ash rc=0</code>, <code>sh rc=0</code>. diff 는 3 덩이 <code>@@ -343,0 +344,43 @@</code>, <code>@@ -351 +394 @@</code>, <code>@@ -398,0 +442 @@</code>(MegaRAID 구간의 함수들, 삭제 줄, IR 주석 한 줄. 앞과 같은 범위)<br>
+           <b>판정</b>: 통과</p>
+        <p>증거 출처: <code>evidence/self-cases-run.txt</code>, <code>evidence/b6-run.txt</code>, <code>evidence/C2-old/</code>, <code>evidence/C2-new/</code>, <code>evidence/mutation/summary.txt</code>, <code>evidence/S4-syntax/syntax-and-scope.txt</code></p>
+
+        <p><b>S4 (d) 돌연변이</b>: 저장소 사례(43 개)와 자기 사례(<code>cases.sh</code>, 63 개)의 실패 수. 원문은 <code>evidence/mutation/summary.txt</code> 와 <code>evidence/mutation/&lt;이름&gt;.*.txt</code>.</p>
+        <div class="table-scroll"><table>
+          <tr><th>돌연변이</th><th>무엇을 틀리게 했나</th><th>저장소</th><th>자기</th></tr>
+          <tr><td>옛 파일(origin/dev)</td><td>고치기 전</td><td>18</td><td>37</td></tr>
+          <tr><td>M1</td><td>기존 볼륨을 full 로 초기화</td><td>6</td><td>12</td></tr>
+          <tr><td>M2</td><td>첫 볼륨만 초기화</td><td>7</td><td>13</td></tr>
+          <tr><td>M3</td><td><code>stop bgi</code> 없음</td><td>2</td><td>5</td></tr>
+          <tr><td>M4</td><td>지운 뒤에 초기화</td><td>15</td><td>36</td></tr>
+          <tr><td>M5</td><td>다시 지우기 한 번 더</td><td>1</td><td>1</td></tr>
+          <tr><td>M6</td><td>다시 지우기 없음</td><td>2</td><td>7</td></tr>
+          <tr><td>M7</td><td>번호를 0 부터 센다</td><td>3</td><td>3</td></tr>
+          <tr><td>M8</td><td>기본값 넷을 3 번, 0 초로</td><td>1 (H-B5)</td><td>3</td></tr>
+          <tr><td>M9</td><td>첫 볼륨 초기화를 삭제 뒤로</td><td>9</td><td>24</td></tr>
+          <tr><td>M10</td><td>기다리지 않는다</td><td>6</td><td>20</td></tr>
+          <tr><td>M11</td><td>기다림 한 번 더</td><td>2</td><td>5</td></tr>
+          <tr><td>M12</td><td>대소문자 무시(<code>Not in progress</code> 도 맞음)</td><td>3</td><td>14</td></tr>
+          <tr><td>M13</td><td>거절된 볼륨도 기다린다</td><td>1</td><td>2</td></tr>
+          <tr><td>M14</td><td>목록을 로그에 남기지 않는다</td><td>2</td><td>8</td></tr>
+          <tr><td>M15</td><td><code>끝나기를</code> 줄을 남기지 않는다</td><td>1</td><td>6</td></tr>
+          <tr><td>M16</td><td>기본 횟수를 12 로 되돌림(두 곳 모두)</td><td>1 (H-B5)</td><td>2</td></tr>
+          <tr><td>M17</td><td>반복 조건의 기본만 12 로(로그 갈래는 6)</td><td>1 (H-B5)</td><td>2</td></tr>
+          <tr><td>M18</td><td>넘어감 줄을 남기지 않는다</td><td>1 (H-A7e)</td><td>3</td></tr>
+          <tr><td>M19</td><td>넘어감 판정을 <code>-gt</code> 로(다 기다려도 <code>끝나기를</code> 로 적힘)</td><td>1 (H-A7e)</td><td>3</td></tr>
+        </table></div>
+
+        <h4>재검증 2: 결함(D)</h4>
+        <p>없음.</p>
+        <h4>재검증 2: 판단을 넘길 것(P)</h4>
+        <p>없음.</p>
+        <h4>재검증 2: 관찰(O)</h4>
+        <ul>
+          <li><b>O-1 횟수 변수가 0 이하면 확인하지 않은 볼륨에도 '진행 중이라 넘어감' 이 적힌다.</b> <code>RAID_INIT_WAIT_RETRIES=0</code> 또는 <code>-1</code> 이면 <code>show init</code> 을 한 번도 묻지 않는다. 그런데 로그 갈래 <code>[ "$INIT_WAITS" -ge "${RAID_INIT_WAIT_RETRIES:-6}" ]</code> 가 <code>0 -ge 0</code>(또는 <code>0 -ge -1</code>)로 참이 되어 <code># /c0/v0 초기화가 0 번 기다려도 진행 중이라 그대로 넘어감</code> 이 남는다. 진행 중이 아닌 볼륨에서도 같다(R2b-4b). 진단 이미지와 서버는 이 변수를 설정하지 않는다(저장소에서 <code>RAID_INIT_WAIT</code> 를 쓰는 곳은 <code>agent.sh</code> 와 하네스 사례뿐이다). 그래서 운영에서는 기본값 6 이 쓰여 이 경우가 생기지 않는다. 스크립트가 멈추거나 끝없이 돌지 않는다는 S3 의 기대는 성립하므로 결함으로 두지 않았다. <code>abc</code> 는 비교가 실패해 줄이 남지 않는다(R2b-3).</li>
+          <li><b>O-2 기본값 6 이 두 곳에 적혀 있다.</b> <code>${RAID_INIT_WAIT_RETRIES:-6}</code> 가 반복 조건과 로그 갈래에 따로 있다. 한 곳만 바꾸면(M17) 횟수와 문구가 어긋날 수 있다. 저장소 H-B5 가 서로 다른 기본값 글자의 수(4)를 세므로 이런 어긋남을 잡는다(M17 에서 실패). 다만 H-B5 는 앞 재검증 O-1 처럼 글자로 고정하는 검사다. 실제 6 번, 30 초는 이번 S2 의 시간 측정으로 확인했다.</li>
+          <li><b>O-3 마지막 확인 뒤 5 초를 더 기다린 다음 지운다.</b> S2b 에서 마지막 <code>show init</code> 은 첫 확인 25.08 초 뒤였고, 그 뒤 5 초를 자고 확인 없이 삭제했다(첫 확인부터 삭제까지 30.09 초). 볼륨마다 30 초 가운데 마지막 확인은 25 초 자리다. 초기화가 끝나는 데 여유를 더 주는 쪽이라 해롭지는 않다. 실기에서 '30 초' 를 체감 시간으로 잴 때 참고할 수 있다.</li>
+        </ul>
+
+        <h4>재검증 2: 앞 재검증 발견의 반영 확인</h4>
+        <div class="table-scroll"><table>
+          <tr><th>앞 발견(cp5-result-r1.md)</th><th>반영</th><th>확인한 곳</th></tr>
+          <tr><td>P-1 다 기다린 것과 끝난 것이 로그로 구분되지 않는다</td><td>다 기다리면 <code>… N 번 기다려도 진행 중이라 그대로 넘어감</code> 으로 갈랐다</td><td>S2b, S3a ~ S3d, R2b-2, M18, M19</td></tr>
+          <tr><td>P-2 3 분 넘게 보고하지 않는다</td><td>사용자 지시로 초기화 대기를 볼륨마다 30 초로 줄였다. 가장 오래 걸리는 경우(볼륨 둘)가 180.55 초에서 120.39 초가 됐다</td><td>S2c. 서버의 접촉 표시 기준(90 초)보다는 여전히 길다. 앞 재검증의 추정이 그대로 남는다</td></tr>
+        </table></div>
+
+        <h4>재검증 2: 세션의 판정</h4>
+        <div class="table-scroll"><table>
+          <tr><th>발견</th><th>판정</th></tr>
+          <tr><td>O-1 횟수 변수가 0 이하면 묻지도 않았는데 '0 번 기다려도 진행 중' 줄이 남는다</td><td>그대로 둔다. 진단 이미지와 서버는 이 변수를 설정하지 않는다. 실기 뒤 기다림을 조정할 때 함께 정리한다</td></tr>
+          <tr><td>O-2 기본값 6 이 두 곳에 따로 적혀 있다</td><td>그대로 둔다. 하네스 H-B5 가 어긋남을 잡는다. 실기 뒤 조정할 때 한 곳으로 모은다</td></tr>
+          <tr><td>O-3 마지막 확인 뒤 5 초를 더 기다리고 확인 없이 지운다</td><td>초기화에 여유를 주는 쪽이라 그대로 둔다</td></tr>
+        </table></div>
+
+        <h4>재검증 2: 미수행 항목과 사유</h4>
+        <p>없음. S1 ~ S4 를 모두 수행했다. 범위 밖이라 하지 않은 것은 다음과 같다.</p>
+        <ul>
+          <li>실제 MegaRAID 컨트롤러에서의 실행(6 절, 12-19 실기 몫. 사용자 지시대로 체감 시간도 그때 잰다).</li>
+          <li>서버 상세 화면의 연결 표지 확인: 브리프가 샌드박스 앱 사용을 막았다.</li>
+          <li>전체 테스트(gradle): 이 브리프의 항목이 아니고, 워크트리에서 빌드하면 자기 점검 값이 바뀔 수 있다.</li>
+        </ul>
+        <h4>재검증 2: 이 검증이 증명하지 못하는 것</h4>
+        <div class="callout warn">
+          <p>하네스의 storcli 는 가짜다. 실제 컨트롤러가 <code>stop bgi</code>, <code>start init force</code>, 초기화 직후의 <code>del force</code> 에 어떻게 답하는지, 빠른 초기화가 옛 부트 영역을 실제로 지우는지는 이 검증으로 알 수 없다. 2026-12-19 실기에서 본다(<code>docs/T3-checklist.md</code> 의 HF49 절).</p>
+          <p><code>show init</code> 의 실제 출력 글자(<code>In progress</code>)는 문서와 실기에서 확인하지 못했다. 글자가 다르면 에이전트는 기다리지 않는다.</p>
+        </div>
+      </div>
+    </details>
+
+    <!-- ===== §8 ===== -->
+    <details class="section" id="s8">
+      <summary>&sect;8. 미수행 항목과 사유</summary>
+      <div class="body">
+        <p>CP5 의 미수행 항목은 없다. 1 차는 A1 ~ A5, B1 ~ B6, C1 ~ C3 을, 재검증은 R1 ~ R6 을 모두 수행했다. 브리프의 범위 밖이라 하지 않은 것은 결과 문서에 다음과 같이 적혀 있다.</p>
+        <h4>1 차에서 범위 밖이라 하지 않은 것</h4>
+        <ul>
+          <li>실제 MegaRAID 컨트롤러에서의 실행: 하네스의 storcli 는 가짜다(아래 '이 검증이 증명하지 못하는 것'). 12-19 실기 몫이다.</li>
+          <li>전체 테스트(gradle): plan 6 절은 Java 가 바뀌지 않아 dev 와 같아야 한다고 적었지만 이 CP5 브리프의 항목이 아니고, 워크트리에서 빌드를 돌리면 <code>build/</code> 등이 생겨 자기 점검 값에 영향을 줄 수 있어 돌리지 않았다.</li>
+          <li>IR 계열(sas3ircu)의 실제 동작: 이번 수정이 바꾸지 않았고 C1 은 명령 순서만 본다.</li>
+        </ul>
+        <h4>재검증에서 범위 밖이라 하지 않은 것</h4>
+        <ul>
+          <li>실제 MegaRAID 컨트롤러에서의 실행(12-19 실기 몫).</li>
+          <li>서버 상세 화면의 연결 표지 확인(P-2): 브리프가 샌드박스 앱 사용을 막았다. 코드 읽기로만 적었다.</li>
+          <li>전체 테스트(gradle): 이 브리프의 항목이 아니고, 워크트리에서 빌드하면 자기 점검 값이 바뀔 수 있다.</li>
+        </ul>
+        <p>전체 테스트는 세션이 따로 돌렸다(&sect;4: 5,389 건 통과, 실패 0, 건너뜀 8).</p>
+
+        <h4>이 검증이 증명하지 못하는 것</h4>
+        <div class="callout warn">
+          <p><b>1 차 결과 문서 6 절</b>: 하네스의 storcli 는 가짜다. 실제 컨트롤러가 <code>stop bgi</code>, <code>start init force</code>, 초기화 직후의 <code>del force</code> 에 어떻게 답하는지, 빠른 초기화가 옛 부트 영역을 실제로 지우는지는 이 검증으로 알 수 없다. 2026-12-19 실기에서 본다(<code>docs/T3-checklist.md</code> 의 HF49 절).</p>
+          <p><b>재검증 결과 문서 6 절</b>: 하네스의 storcli 는 가짜다. 실제 컨트롤러가 <code>stop bgi</code>, <code>start init force</code>, 초기화 직후의 <code>del force</code> 에 어떻게 답하는지, 빠른 초기화가 옛 부트 영역을 실제로 지우는지는 이 검증으로 알 수 없다. 2026-12-19 실기에서 본다(<code>docs/T3-checklist.md</code> 의 HF49 절).</p>
+          <p><code>show init</code> 의 실제 출력 글자(<code>In progress</code>)는 문서와 실기에서 확인하지 못했다. 글자가 다르면 에이전트는 기다리지 않는다.</p>
+        </div>
+        <p>이 내용은 <code>docs/T3-checklist.md</code> 의 'HF49 RAID 구성 뒤 옛 OS 부팅' 절에 세 항목으로 적었다.</p>
+      </div>
+    </details>
+
+    <!-- ===== §9 ===== -->
+    <details class="section" id="s9">
+      <summary>&sect;9. 검증 중 발견한 것</summary>
+      <div class="body">
+        <p>두 결과 문서의 발견을 원문대로 옮기고, 끝에 세션의 판정을 붙인다. 결함(D)은 두 차례 모두 없다.</p>
+
+        <h4>1 차: 결함(D)</h4>
+        <p>없음. 브리프 3 절의 기대와 다르게 동작한 항목이 없다.</p>
+
+        <h4>1 차: 판단을 넘길 것(P)</h4>
+        <ul>
+          <li><b>P-1 빠른 초기화가 끝나기 전에 삭제가 받아들여지는 경우.</b> <code>start init force</code> 는 비동기로 시작하고, 코드는 그 직후 <code>vall del force</code> 를 낸다. 다시 지우기(D3)는 컨트롤러가 삭제를 거절할 때만 동작한다. 컨트롤러가 초기화 중인 볼륨의 삭제를 받아들이고 초기화를 중단한다면 옛 부트 영역이 다 지워지지 않을 수 있다(추정이다. 실제 storcli 동작은 문서와 하네스로 확인하지 못했다). <code>docs/T3-checklist.md</code> 의 HF49 첫 항목(옛 OS 가 아니라 네트워크로 부팅하는지)이 결과로는 이 경우를 잡는다. 12-19 실기에서 삭제가 한 번에 되었는데 옛 OS 가 부팅하면 이 경우를 의심하고, 초기화 완료를 기다리는 단계를 둘지 판단해야 한다.</li>
+          <li><b>P-2 목록 읽기 실패가 집행 로그에 남지 않는다.</b> <code>existing_vds</code> 는 <code>vall show</code> 를 <code>run_cli</code> 밖에서 부르고 표준 오류를 버린다. 첫 목록 읽기가 실패하면(B5a2) 초기화를 건너뛰고 지운 뒤 성공으로 보고하는데, 로그에는 <code>$ storcli64 /c0/vall del force</code> 부터 나온다. 로그만 보면 '기존 볼륨이 없었다' 와 '목록을 못 읽었다' 를 구분할 수 없다. D2 의 근거 문장 '최악의 경우가 고치기 전과 같다(옛 OS 가 부팅하고, 로그에 초기화가 거절된 까닭이 남는다)' 에서 '까닭이 남는다' 가 이 경우에는 성립하지 않는다. 초기화 여부를 정한 <code>vall show</code> 출력을 로그에 남길지 판단이 필요하다. 실제 컨트롤러에서 <code>vall show</code> 가 일시 실패하는 일이 있는지는 모른다.</li>
+        </ul>
+
+        <h4>1 차: 관찰(O)</h4>
+        <ul>
+          <li><b>O-1 저장소 사례가 0 부터 오르는 번호를 가정한 구현을 통과시킨다.</b> 저장소 사례의 기존 볼륨은 <code>0/0</code>, <code>1/1</code> 뿐이다. 목록의 줄 수만 세어 0, 1, … 을 내는 돌연변이(<code>mutants/M7-assume-zero-up.sh</code>)가 저장소 사례 29 개를 모두 통과한다. plan D1 은 '0 부터 오른다고 가정하지 않는다' 를 결정으로 적었는데 저장소 사례가 이를 지키지 않는다. 자기 사례 B5d(239, 238, 237)는 이 돌연변이를 잡는다(B5d-1, B5d-2 실패). 증거 <code>evidence/mutation/M7-assume-zero-up.repo-cases.txt</code>, <code>…self-cases.txt</code>.</li>
+          <li><b>O-2 저장소 H-A1c 는 마지막 볼륨의 초기화만 삭제와 비교한다.</b> <code>/c0/v1 start init force</code> 줄 &lt; <code>vall del force</code> 줄만 본다. 첫 볼륨(v0)의 초기화를 삭제 뒤로 미룬 돌연변이(<code>mutants/M9-first-init-after-delete.sh</code>, 인위적으로 만든 것)가 저장소 사례 29 개를 모두 통과한다. 자기 사례 A1-1(순서 전체), A1-2(마지막 <code>start init</code> &lt; 삭제)는 이를 잡는다. 증거 <code>evidence/mutation/M9-first-init-after-delete.*.txt</code>.</li>
+          <li><b>O-3 기본값(5 초, 12 번)은 저장소 사례가 덮지 않는다.</b> 저장소 하네스는 <code>RAID_DEL_RETRY_SECONDS=0</code> 을 두고 B4 에 <code>RAID_DEL_RETRIES=3</code> 을 준다. 기본값을 3 번, 0 초로 바꾼 돌연변이(<code>mutants/M8-defaults-changed.sh</code>)가 저장소 사례와 자기 사례 <code>cases.sh</code> 를 모두 통과하고, 시간을 재는 <code>cases-b6.sh</code> 에서만 실패한다(삭제 4 회, 간격 0.01 초). 하네스를 빨리 돌리려는 설정이라 그 자체는 문제가 아니지만, 기본값은 코드 읽기와 이번 B6(약 65 초)으로만 확인된다. 증거 <code>evidence/mutation/M8-defaults-changed.b6-cases.txt</code>.</li>
+          <li>돌연변이 전체 결과(저장소 사례 / 자기 사례의 실패 수): 옛 파일 7 / 19, M1 기존 볼륨 full 초기화 4 / 10, M2 첫 볼륨만 4 / 12, M3 stop bgi 없음 2 / 7, M4 삭제 뒤 초기화 5 / 15, M5 다시 지우기 한 번 더 1 / 2, M6 다시 지우기 없음 2 / 7, M7 0 / 2, M8 0 / 0(B6 에서 3), M9 0 / 8. 저장소 사례가 놓친 것은 M7, M8, M9 셋이다. <code>evidence/mutation/summary.txt</code>.</li>
+          <li><b>O-4 새 함수 셋은 MegaRAID 분기 안이 아니라 <code>do_raid_apply</code> 공통 부분에 정의된다.</b> <code>vd_of_name</code> 과 같은 자리다. IR 경로는 이 함수들을 부르지 않으므로(C1 에서 storcli 0 줄) 동작에는 영향이 없다. 브리프 C3 의 '변경이 MegaRAID 구간과 IR 주석 한 줄뿐' 은 '부르는 자리가 MegaRAID 구간뿐' 이라는 뜻으로 읽어 통과로 두었다.</li>
+          <li><b>O-5 삭제가 계속 거절되면 기본값으로 약 60 초 기다린 뒤 실패로 닫는다(B6b 60.27 초).</b> 남은 볼륨이 초기화 때문이 아니라 다른 까닭으로 지워지지 않는 경우에도 같은 60 초를 기다린다. 끝은 정해져 있다. 덧붙여, 저장소 B4 의 <code>RAID_DEL_RETRIES=3 run …</code>(함수 앞 임시 대입)은 BusyBox ash 에서 호출 뒤 남지 않음을 확인했다(<code>관찰 ash: 'X=3 함수' 뒤 X = [unset]</code>). 뒤 사례로 새지 않는다.</li>
+        </ul>
+
+        <h4>재검증: 결함(D)</h4>
+        <p>없음.</p>
+
+        <h4>재검증: 판단을 넘길 것(P)</h4>
+        <ul>
+          <li><b>P-1 기다리다 횟수를 다 쓴 것과 끝난 것이 로그 글자로 구분되지 않는다.</b> <code>wait_init_done</code> 은 기다린 횟수만 남긴다(<code># /c0/v0 초기화가 끝나기를 N 번 기다림</code>). 기본값에서 <code>12 번 기다림</code> 은 늘 '12 번을 다 기다리고도 진행 중이라 넘어갔다' 는 뜻이다. 13 번째 확인을 하지 않기 때문이다(R2b, R3b). 1 ~ 11 번은 끝난 것을 확인하고 넘어간 경우다. 기본값을 아는 사람만 이 차이를 읽을 수 있다. 문구는 '끝나기를 … 기다림' 이라 끝났다고 읽히기 쉽다. 12-19 실기 로그를 읽을 때 혼동할 수 있으므로, 다 기다리고 넘어간 경우를 따로 적을지 판단이 필요하다. 동작(정해진 횟수 뒤 지운다)은 브리프 기대대로다.</li>
+          <li><b>P-2 가장 오래 걸리면 3 분 넘게 서버에 보고하지 않는다.</b> 기존 볼륨 둘이 계속 진행 중이고 삭제가 계속 거절되면 180.55 초가 걸렸다(R3c: 볼륨당 대기 60 초 × 2 + 다시 지우기 60 초). 볼륨이 셋이면 약 240 초다. <code>docs/deploy/pending/HF49.md</code> 의 '볼륨마다 최대 1 분을 더 쓴다' 와 맞는다. 다만 워크트리의 <code>GuestServerQueryService</code> 는 마지막 접촉 뒤 <code>CONTACT_ACTIVE_SECONDS = 90</code> 초가 지나면 접촉이 끊긴 것으로 표시한다. 집행 중에는 에이전트가 체크인하지 않으므로 이 사이 서버 상세의 연결 표지가 끊김으로 보일 수 있다. 이것은 코드를 읽고 한 추정이다. 화면은 보지 않았다(브리프가 샌드박스 앱을 쓰지 말라고 했다). 서버 쪽에 RAID 집행 단계의 시한은 찾지 못했다(<code>RAID_APPLYING</code> 주변에 timeout 이나 deadline 이 없다). 실제 컨트롤러에서 빠른 초기화는 보통 몇 초라 이 경우가 드물 수 있으나 확인되지 않았다. 표시를 감수할지, 대기 상한을 줄일지 판단이 필요하다.</li>
+        </ul>
+
+        <h4>재검증: 관찰(O)</h4>
+        <ul>
+          <li><b>O-1 H-B5 는 기본값을 글자로 고정한다.</b> <code>agent-funcs.sh</code> 에서 <code>RAID_DEL_RETRIES:-12</code> 등 네 글자 가운데 하나라도 든 줄의 수가 4 인지 본다(<code>grep -c</code>, 줄 수). 실제로 5 초와 12 번을 쓰는지는 동작으로 보지 않는다. 같은 글자가 주석에 남은 채 코드가 바뀌면 통과할 수 있다. 하네스를 빨리 돌리려는 선택이라 문제로 보지 않는다. 동작은 이번 B6 와 R3 의 시간 측정으로 확인했다.</li>
+          <li><b>O-2 진행 표시는 대소문자까지 맞아야 한다.</b> <code>grep -q 'In progress'</code> 라 <code>In Progress</code>(P 대문자)면 기다리지 않는다(R2c3). 대소문자를 무시하면 <code>Not in progress</code> 까지 맞아 늘 끝까지 기다리게 된다(M12). 그래서 지금의 구분은 맞다. 다만 실제 글자는 확인된 적이 없다(6 절).</li>
+          <li><b>O-3 <code>show init</code> 의 출력은 집행 로그에 남지 않는다.</b> 남는 것은 기다린 경우의 횟수 줄뿐이다. 진행 표시를 읽지 못해 기다리지 않았는지(R2c, R2c3, R2c4), 진행 중이 아니라 기다리지 않았는지(R2c2)는 로그로 구분되지 않는다. <code>docs/T3-checklist.md</code> 는 이를 알고 진단 리눅스 콘솔에서 <code>show init</code> 을 직접 돌려 기록하라고 적었다. 그래서 판단거리로 올리지 않았다.</li>
+          <li><b>O-4 저장소 H-A6c 는 셋 가운데 v239 와 v237 의 초기화만 삭제와 비교한다.</b> v238 은 비교하지 않는다. 볼륨을 차례로 도는 구현에서는 v238 이 둘 사이에 오므로 실질 영향은 작다. 자기 사례 B5d-1 과 R2e-1 은 순서 전체로 본다.</li>
+        </ul>
+
+        <h4>재검증: 앞 검증 발견의 반영 확인</h4>
+        <div class="table-scroll"><table>
+          <tr><th>앞 발견</th><th>반영</th><th>확인한 곳</th></tr>
+          <tr><td>P-1 초기화가 끝나기 전 삭제</td><td><code>show init</code> 으로 진행 중인 동안 기다린다</td><td>R2, R3</td></tr>
+          <tr><td>P-2 목록 읽기 실패가 로그에 없다</td><td>첫 <code>vall show</code> 가 로그의 첫 명령으로 남는다</td><td>R4b, R4c</td></tr>
+          <tr><td>O-1 0 부터의 번호 가정</td><td>저장소 H-A6a ~ H-A6c</td><td>M7 을 저장소 사례 3 개가 잡는다</td></tr>
+          <tr><td>O-2 마지막 볼륨만 비교</td><td>저장소 H-A1c 가 두 볼륨 모두 비교</td><td>M9 를 저장소 사례 8 개가 잡는다</td></tr>
+          <tr><td>O-3 기본값 미검사</td><td>저장소 H-B5(글자 고정, O-1)</td><td>M8 을 H-B5 가 잡는다</td></tr>
+        </table></div>
+
+        <h4>세션의 판정</h4>
+        <div class="table-scroll"><table>
+          <tr><th>발견</th><th>세션의 판정</th></tr>
+          <tr><td>1 차 P-1 초기화가 도는 중에 지워질 수 있다</td><td>고쳤다(&sect;3 의 4 번)</td></tr>
+          <tr><td>1 차 P-2 목록을 못 읽은 경우가 로그에 없다</td><td>고쳤다(&sect;3 의 1 번)</td></tr>
+          <tr><td>1 차 O-1 ~ O-3 저장소 사례가 놓치는 틀린 구현 셋</td><td>사례를 보강했다</td></tr>
+          <tr><td>1 차 O-4 새 함수가 MegaRAID 분기 밖(공통 부분)에 정의돼 있다</td><td>그대로 둔다. 기존 <code>vd_of_name</code> 과 같은 자리이고 IR 경로는 부르지 않는다</td></tr>
+          <tr><td>재검증 P-1 기다림 줄이 끝났다고 읽힌다</td><td>고쳤다(다 기다린 경우의 문구를 갈랐다)</td></tr>
+          <tr><td>재검증 P-2 가장 오래 걸리면 에이전트가 3 분 넘게 서버에 보고하지 않는다. 그 사이 서버 상세의 연결 표지가 끊김으로 보일 수 있다</td><td>고치지 않고 사용자에게 보고한다. 기존 볼륨이 둘 이상이고, 볼륨마다 초기화가 30 초 내내 진행 중이며 삭제도 1 분 내내 거절되는 경우에만 생긴다. 빠른 초기화는 짧게 끝나는 동작이다. 실기에서 걸린 시간을 보고 기다림의 횟수를 줄일지 정한다. 초기화 대기를 줄인 뒤 가장 긴 경우가 180 초에서 120 초가 됐다(재검증 2 의 측정). 서버가 접촉이 끊긴 것으로 보는 90 초보다는 여전히 길다.</td></tr>
+          <tr><td>재검증 O-3 <code>show init</code> 의 출력이 로그에 남지 않는다</td><td>그대로 둔다. 실기 항목에 콘솔에서 직접 기록하도록 적었다</td></tr>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- ===== §10 ===== -->
+    <details class="section" id="s10">
+      <summary>&sect;10. 승인 없이 정한 것 (사용자가 뒤집을 수 있는 결정)</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <tr><th>결정</th><th>까닭</th><th>뒤집으면</th></tr>
+          <tr><td>빠른 초기화 앞에 <code>stop bgi</code> 를 둔다</td><td>우리가 볼륨을 만들 때 배경 초기화를 켠다. 배경 초기화가 도는 볼륨은 초기화가 거절된다는 사용자 포럼의 사례가 있다(공식 문서에서는 확인하지 못했다)</td><td>그 명령을 뺀다</td></tr>
+          <tr><td>초기화가 거절돼도 멈추지 않고 지우고 만든다</td><td>실기에서 돌려 보지 않은 명령이 현장의 RAID 구성을 모두 막지 않게 한다. 최악의 경우가 고치기 전과 같다</td><td>거절되면 RAID 구성 단계를 실패로 닫게 바꾼다</td></tr>
+          <tr><td>초기화가 끝나기를 기다린다(볼륨마다 최대 30 초. 사용자 지시로 줄였다)</td><td>덜 지워진 채 지워지는 것을 피한다. 값은 사용자가 정했다</td><td>기다림을 빼거나 줄인다</td></tr>
+          <tr><td>지우기가 거절되면 다시 지운다(최대 1 분)</td><td>초기화 직후의 삭제가 거절되면 고치기 전에는 없던 실패가 생긴다</td><td>다시 지우지 않는다</td></tr>
+        </table></div>
+        <p>사용자가 정한 범위 밖이라 다루지 않은 것: 지울 볼륨이 없는 채로 옛 데이터가 남은 디스크, 볼륨에 묶이지 않은 디스크(JBOD), IR 계열.</p>
+      </div>
+    </details>
+
+    <!-- ===== §11 ===== -->
+    <details class="section" id="s11">
+      <summary>&sect;11. Critical Files</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <tr><th>파일</th><th>변경</th></tr>
+          <tr><td><code>scripts/diag-image/agent/agent.sh</code></td><td><code>do_raid_apply</code> 의 MegaRAID 구간에 함수 다섯(<code>vd_numbers</code>, <code>existing_vds</code>, <code>wipe_existing_vds</code>, <code>wait_init_done</code>, <code>delete_existing_vds</code>)과 호출 한 줄. IR 구간에 주석 한 줄</td></tr>
+          <tr><td><code>scripts/mock-guest/agent-apply/cases.sh</code></td><td>가짜 storcli 를 상태를 기억하게 바꾸고 HF49 사례를 더했다</td></tr>
+          <tr><td><code>docs/deploy/pending/HF49.md</code>(신규), <code>docs/deploy/README.md</code></td><td>자산 교체: <code>agent.sh</code></td></tr>
+          <tr><td><code>docs/T3-checklist.md</code></td><td>실기 항목 셋</td></tr>
+          <tr><td><code>docs/dev/maintenance-points.md</code></td><td><code>do_raid_apply</code> 행에 새 계열의 주의 한 줄</td></tr>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- ===== §12 ===== -->
+    <details class="section" id="s12">
+      <summary>&sect;12. 남은 일</summary>
+      <div class="body">
+        <ul class="check-list" data-storage="hf49-report-next">
+          <li><label><input type="checkbox" data-key="cp7"><span>CP7: 2026-12-19 실기(<code>docs/T3-checklist.md</code> 의 HF49 절). 이 수정은 실기에서만 끝까지 확인된다.</span></label></li>
+          <li><label><input type="checkbox" data-key="init-wait"><span>실기에서 빠른 초기화가 실제로 걸리는 시간을 재어 기다림의 횟수를 조정한다(사용자 지시).</span></label></li>
+          <li><label><input type="checkbox" data-key="deploy"><span>배포: <code>agent.sh</code> 파일 교체(<code>docs/deploy/pending/HF49.md</code>). jar 와 무관하다. 실기에서 보려면 그 전에 운영의 <code>agent.sh</code> 를 바꿔야 한다.</span></label></li>
+          <li><label><input type="checkbox" data-key="ship"><span>커밋, PR, 병합, 교체는 사용자 지시가 있을 때 한다. 단기 워크트리는 커밋과 push 뒤에 지운다.</span></label></li>
+          <li><label><input type="checkbox" data-key="hf50"><span>같은 날 진행한 HF50 이 <code>docs/T3-checklist.md</code> 와 <code>docs/dev/maintenance-points.md</code> 의 가까운 자리를 고친다. 둘 중 나중에 병합되는 쪽에서 충돌을 정리한다.</span></label></li>
+        </ul>
+      </div>
+    </details>
+  </main>
+</div>
+
+<script>
+  document.querySelectorAll('nav.toc a').forEach(a => {
+    a.addEventListener('click', e => {
+      const href = a.getAttribute('href');
+      if (!href || !href.startsWith('#')) return;
+      e.preventDefault();
+      const target = document.querySelector(href);
+      if (!target) return;
+      target.open = true;
+      window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - 108, behavior: 'smooth' });
+    });
+  });
+  document.getElementById('btn-expand').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = true));
+  document.getElementById('btn-collapse').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = false));
+  document.getElementById('filter').addEventListener('input', e => {
+    const q = e.target.value.trim().toLowerCase();
+    document.querySelectorAll('details.section').forEach(d => {
+      if (!q) { d.classList.remove('hidden'); return; }
+      if (d.textContent.toLowerCase().includes(q)) { d.classList.remove('hidden'); d.open = true; }
+      else d.classList.add('hidden');
+    });
+  });
+  document.querySelectorAll('ul.check-list').forEach(ul => {
+    const key = ul.dataset.storage;
+    let stored = {};
+    try { stored = JSON.parse(localStorage.getItem(key) || '{}'); } catch (err) { stored = {}; }
+    ul.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      cb.checked = !!stored[cb.dataset.key];
+      cb.closest('label').classList.toggle('done', cb.checked);
+      cb.addEventListener('change', () => {
+        stored[cb.dataset.key] = cb.checked;
+        try { localStorage.setItem(key, JSON.stringify(stored)); } catch (err) { /* sandboxed iframe */ }
+        cb.closest('label').classList.toggle('done', cb.checked);
+      });
+    });
+  });
+</script>
+</body>
+</html>

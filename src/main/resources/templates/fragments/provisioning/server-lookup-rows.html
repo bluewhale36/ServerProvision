@@ -15,7 +15,7 @@
     <tr th:each="row : ${rows}" data-lookup-row th:attr="data-value=${row.id},data-label=${row.name}"
         th:classappend="${!row.enabled} ? 'n-lookup-row-disabled'">
         <td class="n-lookup-check"><input type="checkbox" data-lookup-check th:aria-label="${row.name}"></td>
-        <td>
+        <td class="n-break">
             <button type="button" class="n-lookup-pick" data-lookup-pick th:text="${row.name}">MS03-CE0</button>
             <span th:if="${!row.enabled}" class="n-badge" th:text="#{common.lookup.disabled}">비활성</span>
             <span th:if="${row.deprecated}" class="n-badge n-badge-yellow" th:text="#{common.lookup.deprecated}">사용 중단</span>

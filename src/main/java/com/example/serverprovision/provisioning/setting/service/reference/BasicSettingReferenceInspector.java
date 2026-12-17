@@ -2,18 +2,18 @@ package com.example.serverprovision.provisioning.setting.service.reference;
 
 import com.example.serverprovision.global.trash.ResourceKey;
 import com.example.serverprovision.global.entity.LifecycleEntity;
-import com.example.serverprovision.management.board.exception.BoardModelNotFoundException;
 import com.example.serverprovision.management.bios.entity.BoardBIOS;
 import com.example.serverprovision.management.bios.repository.BiosRepository;
 import com.example.serverprovision.management.board.repository.BoardModelRepository;
 import com.example.serverprovision.provisioning.biossetting.entity.BiosSettingTemplate;
 import com.example.serverprovision.provisioning.biossetting.exception.BiosSettingTemplateNotFoundException;
 import com.example.serverprovision.provisioning.biossetting.repository.BiosSettingTemplateRepository;
+import com.example.serverprovision.provisioning.biossetting.service.BiosTemplateFirmwarePolicy;
 import com.example.serverprovision.provisioning.setting.dto.request.AbstractProcessRequest;
 import com.example.serverprovision.provisioning.setting.dto.request.BasicSettingRequest;
+import com.example.serverprovision.provisioning.setting.dto.request.BasicUpdateRequest;
 import com.example.serverprovision.provisioning.setting.dto.request.BoardModelSelectionRequest;
 import com.example.serverprovision.provisioning.setting.enums.SettingProcessType;
-import com.example.serverprovision.provisioning.setting.exception.DisabledResourceReferenceException;
 import com.example.serverprovision.provisioning.setting.exception.InvalidBiosTemplateSelectionException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * BASIC_SETTING 의 BIOS 세팅 템플릿 · 보드 참조 검사(U2-2-3, U10).
@@ -30,6 +31,7 @@ import java.util.Map;
  *   <li>보드: 고른 보드마다 실존 404 / 비활성 409. 펌웨어 업데이트 단계와 같은 집합인지는 요청 검증이 본다.</li>
  *   <li>템플릿: 실존 404, 고른 보드의 템플릿이 아니면 400, 템플릿이 없는 보드가 있으면 400.</li>
  *   <li>같은 보드의 템플릿끼리 선언 펌웨어(기준 · 호환)가 겹치면 400. 펌웨어 하나에 쓸 템플릿이 둘이 되기 때문이다.</li>
+ *   <li>보드 하나에 BIOS 버전을 지정했으면 그 버전을 선언하지 않은 템플릿은 400(U12). '최신 버전' 은 막지 않는다(S25-3 D5, U10 A9).</li>
  * </ul>
  */
 @Component
@@ -37,8 +39,10 @@ import java.util.Map;
 public class BasicSettingReferenceInspector implements ProcessReferenceInspector {
 
     private final BiosSettingTemplateRepository biosSettingTemplateRepository;
+    private final ChosenBoardReader chosenBoardReader;
     private final BoardModelRepository boardModelRepository;
     private final BiosRepository biosRepository;
+    private final BiosTemplateFirmwarePolicy firmwarePolicy;
 
     @Override
     public SettingProcessType target() {
@@ -67,21 +71,34 @@ public class BasicSettingReferenceInspector implements ProcessReferenceInspector
             throw InvalidBiosTemplateSelectionException.missingTemplate(String.join(", ", missing));
         }
         byBoard.values().forEach(this::rejectOverlap);
+        pinnedBios(context).ifPresent(pinned -> byBoard.values().forEach(templates -> rejectUndeclared(templates, pinned)));
     }
 
-    /** 고른 보드마다 실존 · 활성을 확인하고 이름을 돌려준다. 옛 자동 감지는 고른 보드가 없다. */
+    /** 펌웨어 업데이트 단계가 보드 하나에 BIOS 버전을 지정했으면 그 펌웨어. 없는 id 는 그 단계의 검사기가 404 로 거절한다. */
+    private Optional<BoardBIOS> pinnedBios(ProcessValidationContext context) {
+        return Optional.ofNullable(context)
+                .flatMap(ProcessValidationContext::firmwareStep)
+                .flatMap(BasicUpdateRequest::pinnedBiosFirmwareId)
+                .flatMap(biosRepository::findById);
+    }
+
+    /** 조회 창이 흐리게 두는 줄과 같은 판정이다(BiosTemplateFirmwarePolicy.pinnedBlockReason). */
+    private void rejectUndeclared(List<BiosSettingTemplate> templates, BoardBIOS pinned) {
+        for (BiosSettingTemplate template : templates) {
+            firmwarePolicy.pinnedBlockReason(template, pinned).ifPresent(reason -> {
+                throw InvalidBiosTemplateSelectionException.pinnedNotDeclared(template.getName(), reason);
+            });
+        }
+    }
+
+    /** 고른 보드마다 고를 수 있는 보드인지 확인하고 이름을 돌려준다. 옛 자동 감지는 고른 보드가 없다. */
     private Map<Long, String> chosenBoards(BoardModelSelectionRequest selection) {
         Map<Long, String> names = new LinkedHashMap<>();
         if (selection == null || selection.isAuto()) {
             return names;
         }
         for (Long boardId : selection.boardModelIds()) {
-            var board = boardModelRepository.findByIdAndIsDeletedFalse(boardId)
-                    .orElseThrow(() -> new BoardModelNotFoundException(boardId));
-            if (!board.isEnabled()) {
-                throw new DisabledResourceReferenceException("boardModel", "메인보드 " + board.getModelName());
-            }
-            names.put(boardId, board.getModelName());
+            names.put(boardId, chosenBoardReader.require(boardId).getModelName());
         }
         return names;
     }

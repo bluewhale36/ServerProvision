@@ -95,6 +95,8 @@ class GuestServerQueryServiceWindowsInstallTest {
                 java.time.Clock.systemDefaultZone(),
                 new com.example.serverprovision.execution.engine.firmware.FlashProgressBoard(),
                 new com.example.serverprovision.execution.engine.WorkerStallBoard(event -> { }),
+                new com.example.serverprovision.execution.engine.firmware.BmcContactBoard(new MockEnvironment()),
+                new com.example.serverprovision.execution.engine.firmware.FirmwareUpdateProviders(List.of()),
                 org.mockito.Mockito.mock(com.example.serverprovision.execution.collection.service.BiosCollectionGuard.class));
         given(guestServerRepository.findById(server.getId())).willReturn(Optional.of(server));
         given(detailRepository.findByServerIdWithBoardModel(server.getId())).willReturn(Optional.empty());

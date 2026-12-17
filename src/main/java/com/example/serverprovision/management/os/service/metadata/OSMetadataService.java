@@ -161,7 +161,7 @@ public class OSMetadataService {
 	public void updateISO(Long osMetadataId, Long isoId, ISOUpdateRequest request) {
 		// S4.x — isoPath 를 PathPolicyService 로 검증해 ".." 등 traversal 입력이 DB 에 silent 저장되는 사고 차단.
 		Path validated = pathPolicyService.assertWritablePath(request.isoPath());
-		requireLiveISO(osMetadataId, isoId).update(validated.toString(), request.description());
+		requireLiveISO(osMetadataId, isoId).update(validated.toString(), request.name(), request.description());
 	}
 
 	// R1-4-1 — toggleIsoEnabled / softDeleteISO / softDeleteISOWithIntent / restoreISO /
@@ -187,7 +187,7 @@ public class OSMetadataService {
 			for (OSEnvironment e : iso.getProvidedEnvironments()) {
 				envProviders
 						.computeIfAbsent(e.getId(), k -> new ArrayList<>())
-						.add(new IsoProvisionView(iso.getId(), image.getOsVersion(), iso.getIsoPath()));
+						.add(new IsoProvisionView(iso.getId(), image.getOsVersion(), iso.getName()));
 			}
 		}
 
@@ -216,7 +216,7 @@ public class OSMetadataService {
 			for (OSPackageGroup g : iso.getProvidedPackageGroups()) {
 				grpProviders
 						.computeIfAbsent(g.getId(), k -> new ArrayList<>())
-						.add(new IsoProvisionView(iso.getId(), image.getOsVersion(), iso.getIsoPath()));
+						.add(new IsoProvisionView(iso.getId(), image.getOsVersion(), iso.getName()));
 			}
 		}
 
