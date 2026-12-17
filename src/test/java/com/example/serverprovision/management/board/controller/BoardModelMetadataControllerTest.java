@@ -412,6 +412,11 @@ class BoardModelMetadataControllerTest {
         assertThat(html).contains("<span class=\"n-badge n-badge-green\">지원</span>");
         assertThat(html).contains("/management/board/7/support/approve");
         assertThat(html).contains("/management/board/8/support/revoke");
+        // MA12: 승인과 되돌리기 폼은 확인 창 표지를 달고, 문장의 대상 이름은 활성 토글과 같은 값이다.
+        assertThat(html).containsPattern("action=\"/management/board/7/support/approve\" method=\"post\"\\s*"
+                + "data-confirm-toggle=\"support-approve\" data-resource-label=\"메인보드 모델 &#39;" + vendorName + " MS04-CE0&#39;\"");
+        assertThat(html).containsPattern("action=\"/management/board/8/support/revoke\" method=\"post\"\\s*"
+                + "data-confirm-toggle=\"support-revoke\" data-resource-label=\"메인보드 모델 &#39;" + vendorName + " MS73-HB1&#39;\"");
         // 활성 상태와 사용 중단 권고의 조작 필드는 조각 밖에 그대로 있다. 활성 토글은 확인 창 표지를 단다.
         assertThat(html).contains("<dt>활성 상태</dt>");
         assertThat(html).contains("<dt>사용 중단 권고</dt>");
@@ -438,7 +443,9 @@ class BoardModelMetadataControllerTest {
                 .andExpect(content().string(containsString("data-tooltip=\"지원 상태는 최고 관리자만 바꿀 수 있습니다.\"")))
                 .andExpect(content().string(containsString("disabled>미검증으로 되돌리기</button>")))
                 .andExpect(content().string(containsString("2026-11-21 16:00 S23-2-3 배포")))
-                .andExpect(content().string(org.hamcrest.Matchers.not(containsString("/management/board/1/support/revoke"))));
+                .andExpect(content().string(org.hamcrest.Matchers.not(containsString("/management/board/1/support/revoke"))))
+                // MA12: 막힌 버튼에는 폼이 없으므로 확인 창 표지도 없다.
+                .andExpect(content().string(org.hamcrest.Matchers.not(containsString("data-confirm-toggle=\"support-"))));
     }
 
     @Test
