@@ -188,7 +188,7 @@ class BmcFirstContactTest {
         assertThat(contactBoard.of(server.getId())).isEmpty();
 
         guard.confirm(at(progress, T.plusMinutes(6)), FirmwareAxis.BIOS);
-        assertThat(failureMeta()).contains("보드 시리얼이 없어 BMC 신원을 확인하지 못했습니다. 진단을 다시 수집해야 합니다.");
+        assertThat(failureMeta()).contains("보드 시리얼이 없어 BMC 신원을 확인할 수 없습니다.");
     }
 
     @Test

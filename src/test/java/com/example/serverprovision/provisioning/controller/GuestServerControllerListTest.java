@@ -70,7 +70,7 @@ class GuestServerControllerListTest {
     @Autowired MockMvc mvc;
 
     @MockitoBean GuestServerQueryService queryService;
-    @MockitoBean com.example.serverprovision.global.redfish.RedfishPowerService redfishPowerService;
+    @MockitoBean com.example.serverprovision.execution.service.GuestPowerControlService guestPowerControlService;
     @MockitoBean GuestServerCommandService commandService;
     @MockitoBean AssignmentCommandService assignmentCommandService;
     @MockitoBean AssignmentQueryService assignmentQueryService;

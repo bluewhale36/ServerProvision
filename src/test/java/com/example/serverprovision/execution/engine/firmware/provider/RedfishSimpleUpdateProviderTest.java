@@ -415,20 +415,41 @@ class RedfishSimpleUpdateProviderTest {
     void checkIdentity_separatesNotConnectedFromAnswered() {
         willThrow(new RedfishRequestException(RedfishError.CONNECT_FAILED, "연결 실패", null))
                 .given(updateService).chassis(any());
-        assertThat(provider.checkIdentity(TARGET, "QG260700082"))
-                .isEqualTo(IdentityCheck.unreachable(IdentityFailure.NOT_CONNECTED));
+        assertThat(provider.checkIdentity(TARGET, "QG260700082").failure()).isEqualTo(IdentityFailure.NOT_CONNECTED);
 
         org.mockito.Mockito.reset(updateService);
         willThrow(new RedfishRequestException(RedfishError.AUTH_FAILED, "거절", null))
                 .given(updateService).chassis(any());
-        assertThat(provider.checkIdentity(TARGET, "QG260700082"))
-                .isEqualTo(IdentityCheck.unreachable(IdentityFailure.RESPONDED_WITHOUT_IDENTITY));
+        assertThat(provider.checkIdentity(TARGET, "QG260700082").failure())
+                .isEqualTo(IdentityFailure.RESPONDED_WITHOUT_IDENTITY);
 
         org.mockito.Mockito.reset(updateService);
         willThrow(new RedfishRequestException(RedfishError.PROTOCOL, "500", null))
                 .given(updateService).chassis(any());
         assertThat(provider.checkIdentity(TARGET, "QG260700082"))
                 .isEqualTo(IdentityCheck.unreachable(IdentityFailure.RESPONDED_WITHOUT_IDENTITY));
+    }
+
+    @Test
+    @DisplayName("신원 까닭: 연결과 자격의 실패는 화면 문장을 싣고, 그 읽기만의 오류는 싣지 않는다")
+    void checkIdentity_carriesCauseOnlyForLastingFailures() {
+        willThrow(new RedfishRequestException(RedfishError.CONNECT_FAILED, "연결 실패", null))
+                .given(updateService).chassis(any());
+        assertThat(provider.checkIdentity(TARGET, "QG260700082")).isEqualTo(IdentityCheck.unreachable(
+                IdentityFailure.NOT_CONNECTED, RedfishError.CONNECT_FAILED.getUserMessage()));
+
+        org.mockito.Mockito.reset(updateService);
+        willThrow(new RedfishRequestException(RedfishError.AUTH_FAILED, "거절", null))
+                .given(updateService).chassis(any());
+        assertThat(provider.checkIdentity(TARGET, "QG260700082")).isEqualTo(IdentityCheck.unreachable(
+                IdentityFailure.RESPONDED_WITHOUT_IDENTITY, RedfishError.AUTH_FAILED.getUserMessage()));
+
+        for (RedfishError resourceOnly : java.util.List.of(RedfishError.NOT_FOUND, RedfishError.PRECONDITION_FAILED,
+                RedfishError.PROTOCOL)) {
+            org.mockito.Mockito.reset(updateService);
+            willThrow(new RedfishRequestException(resourceOnly, "오류", null)).given(updateService).chassis(any());
+            assertThat(provider.checkIdentity(TARGET, "QG260700082").cause()).as(resourceOnly.name()).isNull();
+        }
     }
 
     @Test

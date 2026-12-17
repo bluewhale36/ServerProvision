@@ -85,7 +85,7 @@ public class GuestServerController {
 
     private final GuestServerQueryService guestServerQueryService;
     private final GuestServerCommandService guestServerCommandService;
-    private final com.example.serverprovision.global.redfish.RedfishPowerService redfishPowerService;   // HF15-1 · HF24 — 재시도 후 전원 켜기
+    private final com.example.serverprovision.execution.service.GuestPowerControlService guestPowerControlService;   // 재시도 후 전원 켜기. BMC 신원 대조를 지난다
     private final AssignmentCommandService assignmentCommandService;
     private final AssignmentQueryService assignmentQueryService;
     private final AssignmentStartService assignmentStartService;
@@ -340,8 +340,7 @@ public class GuestServerController {
     public String retryAndPowerOn(@PathVariable("id") UUID id,
                                       org.springframework.web.servlet.mvc.support.RedirectAttributes redirectAttributes) {
         guestServerCommandService.retryBeforePowerOn(id);
-        com.example.serverprovision.global.redfish.PowerControlResult power =
-                redfishPowerService.powerOnOrRestart(guestServerQueryService.findDetail(id).redfishTarget());
+        com.example.serverprovision.global.redfish.PowerControlResult power = guestPowerControlService.powerOnOrRestart(id);
         redirectAttributes.addFlashAttribute("flashMessage", power.retryBootNotice());
         redirectAttributes.addFlashAttribute("flashTone", power.retryBootTone().getCssClass());
         return "redirect:/provisioning/server/" + id;

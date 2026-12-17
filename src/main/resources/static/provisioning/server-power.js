@@ -41,7 +41,13 @@
     function busy(on) {
         const s = section(), m = message();
         if (!s) return;
-        s.querySelectorAll('button').forEach(function (btn) { btn.disabled = on; });
+        // 서버가 사유와 함께 막아 둔 버튼은 요청이 끝나도 풀지 않는다. 전원 버튼과 [상태 조회] 는 막히는 조건이 다르다:
+        // [상태 조회] 는 회수됨, 굽는 중에도 눌리고 BMC 신원을 대조할 수 없는 서버에서만 막힌다.
+        const blocked = s.dataset.powerBlocked === 'true';
+        const queryBlocked = s.dataset.powerQueryBlocked === 'true';
+        s.querySelectorAll('button').forEach(function (btn) {
+            btn.disabled = on || (btn.hasAttribute('data-power-reset') ? blocked : queryBlocked);
+        });
         if (on && m) {
             // BMC 무응답이면 연결 타임아웃(약 10초)까지 침묵하므로 진행 중임을 말한다(CP5 F-3). 결과가 오면 paint 가 덮는다.
             m.textContent = 'BMC 응답을 기다리는 중입니다.';

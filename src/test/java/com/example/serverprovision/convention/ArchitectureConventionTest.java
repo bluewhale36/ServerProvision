@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.fail;
 
 /**
- * main 코드 전체가 구조 규칙(A1 ~ A7)을 지키는지 본다. 이미 있는 위반은 기준선에 있고, 기준선은 줄어들기만 한다.
+ * main 코드 전체가 구조 규칙(A1 ~ A8)을 지키는지 본다. 이미 있는 위반은 기준선에 있고, 기준선은 줄어들기만 한다.
  * 규칙 목록과 고칠 방법은 {@link ConventionRule}.
  */
 class ArchitectureConventionTest {

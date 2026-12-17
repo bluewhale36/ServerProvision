@@ -464,7 +464,7 @@ public class GuestServerQueryService {
                 server.getSerialNumber(),
                 server.getSystemUUID(),
                 server.systemUUIDSuffix(),
-                powerBlockReasonOf(server, progress),
+                powerBlockReasonOf(server, progress, inventory),
                 server.getMemo(),
                 deriveStatus(server, progress),                    // 도출
                 server.getDecommissionedAt(),
@@ -1196,9 +1196,12 @@ public class GuestServerQueryService {
             return null;
         }
     }
-    /** 전원 조작을 막는 사유. 서버 자신의 사유가 먼저이고 그다음이 진행 중인 BIOS 자료 수집이다. */
-    private String powerBlockReasonOf(GuestServer server, ProvisioningProgress progress) {
+    /** 전원 조작을 막는 사유. 서버 자신의 사유, 진행 중인 BIOS 자료 수집, BMC 신원을 대조할 수 없는 상태 순서로 본다. */
+    private String powerBlockReasonOf(GuestServer server, ProvisioningProgress progress,
+                                      GuestServerDetailResponse.Inventory inventory) {
         String own = server.powerControlBlockReason(progress);
-        return own != null ? own : biosCollectionGuard.powerAndRecallBlockReason(server.getId()).orElse(null);
+        return own != null ? own : biosCollectionGuard.powerAndRecallBlockReason(server.getId())
+                .orElseGet(() -> inventory == null ? null : inventory.identityBlockReason());
     }
+
 }

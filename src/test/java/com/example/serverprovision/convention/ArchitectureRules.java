@@ -14,7 +14,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
- * 컴파일된 클래스로 판정하는 구조 규칙(A1 ~ A7). 규칙마다 클래스 하나를 받아 위반을 내는 함수 하나다.
+ * 컴파일된 클래스로 판정하는 구조 규칙(A1 ~ A8). 규칙마다 클래스 하나를 받아 위반을 내는 함수 하나다.
  * 의존은 import 문이 아니라 바이트코드의 실제 참조로 본다.
  */
 final class ArchitectureRules {
@@ -24,6 +24,8 @@ final class ArchitectureRules {
 			"org.springframework.transaction.annotation.Transactional", "jakarta.transaction.Transactional");
 	private static final Set<String> NETWORK_FIELD_NAMES = Set.of("mac", "macAddress", "ip", "ipAddress");
 	private static final String OBJECT_PROVIDER = "org.springframework.beans.factory.ObjectProvider";
+	private static final List<String> BMC_PACKAGE_PARTS = List.of(".global.redfish", ".global.bmcweb");
+	private static final List<String> BMC_REQUESTER_SUFFIXES = List.of("Service", "Client", "Api");
 
 	private static final List<Function<JavaClass, Stream<ConventionViolation>>> RULES = List.of(
 			ArchitectureRules::noTransactionalInController,
@@ -32,7 +34,8 @@ final class ArchitectureRules {
 			ArchitectureRules::dtoNaming,
 			ArchitectureRules::managementServiceInjection,
 			ArchitectureRules::networkValuesAreTyped,
-			ArchitectureRules::lowercasePackage);
+			ArchitectureRules::lowercasePackage,
+			ArchitectureRules::controllerCallsBmcDirectly);
 
 	private ArchitectureRules() {
 	}
@@ -123,6 +126,24 @@ final class ArchitectureRules {
 		return c.getPackageName().equals(c.getPackageName().toLowerCase())
 				? Stream.empty()
 				: Stream.of(new ConventionViolation(ConventionRule.A7, MemberKeys.file(c), MemberKeys.type(c)));
+	}
+
+	/** 값 타입은 쓸 수 있다. BMC 에 요청을 보내는 클래스만 본다. */
+	private static Stream<ConventionViolation> controllerCallsBmcDirectly(JavaClass c) {
+		if (!isController(c)) {
+			return Stream.empty();
+		}
+		String targets = dependencyNames(c, ArchitectureRules::isBmcRequester);
+		return targets.isEmpty()
+				? Stream.empty()
+				: Stream.of(new ConventionViolation(ConventionRule.A8, MemberKeys.file(c), MemberKeys.type(c), targets));
+	}
+
+	private static boolean isBmcRequester(JavaClass target) {
+		String pkg = target.getPackageName();
+		return pkg.startsWith(ROOT)
+				&& BMC_PACKAGE_PARTS.stream().anyMatch(pkg::contains)
+				&& BMC_REQUESTER_SUFFIXES.stream().anyMatch(target.getSimpleName()::endsWith);
 	}
 
 	private static boolean isController(JavaClass c) {

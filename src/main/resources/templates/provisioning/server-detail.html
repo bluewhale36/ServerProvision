@@ -325,9 +325,9 @@
                                       th:action="@{/provisioning/server/{id}/retry(id=${server.id})}" method="post">
                                     <button type="submit" class="n-btn n-btn-primary">재시도</button>
                                 </form>
-                                <!-- HF15-1 (O-10) · HF24 — 재시도는 전원 중립. BMC 가 있으면 "재시도 + On/ForceRestart" 를 한 번에 잇는 선택지를 준다(다음 부팅 무장 없음). -->
+                                <!-- HF15-1 (O-10) · HF24 — 재시도는 전원 중립. BMC 가 있고 그 신원을 대조할 수 있으면 "재시도 + On/ForceRestart" 를 한 번에 잇는 선택지를 준다(다음 부팅 무장 없음). -->
                                 <!--/* 펌웨어 업데이트 단계에서는 재시도가 전원을 다루므로 내지 않는다. 곁 안내가 그 사실을 말한다. */-->
-                                <form th:if="${server.progress.retryable and !server.progress.retryBootBlocked and server.inventory != null and server.inventory.bmcIp != null}"
+                                <form th:if="${server.retryBootOffered()}"
                                       th:action="@{/provisioning/server/{id}/retry-boot(id=${server.id})}" method="post">
                                     <button type="submit" class="n-btn n-btn-secondary"
                                             title="재시도를 접수한 뒤 BMC 로 전원을 켭니다. 꺼져 있으면 켜고, 켜져 있으면 재시작합니다.">재시도 후 전원 켜기</button>
@@ -1319,9 +1319,12 @@
         <!-- 전원 제어 (E1.5) — BMC Redfish 단발 경로. 페이지 로드 시 BMC 를 조회하지 않는다(BMC 다운이 페이지를 느리게 하지 않게 — lazy XHR).
              bmcIp 가 없으면 버튼 대신 이유 문구(UI 1 차 차단). 실시간 영역(HF15-7) — server-power.js 는 문서 위임. -->
         <div class="n-detail-section" id="powerControlSection" data-live="power"
-             th:with="bmcDetected=${server.inventory != null and server.inventory.bmcIp != null}"
+             th:with="bmcDetected=${server.inventory != null and server.inventory.bmcIp != null},
+                      queryBlockReason=${server.powerQueryBlockReason()}"
              th:data-server-id="${server.id}"
-             th:data-bmc-detected="${bmcDetected}">
+             th:data-bmc-detected="${bmcDetected}"
+             th:data-power-blocked="${server.powerBlockReason != null}"
+             th:data-power-query-blocked="${queryBlockReason != null}">
             <div class="n-section-title">전원 제어</div>
             <div class="n-card">
                 <div class="n-card-body">
@@ -1331,10 +1334,11 @@
                             <span class="n-badge n-badge-gray" id="powerStateBadge">미조회</span>
                             <span class="n-hint" id="powerMessage"></span>
                         </div>
+                        <!-- 상태 조회도 BMC 신원을 대조한다. 대조할 보드 시리얼이 없는 서버는 상태 조회까지 막고 아래 사유 줄이 까닭을 말한다. -->
                         <!-- 회수됨(U6) · 펌웨어 업데이트를 준비하거나 굽는 중에는 상태 조회 외 전원 조작 전부 차단 —
                              사유는 GuestServer.powerControlBlockReason 하나(서버 가드와 같은 SSOT). 버튼 넷의 사유는 아래 한 줄이 말한다(R21-1) -->
                         <div class="n-power-actions">
-                            <button type="button" class="n-btn n-btn-sm" id="powerRefreshBtn">상태 조회</button>
+                            <button type="button" class="n-btn n-btn-sm" id="powerRefreshBtn" th:disabled="${queryBlockReason != null}">상태 조회</button>
                             <button type="button" class="n-btn n-btn-sm" data-power-reset="ON"
                                     th:disabled="${server.powerBlockReason != null}">켜기</button>
                             <button type="button" class="n-btn n-btn-outline-danger n-btn-sm" data-power-reset="FORCE_OFF"
@@ -1345,6 +1349,8 @@
                                     th:disabled="${server.powerBlockReason != null}">정상 종료</button>
                         </div>
                         <div class="n-hint n-hint-warn" th:if="${server.powerBlockReason != null}" th:text="${server.powerBlockReason}">차단 사유</div>
+                        <!--/* 전원 버튼이 다른 사유(회수됨 등)로 막힌 서버에서 상태 조회까지 막히면 그 까닭을 따로 말한다. 같은 문장이면 한 번만 보인다. */-->
+                        <div class="n-hint n-hint-warn" th:if="${queryBlockReason != null and queryBlockReason != server.powerBlockReason}" th:text="${queryBlockReason}">조회 차단 사유</div>
                     </div>
                     <span th:unless="${bmcDetected}" class="n-muted">BMC 미검출: 원격 전원 제어를 쓸 수 없습니다.</span>
                 </div>
