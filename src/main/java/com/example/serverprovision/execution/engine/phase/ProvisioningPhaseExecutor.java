@@ -73,6 +73,13 @@ public interface ProvisioningPhaseExecutor {
     default void onHoldReleased(GuestServer server, ProvisioningProgress progress, LocalDateTime now) {
     }
 
+    /**
+     * 커서가 이 phase 의 진입 자리로 옮겨진 직후, 같은 트랜잭션에서 호출된다. 진입 시각을 자기 원장에 남길 phase 가 구현한다.
+     * 원장을 '그 세부 단계의 최신 행' 으로 판정하는 phase 는 구현하기 전에 그 판정이 사건 행을 읽지 않게 해야 한다. default no-op.
+     */
+    default void onEntered(GuestServer server, ProvisioningProgress progress, LocalDateTime now) {
+    }
+
     /** 운영자의 재시도가 받아들여져 실패가 걷힌 직후, 같은 트랜잭션에서 호출된다. default no-op. */
     default void onRetried(GuestServer server, ProvisioningProgress progress, LocalDateTime now) {
     }

@@ -3,6 +3,7 @@ package com.example.serverprovision.execution.engine.phase;
 import com.example.serverprovision.execution.entity.GuestServer;
 import com.example.serverprovision.execution.entity.ProvisioningProgress;
 import com.example.serverprovision.execution.enums.ProvisioningPhase;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
@@ -42,5 +43,13 @@ public class PhaseExecutorRegistry {
     public void notifyHalted(GuestServer server, ProvisioningProgress progress, PhaseHaltCause cause, LocalDateTime now) {
         Optional.ofNullable(progress.currentPhase()).flatMap(this::find)
                 .ifPresent(executor -> executor.onHalted(server, progress, cause, now));
+    }
+
+    /** 커서가 어느 단계에 들어갔을 때 그 단계의 실행기에 알린다. 커서를 옮긴 트랜잭션 안에서 돈다. 실행기가 없으면 지나간다. */
+    @EventListener
+    public void notifyEntered(PhaseEnteredEvent entered) {
+        ProvisioningProgress progress = entered.progress();
+        find(entered.phase())
+                .ifPresent(executor -> executor.onEntered(progress.getGuestServer(), progress, entered.at()));
     }
 }

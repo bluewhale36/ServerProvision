@@ -92,6 +92,20 @@ class FirmwareUpdatingExecutorJournalTest {
         assertThat(writtenMeta()).contains("\"origin\":\"retry\"").contains("운영자가 재시도했습니다.");
     }
 
+    @Test
+    @DisplayName("단계에 들어오면 진입 줄을 그 시각으로 남긴다. 이 줄이 단계의 첫 줄이 되어 단계 머리의 시작 시각을 준다")
+    void enteringIsJournaledAtTheEntryTime() {
+        LocalDateTime enteredAt = T.minusMinutes(13);
+
+        executor.onEntered(server, progress, enteredAt);
+
+        ArgumentCaptor<String> meta = ArgumentCaptor.forClass(String.class);
+        verify(recorder).recordInstant(eq(server), eq(ProvisioningPhaseStep.BIOS_UPDATING),
+                eq(ProvisioningStatus.SUCCEEDED), meta.capture(), eq(enteredAt));
+        assertThat(meta.getValue()).contains("\"origin\":\"phase-enter\"")
+                .contains("\"detail\":\"단계를 시작했습니다.\"");
+    }
+
     private String writtenMeta() {
         ArgumentCaptor<String> meta = ArgumentCaptor.forClass(String.class);
         verify(recorder).recordInstant(eq(server), eq(ProvisioningPhaseStep.BIOS_UPDATING),

@@ -28,7 +28,8 @@ class FlashEventTest {
                 "power-on", "pxe-rearm", "hold-ttl", "operator")) {
             assertThat(FlashLedger.isPhaseLevel(origin)).as(origin).isTrue();
         }
-        assertThat(FlashEvent.values()).hasSize(14);   // 종전 여덟에 새 여섯
+        assertThat(FlashEvent.values()).hasSize(15);   // 종전 여덟에 HF48-3 의 여섯, 단계 진입 하나
+        assertThat(FlashLedger.isPhaseLevel("phase-enter")).isTrue();
         assertThat(FlashLedger.isPhaseLevel("hold-enter")).isTrue();
         assertThat(FlashLedger.isPhaseLevel("hold-release")).isTrue();
         assertThat(FlashLedger.isPhaseLevel("retry")).isTrue();
@@ -47,6 +48,7 @@ class FlashEventTest {
     @Test
     @DisplayName("실패가 아닌 사건의 이름: 전원 차단, 전원 투입, 자원 대기 진입과 해제, 재시도, 반영 확인, BMC 연결 단절과 복구")
     void namesOfPlainEvents() {
+        assertThat(nameOf(event(FlashLedger.PHASE_ENTERED))).isEqualTo("단계 진입");
         assertThat(nameOf(event(FlashLedger.POWER_OFF))).isEqualTo("전원 차단");
         assertThat(nameOf(event(FlashLedger.POWER_ON))).isEqualTo("전원 투입");
         assertThat(nameOf(event(FlashLedger.PXE_REARM))).isEqualTo("전원 투입");   // 옛 재무장 기록

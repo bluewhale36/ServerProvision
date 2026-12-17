@@ -57,6 +57,26 @@ class PlannedPhaseRailResponseTest {
     }
 
     @Test
+    @DisplayName("단계 머리의 시작은 그 단계의 첫 줄이다. 진입 줄이 있으면 재시도한 뒤에도 앞 시도의 실패 시각이 아니라 진입 시각이다")
+    void currentPhaseStartsAtTheEntryRow() {
+        LocalDateTime entered = T0.plusMinutes(20);
+        LocalDateTime failed = T0.plusMinutes(33);
+        LocalDateTime retried = T0.plusMinutes(39);
+        List<GuestServerDetailResponse.Step> steps = List.of(
+                step(ProvisioningPhase.FIRMWARE_UPDATING, ProvisioningPhaseStep.BIOS_UPDATING, ProvisioningStatus.SUCCEEDED, entered, entered),
+                step(ProvisioningPhase.FIRMWARE_UPDATING, ProvisioningPhaseStep.BIOS_UPDATING, ProvisioningStatus.FAILED, failed, failed),
+                step(ProvisioningPhase.FIRMWARE_UPDATING, ProvisioningPhaseStep.BIOS_UPDATING, ProvisioningStatus.SUCCEEDED, retried, retried));
+
+        PlannedPhaseRailResponse rail = PlannedPhaseRailResponse.of(
+                plan(), progress(ProvisioningPhase.FIRMWARE_UPDATING, null, null), steps);
+
+        PlannedPhaseRailResponse.Entry firmware = rail.entries().stream()
+                .filter(entry -> entry.phase() == ProvisioningPhase.FIRMWARE_UPDATING).findFirst().orElseThrow();
+        assertThat(firmware.runState()).isEqualTo(RunState.CURRENT);
+        assertThat(firmware.startedAt()).isEqualTo(entered);
+    }
+
+    @Test
     @DisplayName("진행 없음(등록 직후) → 전부 PENDING")
     void noProgress_allPending() {
         PlannedPhaseRailResponse rail = PlannedPhaseRailResponse.of(plan(), null, List.of());

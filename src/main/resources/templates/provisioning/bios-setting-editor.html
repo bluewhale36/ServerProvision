@@ -29,7 +29,7 @@
 <head>
 	<th:block th:replace="~{fragments/layout :: commonHead(${editTemplate != null ? 'BIOS 세팅 템플릿 수정: ' + editTemplate.boardModelName : (createView.copy != null ? 'BIOS 세팅 템플릿 복제: ' : 'BIOS 세팅 템플릿 작성: ') + createView.boardModelName})}"></th:block>
 	<!-- v 쿼리 = 캐시버스터 (스타일 변경 시 증가) -->
-	<link rel="stylesheet" th:href="@{/provisioning/bios-setting.css(v=8)}">
+	<link rel="stylesheet" th:href="@{/provisioning/bios-setting.css(v=9)}">
 </head>
 <body>
 <nav th:replace="~{fragments/layout :: navbar('bios-setting')}"></nav>
