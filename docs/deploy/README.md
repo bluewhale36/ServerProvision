@@ -6,7 +6,7 @@ dev 에 병합됐지만 아직 운영에 적용하지 않은, 사람이 손으�
 
 | 환경 | 커밋 | 일자 | 비고 |
 |---|---|---|---|
-| 운영 (spv-01) | `6f984df` | 2026-12-17 | HF48, MA9, U11, MA11, HF49, HF50, HF51, MA12, U12, HF52 포함. 앱을 멈춘 사이(19:45 ~ 19:59)에 OS 패키지를 갱신하고(Rocky 9.9, MariaDB 10.11.19, Java 21 갱신, 패키지 380 개) `ddl/MA9_iso_name.sql` 을 적용한 뒤 jar 를 바꿨다. 유닛의 실행 줄에 `-XX:-UseBASE64Intrinsics` 를 넣었다. 점검 SQL(HF48-2 셋, MA9 둘, U12)은 모두 0 이었다. 같은 날 20:11 에 재부팅해 새 커널(`5.14.0-741.35.1.el9_9`)로 돌고 있다(새 커널을 한 번만 부팅하도록 지정해 올린 뒤 기본값으로 확정). `agent.sh` 는 아직 옛 것이다(아래 HF49). 백업은 서버의 `/root/spv-backup-20261217-1939/` 와 `serverprovision.jar.bak-20261217-1959` 이다. MA9 의 칼럼이 들어갔으므로 직전 jar 로 되돌리면 ISO 등록이 실패한다. 직전 배포본은 `3941006`(2026-12-12) |
+| 운영 (spv-01) | `6f984df` | 2026-12-17 | HF48, MA9, U11, MA11, HF49, HF50, HF51, MA12, U12, HF52 포함. 앱을 멈춘 사이(19:45 ~ 19:59)에 OS 패키지를 갱신하고(Rocky 9.9, MariaDB 10.11.19, Java 21 갱신, 패키지 380 개) `ddl/MA9_iso_name.sql` 을 적용한 뒤 jar 를 바꿨다. 유닛의 실행 줄에 `-XX:-UseBASE64Intrinsics` 를 넣었다. 점검 SQL(HF48-2 셋, MA9 둘, U12)은 모두 0 이었다. 같은 날 20:11 에 재부팅해 새 커널(`5.14.0-741.35.1.el9_9`)로 돌고 있다(새 커널을 한 번만 부팅하도록 지정해 올린 뒤 기본값으로 확정). `agent.sh` 는 2026-12-18 에 사용자가 콘솔의 시스템 자산 화면에서 새 파일로 교체했다(HF49). 서버의 파일이 저장소의 `scripts/diag-image/agent/agent.sh` 와 지문이 같고 표식이 그 지문을 담고 있음을 같은 날 확인했다. 백업은 서버의 `/root/spv-backup-20261217-1939/` 와 `serverprovision.jar.bak-20261217-1959` 이다. MA9 의 칼럼이 들어갔으므로 직전 jar 로 되돌리면 ISO 등록이 실패한다. 직전 배포본은 `3941006`(2026-12-12) |
 | 스테이징 VM | `2dc689e` | 2026-09-17 | 16차 재배포. 이후 VM 이 꺼져 있다(2026-09-23 확인) |
 | `main` 브랜치 | 2026-12-12 의 release 병합 | 2026-12-12 | 운영 배포본(`3941006`)에 배포 기록을 더한 dev 를 병합했다. 직전 갱신은 2026-12-11 의 release 병합(`c9d9fef`) |
 
@@ -27,7 +27,6 @@ git diff --name-status 6f984df origin/dev -- ddl/ sql/ src/main/resources/applic
 | S23-1 | DDL(S23-1-a 만 남음) | [pending/S23-1.md](pending/S23-1.md) |
 | U7 | 배포 뒤 화면 동작, 환경 변수 정리 | [pending/U7.md](pending/U7.md) |
 | E4-1-c | 환경 변수, 서버 준비, 사용자 결정 | [pending/E4-1-c.md](pending/E4-1-c.md) |
-| HF49 | 자산 교체(agent.sh) | [pending/HF49.md](pending/HF49.md) |
 
 ## 항목 파일 쓰는 법
 
