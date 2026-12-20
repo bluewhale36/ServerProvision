@@ -879,6 +879,62 @@ class GuestServerQueryServiceExecutionViewTest {
     }
 
     @Test
+    @DisplayName("HF59 BMC 가 굽기 요청을 받아들인 뒤 여유 안에서 닿지 않으면 재기동 중으로 넘긴다. 원장 줄과 같은 판정이다")
+    void bmcFlash_acceptedRequestSilenceIsRebooting() {
+        ProvisioningHistory bmc = ProvisioningHistory.openRunning(server, ProvisioningPhaseStep.BMC_UPDATING,
+                now.minusMinutes(3), ProvisioningHistory.flashTargetMeta("BMC 표준", "13.06.27", 2L, "/task/2"));
+        ProvisioningProgress progress = flashingAt(ProvisioningPhaseStep.BMC_UPDATING, now.minusMinutes(4));
+        unreached(progress, 5, now.minusSeconds(70));
+
+        GuestServerDetailResponse.BmcContactView contact = detailWith(progress, List.of(bmc)).firmwareFlash().bmcContact();
+
+        assertThat(contact.status()).isEqualTo(com.example.serverprovision.execution.engine.firmware.BmcContactStatus.RETRYING);
+        assertThat(contact.rebootingAfterFlash()).isTrue();
+    }
+
+    @Test
+    @DisplayName("HF59 BMC 굽기 요청의 결과를 모르면(작업 경로 없음) 닿지 않아도 재기동이라고 하지 않는다")
+    void bmcFlash_unsettledRequestSilenceIsNotRebooting() {
+        ProvisioningHistory bmc = ProvisioningHistory.openRunning(server, ProvisioningPhaseStep.BMC_UPDATING,
+                now.minusMinutes(3), ProvisioningHistory.flashTargetMeta("BMC 표준", "13.06.27", 2L, null));
+        ProvisioningProgress progress = flashingAt(ProvisioningPhaseStep.BMC_UPDATING, now.minusMinutes(4));
+        unreached(progress, 2, now.minusSeconds(30));
+
+        GuestServerDetailResponse.BmcContactView contact = detailWith(progress, List.of(bmc)).firmwareFlash().bmcContact();
+
+        assertThat(contact.lost()).isTrue();
+        assertThat(contact.rebootingAfterFlash()).isFalse();
+    }
+
+    @Test
+    @DisplayName("HF59 재기동 여유가 지나 경고가 되면 재기동 중으로 넘기지 않는다. 화면은 단절 문장과 경고를 쓴다")
+    void bmcFlash_silenceBeyondGraceIsNotRebooting() {
+        ProvisioningHistory bmc = ProvisioningHistory.openRunning(server, ProvisioningPhaseStep.BMC_UPDATING,
+                now.minusMinutes(10), ProvisioningHistory.flashTargetMeta("BMC 표준", "13.06.27", 2L, "/task/2"));
+        ProvisioningProgress progress = flashingAt(ProvisioningPhaseStep.BMC_UPDATING, now.minusMinutes(11));
+        unreached(progress, 3, now.minusMinutes(6));
+
+        GuestServerDetailResponse.BmcContactView contact = detailWith(progress, List.of(bmc)).firmwareFlash().bmcContact();
+
+        assertThat(contact.warning()).isTrue();
+        assertThat(contact.rebootingAfterFlash()).isFalse();
+    }
+
+    @Test
+    @DisplayName("HF59 BIOS 를 굽는 중의 단절은 BMC 재기동이 아니다")
+    void biosFlash_silenceIsNotRebooting() {
+        ProvisioningHistory bios = ProvisioningHistory.openRunning(server, ProvisioningPhaseStep.BIOS_UPDATING,
+                now.minusMinutes(3), ProvisioningHistory.flashTargetMeta("BIOS 표준", "F29", 1L, "/task/1"));
+        ProvisioningProgress progress = flashingAt(ProvisioningPhaseStep.BIOS_UPDATING, now.minusMinutes(4));
+        unreached(progress, 2, now.minusSeconds(30));
+
+        GuestServerDetailResponse.BmcContactView contact = detailWith(progress, List.of(bios)).firmwareFlash().bmcContact();
+
+        assertThat(contact.status()).isEqualTo(com.example.serverprovision.execution.engine.firmware.BmcContactStatus.RETRYING);
+        assertThat(contact.rebootingAfterFlash()).isFalse();
+    }
+
+    @Test
     @DisplayName("HF48-1 굽기 사이에 신원 확인이 닿지 못하면 그 대기의 시한을 낸다. 닿고 있으면 시한이 없다")
     void gapBetweenAxes_recontactWaitOnlyWhileLost() {
         planned(selected("F29"), selected("13.06.27"));
