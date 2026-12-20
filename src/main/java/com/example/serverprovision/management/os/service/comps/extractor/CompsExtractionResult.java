@@ -29,12 +29,15 @@ public record CompsExtractionResult(
 
 	/**
 	 * comps.xml &lt;group&gt; 원소.
+	 *
+	 * @param userVisible 설치 프로그램이 사용자에게 보여 주는 그룹인가(&lt;uservisible&gt;, U13). 정의서 선택지가 읽는다
 	 */
 	public record GroupData(
 			String groupCode,
 			String displayName,
 			String description,
-			boolean isDefault
+			boolean isDefault,
+			boolean userVisible
 	) {
 
 	}

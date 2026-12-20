@@ -76,8 +76,9 @@ public class CompsMergeService {
 																.displayName(g.displayName())
 																.description(g.description())
 																.isDefault(g.isDefault())
+																.isUserVisible(g.userVisible())
 																.build()));
-			grp.update(g.displayName(), g.description(), g.isDefault());
+			grp.update(g.displayName(), g.description(), g.isDefault(), g.userVisible());
 			savedGroupsByCode.put(g.groupCode(), grp);
 		}
 

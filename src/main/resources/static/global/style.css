@@ -1263,6 +1263,12 @@ kbd {
     min-width: 0;
 }
 
+/* 나란한 칸은 휴대폰 폭에서 세로로 쌓는다. 칸이 화면 폭의 절반 아래로 좁아지면 카드 머리의 버튼과 긴 이름이 칸 밖으로 나갔다(U13 CP5, 360 에서 110px). 칸이 항목이면 항목 아래 여백(30px)만 남긴다 */
+@media (max-width: 640px) {
+    .n-row { flex-direction: column; }
+    .n-row:has(> .n-form-group) { gap: 0; }
+}
+
 .n-actions {
     display: flex;
     gap: 6px;
