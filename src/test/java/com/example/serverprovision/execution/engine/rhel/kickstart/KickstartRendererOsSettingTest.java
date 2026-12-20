@@ -36,16 +36,26 @@ class KickstartRendererOsSettingTest {
     }
 
     @Test
-    @DisplayName("SELinux · 서비스는 reboot 앞 명령 절에, 서비스는 지시가 있는 옵션만")
+    @DisplayName("HF55: SELinux 만 명령 절에 두고 services 명령은 싣지 않는다. 서비스 지시는 사용자 스크립트 앞 %post 에서 systemctl || true 로")
     void commands() {
         String ks = render(plan(List.of(new ServiceDirective("chronyd", ServiceIntent.ENABLE),
-                new ServiceDirective("sshd", ServiceIntent.ENABLE), new ServiceDirective("firewalld", ServiceIntent.DISABLE)),
-                List.of(), List.of()));
+                new ServiceDirective("firewalld", ServiceIntent.DISABLE), new ServiceDirective("no_named_service_test", ServiceIntent.ENABLE)),
+                List.of(), List.of(new UserScript("a.sh", "true\n"))));
 
-        assertThat(ks).contains("selinux --permissive\nservices --enabled=chronyd,sshd --disabled=firewalld\nreboot\n");
-        assertThat(render(plan(List.of(new ServiceDirective("kdump", ServiceIntent.DISABLE)), List.of(), List.of())))
-                .contains("services --disabled=kdump\n").doesNotContain("--enabled=");
-        assertThat(render(plan(List.of(), List.of(), List.of()))).contains("selinux --permissive\nreboot\n").doesNotContain("\nservices ");
+        assertThat(ks).contains("selinux --permissive\nreboot\n").doesNotContain("\nservices ").doesNotContain("\nfirewall ");
+        assertThat(ks).contains("%post --log=/root/spv-services.log\n"
+                + "systemctl enable chronyd || true\n"
+                + "systemctl enable no_named_service_test || true\n"
+                + "systemctl disable firewalld || true\n"
+                + "%end\n");
+        int kdump = ks.indexOf("%addon com_redhat_kdump");
+        int services = ks.indexOf("%post --log=/root/spv-services.log");
+        int script1 = ks.indexOf("%post --log=/root/spv-script-1.log");
+        assertThat(kdump).isLessThan(services);
+        assertThat(services).isLessThan(script1);
+        assertThat(ks).doesNotContain("%post --log=/root/spv-services.log --erroronfail");
+        assertThat(render(plan(List.of(), List.of(), List.of()))).contains("selinux --permissive\nreboot\n")
+                .doesNotContain("spv-services.log");
     }
 
     @Test
@@ -77,7 +87,7 @@ class KickstartRendererOsSettingTest {
         assertThat(block.find()).isTrue();
         assertThat(new String(Base64.getMimeDecoder().decode(block.group(1)), StandardCharsets.UTF_8)).isEqualTo(first);
         assertThat(ks.lines().filter("%end"::equals).count())
-                .as("사용자 원문의 %end 줄은 base64 안에 있어 절을 닫지 않는다").isEqualTo(5);
+                .as("사용자 원문의 %end 줄은 base64 안에 있어 절을 닫지 않는다(서비스 지시가 없어 서비스 블록은 없다)").isEqualTo(5);
     }
 
     @Test

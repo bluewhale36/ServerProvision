@@ -26,6 +26,17 @@ public record OsSettingPlan(Optional<SelinuxMode> selinux, List<ServiceDirective
         return services.stream().filter(service -> service.intent() == intent).map(ServiceDirective::name).toList();
     }
 
+    /**
+     * 설치 뒤 단계에서 실행할 서비스 지시(HF55). 켜기 묶음, 끄기 묶음 순이고 줄마다 {@code || true} 라 없는 이름은 그 줄만 실패하고 설치는
+     * 계속된다. 결과는 첫 부팅 관측이 판정한다. kickstart {@code %post} 와 autoinstall late-commands 가 같은 줄을 싣는다.
+     */
+    public List<String> serviceCommands() {
+        return java.util.stream.Stream.of(ServiceIntent.ENABLE, ServiceIntent.DISABLE)
+                .flatMap(intent -> serviceNames(intent).stream()
+                        .map(name -> "systemctl " + intent.systemctlVerb() + " " + ServiceDirective.shellSafe(name) + " || true"))
+                .toList();
+    }
+
     /** 첫 부팅 보고가 관측할 목록. report.env 뒤에 붙는다. 판정은 서버가 하므로 셸은 이 목록의 상태만 읽어 보낸다. */
     public String reportChecks() {
         List<String> lines = new java.util.ArrayList<>();

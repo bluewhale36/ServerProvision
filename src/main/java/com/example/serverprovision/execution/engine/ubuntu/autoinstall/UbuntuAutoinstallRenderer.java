@@ -9,7 +9,6 @@ import com.example.serverprovision.execution.engine.osinstall.firstboot.FirstBoo
 import com.example.serverprovision.execution.engine.osinstall.firstboot.FirstBootReportAssets;
 import com.example.serverprovision.execution.engine.osinstall.firstboot.FirstBootReportLayout;
 import com.example.serverprovision.execution.engine.osinstall.ossetting.OsSettingPlan;
-import com.example.serverprovision.execution.engine.osinstall.ossetting.ServiceIntent;
 import com.example.serverprovision.execution.engine.osinstall.ossetting.UserScript;
 import org.yaml.snakeyaml.DumperOptions;
 import org.yaml.snakeyaml.Yaml;
@@ -176,8 +175,7 @@ public final class UbuntuAutoinstallRenderer {
      */
     private static List<String> osSetting(OsSettingPlan plan) {
         List<String> commands = new ArrayList<>();
-        plan.serviceNames(ServiceIntent.ENABLE).forEach(name -> commands.add(inTarget("sh -c 'systemctl enable " + InstallToken.check(name) + " || true'")));
-        plan.serviceNames(ServiceIntent.DISABLE).forEach(name -> commands.add(inTarget("sh -c 'systemctl disable " + InstallToken.check(name) + " || true'")));
+        plan.serviceCommands().forEach(command -> commands.add(inTarget("sh -c '" + command + "'")));
         if (plan.scripts().isEmpty()) {
             return commands;
         }
