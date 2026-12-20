@@ -269,4 +269,20 @@ class RhelInstallCompletionServiceTest {
                 .isInstanceOf(AgentReportRejectedException.class).hasMessageContaining("열린 OS_INSTALLING 행이 없어");
         verify(cursorAdvancer, never()).advanceOrComplete(any(), any(), any());
     }
+
+    @Test
+    @DisplayName("HF56 RHEL 오류 보고: 열린 행을 INSTALLER_ERROR 로 닫는다. RHEL 은 없는 패키지로 멈추지 않아 로그에 패키지 문장이 있어도 원인은 UNKNOWN, 정의서를 묻지 않는다")
+    void installerError_neverPackageCause() throws Exception {
+        ProvisioningProgress p = installing();
+        ProvisioningHistory row = openRow();
+
+        service.reportInstallerError(GUEST, new com.example.serverprovision.execution.dto.request.OsInstallErrorReportRequest("anaconda",
+                "E: Unable to locate package tmux install_package tmux"));
+
+        java.util.Map<?, ?> meta = new tools.jackson.databind.ObjectMapper().readValue(row.getStatusMeta(), java.util.Map.class);
+        assertThat(meta.get("installerCause")).isEqualTo("UNKNOWN");
+        assertThat(meta.get("detail")).isEqualTo("설치 프로그램이 오류로 멈췄습니다. 서버의 설치 로그를 확인해야 합니다.");
+        assertThat(p.isFailed()).isTrue();
+        org.mockito.Mockito.verify(provider, org.mockito.Mockito.never()).osSettingFor(any());
+    }
 }

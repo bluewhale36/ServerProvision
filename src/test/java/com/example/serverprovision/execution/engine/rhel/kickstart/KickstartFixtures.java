@@ -23,7 +23,8 @@ public final class KickstartFixtures {
             UUID.fromString("4c4c4544-0042-3510-8051-b4c04f4e3332"), "To Be Filled By O.E.M.",
             UUID.fromString("00000000-0000-0000-0000-000000000042"));
     static final KickstartRuntime RUNTIME = new KickstartRuntime(
-            "http://pxe.example/api/pxe/v1/rhel/TOKEN/tree", new InstallDisk("wwn-0x5000c500a1b2c3d4"), REPORT);
+            "http://pxe.example/api/pxe/v1/rhel/TOKEN/tree", new InstallDisk("wwn-0x5000c500a1b2c3d4"), REPORT,
+            "http://pxe.example/api/pxe/v1/agent/rhel/install-failed");
 
     private KickstartFixtures() {
     }

@@ -2,6 +2,7 @@ package com.example.serverprovision.execution.engine.rhel.kickstart;
 import com.example.serverprovision.execution.engine.osinstall.firstboot.FirstBootReport;
 import com.example.serverprovision.execution.engine.osinstall.firstboot.FirstBootReportAssets;
 import com.example.serverprovision.execution.engine.osinstall.firstboot.FirstBootReportLayout;
+import com.example.serverprovision.execution.engine.osinstall.firstboot.InstallerLogSource;
 import com.example.serverprovision.execution.engine.osinstall.InstallDisk;
 import com.example.serverprovision.execution.engine.osinstall.InstallToken;
 
@@ -48,6 +49,7 @@ public final class KickstartRenderer {
         lines.add("");
         target.osSetting().ifPresent(plan -> serviceScript(lines, plan));
         target.osSetting().ifPresent(plan -> userScripts(lines, plan));
+        installerErrorReport(lines, runtime);
         firstBootReport(lines, runtime.report(), target.osSetting());
         return new KickstartDocument(String.join("\n", lines) + "\n");
     }
@@ -164,6 +166,19 @@ public final class KickstartRenderer {
                 ? "%addon com_redhat_kdump --enable --reserve-mb='auto'"
                 : "%addon com_redhat_kdump --disable");
         lines.add("%end");
+    }
+
+    /**
+     * 설치 프로그램이 오류로 멈추면 로그 끝을 서버에 한 번 보낸다(HF56). 시한을 기다리지 않고 실패로 닫히게 하려는 것이다. 스크립트는 늘 0 으로
+     * 끝난다. {@code %onerror} 는 내부 예외(traceback) 때도 돈다. {@code %traceback} 은 RHEL 9 이상의 kickstart 검사기가 사용 중단으로
+     * 거절해 싣지 않는다(HF56 CP5 D-1).
+     */
+    private static void installerErrorReport(List<String> lines, KickstartRuntime runtime) {
+        lines.add("%onerror");
+        heredoc(lines, InstallerLogSource.SCRIPT_PATH, FirstBootReportAssets.installFailedScript());
+        lines.add(InstallerLogSource.ANACONDA.invocation(runtime.errorReportUrl(), runtime.report().guestToken().value()));
+        lines.add("%end");
+        lines.add("");
     }
 
     /**

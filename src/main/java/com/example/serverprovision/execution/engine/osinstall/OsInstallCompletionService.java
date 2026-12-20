@@ -19,6 +19,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -104,11 +105,18 @@ public abstract class OsInstallCompletionService<Q> {
         }
         ProvisioningHistory row = admit(id, progress, server, running);
         LocalDateTime now = LocalDateTime.now();
-        ledger().failByInstaller(server, progress, row, report.installerLog(), now);
+        InstallerErrorCause.Diagnosis diagnosis = InstallerErrorCause.diagnose(report.logTail(), definitionPackagesOf(id));
+        ledger().failByInstaller(server, progress, row, report.installerLog(), diagnosis, now);
         afterClosed(server, row);
         publishChanged(id);
-        log.warn("[{}] {} — 설치 프로그램 오류 보고로 실패 전환 : stage={}", ledger().origin().logTag(), id, report.stage());
+        log.warn("[{}] {} — 설치 프로그램 오류 보고로 실패 전환 : stage={}, cause={}", ledger().origin().logTag(), id, report.stage(),
+                diagnosis.cause());
         return responseOf(true, progress);
+    }
+
+    /** 원인 분류에 쓰는 정의서의 추가 패키지 이름(HF56). OS 설정 단계가 있는 계열만 값이 있다. */
+    protected List<String> definitionPackagesOf(UUID guestServerId) {
+        return List.of();
     }
 
     private boolean alreadyFailedByInstaller(UUID guestServerId) {

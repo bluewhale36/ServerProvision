@@ -19,7 +19,13 @@ public enum RetryBlock {
             "펌웨어를 굽지 못한 채 실패한 서버는 다시 시도할 수 없습니다."),
     /** OS 설정은 설치 중에 적용되어 같은 할당으로 다시 해도 결과가 같고, 설치 뒤 서버는 설치된 OS 로 부팅해 되감을 곳이 없다(부팅 응답도 exit). */
     OS_SETTING_APPLIED(ProvisioningPhase.OS_SETTING, "provisioning.retry.blocked.os-setting",
-            "OS 설정은 설치 중에 적용되어 다시 시도해도 결과가 같습니다.");
+            "OS 설정은 설치 중에 적용되어 다시 시도해도 결과가 같습니다."),
+    /**
+     * 정의서 내용(없는 추가 패키지 등) 때문에 설치 프로그램이 멈췄다. 같은 할당으로 다시 해도 같은 자리에서 실패한다(HF56, OS 설정 실패와 맞춤).
+     * 판정은 실패 행의 원인 기록이 필요해 RetryPolicy 가 한다.
+     */
+    OS_INSTALL_DEFINITION(null, "provisioning.retry.blocked.os-install-definition",
+            "정의서 내용 때문에 설치가 멈춰 다시 시도해도 결과가 같습니다.");
 
     private final ProvisioningPhase failedPhase;
     private final String alertKey;

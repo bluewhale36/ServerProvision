@@ -189,6 +189,14 @@ public class ProvisioningHistory extends BaseTimeEntity {
         return true;
     }
 
+    /** 원장 meta 에서 설치 프로그램 오류 원인을 적는 키(HF56). OS 설치 원장이 쓰고 재시도 판정이 읽는다. */
+    public static final String INSTALLER_CAUSE_KEY = "installerCause";
+
+    /** 설치 프로그램 오류로 닫힌 OS 설치 행이면 그 원인 이름 — 없으면 null(HF56). */
+    public String installerCause() {
+        return extractMeta(INSTALLER_CAUSE_KEY);
+    }
+
     /** 이 행이 굽기 시작 기록이면 그 Task 경로 — 없으면 null(워커가 상태를 복원할 때 읽는다). */
     public String flashTaskPath() {
         return extractMeta("task");

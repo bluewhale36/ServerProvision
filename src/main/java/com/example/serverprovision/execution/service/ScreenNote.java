@@ -1,5 +1,6 @@
 package com.example.serverprovision.execution.service;
 
+import com.example.serverprovision.execution.engine.osinstall.OsInstallOrigin;
 import com.example.serverprovision.execution.engine.firmware.step.PowerOnStep;
 import com.example.serverprovision.execution.engine.setting.BmcSettingItem;
 
@@ -98,8 +99,16 @@ final class ScreenNote {
     private ScreenNote() {
     }
 
+    private static boolean isOsInstallOrigin(String note) {
+        return Arrays.stream(OsInstallOrigin.values()).anyMatch(origin -> origin.wire().equals(note));
+    }
+
+    /**
+     * 원장 사유를 화면 문장으로 바꾼다. OS 설치 행의 출처 표지('rhel-install' 등) 하나뿐인 사유는 내부 식별자라 null 로 바꿔 화면이 '-' 를 보인다
+     * (HF56, 트래커 7-020 · 8-028. 사유가 없는 설치 중 행에서 {@code displayNote} 가 출처로 대신 채운 값이다).
+     */
     static String of(String note) {
-        if (note == null) {
+        if (note == null || isOsInstallOrigin(note)) {
             return null;
         }
         String rewritten = note;

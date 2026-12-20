@@ -7,6 +7,7 @@ import com.example.serverprovision.execution.engine.osinstall.InstallUser;
 import com.example.serverprovision.execution.engine.ubuntu.UbuntuInstallTarget;
 import com.example.serverprovision.execution.engine.osinstall.firstboot.FirstBootReport;
 import com.example.serverprovision.execution.engine.osinstall.firstboot.FirstBootReportAssets;
+import com.example.serverprovision.execution.engine.osinstall.firstboot.InstallerLogSource;
 import com.example.serverprovision.execution.engine.osinstall.firstboot.FirstBootReportLayout;
 import com.example.serverprovision.execution.engine.osinstall.ossetting.OsSettingPlan;
 import com.example.serverprovision.execution.engine.osinstall.ossetting.UserScript;
@@ -213,9 +214,8 @@ public final class UbuntuAutoinstallRenderer {
 
     /** 설치 프로그램이 오류로 멈추면 로그 끝을 한 번 보낸다(E4-1-c-5). 스크립트는 언제나 0 으로 끝나 다른 error-commands 를 막지 않는다. */
     private static String errorReport(AutoinstallRuntime runtime) {
-        return "sh -c 'echo " + base64(FirstBootReportAssets.installFailedScript()) + " | base64 -d > /tmp/spv-install-failed.sh && sh"
-                + " /tmp/spv-install-failed.sh " + InstallToken.check(runtime.errorReportUrl()) + " "
-                + InstallToken.check(runtime.report().guestToken().value()) + "'";
+        return "sh -c 'echo " + base64(FirstBootReportAssets.installFailedScript()) + " | base64 -d > " + InstallerLogSource.SCRIPT_PATH
+                + " && " + InstallerLogSource.SUBIQUITY.invocation(runtime.errorReportUrl(), runtime.report().guestToken().value()) + "'";
     }
 
     private static String base64(String text) {

@@ -137,7 +137,8 @@ class UbuntuAutoinstallRendererTest {
         assertThat(errors).singleElement().asString()
                 .contains("base64 -d > /tmp/spv-install-failed.sh")
                 .endsWith("sh /tmp/spv-install-failed.sh http://pxe.example/api/pxe/v1/agent/ubuntu/install-failed "
-                        + UbuntuAutoinstallFixtures.GUEST_TOKEN + "'");
+                        + UbuntuAutoinstallFixtures.GUEST_TOKEN
+                        + " autoinstall /var/log/installer/curtin-install.log /var/log/installer/subiquity-server-debug.log'");
     }
 
     private static String decoded(List<?> late, String path) {

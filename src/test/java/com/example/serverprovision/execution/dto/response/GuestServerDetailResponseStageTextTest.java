@@ -37,7 +37,7 @@ class GuestServerDetailResponseStageTextTest {
     }
 
     private static GuestServerDetailResponse.OsInstall windows(LocalDateTime servedAt, Long remaining, LocalDateTime completedAt) {
-        return new GuestServerDetailResponse.OsInstall("Windows 계열", ReadinessGrade.READY, List.of(), servedAt, 2, 5, remaining, null, null, false, 0, completedAt, false, null,
+        return new GuestServerDetailResponse.OsInstall("Windows 계열", ReadinessGrade.READY, List.of(), servedAt, 2, 5, remaining, null, null, null, false, 0, completedAt, false, null,
                 new GuestServerDetailResponse.WindowsInstall("WS2025", "Windows Server 2025", null, null, 0, 0, List.of(), null, null, null, null, List.of(), List.of(), List.of(), List.of()));   // R15-2 — driverSummary · driverEntries · driversSkipped · driverInstalls
     }
 

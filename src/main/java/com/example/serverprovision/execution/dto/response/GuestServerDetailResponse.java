@@ -579,6 +579,8 @@ public record GuestServerDetailResponse(
             String failedReason,
             /** 사유가 원장에 문구를 남긴 실패(설치 트리 · 버전 불일치 · 설치 오류)의 문구 — 그 밖의 실패는 {@link #failedMessageKey()}. */
             String failedMessage,
+            /** 원인 문장 아래 줄에 보일 다음 할 일(HF56, 재시도가 열린 설치 오류). 원인만 남기는 세부 단계 표에는 나가지 않는다. 없으면 null. */
+            String failedGuidance,
             boolean holding,
             long holdRemainingMinutes,
             LocalDateTime completedAt,

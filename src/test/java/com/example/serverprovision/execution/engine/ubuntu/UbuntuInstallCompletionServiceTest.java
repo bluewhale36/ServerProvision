@@ -137,6 +137,29 @@ class UbuntuInstallCompletionServiceTest {
     }
 
     @Test
+    @DisplayName("HF56 오류 보고: 로그 끝의 install_package 프레임과 정의서 추가 패키지 이름으로 원인을 가려 detail · 카드 문구에는 원인만, 할 일은 meta guidance 에 따로 적는다(막지 않는 원인, 디자인 판정)")
+    void installerError_diagnosedMissingPackage() {
+        installing();
+        ProvisioningHistory row = openRow();
+        given(provider.osSettingFor(guest.getId())).willReturn(java.util.Optional.of(
+                new com.example.serverprovision.execution.engine.osinstall.ossetting.OsSettingPlan(java.util.Optional.empty(),
+                        java.util.List.of(), java.util.List.of("vim", "no-such-pkg-test"), java.util.List.of())));
+
+        service.reportInstallerError(GUEST, new OsInstallErrorReportRequest("autoinstall",
+                "in postinstall  await self.install_package(context=context, package=no-such-pkg-test)"));
+
+        Map<?, ?> meta = new tools.jackson.databind.ObjectMapper().readValue(row.getStatusMeta(), Map.class);
+        assertThat(ledger.reasonOf(row)).isEqualTo(OsInstallFailure.INSTALLER_ERROR.code());
+        String message = "추가 패키지(no-such-pkg-test) 설치에 실패해 OS 설치가 멈췄습니다.";
+        assertThat(meta.get("detail")).isEqualTo(message);
+        assertThat(ledger.failureMessageOf(row)).contains(message);
+        assertThat(ledger.failureGuidanceOf(row))
+                .contains("정의서의 패키지 이름이 맞으면 다시 시도하고, 틀리면 정의서를 고친 뒤 서버를 회수하고 다시 투입해야 합니다.");
+        assertThat(meta.get("installerCause")).isEqualTo("PACKAGE_INSTALL_FAILED");
+        assertThat(row.installerCause()).isEqualTo("PACKAGE_INSTALL_FAILED");
+    }
+
+    @Test
     @DisplayName("같은 오류 보고가 다시 오면(이미 INSTALLER_ERROR 로 닫힘) no-op, 열린 행이 없고 다른 사유면 409")
     void installerError_duplicateOrNoOpenRow() {
         installing();
