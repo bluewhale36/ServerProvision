@@ -776,9 +776,12 @@
                                             </div>
                                         </div>
 
-                                        <div class="n-form-group" data-error-field="users">
+                                        <!-- HF54: 첫 사용자 sudo 고정 계열과 비밀번호 필수 문장은 저장 검사(LinuxAccountRules)와 같은 값이다. -->
+                                        <div class="n-form-group" data-error-field="users" id="oiUserGroup"
+                                             th:data-first-user-sudo-families="${#strings.listJoin(firstUserSudoFamilies, ',')}"
+                                             th:data-password-required-pattern="${userPasswordRequiredPattern}">
                                             <label class="n-label strong">일반 사용자</label>
-                                            <div class="n-hint">Ubuntu 는 한 명 이상 추가해야 합니다. RHEL 계열은 root 비밀번호가 없으면 한 명 이상 추가해야 합니다. 저장된 비밀번호는 표시하지 않습니다.</div>
+                                            <div class="n-hint">사용자마다 비밀번호를 입력해야 합니다. Ubuntu 는 한 명 이상 추가해야 하고, 첫 사용자는 sudo 권한을 받습니다. RHEL 계열은 root 비밀번호가 없으면 한 명 이상 추가해야 합니다. 저장된 비밀번호는 표시하지 않습니다.</div>
                                             <div class="n-table-scroll">
                                                 <table class="n-tbl-list" id="oiUserTable">
                                                     <colgroup>

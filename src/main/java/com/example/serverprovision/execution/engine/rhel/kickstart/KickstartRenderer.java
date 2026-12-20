@@ -85,7 +85,7 @@ public final class KickstartRenderer {
         lines.add("bootloader");
     }
 
-    /** root 가 없으면 잠근다(이때 root SSH 허용은 뜻이 없다). 플래그는 지원하는 메이저에서만 싣는다. 비밀번호 없는 사용자도 잠근다. */
+    /** root 가 없으면 잠근다(이때 root SSH 허용은 뜻이 없다). 플래그는 지원하는 메이저에서만 싣는다. 사용자는 늘 비밀번호가 있다(HF54). */
     private static void auth(List<String> lines, RhelInstallTarget target) {
         lines.add(target.rootCrypt()
                 .map(crypt -> "rootpw --iscrypted"
@@ -95,7 +95,7 @@ public final class KickstartRenderer {
         for (InstallUser user : target.users()) {
             lines.add("user --name=" + InstallToken.check(user.name())
                     + (user.sudoer() ? " --groups=wheel" : "")
-                    + user.crypt().map(crypt -> " --iscrypted --password=" + InstallToken.check(crypt)).orElse(" --lock"));
+                    + " --iscrypted --password=" + InstallToken.check(user.crypt()));
         }
     }
 

@@ -78,7 +78,7 @@ public class UserRequest {
 
     /**
      * 설치 뒤 이 계정으로 로그인할 수 있는가 — 값이 있거나, 수정 저장에서 저장본의 값을 이어받는다(참조 검사는 유지 병합 전에 돈다).
-     * 값이 없는 계정은 잠긴 채 설치된다(E4-1-b-3 V-7).
+     * 이 값이 false 인 사용자는 저장과 설치 해석이 막는다(HF54, {@code LinuxAccountRules}).
      */
     @JsonIgnore
     public boolean providesPassword() {

@@ -41,6 +41,10 @@ public record UbuntuInstallTarget(
         if (users.isEmpty()) {
             throw new IllegalArgumentException("Ubuntu 설치에는 사용자가 한 명 이상 있어야 한다(identity)");
         }
+        // 설치 프로그램은 identity 를 늘 관리자로 만든다. sudo 아닌 첫 사용자는 해석이 막으므로 여기 오면 프로그램 결함이다(HF54).
+        if (!users.get(0).sudoer()) {
+            throw new IllegalArgumentException("Ubuntu 설치의 첫 사용자(identity)는 sudo 여야 한다");
+        }
     }
 
     /** autoinstall identity 가 되는 사용자. */

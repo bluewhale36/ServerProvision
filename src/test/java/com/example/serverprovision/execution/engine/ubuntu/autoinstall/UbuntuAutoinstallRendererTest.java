@@ -64,14 +64,17 @@ class UbuntuAutoinstallRendererTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    @DisplayName("첫 사용자가 sudo 가 아니면 deluser 로 sudo 그룹에서 빼고, 비밀번호 없는 첫 사용자는 ! 로 잠근다")
-    void identity_nonSudoerAndLocked() {
+    @DisplayName("HF54: identity 는 늘 crypt 비밀번호를 싣고 deluser 명령은 없다. sudo 아닌 identity 는 목표가 받지 않는다")
+    void identity_alwaysPasswordNoDeluser() {
         UbuntuInstallTarget target = new UbuntuInstallTarget("node-01", "UTC", true, UbuntuAutoinstallFixtures.basicPartitions(),
-                List.of(new InstallUser("ops", Optional.empty(), false)), false, false);
+                List.of(new InstallUser("ops", "$6$fixture$crypt", true)), false, false);
         Map<String, Object> ai = autoinstall(target);
-        assertThat(((Map<?, ?>) ai.get("identity")).get("password")).isEqualTo("!");
-        assertThat((List<Object>) ai.get("late-commands")).first().isEqualTo("curtin in-target -- sh -c 'deluser ops sudo || true'");
+        assertThat(((Map<?, ?>) ai.get("identity")).get("password")).isEqualTo("$6$fixture$crypt");
+        assertThat((List<Object>) ai.get("late-commands")).noneMatch(c -> String.valueOf(c).contains("deluser"));
         assertThat(ai.get("ssh")).isEqualTo(Map.of("install-server", false, "allow-pw", false));
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new UbuntuInstallTarget("node-01", "UTC", true,
+                        UbuntuAutoinstallFixtures.basicPartitions(), List.of(new InstallUser("ops", "$6$fixture$crypt", false)), false, false))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
@@ -105,10 +108,10 @@ class UbuntuAutoinstallRendererTest {
     @DisplayName("셸에 끼우는 값에 공백 · 따옴표가 있으면 렌더하지 않는다(값 검사)")
     void unsafeValues_rejected() {
         UbuntuInstallTarget badHost = new UbuntuInstallTarget("node 01", "UTC", true, UbuntuAutoinstallFixtures.basicPartitions(),
-                List.of(new InstallUser("ops", Optional.empty(), true)), true, true);
+                List.of(new InstallUser("ops", "$6$fixture$crypt", true)), true, true);
         assertThatThrownBy(() -> userData(badHost)).isInstanceOf(IllegalStateException.class);
         UbuntuInstallTarget badUser = new UbuntuInstallTarget("node-01", "UTC", true, UbuntuAutoinstallFixtures.basicPartitions(),
-                List.of(new InstallUser("ops", Optional.empty(), true), new InstallUser("d'ev", Optional.empty(), false)), true, true);
+                List.of(new InstallUser("ops", "$6$fixture$crypt", true), new InstallUser("d'ev", "$6$fixture$crypt", false)), true, true);
         assertThatThrownBy(() -> userData(badUser)).isInstanceOf(IllegalStateException.class);
     }
 
