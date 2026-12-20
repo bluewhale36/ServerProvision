@@ -112,7 +112,7 @@ class GuestServerControllerWindowsInstallViewTest {
     private static GuestServerDetailResponse.OsInstall card(ReadinessGrade grade, List<String> notes, LocalDateTime servedAt,
                                                                  int reentries, Long remaining, String failedReason,
                                                                  boolean holding, long holdRemaining) {
-        return new GuestServerDetailResponse.OsInstall("Windows 계열", grade, notes, servedAt, reentries, 5, remaining, failedReason, null, holding, holdRemaining, null, false, null,
+        return new GuestServerDetailResponse.OsInstall("Windows 계열", grade, notes, servedAt, reentries, 5, remaining, failedReason, null, null, holding, holdRemaining, null, false, null,
                 new GuestServerDetailResponse.WindowsInstall(IMAGE, DISPLAY, null, null, 0, 0, List.of(), null, null, null, null, java.util.List.of(), java.util.List.of(), java.util.List.of(), List.of()));
     }
 
@@ -215,7 +215,7 @@ class GuestServerControllerWindowsInstallViewTest {
     private static GuestServerDetailResponse.OsInstall completedCard(int problems, List<String> devices,
                                                                           boolean terminal, ProvisioningPhase next,
                                                                           List<String> failedInfs) {
-        return new GuestServerDetailResponse.OsInstall("Windows 계열", ReadinessGrade.READY, List.of(), LocalDateTime.of(2026, 9, 3, 13, 5, 9), 1, 5, null, null, null, false, 0, LocalDateTime.of(2026, 9, 3, 13, 21, 40), terminal, next,
+        return new GuestServerDetailResponse.OsInstall("Windows 계열", ReadinessGrade.READY, List.of(), LocalDateTime.of(2026, 9, 3, 13, 5, 9), 1, 5, null, null, null, null, false, 0, LocalDateTime.of(2026, 9, 3, 13, 21, 40), terminal, next,
                 new GuestServerDetailResponse.WindowsInstall(IMAGE, DISPLAY, "SPV-14174000", "Windows Server 2025 10.0.26100", 47, problems, devices, null, null, null, null, java.util.List.of(), java.util.List.of(), java.util.List.of(), failedInfs));
     }
 

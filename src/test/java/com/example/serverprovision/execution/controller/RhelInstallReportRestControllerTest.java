@@ -42,6 +42,7 @@ class RhelInstallReportRestControllerTest {
     private static final String TOKEN = "a3f9d2c8b41e4f7a9c0d5e6f7a8b9c1d";
     private static final GuestPrincipal GUEST = new GuestPrincipal(UUID.randomUUID(), UUID.randomUUID());
     private static final String URL = "/api/pxe/v1/agent/rhel/complete";
+    private static final String FAILED_URL = "/api/pxe/v1/agent/rhel/install-failed";
     private static final String BODY = """
             {"osId":"rocky","osVersion":"9.5","osPrettyName":"Rocky Linux 9.5 (Blue Onyx)",
              "kernel":"5.14.0-503.14.1.el9_5.x86_64","hostname":"localhost",
@@ -170,6 +171,52 @@ class RhelInstallReportRestControllerTest {
                 AgentReportRejectedException.noOpenStep(id, ProvisioningPhaseStep.OS_INSTALLING)}) {
             given(completionService.complete(eq(GUEST), any())).willThrow(ex);
             mvc.perform(post(URL).header("X-Guest-Token", TOKEN).contentType(MediaType.APPLICATION_JSON).content(BODY))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.message").value(UserFacingMessage.withoutInternalIds(ex.getMessage())));
+        }
+    }
+
+    @Test
+    @DisplayName("HF56 오류 보고 200 — %onerror 의 stage · logTail 이 서비스에 그대로 가고 closed 를 돌려준다, 중복은 closed:false")
+    void installFailed_closed() throws Exception {
+        given(completionService.reportInstallerError(eq(GUEST), any())).willReturn(new OsInstallCompletionResponse(true, false, null));
+        mvc.perform(post(FAILED_URL).header("X-Guest-Token", TOKEN).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"stage\":\"anaconda\",\"logTail\":\"storage error\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.closed").value(true));
+        verify(completionService).reportInstallerError(eq(GUEST), argThat(r -> r.stage().equals("anaconda")
+                && r.logTail().equals("storage error")));
+
+        given(completionService.reportInstallerError(eq(GUEST), any())).willReturn(new OsInstallCompletionResponse(false, false, null));
+        mvc.perform(post(FAILED_URL).header("X-Guest-Token", TOKEN).contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.closed").value(false));
+    }
+
+    @Test
+    @DisplayName("HF56 오류 보고 400 — logTail 4,001 자는 필드 메시지, 서비스를 부르지 않는다 · 401 — 게스트 principal 없음")
+    void installFailed_400and401() throws Exception {
+        mvc.perform(post(FAILED_URL).header("X-Guest-Token", TOKEN).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"logTail\":\"" + "x".repeat(4001) + "\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[?(@.field=='logTail')]").exists());
+        verify(completionService, never()).reportInstallerError(any(), any());
+
+        GuestTestSupport.clear();
+        mvc.perform(post(FAILED_URL).header("X-Guest-Token", "deadbeef").contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @DisplayName("HF56 오류 보고 409 — 미진행 · 커서 phase 불일치 · 열린 행 없음 세 경우 모두 Conflict")
+    void installFailed_rejected409() throws Exception {
+        UUID id = UUID.randomUUID();
+        for (AgentReportRejectedException ex : new AgentReportRejectedException[]{
+                AgentReportRejectedException.notProvisioning(id),
+                AgentReportRejectedException.phaseMismatch(id, ProvisioningPhaseStep.OS_INSTALLING, ProvisioningPhaseStep.RAID_APPLYING),
+                AgentReportRejectedException.noOpenStep(id, ProvisioningPhaseStep.OS_INSTALLING)}) {
+            given(completionService.reportInstallerError(eq(GUEST), any())).willThrow(ex);
+            mvc.perform(post(FAILED_URL).header("X-Guest-Token", TOKEN).contentType(MediaType.APPLICATION_JSON).content("{}"))
                     .andExpect(status().isConflict())
                     .andExpect(jsonPath("$.message").value(UserFacingMessage.withoutInternalIds(ex.getMessage())));
         }

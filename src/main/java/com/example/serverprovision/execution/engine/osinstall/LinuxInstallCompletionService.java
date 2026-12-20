@@ -13,6 +13,7 @@ import com.example.serverprovision.execution.service.GuestPrincipalLoader;
 import org.springframework.context.ApplicationEventPublisher;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
@@ -48,6 +49,11 @@ public abstract class LinuxInstallCompletionService extends OsInstallCompletionS
                                  LocalDateTime now) {
         osSettingCloser.closeIfReached(server, progress, () -> osSettingPlan.apply(server.getId()),
                 Optional.ofNullable(report.osSetting()).map(OsSettingObservationRequest::toObservation), now);
+    }
+
+    @Override
+    protected List<String> definitionPackagesOf(UUID guestServerId) {
+        return osSettingPlan.apply(guestServerId).map(OsSettingPlan::packages).orElse(List.of());
     }
 
     @Override

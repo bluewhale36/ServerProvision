@@ -17,6 +17,15 @@ class ScreenNoteTest {
     }
 
     @Test
+    @DisplayName("HF56 OS 설치 행의 출처 표지(rhel-install · ubuntu-install · windows-install) 하나뿐인 사유는 null 이라 화면이 '-' 를 보인다")
+    void osInstallOriginIsHidden() {
+        assertThat(ScreenNote.of("rhel-install")).isNull();
+        assertThat(ScreenNote.of("ubuntu-install")).isNull();
+        assertThat(ScreenNote.of("windows-install")).isNull();
+        assertThat(ScreenNote.of("rhel-install 실패")).isNotNull();
+    }
+
+    @Test
     @DisplayName("저장된 엔진 · 에이전트 문장(옛 문장 포함)을 사람 말로 바꾼다")
     void rewritesStoredSentences() {
         assertThat(ScreenNote.of("no raid-class pci device")).isEqualTo("RAID 카드(PCI)를 찾지 못했습니다");

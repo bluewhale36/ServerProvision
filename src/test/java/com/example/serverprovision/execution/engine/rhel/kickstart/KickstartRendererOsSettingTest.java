@@ -87,7 +87,7 @@ class KickstartRendererOsSettingTest {
         assertThat(block.find()).isTrue();
         assertThat(new String(Base64.getMimeDecoder().decode(block.group(1)), StandardCharsets.UTF_8)).isEqualTo(first);
         assertThat(ks.lines().filter("%end"::equals).count())
-                .as("사용자 원문의 %end 줄은 base64 안에 있어 절을 닫지 않는다(서비스 지시가 없어 서비스 블록은 없다)").isEqualTo(5);
+                .as("사용자 원문의 %end 줄은 base64 안에 있어 절을 닫지 않는다(서비스 블록 없음, HF56 오류 절 하나 포함)").isEqualTo(6);
     }
 
     @Test

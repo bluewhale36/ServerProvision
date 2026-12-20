@@ -1103,6 +1103,7 @@ public class GuestServerQueryService {
                 running.isEmpty() ? null : policy.map(p -> p.remainingMinutes(servedAt, now)).orElse(null),
                 failedRow.flatMap(row -> ledger.map(l -> l.reasonOf(row))).orElse(null),
                 failedRow.flatMap(row -> ledger.flatMap(l -> l.failureMessageOf(row))).orElse(null),
+                failedRow.flatMap(row -> ledger.flatMap(l -> l.failureGuidanceOf(row))).orElse(null),
                 holding,
                 holding ? holdRemainingMinutes(progress) : 0L,
                 completed.flatMap(row -> ledger.map(l -> l.completedAtOf(row))).orElse(null),

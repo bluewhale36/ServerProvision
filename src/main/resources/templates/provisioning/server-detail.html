@@ -916,6 +916,9 @@
                         <div class="n-block-gap-sm" th:if="${osFailed}"
                               th:text="${server.osInstall.failedMessage != null} ? ${server.osInstall.failedMessage}
                                        : #{${server.osInstall.failedMessageKey()}}">원인을 확인한 뒤 재시도해야 합니다.</div>
+                        <!-- HF56: 재시도가 열린 설치 오류의 다음 할 일. 원인 아래 별도 줄이고 세부 단계 표에는 나가지 않는다. -->
+                        <div class="n-block-gap-sm" th:if="${osFailed and server.osInstall.failedGuidance != null}"
+                              th:text="${server.osInstall.failedGuidance}">정의서의 패키지 이름이 맞으면 다시 시도해야 합니다.</div>
                     </div>
                     </th:block>
                     <th:block th:switch="${phaseName}">
