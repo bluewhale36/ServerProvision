@@ -80,6 +80,21 @@ class GuestServerPowerRestControllerTest {
     }
 
     @Test
+    @DisplayName("POST /power/reset — 명령의 응답을 잃은 결과는 200 의 실패에 응답 상실 표시가 실린다(HF58)")
+    void reset_responseLost_returns200WithMark() throws Exception {
+        given(powerControlService.reset(ID, RedfishResetType.GRACEFUL_SHUTDOWN)).willReturn(
+                PowerControlResult.commandResponseLost());
+
+        mvc.perform(post("/provisioning/server/{id}/power/reset", ID)
+                        .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
+                        .content(resetBody("GRACEFUL_SHUTDOWN")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.kind").value("FAILED"))
+                .andExpect(jsonPath("$.responseLost").value(true))
+                .andExpect(jsonPath("$.message").value(containsString("응답을 받지 못했습니다")));
+    }
+
+    @Test
     @DisplayName("POST /power/reset — BMC 신원이 맞지 않아 보내지 않은 것도 200 의 실패 결과다")
     void reset_identityRefused_returns200Failed() throws Exception {
         given(powerControlService.reset(ID, RedfishResetType.FORCE_RESTART)).willReturn(
@@ -90,6 +105,7 @@ class GuestServerPowerRestControllerTest {
                         .content(resetBody("FORCE_RESTART")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.kind").value("FAILED"))
+                .andExpect(jsonPath("$.responseLost").value(false))
                 .andExpect(jsonPath("$.powerState").doesNotExist())
                 .andExpect(jsonPath("$.message").value("응답한 장비의 보드 시리얼이 이 서버와 다릅니다."));
     }

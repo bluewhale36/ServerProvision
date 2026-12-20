@@ -33,6 +33,14 @@ HF48-2 가 더한 것. 켠 뒤 스스로 꺼지기를 되풀이하는 장비의 
                    앱이 다시 켤 때마다 같은 일이 되풀이된다(복귀 시한의 기점이 밀리지 않는지 보는 데 쓴다).
   /__mode 바디의 powerDropSeconds 로 꺼지기까지의 시간을 바꾼다.
 
+HF58 이 더한 것. 운영자의 전원 명령이 응답을 잃는 경우와 정상 종료가 듣지 않는 경우의 재현:
+  reset-response-lost : Reset 을 받아 전원 상태를 바꾼 뒤 resetHoldSeconds(기본 20) 동안 답하지 않고 붙들다가 끊는다.
+                        명령은 적용됐는데 앱은 응답 시한(10 초)을 넘긴다. 조회는 정상으로 답한다.
+  reset-held          : Reset 을 받되 전원 상태를 바꾸지 않고 같은 시간 붙들다가 끊는다(명령이 전달되지 않은 것과 같은 결과).
+  graceful-noop       : GracefulShutdown 에 202 를 주지만 전원이 꺼지지 않는다(전원 버튼을 처리할 OS 가 없는 상태).
+  /__mode 바디의 resetHoldSeconds 로 붙드는 시간을 바꾼다.
+  /__mode 바디의 gracefulOffSeconds 를 주면 GracefulShutdown 을 받은 뒤 그 시간이 지나야 전원 조회가 Off 를 답한다(기본 0 은 즉시).
+
 E1.6 이 더한 것 — 계정 표준화 경로의 실측 재현:
   AccountService 트리(Accounts 컬렉션 · 계정별 GET + ETag · If-Match PATCH 204/412).
   유효 비밀번호가 정적이 아니라 상태다 — PATCH 가 실제로 admin 비밀번호를 갈아끼운다.
@@ -129,6 +137,8 @@ STATE = {
     'taskSeq': 1,
     'tasks': {},                                       # HF45: 번호 -> {Name, runUntil}. runUntil 이 없으면 상태를 모드로 정한다
     'taskRunSeconds': 30,
+    'resetHoldSeconds': 20,                            # HF58: reset-response-lost, reset-held 가 요청을 붙드는 시간
+    'gracefulOffSeconds': 0, 'powerOffAt': None,       # HF58: 정상 종료가 꺼짐으로 바뀌기까지의 시간과 꺼질 시각
     'powerOnAt': None, 'powerDropSeconds': 15,         # HF48-2: power-drop 모드에서 켠 시각과 꺼지기까지의 시간
     'taskDelaySeconds': 0,                             # HF45: 굽기 요청 뒤 Task 가 나타나기까지의 시간
     'pendingPulls': [],                                # 늦게 시작하는 굽기가 Task 와 함께 당겨 갈 이미지
@@ -331,6 +341,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if (STATE['mode'] == 'power-drop' and STATE['power'] == 'On' and STATE['powerOnAt'] is not None
                     and time.time() - STATE['powerOnAt'] >= STATE['powerDropSeconds']):
                 STATE['power'] = 'Off'     # 켠 뒤 스스로 꺼진 장비
+            if STATE['powerOffAt'] is not None and time.time() >= STATE['powerOffAt']:
+                STATE['power'] = 'Off'     # 정상 종료가 시간을 두고 끝난 장비(HF58)
+                STATE['powerOffAt'] = None
             boot = dict(STATE['boot'])
             boot['BootOrder'] = list(STATE['bootOrder'])   # HF20
             boot.update({
@@ -739,6 +752,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             STATE['taskRunSeconds'] = int(body.get('taskRunSeconds', TASK_RUN_SECONDS))
             STATE['taskDelaySeconds'] = int(body.get('taskDelaySeconds', 0))
             STATE['powerDropSeconds'] = int(body.get('powerDropSeconds', 15))
+            STATE['resetHoldSeconds'] = int(body.get('resetHoldSeconds', 20))
+            STATE['gracefulOffSeconds'] = int(body.get('gracefulOffSeconds', 0))
+            STATE['powerOffAt'] = None
             STATE['powerOnAt'] = None      # 앞 모드에서 켠 시각으로 곧바로 꺼지지 않게 한다
             STATE['silentAfterFlash'] = False
             STATE['web']['dropSeconds'] = int(body.get('dropSeconds', BOND_DROP_SECONDS))
@@ -752,6 +768,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                           'pulled': [], 'pullErrors': [], 'taskSeq': 1,
                           'tasks': {}, 'taskRunSeconds': TASK_RUN_SECONDS, 'silentAfterFlash': False,
                           'taskDelaySeconds': 0, 'pendingPulls': [], 'powerOnAt': None, 'powerDropSeconds': 15,
+                          'resetHoldSeconds': 20, 'gracefulOffSeconds': 0, 'powerOffAt': None,
                           'passwords': ['standard-pw', 'QG260700082'], 'accountEtag': 1000,
                           'accountPatches': [],
                           'bios': {'SETUP004_BootupNumLockState': 'On', 'BirchStream0058_SpeedStepPstates': 'Enable',
@@ -819,7 +836,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 self._json(500, {'error': 'reset failed (mock mode reset-fail)'})
                 return
             STATE['requests'].append(reset)
-            if reset in ('ForceOff', 'GracefulShutdown'):
+            if STATE['mode'] == 'reset-held':
+                self._hold_then_drop()
+                return
+            if reset == 'GracefulShutdown' and STATE['mode'] == 'graceful-noop':
+                pass                           # 202 만 주고 전원 불변
+            elif reset == 'GracefulShutdown' and STATE['gracefulOffSeconds'] > 0:
+                STATE['powerOffAt'] = time.time() + STATE['gracefulOffSeconds']   # OS 가 종료를 마칠 때까지 켜져 있다
+            elif reset in ('ForceOff', 'GracefulShutdown'):
                 STATE['power'] = 'Off'
             elif reset == 'On':
                 if STATE['mode'] != 'on-noop':
@@ -833,9 +857,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
             else:
                 self._json(400, {'error': 'unknown ResetType ' + str(reset)})
                 return
+            if STATE['mode'] == 'reset-response-lost':
+                self._hold_then_drop()
+                return
             self._json(202, {}, headers={'Location': 'https://mock/redfish/v1/TaskService/Tasks/1'})
         else:
             self._json(404, {'error': self.path})
+
+    def _hold_then_drop(self):
+        """요청을 받고 답하지 않는다. 앱의 응답 시한이 지난 뒤 연결을 끊는다(HF58)."""
+        time.sleep(STATE['resetHoldSeconds'])
+        self.close_connection = True
 
 if __name__ == '__main__':
     ensure_cert()
