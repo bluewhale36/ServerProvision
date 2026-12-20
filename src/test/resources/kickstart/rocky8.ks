@@ -17,7 +17,7 @@ part /var --fstype=xfs --size=51200 --ondisk=disk/by-id/wwn-0x5000c500a1b2c3d4
 bootloader
 rootpw --lock
 user --name=admin --groups=wheel --iscrypted --password=$6$exUserSalt$exampleUserCryptNotComputed
-user --name=viewer --lock
+user --name=viewer --iscrypted --password=$6$exUserSalt$exampleUserCryptNotComputed
 reboot
 
 %packages

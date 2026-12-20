@@ -111,7 +111,7 @@ class UbuntuInstallationResolutionProviderImplTest {
                 new InstallPartition("/", "ext4", 1, true));
         assertThat(target.identity().name()).isEqualTo("ops");
         assertThat(target.identity().crypt()).contains(STORED_CRYPT);
-        assertThat(target.additionalUsers().get(0).crypt()).hasValueSatisfying(c -> assertThat(c).startsWith("$6$").doesNotContain("Plain"));
+        assertThat(target.additionalUsers().get(0).crypt()).satisfies(c -> assertThat(c).startsWith("$6$").doesNotContain("Plain"));
         assertThat(target.installSshServer()).isTrue();
         assertThat(target.sshPasswordLogin()).isFalse();
         assertThat(ready.media().isoId()).isEqualTo(40L);
@@ -138,6 +138,34 @@ class UbuntuInstallationResolutionProviderImplTest {
         stubSnapshot(ubuntu(null, true, true));
         stubOs(OSName.UBUNTU_24_04, "24.04.1");
         assertThat(blocked().reason()).isEqualTo(InstallBlockReason.ISO_NOT_SELECTED);
+    }
+
+    private static UbuntuInstallationRequest ubuntuWithUsers(List<UserRequest> users) {
+        return new UbuntuInstallationRequest(4L, 40L, new TimezoneRequest("Asia/Seoul", false),
+                List.of(new PartitionRequest("/", FileSystem.EXT4, 0L, SizeUnit.GB, true)), users, "ubuntu-node-01", true, true);
+    }
+
+    @Test
+    @DisplayName("HF54 막힘: 옛 할당의 비밀번호 없는 사용자(유지 표시만 남은 것 포함)는 USER_PASSWORD_MISSING, sudo 아닌 첫 사용자는 FIRST_USER_NOT_SUDO")
+    void blocked_legacyAccounts() {
+        stubOs(OSName.UBUNTU_22_04, "22.04.5");
+
+        stubSnapshot(ubuntuWithUsers(List.of(new UserRequest("ops", null, STORED_CRYPT, true, null, null),
+                new UserRequest("dev", null, null, false, null, null))));
+        InstallResolution.Blocked<UbuntuInstallTarget> missing = blocked();
+        assertThat(missing.reason()).isEqualTo(InstallBlockReason.USER_PASSWORD_MISSING);
+        assertThat(missing.message()).contains("사용자(dev)");
+
+        // HF12 전 수정 저장이 남긴 '유지 표시만 있고 값이 없는' 저장본도 값이 없는 것으로 본다(요청 술어를 쓰면 통과해 예외로 터진다).
+        stubSnapshot(ubuntuWithUsers(List.of(new UserRequest("ops", null, STORED_CRYPT, true, null, null),
+                new UserRequest("legacy", null, null, false, null, true))));
+        assertThat(blocked().reason()).isEqualTo(InstallBlockReason.USER_PASSWORD_MISSING);
+
+        stubSnapshot(ubuntuWithUsers(List.of(new UserRequest("ops", null, STORED_CRYPT, false, null, null))));
+        InstallResolution.Blocked<UbuntuInstallTarget> notSudo = blocked();
+        assertThat(notSudo.reason()).isEqualTo(InstallBlockReason.FIRST_USER_NOT_SUDO);
+        assertThat(notSudo.message()).isEqualTo("정의서의 첫 사용자(ops)는 sudo 권한이 없습니다. Ubuntu 설치는 첫 사용자에게 sudo 권한이 있어야 합니다. "
+                + "정의서를 고친 뒤 다시 할당해야 합니다.");
     }
 
     @Test

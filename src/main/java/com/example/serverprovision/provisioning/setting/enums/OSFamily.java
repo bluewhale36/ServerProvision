@@ -30,7 +30,12 @@ public enum OSFamily {
             return true;
         }
     },
-    DEBIAN_BASED("Debian 계열", com.example.serverprovision.management.os.enums.OSFamily.DEBIAN_BASED, true),
+    DEBIAN_BASED("Debian 계열", com.example.serverprovision.management.os.enums.OSFamily.DEBIAN_BASED, true) {
+        @Override
+        public boolean isFirstUserSudoFixed() {
+            return true;
+        }
+    },
     WINDOWS("Windows 계열", com.example.serverprovision.management.os.enums.OSFamily.WINDOWS_BASED, false);
 
     /** OS 설정을 쓸 수 없는 계열을 고른 정의서의 저장 거절 문구. 폼의 잠금 안내도 같은 문장을 쓴다(E4-1-b-7). */
@@ -58,6 +63,19 @@ public enum OSFamily {
     /** ISO 의 comps.xml 에서 설치 환경과 패키지 그룹을 고르는 계열인가. ISO 고르기 창의 두 행이 읽는다. */
     public boolean isCompsSelectable() {
         return false;
+    }
+
+    /**
+     * 첫 사용자가 늘 sudo 권한을 받는 계열인가(HF54). Ubuntu 는 첫 사용자를 설치 프로그램의 관리자 계정으로 만들고, 22.04 는 그 계정을
+     * 첫 부팅 때 만들어 설치 중에 권한을 뺄 수 없다. 저장 검사와 폼의 첫 줄 잠금이 함께 읽는다.
+     */
+    public boolean isFirstUserSudoFixed() {
+        return false;
+    }
+
+    /** 첫 사용자가 늘 sudo 권한을 받는 계열 이름들. 폼이 OS 설치 선택의 계열과 비교해 첫 줄 sudo 칸을 잠근다. */
+    public static List<String> firstUserSudoFixedNames() {
+        return namesMatching(OSFamily::isFirstUserSudoFixed);
     }
 
     /** OS 설정을 쓸 수 있는 계열 이름들. 폼이 OS 설치 선택의 계열과 비교한다. */

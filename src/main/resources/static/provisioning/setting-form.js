@@ -555,6 +555,7 @@
         const oiDefaultPartitions = document.getElementById('oiDefaultPartitions');
         const oiPartitionTbody = document.querySelector('#oiPartitionTable tbody');
         const oiUserTbody = document.querySelector('#oiUserTable tbody');
+        const oiUserGroup = document.getElementById('oiUserGroup');
         const oiEnvironmentList = document.getElementById('oiEnvironmentList');
         const oiEnvPlaceholder = document.getElementById('oiEnvPlaceholder');
         const oiPkgPlaceholder = document.getElementById('oiPkgPlaceholder');
@@ -603,6 +604,7 @@
             filterIsoOptions(osId);
             syncWindowsBlock();
             syncLinuxBlock();
+            syncFirstUserSudo();
             refreshOsVolumeTargetHint();   // HF32 — Windows 설치 + RAID 없음 묶음 주의는 계열이 재료
         }
 
@@ -1867,20 +1869,29 @@
             keepChk.addEventListener('change', syncKeep);
             syncKeep();
             bindRowRemove(row);
+            const removeBtn = row.querySelector('[data-row-remove]');
+            if (removeBtn) removeBtn.addEventListener('click', syncFirstUserSudo);   // 지운 뒤 새 첫 줄을 잠근다
             oiUserTbody.appendChild(row);
+            syncFirstUserSudo();
         }
 
         /**
-         * [+ 사용자] 로 새로 넣는 줄의 기본값. Debian 계열은 첫 사용자가 설치 identity 가 되어 sudo 그룹에 들므로(렌더러는 칸을 끄면
-         * 그 권한을 뺀다) 표가 비어 있을 때의 첫 줄만 sudo 를 켠다. 저장본으로 채우는 줄(수정 · 복제)은 이 값을 쓰지 않는다.
+         * HF54 — 첫 사용자가 늘 sudo 를 받는 계열(Ubuntu)이면 표의 첫 줄 sudo 칸을 켠 채 잠그고, 다른 줄은 연다. 계열 표지는 서버의
+         * OSFamily.isFirstUserSudoFixed 와 같은 값이고 저장 검사(LinuxAccountRules)가 같은 규칙으로 막는다. 사유는 구획 안내 줄에 한 번 있다.
          */
-        function newUserDefaults() {
-            const firstDebianUser = installOsFamily() === 'DEBIAN_BASED' && oiUserTbody.children.length === 0;
-            return { isSudoer: firstDebianUser };
+        function syncFirstUserSudo() {
+            if (!oiUserTbody || !oiUserGroup) return;
+            const fixed = (oiUserGroup.dataset.firstUserSudoFamilies || '').split(',').includes(installOsFamily());
+            Array.from(oiUserTbody.querySelectorAll('tr')).forEach((row, i) => {
+                const sudo = row.querySelector('.uSudoer');
+                const lock = fixed && i === 0;
+                if (lock) sudo.checked = true;
+                sudo.disabled = lock;
+            });
         }
 
         const oiAddUser = document.getElementById('oiAddUser');
-        if (oiAddUser && oiUserTbody) oiAddUser.addEventListener('click', () => addUserRow(newUserDefaults()));
+        if (oiAddUser && oiUserTbody) oiAddUser.addEventListener('click', () => addUserRow());
 
         /* ─────────────────────────── OS_SETTING (E4-1-b-7) ─────────────────────────── */
 
@@ -2766,6 +2777,16 @@
                     const select = card ? card.querySelector('[data-error-field="isoId"]') : null;
                     if (select) paintFieldError(select, '설치 ISO 를 선택해야 합니다.');
                     ok = false;
+                }
+                // HF54 — 리눅스 사용자 비밀번호 필수의 1차 차단. 서버 400(InvalidUserAccessException.passwordRequired)과 같은 문장이다.
+                // 이름이 빈 줄은 서버의 이름 필수 검증이 먼저 말하므로 여기서 보지 않는다.
+                if (proc.type === 'OS_INSTALLATION' && Array.isArray(proc.users) && oiUserGroup) {
+                    const missing = proc.users.find(u => u.username && !u.keepExistingPassword && !u.password);
+                    if (missing) {
+                        paintFieldError(oiUserGroup,
+                            (oiUserGroup.dataset.passwordRequiredPattern || '').split('{0}').join(missing.username));
+                        ok = false;
+                    }
                 }
                 // E4-1-a-2 — Windows 필수 둘(설치 이미지 · Administrator 비밀번호)의 1차 차단. 서버 Layer A 와 같은 문장.
                 if (proc.type === 'OS_INSTALLATION' && proc.osFamily === 'WINDOWS') {

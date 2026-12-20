@@ -100,6 +100,7 @@ autoinstall:
   - curtin in-target -- useradd -m -s /bin/bash dev
   - curtin in-target -- usermod -p '$6$exDevSalt$exampleDevCryptNotComputed' dev
   - curtin in-target -- useradd -m -s /bin/bash -G sudo qa
+  - curtin in-target -- usermod -p '$6$fixture$crypt' qa
   - sh -c 'printf "0.0 0 0.0\n0\nLOCAL\n" > /target/etc/adjtime'
   - sh -c 'mkdir -p /target/usr/local/sbin /target/etc/systemd/system /target/etc/spv && chmod 0700 /target/etc/spv'
   - sh -c 'echo U1BWX1JFUE9SVF9VUkw9J2h0dHA6Ly9weGUuZXhhbXBsZS9hcGkvcHhlL3YxL2FnZW50L3VidW50dS9jb21wbGV0ZScKU1BWX0dVRVNUX1RPS0VOPScwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZicKU1BWX0VYUEVDVEVEX1VVSUQ9JzExMTExMTExLTIyMjItMzMzMy00NDQ0LTU1NTU1NTU1NTU1NScKU1BWX1NFUklBTD0nUUcyNjA3MDAwODInClNQVl9ERVRBSUxfVVJMPSdodHRwOi8vcHhlLmV4YW1wbGUvcHJvdmlzaW9uaW5nL3NlcnZlci8wMDAwMDAwMC0wMDAwLTAwMDAtMDAwMC0wMDAwMDAwMDAwNDInCg== | base64 -d > /target/etc/spv/report.env && chmod 0600 /target/etc/spv/report.env'

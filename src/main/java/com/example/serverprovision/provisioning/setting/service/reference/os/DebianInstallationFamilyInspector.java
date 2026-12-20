@@ -46,7 +46,7 @@ public class DebianInstallationFamilyInspector implements OSInstallationFamilyIn
     public void validateReferences(OSInstallationRequest request) {
         LinuxInstallationRequest linux = (LinuxInstallationRequest) request;
         LinuxPartitionRules.validate(linux.getPartitions());
-        LinuxAccountRules.validateUsers(linux.getUsers());
+        LinuxAccountRules.validateUsers(linux.getUsers(), family());
         // Ubuntu autoinstall 은 root 잠금 기본 — identity 사용자 1+ 필수(사용자 확정 2026-07-05). root 를 여는 길이 sudo 뿐이라
         // 로그인할 수 있는 sudo 사용자를 센다.
         if (!LinuxAccountRules.anyLoginSudoer(linux.getUsers())) {

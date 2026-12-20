@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HF54 Plan · 정의서 사용자 계정의 비밀번호 필수와 Ubuntu 첫 사용자 sudo 고정</title>
+<style>
+  :root {
+    --bg:#f6f8fa; --card:#fff; --text:#1f2328; --text-muted:#57606a;
+    --border:#d0d7de; --border-soft:#eaecef;
+    --blue:#0075de; --blue-bg:#e6f0ff; --orange:#dd5b00; --orange-bg:rgba(221,91,0,0.10);
+    --yellow:#C29343; --yellow-bg:#FAF3DD; --green:#1aae39; --green-bg:rgba(26,174,57,0.10);
+    --red:#bf2626; --red-bg:rgba(191,38,38,0.10); --purple:#6f4cdd; --purple-bg:rgba(111,76,221,0.10);
+    --code-kw:#cf222e; --code-str:#0a3069; --code-com:#6e7781; --code-ann:#8250df; --code-type:#953800; --code-key:#0550ae;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  }
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif;
+    margin:0; background:var(--bg); color:var(--text); line-height:1.65; font-size:14px; }
+
+  /* 헤더 (top sticky) */
+  header.page-header { background:linear-gradient(180deg,#fff 0%,#fbfcfd 100%);
+    border-bottom:1px solid var(--border); padding:18px 24px; position:sticky; top:0; z-index:100; }
+  header h1 { margin:0 0 6px; font-size:20px; font-weight:700; letter-spacing:-0.2px; }
+  .meta { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--text-muted); }
+  .meta strong { color:var(--text); font-weight:600; }
+  .meta a { color:var(--blue); }
+  .v2-badge { background:var(--blue-bg); color:var(--blue); font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; }
+
+  /* 2단 레이아웃 + ToC */
+  .layout { display:grid; grid-template-columns:220px 1fr; gap:24px; max-width:1680px; margin:0 auto; padding:24px; }
+  main { min-width:0; }
+  nav.toc { position:sticky; top:108px; align-self:start; background:var(--card); border:1px solid var(--border); border-radius:8px; padding:14px 16px; font-size:12px; max-height:calc(100vh - 130px); overflow-y:auto; }
+  nav.toc strong { display:block; margin-bottom:6px; font-size:11px; text-transform:uppercase; color:var(--text-muted); letter-spacing:0.5px; }
+  nav.toc ol { list-style:none; padding:0; margin:0 0 12px; }
+  nav.toc li { padding:3px 0; }
+  nav.toc a { color:var(--text-muted); text-decoration:none; display:block; padding:3px 6px; border-radius:4px; }
+  nav.toc a:hover { background:var(--bg); color:var(--blue); }
+  nav.toc .toc-actions { display:flex; gap:6px; flex-wrap:wrap; }
+  nav.toc button { border:1px solid var(--border); background:var(--card); padding:4px 8px; font-size:11px; border-radius:4px; cursor:pointer; flex:1; }
+
+  /* 검색 */
+  .filter-box { width:100%; padding:9px 12px; font-size:13px; border:1px solid var(--border); border-radius:6px; margin-bottom:14px; background:var(--card); }
+  .filter-box:focus { outline:2px solid var(--blue); outline-offset:-1px; border-color:var(--blue); }
+
+  /* 접이식 섹션 */
+  details.section { background:var(--card); border:1px solid var(--border); border-radius:8px; margin-bottom:14px; overflow:hidden; }
+  details.section > summary { cursor:pointer; padding:14px 18px; font-size:15px; font-weight:600; list-style:none; user-select:none; display:flex; align-items:center; gap:10px; }
+  details.section > summary::-webkit-details-marker { display:none; }
+  details.section > summary::before { content:'›'; color:var(--text-muted); font-size:18px; transition:transform 0.15s; display:inline-block; width:14px; }
+  details.section[open] > summary::before { transform:rotate(90deg); color:var(--blue); }
+  details.section .body { padding:0 18px 18px; border-top:1px solid var(--border-soft); padding-top:14px; }
+
+  /* 타이포 / 표 / 코드 */
+  h4 { margin:16px 0 6px; font-size:13.5px; color:var(--blue); }
+  h4:first-child { margin-top:0; }
+  p { margin:8px 0; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; font-size:13px; }
+  .table-scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  th,td { border-bottom:1px solid var(--border-soft); padding:7px 9px; text-align:left; vertical-align:middle; word-break:keep-all; overflow-wrap:break-word; min-width:10em; }
+  th:first-child, td:first-child { min-width:7em; }
+  th { background:var(--bg); font-weight:600; font-size:12px; color:var(--text-muted); }
+  tr:last-child td { border-bottom:none; }
+  code { background:var(--bg); padding:1px 5px; border-radius:3px; font-size:0.92em; font-family:var(--mono); }
+  pre { background:var(--bg); padding:12px 14px; border-radius:6px; overflow-x:auto; font-size:12px; font-family:var(--mono); line-height:1.5; }
+  pre code { background:none; padding:0; }
+  .tok-kw{color:var(--code-kw);font-weight:600;} .tok-str{color:var(--code-str);} .tok-com{color:var(--code-com);font-style:italic;} .tok-ann{color:var(--code-ann);} .tok-type{color:var(--code-type);} .tok-key{color:var(--code-key);}
+  ul,ol { padding-left:22px; } li { padding:2px 0; }
+
+  /* chip */
+  .chip { display:inline-block; white-space:nowrap; padding:1px 7px; border-radius:9px; font-size:11px; font-weight:600; letter-spacing:0.3px; }
+  .chip.cp1{background:var(--blue-bg);color:var(--blue);}  .chip.cp2{background:var(--green-bg);color:var(--green);}
+  .chip.cp3{background:var(--yellow-bg);color:var(--yellow);} .chip.cp4{background:var(--orange-bg);color:var(--orange);}
+  .chip.cp5{background:var(--red-bg);color:var(--red);} .chip.cp6{background:var(--purple-bg);color:var(--purple);}
+  .chip.cp7{background:var(--bg);color:var(--text-muted);}
+  .chip.new,.chip.add{background:var(--green-bg);color:var(--green);} .chip.mod{background:var(--yellow-bg);color:var(--yellow);} .chip.fact{background:var(--green-bg);color:var(--green);} .chip.guess{background:var(--yellow-bg);color:var(--yellow);}
+  .chip.move{background:var(--blue-bg);color:var(--blue);} .chip.del{background:var(--red-bg);color:var(--red);}
+  .chip.keep{background:var(--bg);color:var(--text-muted);} .chip.force{background:var(--red-bg);color:var(--red);}
+  .chip.opt{background:var(--blue-bg);color:var(--blue);}
+
+  /* callout */
+  .callout { border-left:3px solid var(--blue); background:var(--blue-bg); padding:10px 14px; border-radius:0 6px 6px 0; margin:10px 0; font-size:13px; }
+  .callout.warn { border-color:var(--yellow); background:var(--yellow-bg); }
+  .callout.success { border-color:var(--green); background:var(--green-bg); }
+  .callout.danger { border-color:var(--red); background:var(--red-bg); }
+
+  /* 진행 체크리스트 (localStorage 동기화) */
+  ul.check-list { list-style:none; padding:0; }
+  ul.check-list li { padding:4px 0; }
+  ul.check-list label { cursor:pointer; display:inline-flex; align-items:flex-start; gap:8px; }
+  ul.check-list input[type="checkbox"] { margin-top:4px; cursor:pointer; }
+  ul.check-list label.done span { color:var(--text-muted); text-decoration:line-through; }
+  .hidden { display:none !important; }
+
+  /* 반응형 (명세 3장, 데스크톱 무변경) */
+  html { -webkit-text-size-adjust:100%; -moz-text-size-adjust:100%; text-size-adjust:100%; }
+  @media (max-width:1024px){
+    .layout { grid-template-columns:1fr; gap:16px; padding:16px; }
+    header.page-header { position:static; }
+    nav.toc { position:static; max-height:none; top:auto; }
+    code { overflow-wrap:break-word; }
+  }
+  @media (max-width:600px){
+    body { font-size:13.5px; line-height:1.6; }
+    header.page-header { padding:14px 16px; }
+    header h1 { font-size:17px; line-height:1.35; }
+    .meta { gap:6px 12px; font-size:11px; }
+    .layout { padding:12px; gap:12px; }
+    details.section > summary { padding:12px 14px; font-size:14px; }
+    pre { font-size:11.5px; }
+    table { display:block; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    th, td { padding:9px 13px; }
+    th:first-child, td:first-child { white-space:nowrap; }
+    th:not(:first-child), td:not(:first-child) { min-width:15em; }
+    table code { font-size:11px; padding:1px 4px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="page-header">
+  <h1>HF54 정의서 사용자 계정의 비밀번호 필수와 Ubuntu 첫 사용자 sudo 고정 <span class="v2-badge">hotfix</span></h1>
+  <div class="meta">
+    <span><strong>단계</strong> HF54 (버그 수정)</span>
+    <span><strong>브랜치</strong> <code>fix/HF54_definition-user-account</code> (origin/dev 0a672718)</span>
+    <span><strong>Notion</strong> <a href="https://app.notion.com/p/43cef0e868f981aa8c93c11a7a1080d7">HF54 단계 페이지</a></span>
+    <span><strong>진행 방식</strong> 무중단 진행(2026-12-20 사용자 지시). 결정은 권장안 채택</span>
+    <span><strong>생성</strong> 2026-12-20 18:14:35 KST</span>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc">
+    <strong>목차</strong>
+    <ol id="toc-list">
+      <li><a href="#s1">§1 배경</a></li>
+      <li><a href="#s2">§2 실측</a></li>
+      <li><a href="#s3">§3 결론</a></li>
+      <li><a href="#s4">§4 수정 방향</a></li>
+      <li><a href="#s5">§5 결정(Q)</a></li>
+      <li><a href="#s6">§6 검증 · Critical Files</a></li>
+    </ol>
+    <div class="toc-actions">
+      <button id="btn-expand">전부 펴기</button>
+      <button id="btn-collapse">전부 접기</button>
+    </div>
+  </nav>
+
+  <main>
+    <input type="text" class="filter-box" placeholder="섹션 / 단어 검색 …" id="filter">
+
+    <!-- ===== §1 배경 ===== -->
+    <details class="section" id="s1" open>
+      <summary>§1. 배경</summary>
+      <div class="body">
+        <p><b>출처</b> : 수정 창 2 의 'Ubuntu 22.04 에서 비밀번호 없는 첫 사용자' 항목, 트래커 8-011, 8-014, 8-015, 8-019(실패). 계정 보안 결함.</p>
+
+        <div class="callout danger"><b>겪은 일</b> (2026-12-19 MS04-CE0, Ubuntu 22.04.5) :
+          정의서는 첫 사용자를 '비밀번호 없음, sudo 아님' 으로 적었다.
+          설치된 서버에서 그 계정은 <code>passwd -S</code> 가 NP(비밀번호 칸이 빈 계정), <code>/etc/shadow</code> 의 비밀번호 칸 길이 0, <code>id</code> 에 sudo 그룹이 있다.
+          콘솔에서 비밀번호 없이 로그인되고 <code>sudo whoami</code> 가 root 를 낸다.
+          같은 구성의 24.04.4 는 L(잠긴 계정)이고 sudo 그룹에 없다.
+        </div>
+
+        <h4>사용자 결정 (12-19, 12-20)</h4>
+        <ol>
+          <li>정의서의 사용자 비밀번호를 필수로 한다. 모든 OS 계열에 적용한다.</li>
+          <li>Ubuntu 정의서의 첫 사용자를 sudo 로 고정한다.</li>
+          <li>판마다 처리가 다른 것을 엔진 분기로 풀지 않고 입력에서 미리 막는다. OS 세부 버전별로 다른 로직을 최대한 만들지 않는다.</li>
+        </ol>
+      </div>
+    </details>
+
+    <!-- ===== §2 실측 ===== -->
+    <details class="section" id="s2" open>
+      <summary>§2. 실측 (코드로 확인한 것)</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>자리</th><th>지금 동작</th><th>22.04 에서 생기는 일</th></tr></thead>
+          <tbody>
+            <tr><td><code>UbuntuAutoinstallRenderer.<wbr>identity</code></td>
+                <td>첫 사용자를 autoinstall <code>identity</code> 로 넘기고 비밀번호가 없으면 <code>"!"</code>(<code>LOCKED_PASSWORD</code>)</td>
+                <td>22.04 는 identity 사용자를 첫 부팅 때 cloud-init 이 만들며 '!' 가 잠금으로 남지 않아 빈 비밀번호가 된다(원인 상세는 확인하지 않음)</td></tr>
+            <tr><td><code>UbuntuAutoinstallRenderer.<wbr>lateCommands</code></td>
+                <td>첫 사용자가 sudo 아니면 <code>curtin in-target -- sh -c 'deluser 이름 sudo || true'</code></td>
+                <td>22.04 는 설치 중에 그 계정이 아직 없어 명령이 실패하고 <code>|| true</code> 가 삼킨다. 첫 부팅 때 만들어진 계정은 sudo 그룹에 든다</td></tr>
+            <tr><td><code>UbuntuAutoinstallRenderer.<wbr>addUser</code></td>
+                <td>둘째 이후 사용자는 <code>useradd -m</code>, 비밀번호가 있을 때만 <code>usermod -p</code></td>
+                <td>비밀번호 없으면 useradd 기본값(잠김)</td></tr>
+            <tr><td><code>KickstartRenderer</code></td>
+                <td>사용자마다 <code>user --name=…</code>, 비밀번호 없으면 <code>--lock</code></td>
+                <td>RHEL 은 정의서대로 잠김. 결함 없음</td></tr>
+            <tr><td><code>UserRequest.<wbr>providesPassword()</code></td>
+                <td>값이 있거나 수정 저장에서 이어받으면 true</td>
+                <td>-</td></tr>
+            <tr><td><code>LinuxAccountRules</code></td>
+                <td>이름 규칙(root 금지, 중복 금지), RHEL 접근 규칙(<code>anyLoginUser</code>), Ubuntu 접근 규칙(<code>anyLoginSudoer</code>). 비밀번호 없는 사용자 자체는 막지 않는다</td>
+                <td>저장이 통과한다</td></tr>
+            <tr><td><code>DebianInstallationFamilyInspector.<wbr>validateReferences</code>, <code>RHELInstallationFamilyInspector.<wbr>validateReferences</code></td>
+                <td>둘 다 <code>LinuxAccountRules.<wbr>validateUsers(users)</code> 를 부른다</td>
+                <td>-</td></tr>
+            <tr><td>폼 <code>setting-form.js</code> <code>newUserDefaults()</code></td>
+                <td>Debian 계열에서 표가 비어 있을 때의 첫 줄만 sudo 를 켜고, 사용자가 끌 수 있다</td>
+                <td>끄면 렌더러가 deluser 를 싣는다</td></tr>
+            <tr><td>폼 제출 전 검사 <code>precheck</code></td>
+                <td>Windows Administrator 비밀번호는 비면 막는다. 리눅스 사용자 비밀번호는 보지 않는다</td>
+                <td>-</td></tr>
+            <tr><td>Windows 정의서</td>
+                <td>사용자 목록이 없고 Administrator 비밀번호는 이미 필수(<code>@NotNull</code>, 제출 전 검사)</td>
+                <td>이번에 바꿀 것 없음</td></tr>
+            <tr><td>실행 해석 <code>LinuxInstallMaterials.<wbr>users</code></td>
+                <td><code>user.credential()</code> 이 비면 <code>InstallUser.crypt</code> 가 <code>Optional.empty</code></td>
+                <td>옛 저장본이 그대로 설치 설정에 실린다</td></tr>
+            <tr><td>할당 · 개시 판정</td>
+                <td>할당은 정의서의 스냅숏(<code>assigned_process_snapshot.<wbr>payload_json</code>)을 쓴다. 개시 판정(<code>ProvisioningStartBlocks</code>)은 OS 설치 재료를 보지 않는다</td>
+                <td>-</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- ===== §3 결론 ===== -->
+    <details class="section" id="s3" open>
+      <summary>§3. 결론</summary>
+      <div class="body">
+        <div class="callout danger">22.04 의 결함은 두 갈래다. 비밀번호가 없어서 생긴 빈 비밀번호, 그리고 설치 중 그룹 빼기가 22.04 에서 통하지 않아 생긴 sudo 그룹. 둘 다 판에 따라 identity 사용자를 만드는 시점이 다른 데서 온다.</div>
+        <p>사용자 결정대로 입력에서 두 경우를 모두 없애면 렌더러는 판과 상관없이 같은 설정을 내도 된다. 비밀번호가 늘 있고 첫 사용자가 늘 sudo 이면 잠금 값('!')과 그룹 빼기 명령은 쓸 일이 없다.</p>
+        <div class="callout warn">이미 저장된 정의서와 할당 스냅숏에는 옛 값이 남을 수 있다. 저장 규칙만 바꾸면 그 옛 값이 그대로 설치에 실린다. 그래서 실행 해석에도 같은 규칙으로 막는 안전망을 두고, 배포 때 점검 SQL 로 찾아 사용자가 고친다.</div>
+      </div>
+    </details>
+
+    <!-- ===== §4 수정 방향 ===== -->
+    <details class="section" id="s4" open>
+      <summary>§4. 수정 방향</summary>
+      <div class="body">
+        <h4>1. 규칙 (SSOT, Single Source of Truth)</h4>
+        <p><code>LinuxAccountRules.<wbr>validateUsers(users, OSFamily family)</code> 로 넓힌다. 이름 규칙에 더해 ① 모든 사용자가 <code>providesPassword()</code> 여야 한다 ② <code>family.<wbr>isFirstUserSudoFixed()</code> 이면 첫 사용자가 <code>isGrantedSudo()</code> 여야 한다. 두 계열 검사기는 지금처럼 이 메서드 하나를 부른다.</p>
+        <p>판정 흐름 :</p>
+<pre data-lang="java"><span class="tok-com">// LinuxAccountRules : 저장 검사와 실행 해석이 함께 쓴다</span>
+<span class="tok-kw">public</span> <span class="tok-kw">static</span> <span class="tok-kw">void</span> validateUsers(<span class="tok-type">List</span>&lt;<span class="tok-type">UserRequest</span>&gt; users, OSFamily family) {
+    <span class="tok-com">// 이름 규칙(root 금지, 중복 금지)은 그대로</span>
+    firstWithoutPassword(users).ifPresent(u -&gt; { <span class="tok-kw">throw</span> <span class="tok-type">InvalidUserAccessException</span>.passwordRequired(u.getUsername()); });
+    firstUserLackingSudo(users, family).ifPresent(u -&gt; { <span class="tok-kw">throw</span> <span class="tok-type">InvalidUserAccessException</span>.firstUserSudoRequired(u.getUsername()); });
+}</pre>
+
+        <h4>2. 계열 표지</h4>
+        <p><code>OSFamily</code> 에 <code>isFirstUserSudoFixed()</code>(DEBIAN_BASED 만 true, 상수별 재정의)와 <code>firstUserSudoFixedNames()</code> 를 둔다. 기존 <code>selinuxManagedNames()</code> 와 같은 꼴이고, <code>SettingController</code> 가 모델에 실어 폼이 읽는다. JS 는 계열 이름을 직접 비교하지 않는다.</p>
+
+        <h4>3. 새 400 두 개 (<code>InvalidUserAccessException</code>, field <code>users</code>)</h4>
+        <ul>
+          <li><code>passwordRequired(username)</code> : "사용자(alice)의 비밀번호를 입력해야 합니다."</li>
+          <li><code>firstUserSudoRequired(username)</code> : "Ubuntu 설치의 첫 사용자(alice)는 sudo 권한이 있어야 합니다."</li>
+        </ul>
+
+        <h4>4. 폼 (UI 1차 차단)</h4>
+        <ul>
+          <li><b>제출 전 검사</b> : 리눅스 OS 설치 단계에서 유지 표시 없이 비밀번호가 빈 줄이 있으면 사용자 구획에 서버와 같은 문장을 그린다(첫 줄 하나).</li>
+          <li><b>첫 줄 sudo 잠금</b> : 계열이 첫 사용자 sudo 고정이면 표의 첫 줄 sudo 칸을 켠 채 <code>disabled</code> 로 둔다. 줄 추가 · 삭제 · OS 선택 변경 · 저장본 채우기 뒤마다 다시 맞춘다. <code>newUserDefaults()</code> 의 Debian 분기는 이 동기화로 대신한다.</li>
+          <li><b>사유 자리</b> : 사용자 구획의 안내 줄(<code>n-hint</code>, 표 바로 위)에 한 번 쓴다. DESIGN.md 4절 '같은 사유가 곁에 이미 있으면 한 번만'.</li>
+        </ul>
+        <div class="callout">안내 줄 권장 문장 : "사용자마다 비밀번호를 입력해야 합니다. Ubuntu 는 한 명 이상 추가해야 하고, 첫 사용자는 sudo 권한을 받습니다. RHEL 계열은 root 비밀번호가 없으면 한 명 이상 추가해야 합니다. 저장된 비밀번호는 표시하지 않습니다."<br>문장과 자리는 디자인 세션(SPV_Design) 판정을 받는다.</div>
+
+        <h4>5. 실행 해석 안전망</h4>
+        <p><code>InstallBlockReason</code> 에 두 상수를 더한다.</p>
+        <ul>
+          <li><code>USER_PASSWORD_MISSING</code> : <code>"정의서에 사용자(" + 이름 + ")의 비밀번호가 없습니다. 정의서에서 비밀번호를 입력한 뒤 다시 할당해야 합니다."</code></li>
+          <li><code>FIRST_USER_NOT_SUDO</code> : <code>"정의서의 첫 사용자(" + 이름 + ")는 sudo 권한이 없습니다. Ubuntu 설치는 첫 사용자에게 sudo 권한이 있어야 합니다. 정의서를 고친 뒤 다시 할당해야 합니다."</code></li>
+        </ul>
+        <p><code>LinuxInstallMaterials</code> 가 사용자를 옮기기 전에 같은 판정(1 의 두 규칙)으로 <code>InstallResolution.<wbr>Blocked</code> 를 돌려준다. 판정 자체는 <code>LinuxAccountRules</code> 의 술어를 함께 쓴다(던지지 않고 첫 위반 사용자를 돌려주는 메서드).</p>
+
+        <h4>6. 렌더러 정리</h4>
+        <p><code>InstallUser.crypt</code> 를 <code>Optional&lt;String&gt;</code> 에서 <code>String</code>(필수)으로 바꾼다. <code>UbuntuAutoinstallRenderer</code> 의 <code>LOCKED_PASSWORD</code> 와 deluser 명령, <code>addUser</code> 의 조건부 <code>usermod</code>, <code>KickstartRenderer</code> 사용자 줄의 <code>--lock</code> 갈래를 지운다(<code>rootpw --lock</code> 은 root 가 비었을 때라 그대로 둔다).</p>
+
+        <h4>7. 배포 대기</h4>
+        <p><code>sql/HF54_user_account_check.sql</code>(읽기 전용) + <code>docs/deploy/pending/HF54.md</code>. 찾는 것 : 지우지 않은 정의서와 대체되지 않은 할당 스냅숏 가운데 OS 설치 단계의 <code>$.users[*]</code> 에 비밀번호 값(<code>passwordHash</code> 또는 옛 <code>password</code>)이 없는 사용자, 그리고 Debian 계열(<code>$.osFamily = 'DEBIAN_BASED'</code>)에서 <code>$.users[0].isSudoer</code> 가 true 가 아닌 것.</p>
+      </div>
+    </details>
+
+    <!-- ===== §5 결정(Q) ===== -->
+    <details class="section" id="s5" open>
+      <summary>§5. 결정 (Q)</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>#</th><th>질문</th><th>채택</th><th>표지</th></tr></thead>
+          <tbody>
+            <tr><td>Q1</td><td>비밀번호 필수 검사를 어디에 두나</td><td>A : <code>LinuxAccountRules</code>(계열 검사기 단계, 400 field <code>users</code>)</td><td><span class="chip add">권장안 채택(무중단 진행)</span></td></tr>
+            <tr><td>Q2</td><td>Ubuntu 첫 사용자 sudo 고정을 무엇으로 표현하나</td><td><code>OSFamily.<wbr>isFirstUserSudoFixed()</code>(상수별 재정의) 하나를 서버 규칙과 폼이 함께 읽는다</td><td><span class="chip add">권장안 채택(무중단 진행)</span></td></tr>
+            <tr><td>Q3</td><td>이미 저장된 옛 값이 설치에 실리는 것을 어떻게 막나</td><td>A : 실행 해석에서 <code>InstallBlockReason</code> 두 개로 막고 렌더러의 잠금 · 그룹 빼기를 지운다</td><td><span class="chip add">권장안 채택(무중단 진행)</span></td></tr>
+            <tr><td>Q4</td><td>RHEL 의 옛 비밀번호 없는 사용자도 막나</td><td>막는다</td><td><span class="chip add">권장안 채택(무중단 진행)</span></td></tr>
+            <tr><td>Q5</td><td>root 비밀번호도 필수로 하나</td><td>하지 않는다</td><td><span class="chip add">권장안 채택(무중단 진행)</span></td></tr>
+            <tr><td>Q6</td><td>사유 문장의 자리</td><td>표 위 안내 줄에 한 번</td><td><span class="chip add">권장안 채택(무중단 진행)</span></td></tr>
+          </tbody>
+        </table></div>
+
+        <h4>근거와 탈락 대안</h4>
+        <ul>
+          <li><b>Q1</b> : 탈락 B, <code>UserRequest</code> 에 <code>@AssertTrue</code> 검증(Layer A). 수정 저장의 '기존 비밀번호 유지' 는 참조 검사 뒤 병합에서 값을 이어받으므로, 값 유무만 보는 Layer A 가 유지 표시와 섞이고 오류 경로가 <code>users[0].<wbr>passwordProvided</code> 로 나와 폼의 오류 자리와 맞지 않는다. 탈락 C, 렌더러에서 판별 분기. 사용자 결정(엔진 분기 금지)에 어긋난다.</li>
+          <li><b>Q2</b> : 폼은 모델 값 <code>firstUserSudoFamilies</code> 로 읽는다. 탈락, JS 에서 <code>'DEBIAN_BASED'</code> 를 비교하는 지금 방식을 늘리기. 규칙이 두 곳으로 갈라진다(CLAUDE.md 'UI 차단 조건과 서버 가드 조건은 단일 SSOT').</li>
+          <li><b>Q3</b> : 탈락 B, 렌더러의 잠금 대체를 남기기. 22.04 에서 바로 이 결함을 다시 낸다. 탈락 C, 개시 판정(<code>ProvisioningStartBlocks</code>)에서 막기. 더 이르지만 개시 판정이 OS 설치 재료를 읽게 되어 범위가 커진다. 옛 값은 배포 때 점검 SQL 로 찾아 고치므로 마지막 안전망은 해석 단계로 충분하다.</li>
+          <li><b>Q4</b> : 사용자 결정이 '모든 OS 계열' 이고, RHEL 만 잠금으로 설치하면 계열별 분기가 하나 남는다. 영향은 점검 SQL 결과로 배포 때 본다.</li>
+          <li><b>Q5</b> : 결정은 '사용자 비밀번호 칸' 이고, RHEL 의 root 는 비우면 잠긴 채 설치되며 이 경우 사용자 한 명 이상이 이미 필수다.</li>
+          <li><b>Q6</b> : 탈락, 첫 줄 sudo 칸 아래 글자(열 폭 12%, 휴대폰에서 줄이 높아진다). 디자인 세션 판정을 받는다.</li>
+        </ul>
+      </div>
+    </details>
+
+    <!-- ===== §6 검증 · Critical Files ===== -->
+    <details class="section" id="s6" open>
+      <summary>§6. 검증 · Critical Files</summary>
+      <div class="body">
+        <h4>단위 테스트</h4>
+        <ul>
+          <li><code>LinuxAccountRulesTest</code> : 비밀번호 없음 400, 유지 표시는 통과, Debian 첫 사용자 sudo 아님 400, RHEL 은 첫 사용자 sudo 아님 통과</li>
+          <li><code>OSFamily</code> 표지</li>
+          <li><code>LinuxInstallMaterials</code> : 두 막힘 사유</li>
+          <li>렌더러 테스트 : 잠금 · deluser 사라짐</li>
+        </ul>
+
+        <h4>통합 테스트</h4>
+        <p>정의서 저장 MockMvc 흐름에 400 두 개(응답의 필드 경로는 <code>users</code>. 참조 검사는 단계 순번을 붙이지 않고, 폼은 이 경로로 사용자 구획을 찾는다). 문장은 디자인 세션 판정(2026-12-20)을 반영했다.</p>
+
+        <h4>CP5 샌드박스 (u9, http://localhost:7808)</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>항목</th><th>확인할 것</th></tr></thead>
+          <tbody>
+            <tr><td>A1</td><td>Ubuntu 새 정의서에서 첫 줄 sudo 가 켜진 채 잠김 · 줄 삭제 뒤 새 첫 줄이 잠김 · RHEL 로 바꾸면 풀림</td></tr>
+            <tr><td>A2</td><td>비밀번호 빈 줄 제출 전 검사</td></tr>
+            <tr><td>A3</td><td>수정 화면의 '기존 비밀번호 유지' 로 저장</td></tr>
+            <tr><td>A4</td><td>비밀번호 없던 옛 정의서의 수정 화면(유지 칸 없음, 입력해야 저장)</td></tr>
+            <tr><td>B1</td><td>직접 POST 400 두 개</td></tr>
+            <tr><td>B2</td><td>옛 스냅숏으로 개시 뒤 OS 설치 단계의 막힘 사유(샌드박스 DB 에 옛 값 넣기)</td></tr>
+            <tr><td>B3</td><td>점검 SQL 이 옛 정의서를 찾음</td></tr>
+            <tr><td>C1</td><td>design-audit 1440 · 1024 · 360</td></tr>
+          </tbody>
+        </table></div>
+
+        <h4>실기 (CP7)</h4>
+        <ul class="check-list" data-storage="HF54-verify">
+          <li><label><input type="checkbox" data-key="u2204"> <span>22.04 설치 뒤 첫 사용자 <code>passwd -S</code> 가 P, <code>id</code> 에 sudo</span></label></li>
+          <li><label><input type="checkbox" data-key="u2404"> <span>24.04 설치 뒤 첫 사용자 <code>passwd -S</code> 가 P, <code>id</code> 에 sudo</span></label></li>
+        </ul>
+        <p>트래커 8-011, 8-014, 8-015, 8-019.</p>
+
+        <h4>Critical Files (15 개 : 수정 13 · 신규 2)</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>분류</th><th>파일</th><th>변경</th></tr></thead>
+          <tbody>
+            <tr><td><span class="chip mod">수정</span></td><td><code>provisioning/<wbr>setting/<wbr>service/<wbr>reference/<wbr>os/<wbr>LinuxAccountRules.java</code></td><td><code>validateUsers(users, OSFamily family)</code>, 두 규칙과 술어</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>provisioning/<wbr>setting/<wbr>exception/<wbr>InvalidUserAccessException.java</code></td><td><code>passwordRequired</code> · <code>firstUserSudoRequired</code></td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>provisioning/<wbr>setting/<wbr>enums/<wbr>OSFamily.java</code></td><td><code>isFirstUserSudoFixed()</code> · <code>firstUserSudoFixedNames()</code></td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>provisioning/<wbr>setting/<wbr>service/<wbr>reference/<wbr>os/<wbr>DebianInstallationFamilyInspector.java</code></td><td>넓힌 <code>validateUsers</code> 호출</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>provisioning/<wbr>setting/<wbr>service/<wbr>reference/<wbr>os/<wbr>RHELInstallationFamilyInspector.java</code></td><td>넓힌 <code>validateUsers</code> 호출</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>provisioning/<wbr>setting/<wbr>controller/<wbr>SettingController.java</code></td><td>모델 값 <code>firstUserSudoFamilies</code></td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>provisioning/<wbr>assignment/<wbr>service/<wbr>LinuxInstallMaterials.java</code></td><td>사용자 옮기기 전 <code>InstallResolution.<wbr>Blocked</code></td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>execution/<wbr>engine/<wbr>osinstall/<wbr>InstallBlockReason.java</code></td><td><code>USER_PASSWORD_MISSING</code> · <code>FIRST_USER_NOT_SUDO</code></td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>execution/<wbr>engine/<wbr>osinstall/<wbr>InstallUser.java</code></td><td><code>crypt</code> 를 <code>String</code>(필수)으로</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>execution/<wbr>engine/<wbr>ubuntu/<wbr>autoinstall/<wbr>UbuntuAutoinstallRenderer.java</code></td><td><code>LOCKED_PASSWORD</code> · deluser · 조건부 <code>usermod</code> 삭제</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>execution/<wbr>engine/<wbr>rhel/<wbr>kickstart/<wbr>KickstartRenderer.java</code></td><td>사용자 줄 <code>--lock</code> 갈래 삭제</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>templates/<wbr>provisioning/<wbr>setting-new.html</code></td><td>사용자 구획 안내 줄, 데이터 값</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>static/<wbr>provisioning/<wbr>setting-form.js</code></td><td>제출 전 검사, 첫 줄 잠금</td></tr>
+            <tr><td><span class="chip new">신규</span></td><td><code>sql/<wbr>HF54_user_account_check.sql</code></td><td>읽기 전용 점검 SQL</td></tr>
+            <tr><td><span class="chip new">신규</span></td><td><code>docs/<wbr>deploy/<wbr>pending/<wbr>HF54.md</code></td><td>배포 대기 항목</td></tr>
+          </tbody>
+        </table></div>
+        <p>Java 경로는 <code>src/<wbr>main/<wbr>java/<wbr>com/<wbr>example/<wbr>serverprovision/</code> 아래, 템플릿과 JS 는 <code>src/<wbr>main/<wbr>resources/</code> 아래다. <code>OSFamily</code> 는 <code>management/<wbr>os/<wbr>enums</code> 에도 같은 이름이 있으며, 고치는 쪽은 <code>selinuxManagedNames()</code> 가 있는 <code>provisioning/<wbr>setting/<wbr>enums/<wbr>OSFamily</code> 다.</p>
+      </div>
+    </details>
+
+  </main>
+</div>
+
+<script>
+  // 4 불가침 로직 (ToC 클릭 open+scroll / 전부 펴기 · 접기 / filter / check-list localStorage)
+  // ① ToC 클릭 → 해당 섹션 펼치고 부드럽게 스크롤
+  document.querySelectorAll('nav.toc a').forEach(a => {
+    a.addEventListener('click', e => {
+      const href = a.getAttribute('href');
+      if (!href || !href.startsWith('#')) return;
+      e.preventDefault();
+      const target = document.querySelector(href);
+      if (!target) return;
+      target.open = true;
+      window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - 108, behavior: 'smooth' });
+    });
+  });
+  // ② 전부 펴기 / 접기
+  document.getElementById('btn-expand').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = true));
+  document.getElementById('btn-collapse').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = false));
+  // ③ filter 입력 → 매칭 섹션만 표시 (.hidden 토글 + open)
+  document.getElementById('filter').addEventListener('input', e => {
+    const q = e.target.value.trim().toLowerCase();
+    document.querySelectorAll('details.section').forEach(d => {
+      if (!q) { d.classList.remove('hidden'); return; }
+      if (d.textContent.toLowerCase().includes(q)) { d.classList.remove('hidden'); d.open = true; }
+      else d.classList.add('hidden');
+    });
+  });
+  // ④ check-list localStorage 동기화 (+ .done 토글)
+  document.querySelectorAll('ul.check-list').forEach(ul => {
+    const key = ul.dataset.storage;
+    const stored = JSON.parse(localStorage.getItem(key) || '{}');
+    ul.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      cb.checked = !!stored[cb.dataset.key];
+      cb.closest('label').classList.toggle('done', cb.checked);
+      cb.addEventListener('change', () => {
+        stored[cb.dataset.key] = cb.checked;
+        localStorage.setItem(key, JSON.stringify(stored));
+        cb.closest('label').classList.toggle('done', cb.checked);
+      });
+    });
+  });
+</script>
+</body>
+</html>

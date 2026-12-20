@@ -27,6 +27,7 @@ git diff --name-status 6f984df origin/dev -- ddl/ sql/ src/main/resources/applic
 | S23-1 | DDL(S23-1-a 만 남음) | [pending/S23-1.md](pending/S23-1.md) |
 | U7 | 배포 뒤 화면 동작, 환경 변수 정리 | [pending/U7.md](pending/U7.md) |
 | E4-1-c | 환경 변수, 서버 준비, 사용자 결정 | [pending/E4-1-c.md](pending/E4-1-c.md) |
+| HF54 | 점검 SQL | [pending/HF54.md](pending/HF54.md) |
 
 ## 항목 파일 쓰는 법
 

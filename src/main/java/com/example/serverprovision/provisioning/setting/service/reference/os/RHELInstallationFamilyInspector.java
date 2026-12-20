@@ -64,7 +64,7 @@ public class RHELInstallationFamilyInspector implements OSInstallationFamilyInsp
     public void validateReferences(OSInstallationRequest request) {
         RHELInstallationRequest rhel = (RHELInstallationRequest) request;
         LinuxPartitionRules.validate(rhel.getPartitions()); // 리눅스 공통 파티션 규칙 (UI 1차 차단의 안전망)
-        LinuxAccountRules.validateUsers(rhel.getUsers());
+        LinuxAccountRules.validateUsers(rhel.getUsers(), family());
         // 접근성 규칙(legacy NO_ACCESSIBLE_USER) — 로그인할 수 있는 root 도 사용자도 없으면 설치 후 접근 불가.
         boolean rootLogin = rhel.getRootPassword() != null && rhel.getRootPassword().providesPassword();
         if (!rootLogin && !LinuxAccountRules.anyLoginUser(rhel.getUsers())) {

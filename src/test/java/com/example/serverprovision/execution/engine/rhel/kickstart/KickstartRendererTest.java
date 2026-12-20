@@ -77,11 +77,12 @@ class KickstartRendererTest {
     }
 
     @Test
-    @DisplayName("사용자: sudo 는 wheel, 비밀번호 없는 사용자는 --lock")
+    @DisplayName("사용자: sudo 는 wheel, 사용자는 늘 crypt 비밀번호를 싣고 잠금 갈래는 없다(HF54)")
     void users() {
         String ks = render(KickstartFixtures.rocky8());
         assertThat(ks).contains("user --name=admin --groups=wheel --iscrypted --password=" + KickstartFixtures.USER_CRYPT + "\n");
-        assertThat(ks).contains("user --name=viewer --lock\n");
+        assertThat(ks).contains("user --name=viewer --iscrypted --password=" + KickstartFixtures.USER_CRYPT + "\n")
+                .doesNotContain("user --name=viewer --lock");
     }
 
     @Test

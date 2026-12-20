@@ -15,7 +15,7 @@ import java.util.Optional;
 
 /**
  * CP5 하네스용 표본 렌더(E4-1-c-3). {@code scripts/autoinstall-fixture/render-samples.sh} 가 {@code AUTOINSTALL_SAMPLES_DIR} 을 줄 때만 돈다.
- * plan 데모 프리셋 다섯과 같은 입력으로 user-data · meta-data 를 떨군다.
+ * plan 데모 프리셋과 같은 입력으로(HF54 뒤로 sudo 아닌 identity · 비밀번호 없는 사용자 프리셋은 목표가 받지 않아 뺐다) user-data · meta-data 를 떨군다.
  */
 @EnabledIfEnvironmentVariable(named = "AUTOINSTALL_SAMPLES_DIR", matches = ".+")
 class AutoinstallSampleDumpTest {
@@ -36,13 +36,10 @@ class AutoinstallSampleDumpTest {
         Map<String, UbuntuInstallTarget> presets = new LinkedHashMap<>();
         presets.put("p1-basic", UbuntuAutoinstallFixtures.basic());
         presets.put("p2-three-users", target(true, true, true, List.of(
-                new InstallUser("ops", Optional.of(crypt), true),
-                new InstallUser("dev", Optional.of(dev), true),
-                new InstallUser("qa", Optional.of(dev), false))));
-        presets.put("p3-identity-not-sudo", target(true, true, true, List.of(new InstallUser("ops", Optional.of(crypt), false))));
-        presets.put("p4-no-password", target(true, true, true, List.of(
-                new InstallUser("ops", Optional.empty(), true), new InstallUser("dev", Optional.empty(), false))));
-        presets.put("p5-local-rtc-no-ssh", target(false, false, false, List.of(new InstallUser("ops", Optional.of(crypt), true))));
+                new InstallUser("ops", crypt, true),
+                new InstallUser("dev", dev, true),
+                new InstallUser("qa", dev, false))));
+        presets.put("p5-local-rtc-no-ssh", target(false, false, false, List.of(new InstallUser("ops", crypt, true))));
         return presets;
     }
 
