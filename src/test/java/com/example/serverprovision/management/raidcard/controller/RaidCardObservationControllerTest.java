@@ -131,13 +131,14 @@ class RaidCardObservationControllerTest {
 	}
 
 	@Test
-	@DisplayName("MATCHES_CONFIRMED — 초록 배지 · 버튼 없음")
+	@DisplayName("MATCHES_CONFIRMED — 초록 배지는 짧은 '관측 일치'(HF61, 문장 배지가 좁은 폭에서 잘렸다) · 버튼 없음")
 	void list_matches() throws Exception {
 		stubList(false, card(false, "1000:9361"), summary("1000:9361", new RaidCardObservation(G1, "srv-01", "1000:9361")));
 		mvc.perform(get("/management/raidcard"))
 				.andExpect(status().isOk())
 				.andExpect(content().string(containsString("n-badge-green")))
-				.andExpect(content().string(containsString("관측이 확정값과 일치합니다")))
+				.andExpect(content().string(containsString(">관측 일치</span>")))
+				.andExpect(content().string(not(containsString("관측이 확정값과 일치합니다"))))
 				.andExpect(content().string(containsString("1000:9361")))
 				.andExpect(content().string(not(containsString("confirm-observed"))));
 	}

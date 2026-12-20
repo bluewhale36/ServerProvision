@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HF61 Plan: 수정 창 2 의 화면 표기 세 건</title>
+<style>
+  :root {
+    --bg:#f6f8fa; --card:#fff; --text:#1f2328; --text-muted:#57606a;
+    --border:#d0d7de; --border-soft:#eaecef;
+    --blue:#0075de; --blue-bg:#e6f0ff; --orange:#dd5b00; --orange-bg:rgba(221,91,0,0.10);
+    --yellow:#C29343; --yellow-bg:#FAF3DD; --green:#1aae39; --green-bg:rgba(26,174,57,0.10);
+    --red:#bf2626; --red-bg:rgba(191,38,38,0.10); --purple:#6f4cdd; --purple-bg:rgba(111,76,221,0.10);
+    --code-kw:#cf222e; --code-str:#0a3069; --code-com:#6e7781; --code-ann:#8250df; --code-type:#953800; --code-key:#0550ae;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  }
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif;
+    margin:0; background:var(--bg); color:var(--text); line-height:1.65; font-size:14px; }
+
+  /* 헤더 (top sticky) */
+  header.page-header { background:linear-gradient(180deg,#fff 0%,#fbfcfd 100%);
+    border-bottom:1px solid var(--border); padding:18px 24px; position:sticky; top:0; z-index:100; }
+  header h1 { margin:0 0 6px; font-size:20px; font-weight:700; letter-spacing:-0.2px; }
+  .meta { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--text-muted); }
+  .meta strong { color:var(--text); font-weight:600; }
+  .meta a { color:var(--blue); }
+  .v2-badge { background:var(--blue-bg); color:var(--blue); font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; }
+
+  /* 2단 레이아웃 + ToC */
+  .layout { display:grid; grid-template-columns:220px 1fr; gap:24px; max-width:1680px; margin:0 auto; padding:24px; }
+  main { min-width:0; }
+  nav.toc { position:sticky; top:108px; align-self:start; background:var(--card); border:1px solid var(--border); border-radius:8px; padding:14px 16px; font-size:12px; max-height:calc(100vh - 130px); overflow-y:auto; }
+  nav.toc strong { display:block; margin-bottom:6px; font-size:11px; text-transform:uppercase; color:var(--text-muted); letter-spacing:0.5px; }
+  nav.toc ol { list-style:none; padding:0; margin:0 0 12px; }
+  nav.toc li { padding:3px 0; }
+  nav.toc a { color:var(--text-muted); text-decoration:none; display:block; padding:3px 6px; border-radius:4px; }
+  nav.toc a:hover { background:var(--bg); color:var(--blue); }
+  nav.toc .toc-actions { display:flex; gap:6px; flex-wrap:wrap; }
+  nav.toc button { border:1px solid var(--border); background:var(--card); padding:4px 8px; font-size:11px; border-radius:4px; cursor:pointer; flex:1; }
+
+  /* 검색 */
+  .filter-box { width:100%; padding:9px 12px; font-size:13px; border:1px solid var(--border); border-radius:6px; margin-bottom:14px; background:var(--card); }
+  .filter-box:focus { outline:2px solid var(--blue); outline-offset:-1px; border-color:var(--blue); }
+
+  /* 접이식 섹션 */
+  details.section { background:var(--card); border:1px solid var(--border); border-radius:8px; margin-bottom:14px; overflow:hidden; }
+  details.section > summary { cursor:pointer; padding:14px 18px; font-size:15px; font-weight:600; list-style:none; user-select:none; display:flex; align-items:center; gap:10px; }
+  details.section > summary::-webkit-details-marker { display:none; }
+  details.section > summary::before { content:'›'; color:var(--text-muted); font-size:18px; transition:transform 0.15s; display:inline-block; width:14px; }
+  details.section[open] > summary::before { transform:rotate(90deg); color:var(--blue); }
+  details.section .body { padding:0 18px 18px; border-top:1px solid var(--border-soft); padding-top:14px; }
+
+  /* 타이포 / 표 / 코드 */
+  h4 { margin:16px 0 6px; font-size:13.5px; color:var(--blue); }
+  h4:first-child { margin-top:0; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; font-size:13px; }
+  .table-scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  th,td { border-bottom:1px solid var(--border-soft); padding:7px 9px; text-align:left; vertical-align:middle; word-break:keep-all; overflow-wrap:break-word; min-width:10em; }
+  th:first-child, td:first-child { min-width:7em; }
+  th { background:var(--bg); font-weight:600; font-size:12px; color:var(--text-muted); }
+  tr:last-child td { border-bottom:none; }
+  code { background:var(--bg); padding:1px 5px; border-radius:3px; font-size:0.92em; font-family:var(--mono); }
+  pre { background:var(--bg); padding:12px 14px; border-radius:6px; overflow-x:auto; font-size:12px; font-family:var(--mono); line-height:1.5; }
+  pre code { background:none; padding:0; }
+  ul,ol { padding-left:22px; } li { padding:2px 0; }
+
+  /* chip */
+  .chip { display:inline-block; white-space:nowrap; padding:1px 7px; border-radius:9px; font-size:11px; font-weight:600; letter-spacing:0.3px; }
+  .chip.cp1{background:var(--blue-bg);color:var(--blue);}
+  .chip.cp4{background:var(--orange-bg);color:var(--orange);}
+  .chip.cp5{background:var(--red-bg);color:var(--red);}
+
+  /* callout */
+  .callout { border-left:3px solid var(--blue); background:var(--blue-bg); padding:10px 14px; border-radius:0 6px 6px 0; margin:10px 0; font-size:13px; }
+  .callout.warn { border-color:var(--yellow); background:var(--yellow-bg); }
+  .callout.success { border-color:var(--green); background:var(--green-bg); }
+  .callout.danger { border-color:var(--red); background:var(--red-bg); }
+
+  /* 스크린샷 (.shot) */
+  figure.shot { margin:12px 0; padding:10px; background:var(--bg); border:1px solid var(--border-soft); border-radius:6px; display:inline-block; max-width:100%; }
+  figure.shot img { display:block; max-width:100%; height:auto; border:1px solid var(--border-soft); border-radius:4px; background:var(--card); }
+  figure.shot figcaption { margin-top:8px; font-size:12px; color:var(--text-muted); }
+
+  /* 체크리스트 (localStorage 동기화) */
+  ul.check-list { list-style:none; padding:0; }
+  ul.check-list li { padding:4px 0; }
+  ul.check-list label { cursor:pointer; display:inline-flex; align-items:flex-start; gap:8px; }
+  ul.check-list input[type="checkbox"] { margin-top:4px; cursor:pointer; }
+  ul.check-list label.done span { color:var(--text-muted); text-decoration:line-through; }
+  .hidden { display:none !important; }
+
+  /* 반응형 (명세 3장, 데스크톱 무변경) */
+  html { -webkit-text-size-adjust:100%; -moz-text-size-adjust:100%; text-size-adjust:100%; }
+  @media (max-width:1024px){
+    .layout { grid-template-columns:1fr; gap:16px; padding:16px; }
+    header.page-header { position:static; }
+    nav.toc { position:static; max-height:none; top:auto; }
+    code { overflow-wrap:break-word; }
+  }
+  @media (max-width:600px){
+    body { font-size:13.5px; line-height:1.6; }
+    header.page-header { padding:14px 16px; }
+    header h1 { font-size:17px; line-height:1.35; }
+    .meta { gap:6px 12px; font-size:11px; }
+    .layout { padding:12px; gap:12px; }
+    details.section > summary { padding:12px 14px; font-size:14px; }
+    pre { font-size:11.5px; }
+    table { display:block; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    th, td { padding:9px 13px; }
+    th:first-child, td:first-child { white-space:nowrap; }
+    th:not(:first-child), td:not(:first-child) { min-width:15em; }
+    table code { font-size:11px; padding:1px 4px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="page-header">
+  <h1>HF61 수정 창 2 의 화면 표기 세 건 <span class="v2-badge">HF</span></h1>
+  <div class="meta">
+    <span><strong>단계</strong> HF61 (hotfix)</span>
+    <span><strong>브랜치</strong> <code>fix/HF61_screen-notation-360</code> (기준 origin/dev 0a672718)</span>
+    <span><strong>담당</strong> SPV_Design(디자인 세션)</span>
+    <span><strong>진행</strong> 무중단 진행(수정 창 2)</span>
+    <span><strong>Notion</strong> <a href="https://app.notion.com/p/43cef0e868f981fd8039e64fafc67a8c">단계 페이지</a></span>
+    <span><strong>생성</strong> 2026-12-20 18:14 KST</span>
+    <span><strong>CP1</strong> 권장안 채택(무중단 진행)</span>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc">
+    <strong>목차</strong>
+    <ol id="toc-list">
+      <li><a href="#s1">§1 배경</a></li>
+      <li><a href="#s2">§2 실측</a></li>
+      <li><a href="#s3">§3 결론</a></li>
+      <li><a href="#s4">§4 수정 방향</a></li>
+      <li><a href="#s5">§5 검증과 Critical Files</a></li>
+    </ol>
+    <div class="toc-actions">
+      <button id="btn-expand">전부 펴기</button>
+      <button id="btn-collapse">전부 접기</button>
+    </div>
+  </nav>
+
+  <main>
+    <input type="text" class="filter-box" placeholder="섹션 / 단어 검색 …" id="filter">
+
+    <!-- §1 배경 -->
+    <details class="section" id="s1" open>
+      <summary>§1. 배경</summary>
+      <div class="body">
+        <div class="callout"><b>CP1</b> : 권장안 채택(무중단 진행). 사용자 승인은 실행 원장의 기록으로 갈음하며, 뒤집으면 고칠 자리를 §4 에 적었다.</div>
+        <p>출처는 Notion '수정 창 2' 의 세 항목입니다(12-19 실기와 폭 360 측정). 셋 다 화면 위계와 문구라 디자인 세션이 판정합니다.</p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>항목</th><th>겪은 일</th><th>트래커</th></tr></thead>
+          <tbody>
+            <tr><td>A. 정의서 상세의 빈 값 표기</td><td>정의서 38 상세에서 추가 패키지 그룹과 추가 패키지는 '미지정', 추가 스크립트는 '-' 로 한 카드 안에서 갈린다</td><td>없음</td></tr>
+            <tr><td>B. 360 폭의 ISO 머리 줄</td><td>OS 관리 화면 ISO 제목이 들어갈 폭이 166px 이라 이름이 두 줄로 꺾인다. 넘침과 가려짐은 없다</td><td>9-025</td></tr>
+            <tr><td>C. 360 폭의 RAID 카드 표지</td><td>RAID 카드 상세 '사양' 구획의 초록 표지 '관측이 확정값과 일치합니다(1000:9361, 서버 38대).' 가 줄을 바꾸지 않아 값 칸을 넘어 잘린다</td><td>9-023</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- §2 실측 -->
+    <details class="section" id="s2" open>
+      <summary>§2. 실측 (2026-12-20 18 시 KST, 디자인 샌드박스 7800, 현재 dev 0a672718 빌드)</summary>
+      <div class="body">
+        <p>Playwright 로 로그인해 1440, 1024, 390, 360 폭에서 요소의 <code>getBoundingClientRect</code> 와 overflow-scan 을 쟀습니다. 원자료는 <code>sbx-r21-1/hf61/before/report.json</code> 입니다.</p>
+
+        <h4>A. 정의서 상세의 빈 값</h4>
+        <p>정의서 13(OS 설정의 서비스, 추가 패키지, 추가 스크립트가 모두 빈 정의서)과 16 에서 확인했습니다. 코드에서 빈 값을 그리는 자리는 다음과 같습니다.</p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>자리</th><th>지금</th><th>파일</th></tr></thead>
+          <tbody>
+            <tr><td>OS 설정 &gt; 서비스 지시</td><td>미지정</td><td><code>fragments/provisioning/setting-process-cards.html</code> 393행</td></tr>
+            <tr><td>OS 설정 &gt; 추가 패키지</td><td>미지정</td><td>같은 파일 407행</td></tr>
+            <tr><td>OS 설정 &gt; 추가 스크립트</td><td>-</td><td>같은 파일 417행</td></tr>
+            <tr><td>RHEL 설치 옵션 &gt; 추가 패키지 그룹</td><td>미지정</td><td><code>fragments/provisioning/setting/os-installation/detail-rhel.html</code> 25행</td></tr>
+            <tr><td>Debian 설치 옵션 &gt; 호스트명</td><td>-</td><td><code>detail-debian.html</code> 21행</td></tr>
+            <tr><td>OS 설치 &gt; 타임존</td><td>-</td><td><code>setting-process-cards.html</code> 285행</td></tr>
+          </tbody>
+        </table></div>
+        <div class="callout warn"><b>바꾸지 않는 '미지정'</b> : 같은 화면에서 '미지정' 이 뜻을 갖고 쓰이는 자리입니다.
+          <ul>
+            <li>메인보드 모델 '미지정 (구 형식 저장본)'</li>
+            <li>설치 ISO '미지정 (구 형식 저장본)'</li>
+            <li>RAID 카드 '미지정'(카드를 고르지 않으면 RAID 단계가 카드를 정하지 못함)</li>
+            <li>디스크 구성 '미지정(RAID 구성 유지)'</li>
+            <li>기존 구성 처리의 구 저장본 안내</li>
+            <li>묶음 역할 '미지정'(구 저장본)</li>
+          </ul>
+        </div>
+
+        <h4>B. ISO 제목</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>폭</th><th>제목 폭</th><th>높이</th><th>줄 수</th><th>페이지 넘침</th></tr></thead>
+          <tbody>
+            <tr><td>1440</td><td>464</td><td>21</td><td>1</td><td>0</td></tr>
+            <tr><td>1024</td><td>806</td><td>21</td><td>1</td><td>0</td></tr>
+            <tr><td>390</td><td>196</td><td>21</td><td>1</td><td>0</td></tr>
+            <tr><td>360</td><td>166</td><td>42</td><td>2</td><td>0</td></tr>
+          </tbody>
+        </table></div>
+        <p>360 에서 'Rocky-9.8-x86_64-' 와 'dvd.iso' 로 하이픈 뒤에서 꺾입니다. 규칙은 <code>accordion.css</code> 의 <code>.n-accordion-title { word-break: keep-all; overflow-wrap: anywhere; }</code> 이고 주석은 '제목은 이름이다. 한국어 어절과 영문 단어는 공백에서만 접고, 끊을 자리가 없는 긴 파일 이름이나 경로만 넘칠 때 끊는다.' 입니다.</p>
+        <figure class="shot">
+          <img src="data:image/png;base64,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" alt="B 실측: 360 폭 ISO 머리 줄이 하이픈 뒤에서 두 줄로 꺾인 모습" width="262" height="145">
+          <figcaption><b>B</b> : 360 폭 OS 관리 화면의 ISO 머리 줄입니다(<code>before/w360-iso.png</code>).</figcaption>
+        </figure>
+
+        <h4>C. RAID 카드 6 (관측 일치, 서버 5대)</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>폭</th><th>값 칸 폭</th><th>표지 폭</th><th>잘림</th></tr></thead>
+          <tbody>
+            <tr><td>1440</td><td>424</td><td>252</td><td>없음</td></tr>
+            <tr><td>1024</td><td>(같은 꼴, 잘림 없음)</td><td>252</td><td>없음</td></tr>
+            <tr><td>390</td><td>156</td><td>252</td><td>있음</td></tr>
+            <tr><td>360</td><td>126</td><td>252</td><td>있음</td></tr>
+          </tbody>
+        </table></div>
+        <p>보고는 360 만 말했지만 390 에서도 잘립니다. 표지(<code>n-badge</code>)는 <code>white-space: nowrap</code> 이라 줄을 바꾸지 않습니다. 표지 바로 아래 펼침 요약 줄이 같은 값과 서버 수('1000:9361 서버 5대')를 이미 보이고, 값 칸 맨 위에는 확정값 '1000:9361' 이 있습니다. 같은 사실이 한 칸에 세 번 나옵니다.</p>
+      </div>
+    </details>
+
+    <!-- §3 결론 -->
+    <details class="section" id="s3" open>
+      <summary>§3. 결론 (판정과 근거)</summary>
+      <div class="body">
+        <h4>Q1. 빈 값 표기를 무엇으로 맞추는가</h4>
+        <ul>
+          <li><b>채택</b> : 고르지 않아도 되는 목록이 빈 경우(서비스 지시, 추가 패키지, 추가 패키지 그룹)는 '-' 로 맞춥니다. 빈 것에 뜻이 실린 자리(구 저장본, RAID 구성 유지, 카드 미선택)는 '미지정' 을 그대로 둡니다.</li>
+          <li><b>근거</b> : DESIGN.md 7절 표기 3 은 '빈 값은 '-' 다.' 입니다. 위계 표의 빈 값 행은 "'-' 또는 한자어 명사형(미검출, 미소속, 미지정)" 이라 둘 다 허용하지만, 같은 카드의 타임존, 호스트명, 추가 스크립트가 이미 '-' 이고, 위 세 자리는 비어도 실행에 아무 일이 없는 선택 입력입니다. '미지정' 은 비어 있다는 사실이 운영 판단을 바꾸는 자리에 남겨야 뜻이 삽니다.</li>
+          <li><b>탈락 1</b> : 추가 스크립트를 '미지정' 으로 바꿔 맞춥니다. 표기 3 과 카드 다수(타임존, 호스트명)를 거스릅니다.</li>
+          <li><b>탈락 2</b> : 정의서 상세의 '미지정' 을 모두 '-' 로 바꿉니다. '미지정(RAID 구성 유지)', '미지정 (구 형식 저장본)' 이 주던 뜻(지금 RAID 를 건드리지 않는다, 다시 저장해야 한다)이 사라집니다.</li>
+          <li><b>범위</b> : 보고된 둘(추가 패키지 그룹, 추가 패키지)에 같은 카드의 서비스 지시를 더합니다. 같은 사실(선택 목록이 빔)이 같은 카드에서 갈리지 않게 하기 위해서입니다.</li>
+          <li>DESIGN.md 는 고치지 않습니다. 지금 규약으로 판정이 섭니다.</li>
+        </ul>
+
+        <h4>Q2. 360 폭의 ISO 머리 줄</h4>
+        <ul>
+          <li><b>채택</b> : 두 줄을 받아들입니다. 코드는 바꾸지 않고 트래커 9-025 의 기준을 '이름이 넘치거나 가려지지 않고, 하이픈이나 공백에서 접힌다' 로 고칩니다(앵커에 알립니다).</li>
+          <li><b>근거</b> : DESIGN.md 124행(반응형 표의 Miller 행) '항목 이름은 말줄임 없이 줄을 바꾼다', 203행(표 셀) '이름과 시각은 공백에서만 접는다', <code>accordion.css</code> 의 제목 규칙입니다. ISO 이름은 끝부분(dvd, boot, minimal, -b)으로 갈리는 경우가 많아 말줄임이 가르는 글자를 지웁니다. 터치 기기에서는 title 말풍선도 뜨지 않습니다.</li>
+          <li><b>탈락</b> : 한 줄 말줄임(<code>text-overflow: ellipsis</code>). 가르는 끝 글자를 잃습니다.</li>
+        </ul>
+
+        <h4>Q3. 360 폭의 RAID 카드 표지</h4>
+        <ul>
+          <li><b>채택</b> : 표지를 짧은 명사 '관측 일치' 로 줄입니다(초록 그대로). 값과 서버 수는 표지 아래 펼침 요약 줄이 말합니다.</li>
+          <li><b>근거</b> : DESIGN.md 7절 문체 4 '표 칸, 배지, 라벨, 짧은 보조 설명은 한자어 명사로 끝낸다.', DESIGN.md 203행 '배지 칸은 한 줄이다.' 입니다. 문장을 배지에 넣은 것이 원인입니다. 같은 값과 서버 수가 바로 아래 줄에 있으므로 문장을 표지 밖으로 꺼내면 같은 사실이 되풀이됩니다(7절 단어 6, 과하게 서술하지 않는다).</li>
+          <li><b>탈락 1</b> : 문장을 표지 밖 보통 글자로 냅니다. 확정값, 문장, 펼침 요약이 같은 값을 세 번 말합니다.</li>
+          <li><b>탈락 2</b> : 표지에 <code>white-space: normal</code> 을 주어 접습니다. 배지가 여러 줄 덩어리가 되어 203행 '배지 칸은 한 줄' 에 어긋납니다.</li>
+          <li>메시지 키 <code>management.raid-card.observation.matches</code> 의 값을 '관측 일치' 로 바꾸고 인자를 뺍니다.</li>
+        </ul>
+      </div>
+    </details>
+
+    <!-- §4 수정 방향 -->
+    <details class="section" id="s4" open>
+      <summary>§4. 수정 방향과 뒤집으면 고칠 자리</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>항목</th><th>고치는 것</th><th>뒤집으면</th></tr></thead>
+          <tbody>
+            <tr><td>Q1</td><td><code>setting-process-cards.html</code> 393, 407행과 <code>detail-rhel.html</code> 25행의 '미지정' 을 '-' 로</td><td>같은 세 줄</td></tr>
+            <tr><td>Q2</td><td>코드 없음. 트래커 9-025 기준 정정(앵커)</td><td>말줄임을 고르면 <code>accordion.css</code> <code>.n-accordion-title</code></td></tr>
+            <tr><td>Q3</td><td><code>messages.properties</code> 161행 값 '관측 일치', <code>raidcard/list.html</code> 의 <code>th:text</code> 인자 제거, <code>RaidCardObservationControllerTest</code> 의 기대 문자열</td><td>같은 세 자리</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- §5 검증과 Critical Files -->
+    <details class="section" id="s5" open>
+      <summary>§5. 검증과 Critical Files</summary>
+      <div class="body">
+        <h4>테스트 <span class="chip cp4">CP4</span></h4>
+        <ul>
+          <li><code>RaidCardObservationControllerTest</code> 의 <code>MATCHES_CONFIRMED</code> 기대값을 '관측 일치' 로 바꾸고, 문장이 더는 나오지 않음을 함께 단언합니다.</li>
+          <li>정의서 상세 빈 값은 SettingController 계열 상세 뷰 테스트에 OS 설정 빈 목록이 '-' 로 그려지는 단언을 더합니다.</li>
+          <li>전체 테스트(규약 검사 포함) green.</li>
+        </ul>
+
+        <h4>CP5 <span class="chip cp5">CP5</span> (cp5-verifier, 7800)</h4>
+        <ul class="check-list" data-storage="HF61-verify">
+          <li><label><input type="checkbox" data-key="A1"> <span><b>A1</b> 정의서 13 상세의 OS 설정 카드: 서비스 지시, 추가 패키지, 추가 스크립트가 모두 '-'</span></label></li>
+          <li><label><input type="checkbox" data-key="A2"> <span><b>A2</b> RHEL 설치 옵션의 추가 패키지 그룹이 빈 정의서에서 '-'</span></label></li>
+          <li><label><input type="checkbox" data-key="A3"> <span><b>A3</b> 뜻이 실린 '미지정'(구 저장본 정의서 28 의 설치 ISO, RAID 묶음 없음 정의서 16 의 디스크 구성)이 그대로 남음</span></label></li>
+          <li><label><input type="checkbox" data-key="A4"> <span><b>A4</b> RAID 카드 6 상세: 표지 '관측 일치' 가 1440, 1024, 390, 360 에서 값 칸 안에 들고 overflow 0</span></label></li>
+          <li><label><input type="checkbox" data-key="A5"> <span><b>A5</b> OS 관리 ISO 머리 줄: 360 에서 두 줄, 하이픈에서 접히고 넘침 0, 390 이상 한 줄</span></label></li>
+          <li><label><input type="checkbox" data-key="B1"> <span><b>B1</b> RAID 카드의 다른 관측 상태(관측 대기, 확정값과 다름, 관측 상충) 표시가 바뀌지 않음</span></label></li>
+          <li><label><input type="checkbox" data-key="C1"> <span><b>C1</b> <code>scripts/design-audit</code> 세 검사(copy-scan, line-scan, overflow-scan)를 1440, 1024, 360 으로 해당 화면에 돌림</span></label></li>
+        </ul>
+
+        <h4>Critical Files</h4>
+        <ul>
+          <li><code>src/main/resources/templates/fragments/provisioning/setting-process-cards.html</code></li>
+          <li><code>src/main/resources/templates/fragments/provisioning/setting/os-installation/detail-rhel.html</code></li>
+          <li><code>src/main/resources/messages.properties</code></li>
+          <li><code>src/main/resources/templates/management/raidcard/list.html</code></li>
+          <li><code>src/test/java/com/example/serverprovision/management/raidcard/controller/RaidCardObservationControllerTest.java</code></li>
+          <li>src/test/java/com/example/serverprovision/provisioning/setting/controller/SettingControllerViewTest.java</li>
+        </ul>
+      </div>
+    </details>
+
+  </main>
+</div>
+
+<script>
+  // ① ToC 클릭 → 해당 섹션 펼치고 부드럽게 스크롤
+  document.querySelectorAll('nav.toc a').forEach(a => {
+    a.addEventListener('click', e => {
+      const href = a.getAttribute('href');
+      if (!href || !href.startsWith('#')) return;
+      e.preventDefault();
+      const target = document.querySelector(href);
+      if (!target) return;
+      target.open = true;
+      window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - 108, behavior: 'smooth' });
+    });
+  });
+  // ② 전부 펴기 / 접기
+  document.getElementById('btn-expand').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = true));
+  document.getElementById('btn-collapse').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = false));
+  // ③ filter 입력 → 매칭 섹션만 표시 (.hidden 토글 + open)
+  document.getElementById('filter').addEventListener('input', e => {
+    const q = e.target.value.trim().toLowerCase();
+    document.querySelectorAll('details.section').forEach(d => {
+      if (!q) { d.classList.remove('hidden'); return; }
+      if (d.textContent.toLowerCase().includes(q)) { d.classList.remove('hidden'); d.open = true; }
+      else d.classList.add('hidden');
+    });
+  });
+  // ④ check-list localStorage 동기화 (+ .done 토글)
+  document.querySelectorAll('ul.check-list').forEach(ul => {
+    const key = ul.dataset.storage;
+    const stored = JSON.parse(localStorage.getItem(key) || '{}');
+    ul.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      cb.checked = !!stored[cb.dataset.key];
+      cb.closest('label').classList.toggle('done', cb.checked);
+      cb.addEventListener('change', () => {
+        stored[cb.dataset.key] = cb.checked;
+        localStorage.setItem(key, JSON.stringify(stored));
+        cb.closest('label').classList.toggle('done', cb.checked);
+      });
+    });
+  });
+</script>
+</body>
+</html>
