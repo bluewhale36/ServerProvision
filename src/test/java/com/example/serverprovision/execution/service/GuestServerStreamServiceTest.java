@@ -25,7 +25,7 @@ import static org.mockito.Mockito.verify;
  */
 class GuestServerStreamServiceTest {
 
-    private final GuestServerStreamService service = new GuestServerStreamService();
+    private final GuestServerStreamService service = new GuestServerStreamService(1_800_000L);
 
     /** 캡처한 frame 들을 SSE 원문으로 평탄화 — "event:changed" / ":ping" 같은 와이어 포맷을 그대로 확인한다. */
     private static String wireText(SseEmitter emitter, int expectedSends) throws IOException {
@@ -65,6 +65,26 @@ class GuestServerStreamServiceTest {
         verify(second).onTimeout(onTimeout.capture());
         onTimeout.getValue().run();
         assertThat(service.subscriberCount()).isZero();
+    }
+
+    @Test
+    @DisplayName("시한 콜백 — 구독에서 지우고 연결을 끝낸다. 끝내지 않으면 Spring 이 시한 예외를 일으킨다(HF60)")
+    void timeoutCallback_completesEmitter() {
+        SseEmitter emitter = mock(SseEmitter.class);
+        service.register(emitter);
+
+        ArgumentCaptor<Runnable> onTimeout = ArgumentCaptor.forClass(Runnable.class);
+        verify(emitter).onTimeout(onTimeout.capture());
+        onTimeout.getValue().run();
+
+        assertThat(service.subscriberCount()).isZero();
+        verify(emitter).complete();
+    }
+
+    @Test
+    @DisplayName("구독 — 설정한 시한으로 연결을 만든다(HF60)")
+    void subscribe_usesConfiguredTimeout() {
+        assertThat(new GuestServerStreamService(20_000L).subscribe().getTimeout()).isEqualTo(20_000L);
     }
 
     @Test
