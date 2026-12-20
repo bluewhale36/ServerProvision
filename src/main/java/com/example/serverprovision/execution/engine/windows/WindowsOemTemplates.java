@@ -263,7 +263,7 @@ public final class WindowsOemTemplates {
                   $code = $null
                   if ($_.Exception.Response) { $code = [int]$_.Exception.Response.StatusCode }
                   Write-Output ("attempt {0}/20 failed: {1} (HTTP {2})" -f $i, $_.Exception.Message, $code)
-                  if ($code -eq 400 -or $code -eq 404 -or $code -eq 409) { break }
+                  if ($code -eq 400 -or $code -eq 401 -or $code -eq 404 -or $code -eq 409) { break }
                   Start-Sleep -Seconds 15
                 }
               }

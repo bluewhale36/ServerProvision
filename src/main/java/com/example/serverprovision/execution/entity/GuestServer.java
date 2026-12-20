@@ -96,7 +96,7 @@ public class GuestServer extends BaseTimeEntity {
      * 두는 정렬과 같다). 상태 조회(읽기)는 막지 않는다.
      */
     public String powerControlBlockReason(ProvisioningProgress progress) {
-        if (decommissionedAt != null) {
+        if (isDecommissioned()) {
             return "회수된 서버는 전원을 조작할 수 없습니다.";
         }
         return progress == null ? null : progress.powerControlBlockReason();
@@ -107,7 +107,7 @@ public class GuestServer extends BaseTimeEntity {
      * 노출 판정과 {@code GuestServerCommandService.purge} 가드가 이 한 메서드를 함께 부른다.
      */
     public String purgeBlockReason() {
-        if (decommissionedAt == null) {
+        if (!isDecommissioned()) {
             return "회수된 서버만 영구 삭제할 수 있습니다.";
         }
         return null;
@@ -131,6 +131,11 @@ public class GuestServer extends BaseTimeEntity {
             return serialNumber;
         }
         return systemUUIDSuffix();
+    }
+
+    /** 회수된 서버인가. 회수 시각이 있으면 참이다. */
+    public boolean isDecommissioned() {
+        return decommissionedAt != null;
     }
 
     /**
@@ -157,7 +162,7 @@ public class GuestServer extends BaseTimeEntity {
      * 먼저 본다.</p>
      */
     public String assignBlockReason() {
-        return decommissionedAt != null
+        return isDecommissioned()
                 ? "회수된 서버에는 세팅 정의서를 할당할 수 없습니다."
                 : null;
     }
