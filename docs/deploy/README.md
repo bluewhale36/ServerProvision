@@ -28,6 +28,7 @@ git diff --name-status 6f984df origin/dev -- ddl/ sql/ src/main/resources/applic
 | U7 | 배포 뒤 화면 동작, 환경 변수 정리 | [pending/U7.md](pending/U7.md) |
 | E4-1-c | 환경 변수, 서버 준비, 사용자 결정 | [pending/E4-1-c.md](pending/E4-1-c.md) |
 | HF54 | 점검 SQL | [pending/HF54.md](pending/HF54.md) |
+| HF57 | 점검 SQL, DML, 사용자 결정 | [pending/HF57.md](pending/HF57.md) |
 
 ## 항목 파일 쓰는 법
 

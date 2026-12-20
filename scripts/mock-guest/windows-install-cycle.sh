@@ -11,7 +11,7 @@
 #           reentry 재PXE 1회 — exit 스크립트 · 재진입 n/max 확인
 #           loop    상한을 넘길 때까지 재PXE — FAILED REPXE_LOOP · 다음 /boot 의 실패 안내 확인
 #           token   마지막 서빙의 토큰 URL 로 6 파일 HEAD (재시도 뒤 옛 토큰 401 확인용(S19-1) — OLD_BUNDLE 환경변수)
-#           complete  (E4-1-a-4) 첫 로그온 완료 보고 재연 — GUEST_TOKEN 필수. 1회 = 200 closed:true → 2회 = 200 closed:false(멱등)
+#           complete  (E4-1-a-4) 첫 로그온 완료 보고 재연 — GUEST_TOKEN 필수. 1회 = 200 closed:true → 2회 = 401(HF57, 토큰이 없어졌다)
 #                     → 다음 /boot = exit(종단 4행 · 재진입 아님) → 옛 토큰 URL 6 파일 401(S19-1). PROBLEM_DEVICES(기본 2) 로 문제 장치 수 조절
 #           reject    (E4-1-a-4) 경계 — 위조 토큰 401(S19-1 게스트 체인) · JSON 위반(computerName 16자 · problemDevices 51) 400 · 서빙 전/실패 게스트 409
 #   EXPECT_ABSENT="<문자열>" — 렌더본 · 스크립트 어디에도 이 값이 평문으로 없어야 한다(예: 정의서의 Administrator 비밀번호)
@@ -115,9 +115,10 @@ complete() {
     404) echo "→ 404: 토큰 불일치(GUEST_TOKEN 확인)"; exit 1;;
     *) echo "→ FAIL: 기대 밖 응답"; exit 1;;
   esac
-  step "2. 같은 보고 재전송 — 200 closed:false(멱등 · 원장 행 1) 기대"
+  # HF57 — 완료 보고를 받아들인 순간 서버가 게스트 토큰을 없앤다. 재전송은 인증에서 401 을 받는다(원장 행은 1 그대로).
+  step "2. 같은 보고 재전송 — 401 기대(완료 보고 뒤 게스트 토큰이 없어졌다)"
   complete_report "${PROBLEM_DEVICES:-2}"
-  grep -q '"closed":false' "$STATE_DIR/complete.body" && echo "→ OK: no-op" || { echo "→ FAIL: 두 번째 보고가 no-op 이 아니다"; exit 1; }
+  [ "$(cat "$STATE_DIR/complete.code")" = 401 ] && echo "→ OK: 401" || { echo "→ FAIL: 완료 보고 뒤에도 옛 토큰이 통한다"; exit 1; }
   step "3. 다음 /boot — 종단(dispatch 4행 exit) 또는 다음 phase 스크립트 기대, 재진입 아님"
   BODY=$(boot); echo "$BODY" | head -4
   case "$BODY" in

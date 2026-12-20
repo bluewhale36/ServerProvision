@@ -135,6 +135,21 @@ class GuestChainSecurityTest {
 	}
 
 	@Test
+	@DisplayName("HF57 없앤 토큰 — 저장소에서 찾아지지 않으므로 완료 보고의 재전송과 다른 에이전트 요청이 모두 401 JSON 이고 서비스가 불리지 않는다")
+	void agentChannel_retiredToken() throws Exception {
+		String retired = "c3a9e7f15b2d4086a1e4d7c9b0f25a68";
+		given(guestServerRepository.findByGuestToken(new GuestToken(retired))).willReturn(Optional.empty());
+
+		for (String path : java.util.List.of("/api/pxe/v1/agent/rhel/complete", "/api/pxe/v1/agent/ubuntu/complete",
+				"/api/pxe/v1/agent/windows/complete", "/api/pxe/v1/agent/checkin")) {
+			mvc.perform(post(path).header("X-Guest-Token", retired).contentType("application/json").content("{}"))
+					.andExpect(status().isUnauthorized())
+					.andExpect(jsonPath("$.code").value("GUEST_UNAUTHENTICATED"));
+		}
+		verify(agentReportService, never()).checkin(any());
+	}
+
+	@Test
 	@DisplayName("HF53 회수된 서버 — 저장소에 남은 토큰으로 에이전트 채널을 불러도 위조 토큰과 같은 401 JSON 이고 서비스가 불리지 않는다")
 	void agentChannel_decommissionedServerToken() throws Exception {
 		String reclaimedToken = "b7e1c4d9a2f04e6b8d3c5a1f9e0b7c2d";

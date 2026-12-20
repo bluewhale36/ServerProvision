@@ -13,7 +13,7 @@
 #           loop      상한을 넘길 때까지 재PXE — FAILED REPXE_LOOP · 다음 /boot 의 실패 안내
 #           token     옛 토큰(OLD_TOKEN_URL 환경변수, 마지막 서빙의 토큰 URL 접두)으로 ks.cfg · 트리 GET — 401 기대
 #           boot      /boot 한 번만 보내고 응답을 그대로 보인다(대기 사유 · 실패 안내 확인용)
-#           complete  (E4-1-b-5) 설치된 OS 의 첫 부팅 완료 보고 재연 — GUEST_TOKEN 필수. 1회 = 200 closed:true, 2회 = 200 closed:false
+#           complete  (E4-1-b-5) 설치된 OS 의 첫 부팅 완료 보고 재연 — GUEST_TOKEN 필수. 1회 = 200 closed:true, 2회 = 401(HF57, 토큰이 없어졌다)
 #           report    완료 보고 한 번만 보내고 응답을 그대로 보인다(409 · 400 확인용)
 #   GUEST_TOKEN="<hex>" — complete · report 모드의 X-Guest-Token(guest_server.guest_token). 값은 문서에 적지 않는다.
 #   ROOT_DISK · REPORT_UUID · KERNEL — 보고 본문 조정(기본: ROOT_DISK 빈 값 · REPORT_UUID=<SYSTEM_UUID> · KERNEL=5.14.0-503.14.1.el9_5.x86_64).
