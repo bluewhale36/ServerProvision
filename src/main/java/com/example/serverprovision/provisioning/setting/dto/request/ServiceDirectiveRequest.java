@@ -1,5 +1,6 @@
 package com.example.serverprovision.provisioning.setting.dto.request;
 
+import com.example.serverprovision.execution.engine.osinstall.ossetting.ServiceDirective;
 import com.example.serverprovision.provisioning.setting.enums.ServiceAction;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -12,8 +13,8 @@ import jakarta.validation.constraints.NotBlank;
 public record ServiceDirectiveRequest(
 
         @NotBlank(message = "서비스 이름은 필수 값입니다.")
-        // 역슬래시(systemd 이스케이프)는 kickstart 줄에 실을 수 없어 받지 않는다(E4-1-b-7).
-        @jakarta.validation.constraints.Pattern(regexp = "^[A-Za-z0-9:_.@-]+$",
+        // 형식은 설치 설정 생성과 같은 상수다(셸 줄에 들어가므로 셸 특수 문자 · 역슬래시를 받지 않는다, HF55).
+        @jakarta.validation.constraints.Pattern(regexp = ServiceDirective.NAME_REGEX,
                 message = "서비스 이름에 허용되지 않는 문자가 있습니다.")
         @jakarta.validation.constraints.Size(max = LinuxOSSettingRequest.MAX_NAME_LENGTH,
                 message = "서비스 이름은 {max}자 이하여야 합니다.")
