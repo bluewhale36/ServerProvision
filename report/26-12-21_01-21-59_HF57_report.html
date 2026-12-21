@@ -177,6 +177,7 @@
     <span><strong>단계</strong> HF57 (hotfix)</span>
     <span><strong>브랜치</strong> fix/HF57_guest-token-retire (dev ddb08bac 에서)</span>
     <span><strong>작성</strong> 2026-12-21 01:21 KST</span>
+    <span><strong>고친 판</strong> 2026-12-21 10:50</span>
     <span><strong>CP6</strong> 무중단 진행, 사용자 승인 전</span>
   </div>
 </header>
@@ -220,7 +221,7 @@
       <div class="body">
         <div class="table-scroll"><table><thead><tr><th>파일</th><th>바꾼 것</th></tr></thead><tbody><tr><td><code>execution/<wbr>entity/<wbr>GuestServer.java</code></td><td><code>retireToken()</code> 추가. <code>decommission</code> 이 토큰을 함께 없앤다. 바꾼 열만 쓰게 함(<code>@DynamicUpdate</code>)</td></tr><tr><td><code>execution/<wbr>entity/<wbr>ProvisioningProgress.java</code></td><td><code>isPastOsInstallReport()</code> 추가: 커서가 OS 설치 뒤의 단계에 있거나 OS 설치 단계에서 완료됐으면 참</td></tr><tr><td><code>execution/<wbr>engine/<wbr>osinstall/<wbr>OsInstallCompletionService.java</code></td><td>완료 보고를 닫은 뒤 토큰을 없앤다(RHEL, Ubuntu, Windows 가 함께 쓰는 틀)</td></tr><tr><td><code>execution/<wbr>service/<wbr>GuestServerRegistrationService.java</code></td><td>이미 등록된 서버의 '없으면 발급' 을 뺐다</td></tr><tr><td><code>execution/<wbr>engine/<wbr>boot/<wbr>BootService.java</code></td><td>OS 설치 보고를 지나지 않은 서버에만 '없으면 발급'</td></tr><tr><td><code>src/<wbr>main/<wbr>resources/<wbr>kickstart/<wbr>spv-report.sh</code></td><td>배너 폴더를 없을 때만 0755 로 만든다</td></tr><tr><td><code>scripts/<wbr>mock-guest/<wbr></code> 의 넷</td><td>같은 완료 보고를 두 번 보낼 때의 기대를 200 에서 401 로</td></tr><tr><td><code>sql/<wbr>HF57_guest_token_check.sql</code>, <code>ddl/<wbr>HF57_retire_guest_tokens.sql</code>, <code>docs/<wbr>deploy/<wbr>pending/<wbr>HF57.md</code></td><td>운영에 이미 있는 토큰의 점검 SQL 과 DML, 배포 절차</td></tr><tr><td><code>docs/<wbr>T3-checklist.md</code></td><td>실기 확인 줄 하나(다섯 항목)</td></tr><tr><td>골든 파일 넷(<code>src/<wbr>test/<wbr>resources/<wbr>kickstart/<wbr>rocky8.ks</code>, <code>rocky9.ks</code>, <code>rocky10.ks</code>, <code>autoinstall/<wbr>ubuntu-golden.yaml</code>)</td><td>담고 있는 보고 스크립트를 새 스크립트로</td></tr><tr><td><code>execution/<wbr>engine/<wbr>windows/<wbr>WindowsOemTemplates.java</code></td><td>주석만 고쳤다. 보고 스크립트가 끝으로 보는 응답 코드 목록에 401 이 빠져 있었다(동작은 그대로)</td></tr><tr><td><code>GuestServerCommandServiceTest.java</code>, <code>GuestServerRegistrationServiceTest.java</code></td><td>회수 뒤 토큰이 없다는 단언, 등록 서비스가 토큰을 건드리지 않는다는 단언</td></tr><tr><td><code>docs/<wbr>deploy/<wbr>README.md</code></td><td>배포 대기 목록에 HF57 한 줄</td></tr></tbody></table></div>
         <h4>결정과 탈락한 대안</h4>
-        <div class="table-scroll"><table><thead><tr><th>번호</th><th>정한 것</th><th>탈락한 대안과 까닭</th></tr></thead><tbody><tr><td>Q1</td><td>토큰 없애기를 엔티티에 둔다. 회수는 엔티티의 한 메서드, 완료 보고는 세 계열이 함께 쓰는 틀 한 곳</td><td>서비스마다 저장소로 지운다: 회수 경로가 늘 때 빠뜨릴 자리가 생긴다</td></tr><tr><td>Q2</td><td>'없으면 발급' 을 진행 상태를 아는 <code>BootService</code> 로 옮긴다</td><td>발급을 없앤다: 토큰 없이 등록된 옛 행의 진단 부팅이 오류가 된다. 단계 실행기가 발급한다: 부팅 응답을 고르는 판정이 상태를 바꾸게 된다</td></tr><tr><td>Q3</td><td>운영에 이미 있는 토큰은 점검 SQL 과 DML 로 다룬다. DML 적용은 배포 때 사용자가 정한다</td><td>인증이 진행 상태까지 조회해 거른다: 게스트 요청마다 조회가 는다</td></tr><tr><td>CP4</td><td><code>GuestServer</code> 가 바꾼 열만 쓰게 한다(plan 에 없던 변경, 코드 검토의 지적)</td><td>낙관적 잠금: 게스트 요청마다 도는 접촉 시각 갱신끼리도 충돌한다. 토큰만 따로 쓰는 쿼리: 다른 트랜잭션이 나중에 덮어쓰는 것을 막지 못한다</td></tr></tbody></table></div>
+        <div class="table-scroll"><table><thead><tr><th>번호</th><th>정한 것</th><th>탈락한 대안과 까닭</th></tr></thead><tbody><tr><td>Q1</td><td>토큰 없애기를 엔티티에 둔다. 회수는 엔티티의 한 메서드, 완료 보고는 세 계열이 함께 쓰는 틀 한 곳</td><td>서비스마다 저장소로 지운다: 회수 경로가 늘 때 빠뜨릴 자리가 생긴다</td></tr><tr><td>Q2</td><td>'없으면 발급' 을 진행 상태를 아는 <code>BootService</code> 로 옮긴다</td><td>발급을 없앤다: 토큰 없이 등록된 옛 행의 진단 부팅이 오류가 된다. 단계 실행기가 발급한다: 부팅 응답을 고르는 판정이 상태를 바꾸게 된다</td></tr><tr><td>Q3</td><td>운영에 이미 있는 토큰은 점검 SQL 과 DML 로 다룬다. DML 은 새 jar 배포 뒤에 적용한다(2026-12-21 사용자 결정)</td><td>인증이 진행 상태까지 조회해 거른다: 게스트 요청마다 조회가 는다</td></tr><tr><td>CP4</td><td><code>GuestServer</code> 가 바꾼 열만 쓰게 한다(plan 에 없던 변경, 코드 검토의 지적)</td><td>낙관적 잠금: 게스트 요청마다 도는 접촉 시각 갱신끼리도 충돌한다. 토큰만 따로 쓰는 쿼리: 다른 트랜잭션이 나중에 덮어쓰는 것을 막지 못한다</td></tr></tbody></table></div>
         <div class="callout warn"><b>달라지는 동작 하나</b> : 완료 보고의 응답을 잃은 게스트가 다시 보낸 같은 보고는 200(아무 일도 하지 않음) 대신 401 을 받는다. 서버에는 첫 보고의 결과가 이미 기록돼 있고, 보고 스크립트는 401 을 끝으로 보고 정리한다.</div>
       </div>
     </details>
@@ -430,12 +431,15 @@
       <summary>§9. 남은 일</summary>
       <div class="body">
         <ul class="check-list" data-storage="hf57-report-next">
-          <li><label><input type="checkbox" data-key="dml"><span>배포 때 사용자가 정할 것: 운영에 이미 있는 토큰을 비우는 DML(<code>ddl/HF57_retire_guest_tokens.sql</code>)을 적용할지. 새 jar 는 앞으로 받는 완료 보고와 앞으로 하는 회수에만 닿는다. 권고는 적용이다. 적용 시점은 새 jar 배포 뒤다.</span></label></li>
+          <li><label><input type="checkbox" data-key="dml"><span>배포 때 할 일: 운영에 이미 있는 토큰을 비우는 DML(<code>ddl/HF57_retire_guest_tokens.sql</code>)을 적용한다(2026-12-21 사용자 결정). 새 jar 는 앞으로 받는 완료 보고와 앞으로 하는 회수에만 닿는다. 적용 시점은 새 jar 배포 뒤다.</span></label></li>
           <li><label><input type="checkbox" data-key="b64log"><span>설치 로그의 base64 꼴 토큰은 디스크에 그대로 남는다. 완료 보고 뒤에는 통하지 않는다.</span></label></li>
           <li><label><input type="checkbox" data-key="ssh"><span>Ubuntu 24.04 의 ssh 끄기: 사용자 매뉴얼의 한 줄은 문서 세션 몫이다. 트래커 8-044 는 기준을 고쳐 다시 본다.</span></label></li>
           <li><label><input type="checkbox" data-key="multiround"><span>다회 프로비저닝을 만들 때는 회차를 시작할 때 토큰을 발급한다.</span></label></li>
           <li><label><input type="checkbox" data-key="cp7"><span>CP7(실기, 사용자): <code>docs/T3-checklist.md</code> 의 '설치 뒤의 게스트 토큰, 배너 폴더, ssh 끄기' 줄 다섯 항목. 위 6 절의 미수행 항목이 여기서 닫힌다.</span></label></li>
-          <li><label><input type="checkbox" data-key="q5"><span>사용자가 확인해 줄 것: 토론 Q5 의 답("승인. 토큰을 없애는 시점은 회수 후 즉시.")을 '완료 보고를 받아들일 때와 회수 즉시, 두 시점' 으로 읽고 구현했다. '회수할 때만' 이라는 뜻이었다면 <code>OsInstallCompletionService.complete</code> 의 한 줄을 뺀다.</span></label></li>
+          <li><label><input type="checkbox" data-key="q5"><span>사용자 확인(2026-12-21): 토론 Q5 의 답("승인. 토큰을 없애는 시점은 회수 후 즉시.")을 '완료 보고를 받아들일 때와 회수 즉시, 두 시점' 으로 읽은 것이 맞다. 구현을 그대로 둔다.</span></label></li>
+          <li><label><input type="checkbox" data-key="dynupdate"><span>plan 에 없던 <code>@DynamicUpdate</code> 를 게스트 서버 엔티티에 둔 것은 병합 승인 때 함께 본다(아직 답이 없다).</span></label></li>
+          <li><label><input type="checkbox" data-key="docscommit"><span>이 report 뒤에 배포 문서 커밋이 하나 더 있다(7e5c7994, 위 결정을 배포 대기 항목에 반영). 코드는 바뀌지 않았다.</span></label></li>
+          <li><label><input type="checkbox" data-key="mergeorder"><span>병합 순서: 열린 PR 가운데 #186(HF60) 뒤에 병합한다. 2026-12-21 10:14 의 시험 병합에서 <code>docs/T3-checklist.md</code> 한 곳과 <code>docs/deploy/README.md</code> 의 배포 대기 표 한 곳이 충돌했다(양쪽 줄을 모두 둔다). 열린 PR 일곱을 모두 병합한 상태의 전체 테스트는 5,584 건 통과다(실패 0, 건너뜀 8).</span></label></li>
         </ul>
       </div>
     </details>
