@@ -38,6 +38,11 @@ public class UserDetails_Impl implements UserDetails {
 		return user.getName();
 	}
 
+	/** 화면과 서버가 같은 계정인지 견주는 표식. 같은 계정으로 다시 로그인하면 같은 값이다. */
+	public String accountMark() {
+		return String.valueOf(user.getId());
+	}
+
 	/** MA8 — 사용자 관리(사이드바 링크 · /users) 대상인가. */
 	public boolean isSuperAdmin() {
 		return roles.contains(Role.SUPER_ADMIN);

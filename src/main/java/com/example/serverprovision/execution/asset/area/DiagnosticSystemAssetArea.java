@@ -1,5 +1,6 @@
 package com.example.serverprovision.execution.asset.area;
 
+import com.example.serverprovision.execution.asset.vo.SealedFileLocation;
 import com.example.serverprovision.execution.asset.dto.SealResult;
 import com.example.serverprovision.execution.asset.enums.DiagnosticAsset;
 import com.example.serverprovision.execution.asset.exception.SystemAssetServingDisabledException;
@@ -78,7 +79,7 @@ public class DiagnosticSystemAssetArea implements SystemAssetArea {
             return AssetSlotStatus.notPresent(SealedFileCondition.NOT_CONFIGURED);
         }
         DiagnosticAsset asset = assetOf(slot);
-        return inspector.inspect(asset.resolve(props.getRoot()), asset.layout());
+        return inspector.inspect(SealedFileLocation.beside(asset.resolve(props.getRoot())), asset.layout());
     }
 
     /**
@@ -95,8 +96,8 @@ public class DiagnosticSystemAssetArea implements SystemAssetArea {
         int sealed = 0;
         int skipped = 0;
         for (DiagnosticAsset asset : DiagnosticAsset.values()) {
-            boolean recorded = inspector.seal(
-                    asset.resolve(root), asset.layout(), RESOURCE_TYPE, asset.ordinal(), asset.filename());
+            boolean recorded = inspector.seal(SealedFileLocation.beside(asset.resolve(root)),
+                    asset.layout(), RESOURCE_TYPE, asset.ordinal(), asset.filename());
             if (recorded) {
                 sealed++;
             } else {

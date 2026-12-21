@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HF58 Plan : 운영자 전원 조작의 응답 상실과 끝 문장</title>
+<style>
+  :root {
+    --bg:#f6f8fa; --card:#fff; --text:#1f2328; --text-muted:#57606a;
+    --border:#d0d7de; --border-soft:#eaecef;
+    --blue:#0075de; --blue-bg:#e6f0ff; --orange:#dd5b00; --orange-bg:rgba(221,91,0,0.10);
+    --yellow:#C29343; --yellow-bg:#FAF3DD; --green:#1aae39; --green-bg:rgba(26,174,57,0.10);
+    --red:#bf2626; --red-bg:rgba(191,38,38,0.10); --purple:#6f4cdd; --purple-bg:rgba(111,76,221,0.10);
+    --code-kw:#cf222e; --code-str:#0a3069; --code-com:#6e7781; --code-ann:#8250df; --code-type:#953800; --code-key:#0550ae;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  }
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif;
+    margin:0; background:var(--bg); color:var(--text); line-height:1.65; font-size:14px; }
+
+  header.page-header { background:linear-gradient(180deg,var(--card) 0%,var(--bg) 100%);
+    border-bottom:1px solid var(--border); padding:18px 24px; position:sticky; top:0; z-index:100; }
+  header h1 { margin:0 0 6px; font-size:20px; font-weight:700; letter-spacing:-0.2px; }
+  .meta { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--text-muted); }
+  .meta strong { color:var(--text); font-weight:600; }
+  .v2-badge { background:var(--blue-bg); color:var(--blue); font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; }
+
+  .layout { display:grid; grid-template-columns:220px 1fr; gap:24px; max-width:1680px; margin:0 auto; padding:24px; }
+  main { min-width:0; }
+  nav.toc { position:sticky; top:108px; align-self:start; background:var(--card); border:1px solid var(--border); border-radius:8px; padding:14px 16px; font-size:12px; max-height:calc(100vh - 130px); overflow-y:auto; }
+  nav.toc strong { display:block; margin-bottom:6px; font-size:11px; text-transform:uppercase; color:var(--text-muted); letter-spacing:0.5px; }
+  nav.toc ol { list-style:none; padding:0; margin:0 0 12px; }
+  nav.toc li { padding:3px 0; }
+  nav.toc a { color:var(--text-muted); text-decoration:none; display:block; padding:3px 6px; border-radius:4px; }
+  nav.toc a:hover { background:var(--bg); color:var(--blue); }
+  nav.toc .toc-actions { display:flex; gap:6px; flex-wrap:wrap; }
+  nav.toc button { border:1px solid var(--border); background:var(--card); padding:4px 8px; font-size:11px; border-radius:4px; cursor:pointer; flex:1; }
+
+  .filter-box { width:100%; padding:9px 12px; font-size:13px; border:1px solid var(--border); border-radius:6px; margin-bottom:14px; background:var(--card); }
+  .filter-box:focus { outline:2px solid var(--blue); outline-offset:-1px; border-color:var(--blue); }
+
+  details.section { background:var(--card); border:1px solid var(--border); border-radius:8px; margin-bottom:14px; overflow:hidden; }
+  details.section > summary { cursor:pointer; padding:14px 18px; font-size:15px; font-weight:600; list-style:none; user-select:none; display:flex; align-items:center; gap:10px; }
+  details.section > summary::-webkit-details-marker { display:none; }
+  details.section > summary::before { content:'›'; color:var(--text-muted); font-size:18px; transition:transform 0.15s; display:inline-block; width:14px; }
+  details.section[open] > summary::before { transform:rotate(90deg); color:var(--blue); }
+  details.section .body { padding:0 18px 18px; border-top:1px solid var(--border-soft); padding-top:14px; }
+
+  h4 { margin:16px 0 6px; font-size:13.5px; color:var(--blue); }
+  h4:first-child { margin-top:0; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; font-size:13px; }
+  .table-scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  th,td { border-bottom:1px solid var(--border-soft); padding:7px 9px; text-align:left; vertical-align:middle; word-break:keep-all; overflow-wrap:break-word; min-width:10em; }
+  th:first-child, td:first-child { min-width:7em; }
+  th { background:var(--bg); font-weight:600; font-size:12px; color:var(--text-muted); }
+  tr:last-child td { border-bottom:none; }
+  code { background:var(--bg); padding:1px 5px; border-radius:3px; font-size:0.92em; font-family:var(--mono); }
+  ul,ol { padding-left:22px; } li { padding:2px 0; }
+
+  .chip { display:inline-block; white-space:nowrap; padding:1px 7px; border-radius:9px; font-size:11px; font-weight:600; letter-spacing:0.3px; }
+  .chip.cp5{background:var(--red-bg);color:var(--red);} .chip.cp7{background:var(--bg);color:var(--text-muted);}
+  .chip.mod{background:var(--yellow-bg);color:var(--yellow);} .chip.keep{background:var(--bg);color:var(--text-muted);}
+
+  .callout { border-left:3px solid var(--blue); background:var(--blue-bg); padding:10px 14px; border-radius:0 6px 6px 0; margin:10px 0; font-size:13px; }
+  .callout.warn { border-color:var(--yellow); background:var(--yellow-bg); }
+  .callout.success { border-color:var(--green); background:var(--green-bg); }
+  .callout.danger { border-color:var(--red); background:var(--red-bg); }
+
+  ul.check-list { list-style:none; padding:0; }
+  ul.check-list li { padding:4px 0; }
+  ul.check-list label { cursor:pointer; display:inline-flex; align-items:flex-start; gap:8px; }
+  ul.check-list input[type="checkbox"] { margin-top:4px; cursor:pointer; }
+  ul.check-list label.done span { color:var(--text-muted); text-decoration:line-through; }
+  .hidden { display:none !important; }
+
+  html { -webkit-text-size-adjust:100%; -moz-text-size-adjust:100%; text-size-adjust:100%; }
+  @media (max-width:1024px){
+    .layout { grid-template-columns:1fr; gap:16px; padding:16px; }
+    header.page-header { position:static; }
+    nav.toc { position:static; max-height:none; top:auto; }
+    code { overflow-wrap:break-word; }
+  }
+  @media (max-width:600px){
+    body { font-size:13.5px; line-height:1.6; }
+    header.page-header { padding:14px 16px; }
+    header h1 { font-size:17px; line-height:1.35; }
+    .meta { gap:6px 12px; font-size:11px; }
+    .layout { padding:12px; gap:12px; }
+    details.section > summary { padding:12px 14px; font-size:14px; }
+    table { display:block; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    th, td { padding:9px 13px; }
+    th:first-child, td:first-child { white-space:nowrap; }
+    th:not(:first-child), td:not(:first-child) { min-width:15em; }
+    table code { font-size:11px; padding:1px 4px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="page-header">
+  <h1>HF58 : 운영자 전원 조작의 응답 상실과 끝 문장 <span class="v2-badge">hotfix</span></h1>
+  <div class="meta">
+    <span><strong>슬라이스</strong> HF58 (hotfix)</span>
+    <span><strong>브랜치</strong> <code>fix/HF58_power-response-lost</code> (origin/dev 에서 딴다)</span>
+    <span><strong>출처</strong> 2026-12-19 실기 검증, 트래커 1-036, 1-037</span>
+    <span><strong>진행</strong> 무중단 진행(nonstop-run)</span>
+    <span><strong>생성</strong> 2026-12-20 KST</span>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc">
+    <strong>목차</strong>
+    <ol id="toc-list">
+      <li><a href="#s1">§1 문제와 원인</a></li>
+      <li><a href="#s4">§4 결정과 고치는 것</a></li>
+      <li><a href="#s6">§6 테스트</a></li>
+      <li><a href="#s8">§8 배포와 남는 일</a></li>
+      <li><a href="#s9">§9 검증 계획 (CP5)</a></li>
+      <li><a href="#s10">§10 Critical Files</a></li>
+    </ol>
+    <div class="toc-actions">
+      <button id="btn-expand">전부 펴기</button>
+      <button id="btn-collapse">전부 접기</button>
+    </div>
+  </nav>
+
+  <main>
+    <input type="text" class="filter-box" placeholder="섹션 / 단어 검색 …" id="filter">
+
+    <!-- §1 현재 상태: 브리프 1 무엇이 문제인가 + 2 원인 -->
+    <details class="section" id="s1" open>
+      <summary>§1. 문제와 원인</summary>
+      <div class="body">
+        <h4>1-1. 무엇이 문제인가</h4>
+        <p>2026-12-19 실기 검증에서 서버 상세의 전원 판을 쓰다 본 세 가지다(트래커 1-036, 1-037).</p>
+        <div class="callout"><b>사용자 결정(2026-12-20)</b> : 셋 다 고친다.</div>
+        <div class="table-scroll"><table>
+          <thead><tr><th>번호</th><th>겪은 일</th><th>고칠 것</th></tr></thead>
+          <tbody>
+            <tr><td>가</td><td>[정상 종료] 를 누른 직후 BMC 랜선을 뺐더니 10 초 뒤 'BMC 에 연결하지 못했습니다. 주소, 네트워크, BMC 상태를 확인해야 합니다.' 가 떴는데 서버는 실제로 꺼졌다</td><td>응답을 잃은 전원 명령은 연결 실패와 다른 문장으로 알린다. 정상 종료였다면 그때도 전원 상태를 지켜본다</td></tr>
+            <tr><td>나</td><td>'정상 종료를 요청했지만 전원 상태를 확인하지 못했습니다. …' 가 뜬 8 초 뒤 화면이 스스로 갱신되며 문장이 사라졌다. 1 분을 기다려 받은 결과다</td><td>끝 문장을 화면 갱신 뒤에도 남긴다</td></tr>
+            <tr><td>다</td><td>정상 종료 무응답 안내가 '전원 버튼을 처리할 OS 가 없는 상태(진단 리눅스, 설치 화면, UEFI 셸)' 를 예로 드는데, 실기에서 진단 리눅스는 [정상 종료] 로 꺼졌다(진단 리눅스에 acpid 가 들어 있다)</td><td>예에서 '진단 리눅스' 를 뺀다</td></tr>
+          </tbody>
+        </table></div>
+
+        <h4>1-2. 원인 (코드 실측과 측정)</h4>
+        <ul>
+          <li><b>가</b> : <code>RedfishClient.classify</code> 가 <code>ResourceAccessException</code> 을 모두 <code>RedfishError.CONNECT_FAILED</code> 로 묶는다. 연결 단계의 실패(요청이 나가지 않음)와 요청을 보낸 뒤 응답 시한을 넘긴 경우가 같은 문장이 된다. <code>RedfishPowerService</code> 는 실패를 <code>PowerControlResult.failed</code> 로 바꾸며 그 문장을 쓴다. 화면 스크립트(<code>server-power.js</code>)는 결과가 실패면 정상 종료를 지켜보지 않는다.</li>
+          <li><b>가의 측정</b>(2026-12-20, 실제 <code>RedfishClientConfig</code> 의 클라이언트로 잼) : 요청을 받고 응답하지 않는 HTTPS 서버는 10 초 뒤 <code>ResourceAccessException</code> 의 원인이 <code>java.net.http.HttpTimeoutException</code> 이다. 연결은 받지만 TLS 에 답하지 않는 소켓과 닿지 않는 주소는 3 초 뒤 원인이 <code>java.net.http.HttpConnectTimeoutException</code> 이다(<code>HttpTimeoutException</code> 의 하위형). 닫힌 포트는 곧바로 <code>java.net.ConnectException</code> 이다. 원인 예외의 종류로 둘을 가를 수 있다.</li>
+          <li><b>나</b> : 전원 판은 실시간 영역(<code>data-live="power"</code>)이다. <code>server-stream.js</code> 가 신호마다 서버가 그린 것으로 영역을 통째로 교체하고, 서버가 그린 배지는 '미조회', 문장은 빈 값이다. 지켜보는 동안의 문장은 다음 주기가 다시 칠하지만 끝 문장과 [상태 조회] 결과는 한 번만 칠한다.</li>
+          <li><b>다</b> : 문장이 <code>server-power.js</code> 에 고정돼 있다. 그 위의 주석도 진단 리눅스가 전원 버튼을 처리하지 않는다고 적고 있다.</li>
+        </ul>
+      </div>
+    </details>
+
+    <!-- §4 도메인 모델 자리: 브리프 3 대안 비교와 결정 + 4 고치는 것 -->
+    <details class="section" id="s4" open>
+      <summary>§4. 대안 비교와 결정, 고치는 것</summary>
+      <div class="body">
+        <h4>Q1. 응답 상실을 어디서 가르는가</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>안</th><th>내용</th><th>따르는 것</th></tr></thead>
+          <tbody>
+            <tr><td><b>A. 예외가 '응답 상실' 을 스스로 답한다(채택)</b></td><td><code>RedfishRequestException.responseLost()</code> 를 더한다. 분류(<code>RedfishError.CONNECT_FAILED</code>)와 적용 여부(<code>RedfishRequestFate</code>)는 그대로 둔다</td><td>펌웨어 굽기와 BIOS 수집의 판정이 보는 값이 바뀌지 않는다. 전원 조작만 새 정보를 쓴다</td></tr>
+            <tr><td>B. <code>RedfishError</code> 에 상수를 더한다</td><td><code>RESPONSE_LOST</code> 를 더해 <code>classify</code> 가 가른다</td><td>연결 실패를 보고 대기하거나 다시 시도하는 엔진 코드(<code>RedfishRequestException</code> 의 연결 실패 판정을 쓰는 자리)가 응답 시한을 다르게 다루게 된다. 굽기 구간의 판정이 바뀐다</td></tr>
+            <tr><td>C. <code>RedfishRequestFate</code> 를 고친다</td><td>연결 단계의 실패를 <code>NOT_APPLIED</code> 로 바꾼다</td><td>굽기 요청의 재전송 판정(HF45)이 바뀐다</td></tr>
+          </tbody>
+        </table></div>
+        <ul>
+          <li><b>결정</b> : A. 권장안 채택(무중단 진행).</li>
+          <li><b>탈락 사유</b> : B 와 C 는 굽기 구간의 판정에 닿는다. 이 단계의 범위는 운영자의 전원 조작이다.</li>
+          <li><b>판정 규칙</b> : 원인 사슬에 <code>HttpTimeoutException</code> 이 있고 그것이 <code>HttpConnectTimeoutException</code> 이 아니면 응답 상실이다. 그 밖(연결 거절, 연결 시한, 그 밖의 입출력 오류)은 종전대로다.</li>
+          <li><b>사용자가 뒤집으면 고칠 자리</b> : <code>RedfishRequestException.responseLost()</code>.</li>
+        </ul>
+
+        <h4>Q2. 결과에 무엇을 실어 화면이 가르게 하는가</h4>
+        <ul>
+          <li><b>결정</b> : <code>PowerControlResult</code> 에 '명령의 응답을 잃었다' 는 표시(<code>responseLost</code>)를 더한다. 종류(<code>Kind</code>)는 <code>FAILED</code> 그대로다. 권장안 채택(무중단 진행).</li>
+          <li><b>까닭</b> : 엔진의 단계들이 <code>Kind</code> 를 값으로 견준다(<code>SENT</code>, <code>VERIFIED</code>, <code>FAILED</code>). 종류를 하나 더하면 그 비교들의 뜻이 바뀐다. 표시를 따로 두면 엔진은 종전대로 실패로 본다.</li>
+          <li><b>탈락 대안</b> : <code>Kind.UNCONFIRMED</code> 를 더한다(엔진의 비교가 바뀐다). 문장만 바꾸고 화면이 문장을 읽어 가른다(문장에 기대는 판정이 된다).</li>
+          <li>표시가 켜지는 경우는 전원 명령(<code>RedfishPowerService.reset</code>)의 응답을 잃었을 때뿐이다. 전원 상태 조회의 실패는 종전대로다.</li>
+        </ul>
+
+        <h4>Q3. 응답을 잃은 정상 종료를 지켜보는가</h4>
+        <ul>
+          <li><b>결정</b> : 지켜본다(사용자 결정). 화면 스크립트가 정상 종료 뒤 결과가 실패가 아니거나 응답 상실 표시가 있으면 지켜보기를 시작한다.</li>
+          <li>지켜보는 동안과 끝의 문장은 응답을 잃었다는 사실을 말하는 것으로 따로 둔다(문장은 디자인 세션 판정).</li>
+        </ul>
+
+        <h4>Q4. 끝 문장을 어떻게 남기는가</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>안</th><th>내용</th><th>따르는 것</th></tr></thead>
+          <tbody>
+            <tr><td>가. 마지막 결과의 배지와 문장을 모두 다시 칠한다</td><td>영역이 교체되면 스크립트가 기억한 결과를 그대로 되살린다</td><td>배지에는 시각을 붙일 자리가 없어, 예전에 읽은 '꺼짐' 이 지금 상태처럼 읽힌다</td></tr>
+            <tr><td><b>나. 문장만 읽은 시각과 함께 다시 칠한다(채택)</b></td><td>배지는 서버가 그린 '미조회' 로 두고, 문장 뒤에 흐린 글자로 시각을 붙인다</td><td>배지는 서버가 아는 지금을, 문장은 마지막 결과와 그 시각을 말한다</td></tr>
+            <tr><td>다. 서버가 마지막 결과를 저장해 그린다</td><td>전원 조작의 결과를 저장하는 자리를 새로 만든다</td><td>범위를 넘는다</td></tr>
+          </tbody>
+        </table></div>
+        <ul>
+          <li><b>결정</b> : 나. 디자인 세션(SPV_Design)의 판정을 따랐다. 근거는 DESIGN.md 의 '장비와 연락이 끊겨 마지막으로 읽은 값을 보이는 동안에는 읽은 시각을 붙인다' 다.</li>
+          <li><b>범위</b> : 지켜본 끝 문장, [상태 조회] 결과, 전원 명령의 결과 전부. 같은 판에서 어떤 결과는 남고 어떤 결과는 사라지면 더 헷갈린다.</li>
+          <li><b>시각</b> : 문장 요소(<code>#powerMessage</code>) 안, 문장 뒤에 한 칸 띄운 <code>&lt;span class="n-muted"&gt;</code>. 오늘이면 'HH:mm 기준', 다른 날이면 'MM-dd HH:mm 기준'. 영역이 교체돼 되살릴 때만 붙인다. 막 칠한 결과에는 붙이지 않는다. 새 <code>n-</code> 클래스는 없다.</li>
+          <li><b>문장의 색</b> : 되살린 문장은 칠할 때의 색을 그대로 둔다(실패의 빨강을 흐리게 하지 않는다).</li>
+          <li><b>사라지는 때</b> : 다음 전원 명령이나 [상태 조회] 가 새 결과를 칠할 때, 지켜보는 주기가 덮을 때, 화면을 다시 열 때.</li>
+          <li><b>다시 칠하는 계기</b> : <code>server-stream.js</code> 가 영역을 교체한 뒤 문서에 사건(<code>live:replaced</code>)을 낸다. <code>server-power.js</code> 가 그 사건을 듣는다.</li>
+        </ul>
+
+        <h4>문장과 모양 (디자인 세션 판정, 그대로 쓴다)</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>경우</th><th>문장</th><th>배지와 색</th></tr></thead>
+          <tbody>
+            <tr><td>전원 명령의 응답을 잃음</td><td>BMC 에 명령을 보냈지만 응답을 받지 못했습니다. 명령이 적용됐을 수 있으니 [상태 조회] 로 전원 상태를 확인해야 합니다.</td><td>회색 '미확인', 보통 글자</td></tr>
+            <tr><td>응답을 잃은 정상 종료를 지켜보는 동안</td><td>정상 종료 명령의 응답을 받지 못했습니다. 전원 상태를 지켜보는 중(N초)…</td><td>회색 '미확인', 보통 글자</td></tr>
+            <tr><td>지켜본 끝에 꺼짐을 확인</td><td>정상 종료가 끝났습니다(전원 꺼짐 확인).</td><td>종전과 같다</td></tr>
+            <tr><td>지켜본 끝에 여전히 켜져 있음(응답을 잃은 경우)</td><td>정상 종료 명령의 응답을 받지 못했고 서버가 꺼지지 않았습니다. 명령이 전달되지 않았을 수 있으니 [정상 종료] 를 다시 누르거나 [강제 끄기] 로 꺼야 합니다.</td><td>'실패', 빨간 문장, [강제 끄기] 강조 없음</td></tr>
+            <tr><td>정상 종료에 응답하지 않음(응답은 받은 경우)</td><td>서버가 정상 종료 요청에 응답하지 않습니다. 전원 버튼을 처리할 OS 가 없는 상태(설치 화면, UEFI 셸)일 수 있으니 [강제 끄기] 로 꺼야 합니다.</td><td>종전과 같다</td></tr>
+          </tbody>
+        </table></div>
+
+        <h4>Q5. 무응답 안내의 예</h4>
+        <ul>
+          <li><b>결정</b> : '진단 리눅스' 를 뺀다(사용자 결정). 주석도 지금 사실에 맞게 고친다.</li>
+        </ul>
+
+        <h4>고치는 것</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>파일</th><th>바꾸는 것</th></tr></thead>
+          <tbody>
+            <tr><td><code>global/redfish/RedfishRequestException.java</code></td><td><code>responseLost()</code> 추가(원인 사슬로 판정)</td></tr>
+            <tr><td><code>global/redfish/PowerControlResult.java</code></td><td>응답 상실 표시와 그 결과를 만드는 메서드. 응답 상실 때의 전원 명령 문장</td></tr>
+            <tr><td><code>global/redfish/RedfishPowerService.java</code></td><td>전원 명령(<code>reset</code>)의 응답을 잃으면 응답 상실 결과를 돌려준다</td></tr>
+            <tr><td><code>static/provisioning/server-power.js</code></td><td>응답 상실 결과의 표기, 정상 종료 지켜보기의 시작 조건과 문장, 마지막 결과의 기억과 다시 칠하기, 무응답 안내의 예</td></tr>
+            <tr><td><code>static/provisioning/server-stream.js</code></td><td>영역을 교체한 뒤 <code>live:replaced</code> 사건을 낸다</td></tr>
+            <tr><td>테스트</td><td>§6 테스트</td></tr>
+          </tbody>
+        </table></div>
+        <div class="callout warn"><b>바꾸지 않는 것</b> : <code>RedfishError</code>, <code>RedfishRequestFate</code>, <code>RedfishClient.classify</code> 의 분류, 엔진의 전원 단계, 스키마, 환경 변수.</div>
+      </div>
+    </details>
+
+    <!-- §6 테스트: 브리프 5 -->
+    <details class="section" id="s6" open>
+      <summary>§6. 테스트</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>묶음</th><th>확인하는 것</th></tr></thead>
+          <tbody>
+            <tr><td><code>RedfishRequestException</code> 단위</td><td>응답 시한(<code>HttpTimeoutException</code>)이면 응답 상실, 연결 시한(<code>HttpConnectTimeoutException</code>)과 연결 거절(<code>ConnectException</code>), 4xx 는 아니다</td></tr>
+            <tr><td><code>RedfishPowerServiceTest</code></td><td>전원 명령의 응답을 잃으면 응답 상실 결과(종류 <code>FAILED</code>, 표시 켜짐, 전용 문장). 연결 실패면 종전 결과. 전원 상태 조회의 응답 상실은 종전 결과</td></tr>
+            <tr><td><code>GuestPowerControlServiceTest</code>, 전원 컨트롤러 통합</td><td>응답 상실 결과가 JSON 에 표시와 함께 나간다</td></tr>
+            <tr><td>엔진 단계 테스트</td><td>무회귀(전원 명령의 응답 상실을 종전대로 실패로 본다)</td></tr>
+            <tr><td>화면 스크립트</td><td>테스트 기반이 없어 CP5 에서 브라우저로 본다</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- §8 부산물/주의: 브리프 7 배포와 남는 일 -->
+    <details class="section" id="s8" open>
+      <summary>§8. 배포와 남는 일</summary>
+      <div class="body">
+        <ul>
+          <li><b>배포 대기 항목</b> : 없음.</li>
+          <li><b>남는 일</b> : 전원 상태 조회의 응답 상실은 종전 문장('연결하지 못했습니다')을 쓴다. 굽기 구간의 문장은 HF59 가 다룬다. 응답을 잃은 켜기와 강제 끄기는 문장만 바뀌고 지켜보지 않는다.</li>
+        </ul>
+        <h4><span class="chip cp7">CP7</span> 실기</h4>
+        <ul class="check-list" data-storage="HF58-cp7">
+          <li><label><input type="checkbox" data-key="tracker-1-036-1-037"> <span>실기에서 트래커 1-036, 1-037 을 다시 본다.</span></label></li>
+        </ul>
+      </div>
+    </details>
+
+    <!-- §9 Verification: 브리프 6 검증 계획 (CP5) -->
+    <details class="section" id="s9" open>
+      <summary>§9. 검증 계획 (CP5)</summary>
+      <div class="body">
+        <p>샌드박스 sbx-s23-2-1 과 모의 BMC 로 본다. 응답하지 않는 BMC 는 요청을 받고 답하지 않는 TLS 서버로 흉내 낸다.</p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>식별자</th><th>하는 일</th><th>기대</th></tr></thead>
+          <tbody>
+            <tr><td><span class="chip cp5">A1</span></td><td>응답하지 않는 BMC 에 [정상 종료]</td><td>10 초 안팎 뒤 응답 상실 문장. 배지가 '실패' 가 아니다. 전원 지켜보기가 시작된다</td></tr>
+            <tr><td><span class="chip cp5">A2</span></td><td>A1 뒤 BMC 가 '꺼짐' 을 답하게 한다</td><td>'정상 종료가 끝났습니다(전원 꺼짐 확인).'</td></tr>
+            <tr><td><span class="chip cp5">A3</span></td><td>A1 뒤 BMC 가 계속 '켜짐' 을 답한다</td><td>시한 뒤 응답 상실용 끝 문장</td></tr>
+            <tr><td><span class="chip cp5">A4</span></td><td>응답하지 않는 BMC 에 [켜기] 나 [강제 끄기]</td><td>응답 상실 문장. 지켜보기는 시작되지 않는다</td></tr>
+            <tr><td><span class="chip cp5">A5</span></td><td>지켜본 끝 문장이 뜬 뒤 화면이 스스로 갱신되게 한다(서버에 신호를 일으킨다)</td><td>문장이 남고 뒤에 흐린 글자로 'HH:mm 기준' 이 붙는다. 배지는 '미조회' 다. 실패 문장은 빨간색 그대로다</td></tr>
+            <tr><td><span class="chip cp5">A6</span></td><td>[상태 조회] 결과와 전원 명령의 결과가 뜬 뒤 화면 갱신</td><td>문장이 시각과 함께 남는다. 배지는 '미조회' 다</td></tr>
+            <tr><td><span class="chip cp5">A7</span></td><td>정상 종료에 응답하지 않는 서버(BMC 는 정상, 전원이 계속 켜짐)</td><td>시한 뒤 안내에 '진단 리눅스' 가 없다</td></tr>
+            <tr><td><span class="chip cp5">B1</span></td><td>닿지 않는 BMC 주소에 전원 명령</td><td>종전 문장 'BMC 에 연결하지 못했습니다. …'. 지켜보기가 시작되지 않는다</td></tr>
+            <tr><td><span class="chip cp5">B2</span></td><td>남아 있는 끝 문장 위에서 다른 전원 조작을 한다</td><td>새 결과가 덮는다. 옛 문장이 되살아나지 않는다</td></tr>
+            <tr><td><span class="chip cp5">B3</span></td><td>끝 문장이 남은 채 화면을 새로 고친다</td><td>문장이 없다(서버가 그린 처음 상태)</td></tr>
+            <tr><td><span class="chip cp5">C1</span></td><td>전원 판을 1440, 1024, 390, 360 폭에서 본다(되살린 문장과 시각이 있는 상태)</td><td>넘침과 겹친 구분선이 없다. 360 에서 문장이 다음 줄로 내려가고 시각이 그 끝에 붙는다</td></tr>
+            <tr><td><span class="chip cp5">C2</span></td><td>정상 흐름(응답하는 BMC 에 켜기, 강제 끄기, 정상 종료, 상태 조회)</td><td>무회귀</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- §10 Critical Files: 브리프 8 -->
+    <details class="section" id="s10" open>
+      <summary>§10. Critical Files</summary>
+      <div class="body">
+        <ul>
+          <li><span class="chip mod">수정</span> <code>src/main/java/com/example/serverprovision/global/redfish/RedfishRequestException.java</code></li>
+          <li><span class="chip mod">수정</span> <code>src/main/java/com/example/serverprovision/global/redfish/PowerControlResult.java</code></li>
+          <li><span class="chip mod">수정</span> <code>src/main/java/com/example/serverprovision/global/redfish/RedfishPowerService.java</code></li>
+          <li><span class="chip mod">수정</span> <code>src/main/resources/static/provisioning/server-power.js</code></li>
+          <li><span class="chip mod">수정</span> <code>src/main/resources/static/provisioning/server-stream.js</code></li>
+        </ul>
+      </div>
+    </details>
+
+  </main>
+</div>
+
+<script>
+  // 1. 목차 클릭: 해당 섹션을 펼치고 헤더 높이만큼 비켜 부드럽게 스크롤한다
+  document.querySelectorAll('nav.toc a').forEach(a => {
+    a.addEventListener('click', e => {
+      const href = a.getAttribute('href');
+      if (!href || !href.startsWith('#')) return;
+      e.preventDefault();
+      const target = document.querySelector(href);
+      if (!target) return;
+      target.open = true;
+      window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - 108, behavior: 'smooth' });
+    });
+  });
+  // 2. 전부 펴기, 전부 접기
+  document.getElementById('btn-expand').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = true));
+  document.getElementById('btn-collapse').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = false));
+  // 3. 검색: 글자가 맞는 섹션만 보이고 펼친다
+  document.getElementById('filter').addEventListener('input', e => {
+    const q = e.target.value.trim().toLowerCase();
+    document.querySelectorAll('details.section').forEach(d => {
+      if (!q) { d.classList.remove('hidden'); return; }
+      if (d.textContent.toLowerCase().includes(q)) { d.classList.remove('hidden'); d.open = true; }
+      else d.classList.add('hidden');
+    });
+  });
+  // 4. 체크 목록: 항목 data-key 로 localStorage 에 남기고 done 표시를 토글한다
+  document.querySelectorAll('ul.check-list').forEach(ul => {
+    const key = ul.dataset.storage;
+    const stored = JSON.parse(localStorage.getItem(key) || '{}');
+    ul.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      cb.checked = !!stored[cb.dataset.key];
+      cb.closest('label').classList.toggle('done', cb.checked);
+      cb.addEventListener('change', () => {
+        stored[cb.dataset.key] = cb.checked;
+        localStorage.setItem(key, JSON.stringify(stored));
+        cb.closest('label').classList.toggle('done', cb.checked);
+      });
+    });
+  });
+</script>
+</body>
+</html>

@@ -68,11 +68,16 @@ document.addEventListener('DOMContentLoaded', function () {
                         if (now) now.open = was.open;
                     });
                     cur.replaceWith(fresh);
+                    // 새 영역의 폼(회수, 검증 개시)에도 처음 그린 화면과 같은 확인 창을 단다. 달지 않으면
+                    // 교체 뒤에는 확인 창 없이 제출된다(HF58 CP5 에서 발견, 확인 창 쪽 선례는 HF47).
+                    if (window.ConfirmModal) window.ConfirmModal.bindWithin(fresh);
                     fresh.classList.add('n-live-flash');
                     fresh.addEventListener('animationend', function () {
                         fresh.classList.remove('n-live-flash');
                     }, { once: true });
                 });
+                // 교체된 영역에 화면 스크립트가 칠해 둔 것(전원 판의 마지막 결과 등)을 그 스크립트가 되살릴 계기
+                document.dispatchEvent(new CustomEvent('live:replaced'));
             })
             .then(scheduleContactRollover)
             .catch(function (err) {

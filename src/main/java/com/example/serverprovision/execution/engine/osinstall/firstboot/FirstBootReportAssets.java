@@ -28,7 +28,7 @@ public final class FirstBootReportAssets {
         return UNIT;
     }
 
-    /** Ubuntu autoinstall error-commands 가 돌리는 설치 오류 보고 스크립트(E4-1-c-5). 인자 = 보고 주소, 게스트 토큰. */
+    /** 설치 프로그램 오류 보고 스크립트(Ubuntu error-commands E4-1-c-5, RHEL %onerror HF56). 부르는 명령은 {@link InstallerLogSource}. */
     public static String installFailedScript() {
         return INSTALL_FAILED;
     }

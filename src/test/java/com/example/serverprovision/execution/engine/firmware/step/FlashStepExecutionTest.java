@@ -126,6 +126,25 @@ class FlashStepExecutionTest {
     }
 
     @Test
+    @DisplayName("HF59 · 착수 — 구울 펌웨어가 남았으면 전원 차단 줄이 굽는 동안 꺼 둔다고 적는다")
+    void begin_powerOffLineSaysKeptOffWhileFlashing() {
+        new BeginFlashStep(guard, progressRepository, powerService, ledger).execute(context(started(), List.of(), ready()));
+
+        assertThat(powerOffMetas()).singleElement().asString()
+                .contains(FlashLedger.POWER_OFF).contains(BeginFlashStep.POWER_OFF_FOR_FLASH);
+    }
+
+    @Test
+    @DisplayName("HF59 · 착수 — 재시도에서 앞 시도가 모두 구웠으면 전원 차단 줄이 다시 켠다고 적는다")
+    void begin_powerOffLineSaysPowerBackOnWhenNothingToFlash() {
+        new BeginFlashStep(guard, progressRepository, powerService, ledger).execute(context(started(), closedBoth(), ready()));
+
+        assertThat(powerOffMetas()).singleElement().asString()
+                .contains(FlashLedger.POWER_OFF).contains(BeginFlashStep.POWER_OFF_FOR_RETURN)
+                .doesNotContain("굽는 동안");
+    }
+
+    @Test
     @DisplayName("착수 — 신원이 다르면 전원 명령을 내지 않고 즉시 실패한다(남의 장비일 수 있다)")
     void begin_identityMismatchIssuesNothing() {
         given(provider.verifyIdentity(any(), any())).willReturn(BmcIdentity.MISMATCHED);
@@ -924,6 +943,14 @@ class FlashStepExecutionTest {
         return meta.getValue();
     }
 
+    /** 원장에 남은 전원 차단 줄의 상세들. 신원 확인의 접촉 줄과 섞이지 않게 사유 코드로 고른다. */
+    private List<String> powerOffMetas() {
+        ArgumentCaptor<String> meta = ArgumentCaptor.forClass(String.class);
+        verify(recorder, org.mockito.Mockito.atLeastOnce())
+                .recordInstant(any(), any(), eq(ProvisioningStatus.SUCCEEDED), meta.capture(), any());
+        return meta.getAllValues().stream().filter(m -> m.contains(FlashLedger.POWER_OFF)).toList();
+    }
+
     private FlashContext context(ProvisioningProgress progress, List<ProvisioningHistory> history,
                                  FirmwareResolution resolution) {
         return new FlashContext(server(), progress, detail(), history, resolution, provider, T);
@@ -1066,7 +1093,7 @@ class FlashStepExecutionTest {
         ArgumentCaptor<String> meta = ArgumentCaptor.forClass(String.class);
         verify(recorder).recordInstant(any(), eq(ProvisioningPhaseStep.BIOS_UPDATING),
                 eq(ProvisioningStatus.SUCCEEDED), meta.capture(), any());
-        assertThat(meta.getValue()).contains("\"origin\":\"power-off\"").contains("차단");
+        assertThat(meta.getValue()).contains("\"origin\":\"power-off\"").contains("전원을 껐습니다.");
     }
 
     @Test

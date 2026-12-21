@@ -95,16 +95,18 @@ class GuestServerCommandServiceTest {
     }
 
     @Test
-    @DisplayName("decommission — 회수 시각 기록")
+    @DisplayName("decommission — 회수 시각 기록, 게스트 토큰 없앰(HF57)")
     void decommission_recordsTime() {
         UUID id = UUID.randomUUID();
         GuestServer s = server(id);
+        s.issueTokenIfAbsent();
         given(guestServerRepository.findById(id)).willReturn(Optional.of(s));
         given(provisioningProgressRepository.findByGuestServer_Id(id)).willReturn(Optional.empty());
 
         service.decommission(id);
 
         assertThat(s.getDecommissionedAt()).isNotNull();
+        assertThat(s.getGuestToken()).isNull();   // HF57 — 회수하면 게스트 토큰을 곧바로 없앤다
         verify(eventPublisher).publishEvent(new GuestServerChangedEvent(id));
     }
 

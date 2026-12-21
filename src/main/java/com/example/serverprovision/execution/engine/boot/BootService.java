@@ -9,6 +9,7 @@ import com.example.serverprovision.execution.repository.ProvisioningProgressRepo
 import com.example.serverprovision.execution.service.GuestServerRegistrationService;
 import com.example.serverprovision.execution.service.GuestRegistration;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 한 트랜잭션으로 잇는다. 컨트롤러가 repository 를 만지지 않게 하는 경계(레이어 규약)이자,
  * 등록과 판정 사이의 상태가 반드시 같은 스냅샷이 되게 하는 지점이다.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class BootService {
@@ -37,12 +39,19 @@ public class BootService {
         ProvisioningProgress progress = provisioningProgressRepository.findByGuestServer_Id(server.getId())
                 .orElseThrow(() -> new IllegalStateException(
                         "provisioning_progress 1:1 불변 위반 — 등록 seed 누락. guestServerId=" + server.getId()));
+        // 토큰 없이 등록된 옛 행에는 토큰을 채운다. OS 설치 보고까지 끝난 서버는 토큰을 없앤 것이므로 다시 발급하지 않는다(HF57).
+        if (!progress.isPastOsInstallReport()) {
+            server.issueTokenIfAbsent();
+        }
         // 진입 판정 + 결손 사다리 집행(E2-1-b). 상태를 바꾸는 쪽은 게이트, 그 상태를 스크립트로
         // 표현하는 쪽은 dispatcher — 같은 트랜잭션 안이라 판정 · 전이 · 응답이 한 스냅샷이다.
         PhaseReadiness readiness = phaseEntryGate.evaluate(server, progress, now);
         // 실시간 스트림 신호(S7) — 등록·접촉 변화. AFTER_COMMIT 리스너가 커밋 확정 후에만 내보낸다.
         eventPublisher.publishEvent(new GuestServerChangedEvent(server.getId()));
         BootDispatch dispatch = bootScriptDispatcher.dispatch(server, progress, readiness, reentryUrl);
+        // 무엇으로 답했는지를 게스트 콘솔에 찍히는 첫 안내 줄로 남긴다. 스크립트 본문은 적지 않는다(커널 인자에 게스트 토큰이 있다).
+        log.info("PXE 부팅 응답 : guest={} step={} script={}", server.getId(), progress.getCurrentStep(),
+                IpxeScripts.headline(dispatch.script()));
         // 착수 훅(E4-1-a-3 D-1) — 위임된 실행기만 받는다. 게스트가 보고할 수 없는 phase 는 "내준 사실" 이 착수 신호다.
         dispatch.delegated().ifPresent(executor -> executor.onBootScriptServed(server, progress, now));
         return registration.autoRegistered()

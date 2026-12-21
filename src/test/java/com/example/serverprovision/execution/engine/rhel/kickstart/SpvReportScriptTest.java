@@ -122,6 +122,13 @@ class SpvReportScriptTest {
     }
 
     @Test
+    @DisplayName("HF57 401 을 끝으로 보고 지운다. 완료 보고의 응답을 잃고 다시 보낸 보고는 없어진 토큰 때문에 401 을 받는다")
+    void unauthenticated_removesEverything() throws Exception {
+        assertThat(run("report", "401").out).contains("report finished with HTTP 401");
+        assertRemoved();
+    }
+
+    @Test
     @DisplayName("응답이 없으면 이번 부팅은 남기고 exit 0. header 만 지운다")
     void unreachable_keepsForNextBoot() throws Exception {
         Result r = run("report", "000");
@@ -258,5 +265,30 @@ class SpvReportScriptTest {
 
     private String read(String relative) throws IOException {
         return Files.readString(root.resolve(relative));
+    }
+
+    @Test
+    @DisplayName("HF57 배너 폴더가 없으면 0755 로 만든다(umask 077 의 0700 이 아니다). 배너 파일은 0644 다")
+    void banner_createsIssueDirWorldReadable() throws Exception {
+        Files.delete(root.resolve("etc/issue.d/spv.issue"));
+        Files.delete(root.resolve("etc/issue.d"));
+
+        assertThat(run("banner", "200").exit).isZero();
+
+        assertThat(PosixFilePermissions.toString(Files.getPosixFilePermissions(root.resolve("etc/issue.d")))).isEqualTo("rwxr-xr-x");
+        assertThat(PosixFilePermissions.toString(Files.getPosixFilePermissions(root.resolve("etc/issue.d/spv.issue")))).isEqualTo("rw-r--r--");
+    }
+
+    @Test
+    @DisplayName("HF57 이미 있는 배너 폴더는 권한을 바꾸지 않고, 보고가 끝난 뒤에도 폴더는 남긴다(배너 파일만 지운다)")
+    void banner_keepsExistingIssueDir_andReportLeavesIt() throws Exception {
+        Files.setPosixFilePermissions(root.resolve("etc/issue.d"), PosixFilePermissions.fromString("rwxr-x---"));
+
+        run("banner", "200");
+        assertThat(PosixFilePermissions.toString(Files.getPosixFilePermissions(root.resolve("etc/issue.d")))).isEqualTo("rwxr-x---");
+
+        run("report", "200");
+        assertThat(root.resolve("etc/issue.d")).isDirectory();
+        assertThat(root.resolve("etc/issue.d/spv.issue")).doesNotExist();
     }
 }

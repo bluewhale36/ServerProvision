@@ -114,6 +114,32 @@ class SettingRestControllerSaveFlowTest {
     }
 
     @Test
+    @DisplayName("HF54 POST — 비밀번호 없는 사용자 → 400 + fieldErrors[users] 와 사용자 이름이 든 문장")
+    void create_userPasswordMissing_returns400_fieldBound() throws Exception {
+        given(commandService.create(any())).willThrow(
+                com.example.serverprovision.provisioning.setting.exception.InvalidUserAccessException.passwordRequired("ops"));
+
+        mvc.perform(post("/provisioning/setting")
+                        .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
+                        .content(body(ANY_VALID_STEP)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[?(@.field == 'users')].message").value("사용자(ops)의 비밀번호를 입력해야 합니다."));
+    }
+
+    @Test
+    @DisplayName("HF54 PUT — Ubuntu 첫 사용자의 sudo 를 끈 직접 요청 → 400 + fieldErrors[users]")
+    void update_firstUserNotSudo_returns400_fieldBound() throws Exception {
+        given(commandService.update(eq(1L), any())).willThrow(
+                com.example.serverprovision.provisioning.setting.exception.InvalidUserAccessException.firstUserSudoRequired("ops"));
+
+        mvc.perform(put("/provisioning/setting/1")
+                        .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
+                        .content(body(ANY_VALID_STEP)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[?(@.field == 'users')].message").value("Ubuntu 설치의 첫 사용자(ops)는 sudo 권한이 있어야 합니다."));
+    }
+
+    @Test
     @DisplayName("POST — 파티션 fs 규칙 위반 → 400 + fieldErrors[partitions] (신규 예외 시나리오 의무)")
     void create_invalidPartition_returns400_fieldBound() throws Exception {
         given(commandService.create(any())).willThrow(
@@ -943,6 +969,20 @@ class SettingRestControllerSaveFlowTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors[?(@.field == 'rootPassword')].message").value(
                         org.hamcrest.Matchers.hasItem(org.hamcrest.Matchers.containsString("root"))));
+    }
+
+    @Test
+    @DisplayName("HF54 CP5 D-1 POST — 새 정의서에 사용자 유지 표시 → 400 + fieldErrors[users] (이어받을 저장본 없음)")
+    void create_linuxUserKeepWithoutStored_returns400() throws Exception {
+        given(commandService.create(any())).willThrow(
+                new com.example.serverprovision.provisioning.setting.exception.RetainedPasswordUnavailableException("users", "사용자(ops)"));
+
+        mvc.perform(post("/provisioning/setting")
+                        .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
+                        .content(body(ANY_VALID_STEP)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[?(@.field == 'users')].message").value(
+                        org.hamcrest.Matchers.hasItem(org.hamcrest.Matchers.containsString("사용자(ops)"))));
     }
 
     @Test

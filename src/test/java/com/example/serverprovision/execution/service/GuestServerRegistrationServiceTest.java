@@ -168,8 +168,8 @@ class GuestServerRegistrationServiceTest {
         verify(hostNicBindingRepository, never()).save(any());
         verify(provisioningProgressRepository, never()).save(any());
         verify(provisioningHistoryRecorder, never()).recordInstant(any(), any(), any(), any(), any());
-        // E1-0b — U1 시절 등록분(토큰 없음)은 재진입에서 lazy 발급된다.
-        assertThat(existing.getGuestToken()).isNotNull();
+        // HF57 — 토큰 없는 기존 등록분의 발급은 진행 상태를 아는 BootService 가 정한다. 등록 서비스는 토큰을 건드리지 않는다.
+        assertThat(existing.getGuestToken()).isNull();
     }
 
     @Test

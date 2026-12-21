@@ -10,8 +10,12 @@ import com.example.serverprovision.global.ui.enums.FlashTone;
 public record PowerControlResult(
         Kind kind,
         RedfishPowerState powerState,
-        String message
+        String message,
+        boolean responseLost
 ) {
+
+    private static final String COMMAND_RESPONSE_LOST =
+            "BMC 에 명령을 보냈지만 응답을 받지 못했습니다. 명령이 적용됐을 수 있으니 [상태 조회] 로 전원 상태를 확인해야 합니다.";
 
     private static final String RETRY_SENT =
             "재시도를 접수했습니다. 서버가 네트워크로 부팅하면 이어서 진행합니다.";
@@ -29,6 +33,11 @@ public record PowerControlResult(
         FAILED
     }
 
+    /** 명령의 응답을 잃지 않은 결과. 응답 상실은 {@link #commandResponseLost()} 만 만든다. */
+    private PowerControlResult(Kind kind, RedfishPowerState powerState, String message) {
+        this(kind, powerState, message, false);
+    }
+
     public static PowerControlResult unsupported() {
         return new PowerControlResult(Kind.UNSUPPORTED, null,
                 "BMC 미검출: 원격 전원 제어를 쓸 수 없습니다.");
@@ -44,6 +53,14 @@ public record PowerControlResult(
 
     public static PowerControlResult failed(RedfishPowerState state, String message) {
         return new PowerControlResult(Kind.FAILED, state, message);
+    }
+
+    /**
+     * 전원 명령을 보냈지만 응답을 받지 못했다. 명령이 적용됐을 수 있어 화면은 연결 실패와 다르게 알리고,
+     * 엔진은 종류가 {@link Kind#FAILED} 라 종전대로 실패로 본다.
+     */
+    public static PowerControlResult commandResponseLost() {
+        return new PowerControlResult(Kind.FAILED, null, COMMAND_RESPONSE_LOST, true);
     }
 
     /** 전원 명령이 전달되지 않았다 — BMC 미검출이거나 실패. */

@@ -54,10 +54,15 @@ public class JpaSettingCommandService implements SettingCommandService {
         }
         rejectStoredSecrets(request.processList());
         validateReferences(request.processList());
+        // 새 정의서에는 이어받을 저장본이 없다. '기존 유지' 를 실은 직접 요청은 수정 저장과 같은 400 으로 막는다(HF54 CP5 D-1:
+        // 유지 표시만으로 비밀번호 필수 검사를 지나 값 없이 저장되던 길).
+        List<AbstractProcessRequest> retained = request.processList().stream()
+                .map(p -> p.withSecretsRetainedFrom(null))
+                .toList();
 
         SettingDefinition saved = repository.save(SettingDefinition.builder()
                 .name(name)
-                .processes(toProcesses(hashSecrets(request.processList())))
+                .processes(toProcesses(hashSecrets(retained)))
                 .build());
         return new SettingSaveResponse(saved.getId(), saved.getName());
     }

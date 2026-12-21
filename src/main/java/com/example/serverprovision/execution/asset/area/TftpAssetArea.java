@@ -1,5 +1,6 @@
 package com.example.serverprovision.execution.asset.area;
 
+import com.example.serverprovision.execution.asset.vo.SealedFileLocation;
 import com.example.serverprovision.execution.asset.dto.SealResult;
 import com.example.serverprovision.execution.asset.enums.TftpAsset;
 import com.example.serverprovision.execution.asset.exception.SystemAssetServingDisabledException;
@@ -17,7 +18,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
-import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
 
@@ -81,7 +81,7 @@ public class TftpAssetArea implements SystemAssetArea {
             return AssetSlotStatus.notPresent(SealedFileCondition.NOT_CONFIGURED);
         }
         TftpAsset asset = unwrap(slot);
-        return inspector.inspect(asset.resolve(props.getRoot()), asset.layout());
+        return inspector.inspect(locationOf(asset, props), asset.layout());
     }
 
     /**
@@ -98,12 +98,11 @@ public class TftpAssetArea implements SystemAssetArea {
             // 필요해지면 후속 슬라이스에서 팩토리를 분화한다.
             throw SystemAssetServingDisabledException.servingDisabled();
         }
-        Path root = props.getRoot();
         int sealed = 0;
         int skipped = 0;
         for (TftpAsset asset : TftpAsset.values()) {
             boolean recorded = inspector.seal(
-                    asset.resolve(root), asset.layout(), RESOURCE_TYPE, asset.ordinal(), asset.filename());
+                    locationOf(asset, props), asset.layout(), RESOURCE_TYPE, asset.ordinal(), asset.filename());
             if (recorded) {
                 sealed++;
             } else {
@@ -112,6 +111,13 @@ public class TftpAssetArea implements SystemAssetArea {
         }
         log.info("[tftp-asset] 무결성 봉인 — 기록 {}건, 건너뜀(부재) {}건", sealed, skipped);
         return new SealResult(sealed, skipped);
+    }
+
+    /**
+     * 본체는 TFTP 폴더에서 읽고 표지는 앱의 표지 폴더에 둔다(HF60). TFTP 폴더는 tftpd 가 서빙하는 자리라 앱이 쓰지 못하게 둔다.
+     */
+    private SealedFileLocation locationOf(TftpAsset asset, TftpAssetsProperties props) {
+        return SealedFileLocation.markerIn(asset.resolve(props.getRoot()), props.getMarkerDirectory());
     }
 
     /** {@link #slots()} 가 발급한 어댑터에서 원본 enum 을 복원한다 — 대시보드는 항상 이 영역의 슬롯만 되돌려준다. */

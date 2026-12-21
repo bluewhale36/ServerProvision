@@ -147,14 +147,15 @@ class RHELInstallationFamilyInspectorTest {
     }
 
     @Test
-    @DisplayName("교차 검증 CV-6 — root 비밀번호가 없고 사용자도 모두 비밀번호가 없으면(전부 잠김) 400 field=rootPassword")
-    void passwordlessUsersOnly_rejected() {
+    @DisplayName("HF54 — 비밀번호 없는 사용자는 root 비밀번호와 무관하게 400 field=users(옛 CV-6 의 '전부 잠김' 은 이 규칙이 먼저 막는다)")
+    void passwordlessUser_rejected() {
         RHELInstallationRequest locked = new RHELInstallationRequest(
                 1L, 100L, new TimezoneRequest("Asia/Seoul", true), standardPartitions(),
                 null, List.of(new UserRequest("ops", null, null, true, null, false)), 6L, List.of(), true, null);
         assertThatThrownBy(() -> inspector.validateReferences(locked))
                 .isInstanceOf(com.example.serverprovision.provisioning.setting.exception.InvalidUserAccessException.class)
-                .hasFieldOrPropertyWithValue("fieldName", "rootPassword");
+                .hasFieldOrPropertyWithValue("fieldName", "users")
+                .hasMessage("사용자(ops)의 비밀번호를 입력해야 합니다.");
     }
 
     @Test

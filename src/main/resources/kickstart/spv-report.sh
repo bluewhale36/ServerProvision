@@ -51,7 +51,9 @@ identity() {
 banner() {
   . "$ENV_FILE"
   m=$(machine_uuid)
-  mkdir -p "$R/etc/issue.d"
+  # Create the banner directory with the usual directory mode when it is missing (umask 077 would leave it 0700
+  # and other packages' banner snippets unreadable). An existing directory keeps its mode. It is left in place afterwards.
+  [ -d "$R/etc/issue.d" ] || mkdir -m 0755 -p "$R/etc/issue.d"
   {
     printf 'ServerProvision provisioning target\n'
     printf '  expected UUID : %s\n' "$SPV_EXPECTED_UUID"

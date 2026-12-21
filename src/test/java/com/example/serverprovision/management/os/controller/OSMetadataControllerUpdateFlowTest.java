@@ -189,7 +189,23 @@ class OSMetadataControllerUpdateFlowTest {
 						.param("osName", "ROCKY_LINUX_9")
 						.param("osVersion", "10.0"))
 				.andExpect(status().isBadRequest())
-				.andExpect(jsonPath("$.fieldErrors[?(@.field == 'osVersionAccepted')].message").value("OS 버전은 버전 칸에 미리 채운 값으로 시작해야 합니다."));
+				.andExpect(jsonPath("$.fieldErrors[?(@.field == 'osVersionAccepted')].message").value("OS 버전은 미리 채운 값 뒤에 세부 버전 숫자까지 입력해야 합니다."));
+		verify(osMetadataService, never()).create(any());
+	}
+
+	@Test
+	@DisplayName("HF60 create (JSON) : 미리 채운 값 그대로인 버전(24.04. 과 9.) → 400 + fieldErrors[osVersionAccepted]")
+	void create_prefilledVersionUntouched_returns400() throws Exception {
+		mvc.perform(post("/management/os")
+						.param("osName", "UBUNTU_24_04")
+						.param("osVersion", "24.04."))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.fieldErrors[?(@.field == 'osVersionAccepted')].message").value("OS 버전은 미리 채운 값 뒤에 세부 버전 숫자까지 입력해야 합니다."));
+		mvc.perform(post("/management/os")
+						.param("osName", "ROCKY_LINUX_9")
+						.param("osVersion", "9."))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.fieldErrors[?(@.field == 'osVersionAccepted')]").exists());
 		verify(osMetadataService, never()).create(any());
 	}
 

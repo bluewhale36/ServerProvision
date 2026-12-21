@@ -2,8 +2,10 @@ package com.example.serverprovision.execution.service;
 
 import com.example.serverprovision.execution.engine.firmware.FirmwareFailureKind;
 import com.example.serverprovision.execution.engine.firmware.FlashLedger;
+import com.example.serverprovision.execution.engine.osinstall.InstallerErrorCause;
 import com.example.serverprovision.execution.entity.ProvisioningHistory;
 import com.example.serverprovision.execution.entity.ProvisioningProgress;
+import com.example.serverprovision.execution.enums.ProvisioningPhase;
 import com.example.serverprovision.execution.enums.ProvisioningStatus;
 import com.example.serverprovision.execution.enums.RetryBlock;
 import com.example.serverprovision.execution.repository.ProvisioningHistoryRepository;
@@ -37,8 +39,8 @@ public class RetryPolicy {
         if (progress == null || !progress.isFailed()) {
             return Optional.empty();
         }
-        return RetryBlock.ofFailedPhase(progress.currentPhase()).or(() -> blockCandidate(progress)
-                ? firmwareBlock(progress, provisioningHistoryRepository.findAllByServerIdOrderByStartedAt(progress.getGuestServer().getId()))
+        return RetryBlock.ofFailedPhase(progress.currentPhase()).or(() -> ledgerBlockCandidate(progress)
+                ? ledgerBlock(progress, provisioningHistoryRepository.findAllByServerIdOrderByStartedAt(progress.getGuestServer().getId()))
                 : Optional.empty());
     }
 
@@ -46,7 +48,43 @@ public class RetryPolicy {
         if (progress == null || !progress.isFailed()) {
             return Optional.empty();
         }
-        return RetryBlock.ofFailedPhase(progress.currentPhase()).or(() -> firmwareBlock(progress, history));
+        return RetryBlock.ofFailedPhase(progress.currentPhase()).or(() -> ledgerBlock(progress, history));
+    }
+
+    /** 원장 사실로 가르는 막음 — 펌웨어 단계의 실패 종류(HF44)와 OS 설치의 정의서 탓 실패(HF56). */
+    private Optional<RetryBlock> ledgerBlock(ProvisioningProgress progress, List<ProvisioningHistory> history) {
+        return firmwareBlock(progress, history).or(() -> installBlock(progress, history));
+    }
+
+    /** 원장을 읽어야 가를 수 있는 실패인가. 아니면 원장을 묻지도 않는다. */
+    private static boolean ledgerBlockCandidate(ProvisioningProgress progress) {
+        return blockCandidate(progress) || installBlockCandidate(progress);
+    }
+
+    /** 실패 시각에 닫힌 실패 행들. 예전 회차의 실패 행이 이번 판정을 바꾸지 않게 같은 시각만 본다. */
+    private static java.util.stream.Stream<ProvisioningHistory> rowsClosedAtFailure(ProvisioningProgress progress,
+                                                                                   List<ProvisioningHistory> history) {
+        return history.stream()
+                .filter(row -> row.getStatus() == ProvisioningStatus.FAILED)
+                .filter(row -> progress.getFailedAt().equals(row.getFinishedAt()));
+    }
+
+    /**
+     * OS 설치가 설치 프로그램 오류로 실패했고 그 원인이 정의서 탓이면 막는다(HF56). 실패 시각에 닫힌 행의 원인 기록을 읽고, 기록이 없으면
+     * (옛 행, 다른 사유) 막지 않는다. 원인을 모르는 실패는 일시적일 수 있어 재시도를 연다.
+     */
+    private Optional<RetryBlock> installBlock(ProvisioningProgress progress, List<ProvisioningHistory> history) {
+        if (!installBlockCandidate(progress)) {
+            return Optional.empty();
+        }
+        return rowsClosedAtFailure(progress, history)
+                .map(row -> InstallerErrorCause.fromMeta(row.installerCause()))
+                .flatMap(cause -> cause.retryBlock().stream())
+                .findFirst();
+    }
+
+    private static boolean installBlockCandidate(ProvisioningProgress progress) {
+        return progress != null && progress.isFailed() && progress.currentPhase() == ProvisioningPhase.OS_INSTALLING;
     }
 
     public boolean isBlocked(ProvisioningProgress progress) {
@@ -68,7 +106,7 @@ public class RetryPolicy {
     }
 
     /** 차단 후보 — 실패했고 그 지점이 펌웨어 flash step 이다(커서 = 실패 지점, ES-2 D-5). */
-    private boolean blockCandidate(ProvisioningProgress progress) {
+    private static boolean blockCandidate(ProvisioningProgress progress) {
         return progress != null && progress.isFailed() && progress.isFirmwarePhaseFailure();
     }
 
@@ -81,9 +119,7 @@ public class RetryPolicy {
         if (history.stream().anyMatch(RetryPolicy::isOpenFlashRecord)) {
             return FirmwareFailureKind.FLASH_UNCERTAIN;
         }
-        return history.stream()
-                .filter(row -> row.getStatus() == ProvisioningStatus.FAILED)
-                .filter(row -> progress.getFailedAt().equals(row.getFinishedAt()))
+        return rowsClosedAtFailure(progress, history)
                 .map(FlashLedger::failureKindOf)
                 .max(Comparator.naturalOrder())
                 .orElse(FirmwareFailureKind.FLASH_UNCERTAIN);

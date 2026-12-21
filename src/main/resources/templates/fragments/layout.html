@@ -50,6 +50,9 @@
         <!-- S17-4 — 화면 스크립트가 공유하는 헬퍼 한 벌(escapeHtml · formatBytes · cssEscape · toast · banner).
              defer 없이 싣는다: body 끝의 페이지 스크립트가 정의 시점에 window.UiUtil 을 봐야 한다(S17-2 F-3 의 순서). -->
         <script th:src="@{/global/ui-util.js}"></script>
+        <!--/* 화면을 그린 계정의 표식. account-watch.js 가 응답 머리의 표식과 견줘 다른 탭의 로그인을 알아챈다. 비인증 화면에는 없다. */-->
+        <meta name="session-account" th:if="${currentUser != null}" th:content="${currentUser.accountMark}">
+        <script th:src="@{/global/account-watch.js}" defer></script>
         <script th:src="@{/global/background-jobs.js}"
                 data-bgjob-fail-threshold="5"
                 data-bgjob-fail-grace-ms="1500"
@@ -202,6 +205,15 @@
             <ul id="bgjobList" class="n-nav-bgjob-list" hidden></ul>
         </div>
     </div>
+    <!--/* 다른 탭의 로그인으로 계정이 바뀌면 account-watch.js 가 이 판을 본문 맨 위에 복제해 넣는다. */-->
+    <template data-account-changed-template>
+        <div class="n-alert n-alert-warning" role="alert" data-account-changed>
+            다른 계정으로 로그인되었습니다. 이 화면은 이전 계정으로 연 것이지만 지금 하는 조작은 새 계정으로 처리되므로 화면을 새로 고쳐야 합니다.
+            <div class="n-block-gap-sm">
+                <button type="button" class="n-btn n-btn-sm n-btn-secondary" data-account-changed-reload>새로고침</button>
+            </div>
+        </div>
+    </template>
 </nav>
 </body>
 

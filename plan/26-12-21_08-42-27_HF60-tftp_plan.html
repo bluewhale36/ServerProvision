@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HF60 Plan : 시스템 자산 요약의 TFTP 0/2</title>
+<style>
+  :root {
+    --bg:#f6f8fa; --card:#fff; --text:#1f2328; --text-muted:#57606a;
+    --border:#d0d7de; --border-soft:#eaecef;
+    --blue:#0075de; --blue-bg:#e6f0ff; --orange:#dd5b00; --orange-bg:rgba(221,91,0,0.10);
+    --yellow:#C29343; --yellow-bg:#FAF3DD; --green:#1aae39; --green-bg:rgba(26,174,57,0.10);
+    --red:#bf2626; --red-bg:rgba(191,38,38,0.10); --purple:#6f4cdd; --purple-bg:rgba(111,76,221,0.10);
+    --code-kw:#cf222e; --code-str:#0a3069; --code-com:#6e7781; --code-ann:#8250df; --code-type:#953800; --code-key:#0550ae;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  }
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif;
+    margin:0; background:var(--bg); color:var(--text); line-height:1.65; font-size:14px; }
+
+  /* 헤더 (top sticky) */
+  header.page-header { background:linear-gradient(180deg,#fff 0%,#fbfcfd 100%);
+    border-bottom:1px solid var(--border); padding:18px 24px; position:sticky; top:0; z-index:100; }
+  header h1 { margin:0 0 6px; font-size:20px; font-weight:700; letter-spacing:-0.2px; }
+  .meta { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--text-muted); }
+  .meta strong { color:var(--text); font-weight:600; }
+  .v2-badge { background:var(--blue-bg); color:var(--blue); font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; }
+
+  /* 2단 레이아웃 + ToC */
+  .layout { display:grid; grid-template-columns:220px 1fr; gap:24px; max-width:1680px; margin:0 auto; padding:24px; }
+  main { min-width:0; }
+  nav.toc { position:sticky; top:108px; align-self:start; background:var(--card); border:1px solid var(--border); border-radius:8px; padding:14px 16px; font-size:12px; max-height:calc(100vh - 130px); overflow-y:auto; }
+  nav.toc strong { display:block; margin-bottom:6px; font-size:11px; text-transform:uppercase; color:var(--text-muted); letter-spacing:0.5px; }
+  nav.toc ol { list-style:none; padding:0; margin:0 0 12px; }
+  nav.toc li { padding:3px 0; }
+  nav.toc a { color:var(--text-muted); text-decoration:none; display:block; padding:3px 6px; border-radius:4px; }
+  nav.toc a:hover { background:var(--bg); color:var(--blue); }
+  nav.toc .toc-actions { display:flex; gap:6px; flex-wrap:wrap; }
+  nav.toc button { border:1px solid var(--border); background:var(--card); padding:4px 8px; font-size:11px; border-radius:4px; cursor:pointer; flex:1; }
+
+  /* 검색 */
+  .filter-box { width:100%; padding:9px 12px; font-size:13px; border:1px solid var(--border); border-radius:6px; margin-bottom:14px; background:var(--card); }
+  .filter-box:focus { outline:2px solid var(--blue); outline-offset:-1px; border-color:var(--blue); }
+
+  /* 접이식 섹션 */
+  details.section { background:var(--card); border:1px solid var(--border); border-radius:8px; margin-bottom:14px; overflow:hidden; }
+  details.section > summary { cursor:pointer; padding:14px 18px; font-size:15px; font-weight:600; list-style:none; user-select:none; display:flex; align-items:center; gap:10px; }
+  details.section > summary::-webkit-details-marker { display:none; }
+  details.section > summary::before { content:'›'; color:var(--text-muted); font-size:18px; transition:transform 0.15s; display:inline-block; width:14px; }
+  details.section[open] > summary::before { transform:rotate(90deg); color:var(--blue); }
+  details.section .body { padding:0 18px 18px; border-top:1px solid var(--border-soft); padding-top:14px; }
+
+  /* 타이포, 표, 코드 */
+  h4 { margin:16px 0 6px; font-size:13.5px; color:var(--blue); }
+  h4:first-child { margin-top:0; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; font-size:13px; }
+  .table-scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  th,td { border-bottom:1px solid var(--border-soft); padding:7px 9px; text-align:left; vertical-align:middle; word-break:keep-all; overflow-wrap:break-word; min-width:10em; }
+  th:first-child, td:first-child { min-width:7em; }
+  th { background:var(--bg); font-weight:600; font-size:12px; color:var(--text-muted); }
+  tr:last-child td { border-bottom:none; }
+  code { background:var(--bg); padding:1px 5px; border-radius:3px; font-size:0.92em; font-family:var(--mono); }
+  pre { background:var(--bg); padding:12px 14px; border-radius:6px; overflow-x:auto; font-size:12px; font-family:var(--mono); line-height:1.5; }
+  pre code { background:none; padding:0; }
+  ul,ol { padding-left:22px; } li { padding:2px 0; }
+
+  /* chip */
+  .chip { display:inline-block; white-space:nowrap; padding:1px 7px; border-radius:9px; font-size:11px; font-weight:600; letter-spacing:0.3px; }
+  .chip.cp1{background:var(--blue-bg);color:var(--blue);}  .chip.cp2{background:var(--green-bg);color:var(--green);}
+  .chip.cp3{background:var(--yellow-bg);color:var(--yellow);} .chip.cp4{background:var(--orange-bg);color:var(--orange);}
+  .chip.cp5{background:var(--red-bg);color:var(--red);} .chip.cp6{background:var(--purple-bg);color:var(--purple);}
+  .chip.cp7{background:var(--bg);color:var(--text-muted);}
+  .chip.new,.chip.add{background:var(--green-bg);color:var(--green);} .chip.mod{background:var(--yellow-bg);color:var(--yellow);} .chip.fact{background:var(--green-bg);color:var(--green);} .chip.guess{background:var(--yellow-bg);color:var(--yellow);}
+  .chip.move{background:var(--blue-bg);color:var(--blue);} .chip.del{background:var(--red-bg);color:var(--red);}
+  .chip.keep{background:var(--bg);color:var(--text-muted);} .chip.force{background:var(--red-bg);color:var(--red);}
+  .chip.opt{background:var(--blue-bg);color:var(--blue);} .chip.v2{background:var(--orange-bg);color:var(--orange);}
+
+  /* callout */
+  .callout { border-left:3px solid var(--blue); background:var(--blue-bg); padding:10px 14px; border-radius:0 6px 6px 0; margin:10px 0; font-size:13px; }
+  .callout.warn { border-color:var(--yellow); background:var(--yellow-bg); }
+  .callout.success { border-color:var(--green); background:var(--green-bg); }
+  .callout.danger { border-color:var(--red); background:var(--red-bg); }
+
+  /* 체크리스트 (localStorage 동기화) */
+  ul.check-list { list-style:none; padding:0; }
+  ul.check-list li { padding:4px 0; }
+  ul.check-list label { cursor:pointer; display:inline-flex; align-items:flex-start; gap:8px; }
+  ul.check-list input[type="checkbox"] { margin-top:4px; cursor:pointer; }
+  ul.check-list label.done span { color:var(--text-muted); text-decoration:line-through; }
+  .hidden { display:none !important; }
+
+  /* 반응형 (명세 3장, 데스크톱 무변경) */
+  html { -webkit-text-size-adjust:100%; -moz-text-size-adjust:100%; text-size-adjust:100%; }
+  @media (max-width:1024px){
+    .layout { grid-template-columns:1fr; gap:16px; padding:16px; }
+    header.page-header { position:static; }
+    nav.toc { position:static; max-height:none; top:auto; }
+    code { overflow-wrap:break-word; }
+  }
+  @media (max-width:600px){
+    body { font-size:13.5px; line-height:1.6; }
+    header.page-header { padding:14px 16px; }
+    header h1 { font-size:17px; line-height:1.35; }
+    .meta { gap:6px 12px; font-size:11px; }
+    .layout { padding:12px; gap:12px; }
+    details.section > summary { padding:12px 14px; font-size:14px; }
+    pre { font-size:11.5px; }
+    table { display:block; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    th, td { padding:9px 13px; }
+    th:first-child, td:first-child { white-space:nowrap; }
+    th:not(:first-child), td:not(:first-child) { min-width:15em; }
+    table code { font-size:11px; padding:1px 4px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="page-header">
+  <h1>HF60 : 시스템 자산 요약의 TFTP 0/2 <span class="v2-badge">HF60 의 여섯째 항목</span></h1>
+  <div class="meta">
+    <span><strong>슬라이스</strong> HF60 (hotfix)</span>
+    <span><strong>브랜치</strong> <code>fix/HF60_fix-window-2-small</code> 에 이어서 (PR #186 에 커밋이 더해진다)</span>
+    <span><strong>진행</strong> 무중단 진행 (방향 '가' 는 사용자 결정, 2026-12-21)</span>
+    <span><strong>생성</strong> 2026-12-21 KST</span>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc">
+    <strong>목차</strong>
+    <ol id="toc-list">
+      <li><a href="#s1">§1 무엇이 문제인가</a></li>
+      <li><a href="#s4">§4 대안 비교와 고치는 것</a></li>
+      <li><a href="#s6">§6 테스트</a></li>
+      <li><a href="#s8">§8 배포와 남는 일</a></li>
+      <li><a href="#s9">§9 검증 계획 (CP5)</a></li>
+      <li><a href="#s10">§10 Critical Files</a></li>
+    </ol>
+    <div class="toc-actions">
+      <button id="btn-expand">전부 펴기</button>
+      <button id="btn-collapse">전부 접기</button>
+    </div>
+  </nav>
+
+  <main>
+    <input type="text" class="filter-box" placeholder="섹션 / 단어 검색" id="filter">
+
+    <!-- §1 무엇이 문제인가 -->
+    <details class="section" id="s1" open>
+      <summary>§1. 무엇이 문제인가</summary>
+      <div class="body">
+        <p>운영의 시스템 자산 화면 요약이 '전체 정상 13 / 15' 이고 'TFTP 부팅 인프라 자산' 이 0/2 다. 배포 초반부터 그랬다(2026-12-19 사용자 발견).</p>
+
+        <h4>운영 서버에서 읽기 전용으로 확인한 것 <span class="chip fact">실측</span></h4>
+        <p>2026-12-21, 사용자 승인.</p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>본 것</th><th>결과</th></tr></thead>
+          <tbody>
+            <tr><td>앱 환경 파일의 <code>PXE_TFTP_ROOT</code></td><td>없다</td></tr>
+            <tr><td>TFTP 를 서빙하는 것</td><td>시스템의 tftp 소켓(<code>in.tftpd -s /var/lib/tftpboot</code>)</td></tr>
+            <tr><td><code>/var/lib/tftpboot</code>, <code>ipxe.efi</code>, <code>boot.ipxe</code></td><td>폴더 root:root 0755, 두 파일 root:root 0644</td></tr>
+            <tr><td>서비스 계정의 접근</td><td>두 파일 읽기 가능, 폴더 쓰기 불가</td></tr>
+            <tr><td>서비스 유닛</td><td><code>ProtectSystem=strict</code>. 쓰기 허용 경로에 TFTP 폴더가 없다</td></tr>
+          </tbody>
+        </table></div>
+
+        <h4>원인은 둘이 겹쳐 있다</h4>
+        <ol>
+          <li>앱 환경에 <code>PXE_TFTP_ROOT</code> 가 없어 앱이 TFTP 구획을 '설정되지 않음' 으로 본다(<code>TftpAssetArea.availability</code>). 요약은 그 구획의 두 자리를 분모에 넣고 정상으로 세지 않는다. 설치 런북(<code>docs/pxe-server-install.md</code>)은 이 키를 환경 파일에 넣도록 적고 있는데 운영에는 빠져 있다.</li>
+          <li>키를 넣어도 봉인할 수 없다. 봉인은 파일 옆에 표지 파일(<code>ipxe.efi.provision.json</code>)을 쓰는데(<code>ProvisionMarkerService.resolveMarkerFile</code> 의 SIDECAR), 서비스 계정은 TFTP 폴더에 쓸 수 없다.</li>
+        </ol>
+
+        <div class="callout danger"><b>고치지 않으면</b> : 모든 베어메탈 서버가 가장 먼저 받는 두 파일의 감시가 운영에서 돌지 않는다. <code>boot.ipxe</code> 에는 서버 주소와 부팅 계정이 들어 있어, 주소를 옮긴 뒤 옛 서버를 가리키거나 누가 고쳤을 때 화면에서 알아채려고 만든 구획이다(<code>TftpAsset</code> 의 주석).</div>
+
+        <div class="callout"><b>사용자 결정</b> (2026-12-21) : '가' 로 진행. 표지 파일을 앱의 자료 폴더에 두게 코드를 고치고, 배포 때 앱 환경에 <code>PXE_TFTP_ROOT</code> 한 줄을 넣는다. 앱은 TFTP 폴더를 읽기만 한다.</div>
+      </div>
+    </details>
+
+    <!-- §4 대안 비교와 고치는 것 -->
+    <details class="section" id="s4" open>
+      <summary>§4. 대안 비교와 고치는 것</summary>
+      <div class="body">
+        <p>아래 Q 는 사용자가 정한 방향('가')을 코드로 옮기는 자리의 선택이다.</p>
+
+        <h4>Q1. 표지 파일의 자리를 코드에서 어떻게 나타내는가</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>안</th><th>내용</th><th>따르는 것</th></tr></thead>
+          <tbody>
+            <tr><td><b>A. 값 객체(채택)</b></td><td><code>SealedFileLocation(본체 경로, 표지 기준 경로)</code> 를 더한다. <code>beside(본체)</code> 는 종전대로 파일 옆, <code>markerIn(본체, 표지 폴더)</code> 는 표지 폴더 안의 같은 파일 이름 옆. <code>SealedFileInspector</code> 의 <code>inspect</code>, <code>seal</code> 이 경로 대신 이것을 받는다</td><td>본체는 본체 경로에서 읽어 해시하고 표지는 기준 경로로 읽고 쓴다. <code>ProvisionMarkerService</code> 와 <code>MarkerLayout</code> 은 고치지 않는다. 진단 자산은 <code>beside</code> 로 종전과 같다</td></tr>
+            <tr><td>B. <code>MarkerLayout</code> 에 새 상수</td><td>전역 표지 배치에 '떨어진 표지' 를 더한다</td><td>그 enum 은 자원 도메인 전체와 경로 재조정이 쓴다. 표지 자리가 자원 경로만으로 계산되지 않아(설정 폴더가 필요하다) 계약이 달라진다</td></tr>
+            <tr><td>C. TFTP 구획이 표지를 직접 읽고 쓴다</td><td>구획 안에 판정을 따로 둔다</td><td><code>SealedFileInspector</code> 의 판정 사다리를 복붙하게 된다</td></tr>
+          </tbody>
+        </table></div>
+        <p>결정: A. <span class="chip opt">권장안 채택(무중단 진행)</span> 뒤집으면 고칠 자리: <code>SealedFileLocation</code>, <code>TftpAssetArea</code> 의 두 호출.</p>
+
+        <h4>Q2. 표지 폴더를 어디에 두고 어떻게 설정하는가</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>안</th><th>내용</th><th>따르는 것</th></tr></thead>
+          <tbody>
+            <tr><td><b>A. 기본값이 있는 설정 값(채택)</b></td><td><code>pxe.tftp.marker-dir=${PXE_TFTP_MARKER_DIR:/var/lib/serverprovision/internal/tftp-markers}</code>. TFTP 가 설정된 인스턴스는 기동 때 이 폴더를 만들고, 만들 수 없으면 기동을 멈춘다</td><td>배포 때 넣을 키는 <code>PXE_TFTP_ROOT</code> 하나다. 기본 경로는 서비스 유닛의 쓰기 허용 경로 안이다. 다른 환경은 환경 변수로 덮는다(휴지통, 자산 이력 폴더와 같은 방식)</td></tr>
+            <tr><td>B. 필수 키</td><td>기본값 없이 <code>PXE_TFTP_MARKER_DIR</code> 을 요구한다</td><td>배포 때 넣을 줄이 둘이 된다</td></tr>
+            <tr><td>C. 진단 자산 폴더 아래</td><td><code>PXE_ASSETS_ROOT</code> 아래에 둔다</td><td>그 폴더는 게스트에 HTTP 로 서빙하는 자리다</td></tr>
+          </tbody>
+        </table></div>
+        <p>결정: A. <span class="chip opt">권장안 채택(무중단 진행)</span> 뒤집으면 고칠 자리: <code>application.properties</code> 의 한 줄, <code>TftpAssetsProperties</code>.</p>
+
+        <h4>Q3. 요약의 분모</h4>
+        <p>설정되지 않은 구획을 분모에서 빼지 않는다(그대로 둔다). 빼면 설정이 빠진 것이 요약에서 보이지 않게 된다. 이번처럼 키가 빠진 운영을 알아챈 것이 그 분모 덕이다. <span class="chip opt">권장안 채택(무중단 진행)</span></p>
+
+        <h4>Q4. TFTP 폴더에 옛 표지가 남은 환경</h4>
+        <p>새 자리의 표지만 읽는다. TFTP 폴더에 예전에 쓴 표지가 있는 환경(쓰기를 열어 둔 개발 환경)은 화면에서 한 번 다시 봉인한다. 운영에는 옛 표지가 없다(확인함). 옛 표지를 옮기거나 지우는 코드는 두지 않는다. <span class="chip opt">권장안 채택(무중단 진행)</span></p>
+
+        <h4>고치는 것</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>파일</th><th>바꾸는 것</th></tr></thead>
+          <tbody>
+            <tr><td><code>execution/asset/vo/SealedFileLocation.java</code> <span class="chip new">신규</span></td><td>본체 경로와 표지 기준 경로. <code>beside</code>, <code>markerIn</code></td></tr>
+            <tr><td><code>execution/asset/service/SealedFileInspector.java</code></td><td><code>inspect</code>, <code>seal</code> 이 <code>SealedFileLocation</code> 을 받는다. 본체는 본체 경로, 표지는 기준 경로</td></tr>
+            <tr><td><code>execution/config/TftpAssetsProperties.java</code></td><td>표지 폴더를 받아 기동 때 만든다</td></tr>
+            <tr><td><code>execution/asset/area/TftpAssetArea.java</code></td><td>표지 폴더 자리로 검사하고 봉인한다</td></tr>
+            <tr><td><code>execution/asset/area/DiagnosticSystemAssetArea.java</code>, <code>execution/asset/service/DiagnosticAssetIntegrityService.java</code></td><td><code>SealedFileLocation.beside</code> 로 호출(동작은 그대로)</td></tr>
+            <tr><td><code>application.properties</code></td><td><code>pxe.tftp.marker-dir</code> 한 줄</td></tr>
+            <tr><td><code>docs/deploy/pending/HF60.md</code> <span class="chip new">신규</span>, <code>docs/deploy/README.md</code></td><td>배포 때 할 일</td></tr>
+            <tr><td><code>docs/pxe-server-install.md</code></td><td>TFTP 폴더는 앱이 읽기만 하고 표지는 앱 자료 폴더에 둔다는 것</td></tr>
+            <tr><td>테스트</td><td>§6</td></tr>
+          </tbody>
+        </table></div>
+        <div class="callout warn"><b>바꾸지 않는 것</b> : 화면과 문구, 요약의 셈, 봉인 버튼과 권한, 진단 자산의 표지 자리, <code>ProvisionMarkerService</code>, <code>MarkerLayout</code>, 스키마.</div>
+      </div>
+    </details>
+
+    <!-- §6 테스트 -->
+    <details class="section" id="s6" open>
+      <summary>§6. 테스트</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>묶음</th><th>확인하는 것</th></tr></thead>
+          <tbody>
+            <tr><td><code>SealedFileInspectorTest</code></td><td>표지 폴더 자리로 봉인하면 표지가 표지 폴더에 생기고 본체 폴더에는 아무것도 생기지 않는다. 본체 폴더가 쓰기 금지여도 봉인된다. 봉인 뒤 '원본과 일치', 본체를 바꾸면 '변조', 표지가 없으면 '마커 없음'. 종전 테스트는 <code>beside</code> 로 그대로 통과한다</td></tr>
+            <tr><td><code>TftpAssetAreaTest</code></td><td>봉인 뒤 TFTP 폴더에 새 파일이 없고 표지 폴더에 둘이 있다. 판정은 종전과 같다</td></tr>
+            <tr><td><code>TftpAssetsProperties</code> 테스트 <span class="chip new">신규</span></td><td>표지 폴더를 만든다. 만들 수 없으면 기동을 멈춘다. TFTP 폴더가 없으면 종전대로 멈춘다</td></tr>
+            <tr><td>화면 통합 테스트(<code>SystemAssetControllerTest</code>)</td><td>종전 그대로 통과한다</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- §8 배포와 남는 일 -->
+    <details class="section" id="s8" open>
+      <summary>§8. 배포와 남는 일</summary>
+      <div class="body">
+        <ul>
+          <li><b>배포 대기 항목</b> <code>docs/deploy/pending/HF60.md</code>: 앱 환경 파일에 <code>PXE_TFTP_ROOT=/var/lib/tftpboot</code> 한 줄, 재기동, 시스템 자산 화면에서 TFTP 구획의 무결성 봉인. 봉인은 지금 내용을 기준으로 삼으므로 봉인 전에 <code>boot.ipxe</code> 가 맞는 서버를 가리키는지 사람이 확인한다.</li>
+          <li><b>배포 뒤 확인</b>: 요약이 15/15, TFTP 폴더에 새 파일이 없다.</li>
+          <li><b>남는 일</b>: 설정되지 않은 구획에서 봉인을 시도할 때의 안내 문장이 진단 자산의 키 이름을 예로 든다(전부터 있던 것, 화면의 버튼은 막혀 있다).</li>
+        </ul>
+        <ul class="check-list" data-storage="HF60-tftp-cp7">
+          <li><label><input type="checkbox" data-key="cp7"> <span><span class="chip cp7">CP7</span> 실기, 사용자: 운영에서 위 배포 절차와 요약 15/15.</span></label></li>
+        </ul>
+      </div>
+    </details>
+
+    <!-- §9 검증 계획 (CP5) -->
+    <details class="section" id="s9" open>
+      <summary>§9. 검증 계획 (CP5)</summary>
+      <div class="body">
+        <p>샌드박스에 쓰기 금지인 TFTP 폴더(파일 둘)를 만들고 그 폴더를 <code>PXE_TFTP_ROOT</code> 로 준다.</p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>식별자</th><th>하는 일</th><th>기대</th></tr></thead>
+          <tbody>
+            <tr><td>A1</td><td>시스템 자산 화면을 연다(봉인 전)</td><td>TFTP 구획의 두 줄이 '마커 파일 누락' 으로 보인다('서빙 비활성' 이 아니다). 요약의 TFTP 는 0/2 다</td></tr>
+            <tr><td>A2</td><td>TFTP 구획의 무결성 봉인을 누른다</td><td>두 줄이 '원본 유지' 로 바뀌고 요약의 TFTP 가 2/2 가 된다</td></tr>
+            <tr><td>A3</td><td>A2 뒤 두 폴더를 본다</td><td>TFTP 폴더의 파일 목록과 권한이 그대로다. 표지 폴더에 표지 둘이 있다</td></tr>
+            <tr><td>B1</td><td>TFTP 폴더의 <code>boot.ipxe</code> 내용을 바꾼다(권한을 잠깐 풀어)</td><td>화면이 그 줄을 '변조 감지' 로 보이고 요약이 1/2 가 된다</td></tr>
+            <tr><td>B2</td><td>다시 봉인한다</td><td>2/2 로 돌아온다</td></tr>
+            <tr><td>B3</td><td><code>ipxe.efi</code> 를 치운다</td><td>그 줄이 '자산 미배치' 로 보인다. 봉인은 그 줄을 건너뛴다</td></tr>
+            <tr><td>B4</td><td>표지 폴더의 표지 하나를 손으로 고친다</td><td>그 줄이 '서명 무효' 로 보인다</td></tr>
+            <tr><td>C1</td><td>키를 넣기 전의 화면(운영과 같은 상태). 앵커가 재기동 전에 직접 남긴다</td><td>TFTP 구획이 '서빙 비활성' 이고 요약이 0/2 다</td></tr>
+            <tr><td>C2</td><td>진단 자산 구획의 검사와 봉인</td><td>종전과 같다(표지는 파일 옆)</td></tr>
+            <tr><td>C3</td><td>화면을 1440, 360 폭에서 본다</td><td>화면을 바꾸지 않았으므로 달라진 것이 없다</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- §10 Critical Files -->
+    <details class="section" id="s10" open>
+      <summary>§10. Critical Files</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>분류</th><th>파일</th></tr></thead>
+          <tbody>
+            <tr><td><span class="chip new">신규</span></td><td><code>src/main/java/com/example/serverprovision/execution/asset/vo/SealedFileLocation.java</code></td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>src/main/java/com/example/serverprovision/execution/asset/service/SealedFileInspector.java</code></td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>src/main/java/com/example/serverprovision/execution/config/TftpAssetsProperties.java</code></td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>src/main/java/com/example/serverprovision/execution/asset/area/TftpAssetArea.java</code></td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>src/main/resources/application.properties</code></td></tr>
+            <tr><td><span class="chip new">신규</span></td><td><code>docs/deploy/pending/HF60.md</code></td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+  </main>
+</div>
+
+<script>
+  // 1. ToC 클릭: 해당 섹션 펼치고 부드럽게 스크롤
+  document.querySelectorAll('nav.toc a').forEach(a => {
+    a.addEventListener('click', e => {
+      const href = a.getAttribute('href');
+      if (!href || !href.startsWith('#')) return;
+      e.preventDefault();
+      const target = document.querySelector(href);
+      if (!target) return;
+      target.open = true;
+      window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - 108, behavior: 'smooth' });
+    });
+  });
+  // 2. 전부 펴기 / 접기
+  document.getElementById('btn-expand').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = true));
+  document.getElementById('btn-collapse').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = false));
+  // 3. filter: 매칭 섹션만 표시 (.hidden 토글 + open)
+  document.getElementById('filter').addEventListener('input', e => {
+    const q = e.target.value.trim().toLowerCase();
+    document.querySelectorAll('details.section').forEach(d => {
+      if (!q) { d.classList.remove('hidden'); return; }
+      if (d.textContent.toLowerCase().includes(q)) { d.classList.remove('hidden'); d.open = true; }
+      else d.classList.add('hidden');
+    });
+  });
+  // 4. check-list localStorage 동기화 (+ .done 토글)
+  document.querySelectorAll('ul.check-list').forEach(ul => {
+    const key = ul.dataset.storage;
+    const stored = JSON.parse(localStorage.getItem(key) || '{}');
+    ul.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      cb.checked = !!stored[cb.dataset.key];
+      cb.closest('label').classList.toggle('done', cb.checked);
+      cb.addEventListener('change', () => {
+        stored[cb.dataset.key] = cb.checked;
+        localStorage.setItem(key, JSON.stringify(stored));
+        cb.closest('label').classList.toggle('done', cb.checked);
+      });
+    });
+  });
+</script>
+</body>
+</html>

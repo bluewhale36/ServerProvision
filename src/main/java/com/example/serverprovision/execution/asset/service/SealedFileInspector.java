@@ -2,6 +2,7 @@ package com.example.serverprovision.execution.asset.service;
 
 import com.example.serverprovision.execution.asset.spi.AssetSlotStatus;
 import com.example.serverprovision.execution.asset.spi.SealedFileCondition;
+import com.example.serverprovision.execution.asset.vo.SealedFileLocation;
 import com.example.serverprovision.global.marker.MarkerContent;
 import com.example.serverprovision.global.marker.MarkerLayout;
 import com.example.serverprovision.global.marker.exception.MarkerMissingException;
@@ -65,12 +66,12 @@ public class SealedFileInspector {
      * 거절하지 않는다(진짜 IO 이상만 500). 서빙 비활성은 자산 위치를 알 수 없어 이 부품 밖(영역 어댑터)에서
      * NOT_CONFIGURED 로 흡수한다 — 이 메서드는 경로가 주어진 경우만 다룬다.
      */
-    public AssetSlotStatus inspect(Path assetPath, MarkerLayout layout) {
-        Probe probe = probe(assetPath, layout);
+    public AssetSlotStatus inspect(SealedFileLocation location, MarkerLayout layout) {
+        Probe probe = probe(location.body(), layout);
         if (!probe.present()) {
             return AssetSlotStatus.notPresent(SealedFileCondition.MISSING);
         }
-        SealedFileCondition condition = verify(assetPath, layout, probe.hash());
+        SealedFileCondition condition = verify(location.markerAnchor(), layout, probe.hash());
         return AssetSlotStatus.present(probe.sizeBytes(), probe.modifiedAt(), condition);
     }
 
@@ -79,14 +80,14 @@ public class SealedFileInspector {
      * <b>자산 파일은 건드리지 않는다</b>(사이드카/인트리 마커만 쓴다). 영역 어댑터의 영역 봉인과 교체 직후 자동
      * 재봉인이 공유한다(마커 조립 로직 SSOT).
      *
-     * @param assetPath    자산 본체 경로
+     * @param location     자산 본체와 표지의 자리
      * @param layout       마커 레이아웃(IN_TREE/SIDECAR)
      * @param resourceType 마커 {@code resourceType} 문자열(영역별)
      * @param ordinal      마커 {@code resourceId} 로 기록할 슬롯 서수
      * @param filename     마커 {@code attributes.filename}
      */
-    public boolean seal(Path assetPath, MarkerLayout layout, String resourceType, long ordinal, String filename) {
-        Probe probe = probe(assetPath, layout);
+    public boolean seal(SealedFileLocation location, MarkerLayout layout, String resourceType, long ordinal, String filename) {
+        Probe probe = probe(location.body(), layout);
         if (!probe.present()) {
             return false;
         }
@@ -95,21 +96,21 @@ public class SealedFileInspector {
                 Map.of("filename", filename),
                 Instant.now(), probe.hash(), null);
         MarkerContent signed = content.withSignature(markerService.computeSignature(content));
-        markerService.write(assetPath, layout, signed);   // IO 실패 → MarkerWriteFailedException(500)
-        fileSystemHardener.applyDefaultPermissionsForFile(markerService.resolveMarkerFile(assetPath, layout));
+        markerService.write(location.markerAnchor(), layout, signed);   // IO 실패 → MarkerWriteFailedException(500)
+        fileSystemHardener.applyDefaultPermissionsForFile(markerService.resolveMarkerFile(location.markerAnchor(), layout));
         return true;
     }
 
     // ── 판정 (분기 아닌 우선순위 규약) ────────────────────────────────────────
 
-    private SealedFileCondition verify(Path path, MarkerLayout layout, String recomputedHash) {
+    private SealedFileCondition verify(Path markerAnchor, MarkerLayout layout, String recomputedHash) {
         MarkerContent marker;
         try {
-            marker = markerService.read(path, layout);
+            marker = markerService.read(markerAnchor, layout);
         } catch (MarkerMissingException e) {
             return SealedFileCondition.MARKER_MISSING;                     // 기준선 미설정 → 봉인 유도
         } catch (MarkerWriteFailedException e) {
-            log.warn("[sealed-file] 마커 파싱 실패(손상) — SIGNATURE_INVALID 로 표시 : {}", path, e);
+            log.warn("[sealed-file] 마커 파싱 실패(손상) — SIGNATURE_INVALID 로 표시 : {}", markerAnchor, e);
             return SealedFileCondition.SIGNATURE_INVALID;                  // 마커 자체가 읽히지 않으면 신뢰 불가
         }
         if (!markerService.verifySignature(marker)) {

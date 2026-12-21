@@ -3,6 +3,8 @@ package com.example.serverprovision.execution.engine.boot;
 import com.example.serverprovision.execution.enums.ProvisioningPhase;
 import com.example.serverprovision.execution.enums.ProvisioningPhaseStep;
 
+import java.util.List;
+
 /**
  * iPXE 응답 스크립트 정적 팩토리(E1-0b, plan Q4 채택안) — 삽입 값이 서버 생성 값(쿼리 문자열 ·
  * enum 명 · 초)뿐이라 이스케이프 계층이 불필요하다. E4 의 Kickstart 렌더러(사용자 입력 포함)와는
@@ -15,6 +17,8 @@ import com.example.serverprovision.execution.enums.ProvisioningPhaseStep;
 public final class IpxeScripts {
 
     private static final int RETRY_SECONDS = 30;
+    /** 게스트 콘솔에 찍는 안내 줄의 머리. 모든 부팅 스크립트가 이 머리로 첫 안내를 낸다. */
+    private static final String ANNOUNCE = "echo [provision] ";
 
     private IpxeScripts() {
     }
@@ -116,6 +120,19 @@ public final class IpxeScripts {
         return waitAndChain(consoleLabel + " tree preparing. waiting...", reentryUrl);   // "rhel install tree preparing" 등(E4-1-c-4 에서 계열 이름을 받음)
     }
 
+    /**
+     * 스크립트가 게스트 콘솔에 처음 찍는 안내 줄. 서버 로그가 무엇으로 답했는지를 게스트가 보는 말로 적는 데 쓴다.
+     * 안내 줄이 없는 스크립트(완료 뒤의 {@code exit})는 첫 명령의 이름만 돌려준다. 명령의 인자에는 게스트 토큰이 들 수 있다.
+     */
+    public static String headline(String script) {
+        List<String> commands = script.lines().map(String::strip)
+                .filter(line -> !line.isEmpty() && !line.startsWith("#!")).toList();
+        return commands.stream().filter(line -> line.startsWith(ANNOUNCE)).findFirst()
+                .map(line -> line.substring(ANNOUNCE.length()).strip())
+                .or(() -> commands.stream().findFirst().map(line -> line.split("\\s+", 2)[0]))
+                .orElse("");
+    }
+
     /** 종단 — iPXE 종료 → 부트 순서 폴스루(로컬 디스크). 실효성은 T2 검증 유보 — dispatch 4행. */
     public static String completedExit() {
         return """
@@ -145,6 +162,6 @@ public final class IpxeScripts {
         if (!script.startsWith("#!ipxe") || lineEnd < 0) {
             throw new IllegalArgumentException("iPXE 스크립트가 아닙니다.");
         }
-        return script.substring(0, lineEnd + 1) + "echo [provision] " + notice + "\n" + script.substring(lineEnd + 1);
+        return script.substring(0, lineEnd + 1) + ANNOUNCE + notice + "\n" + script.substring(lineEnd + 1);
     }
 }

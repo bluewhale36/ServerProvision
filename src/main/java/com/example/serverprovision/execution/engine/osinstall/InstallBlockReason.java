@@ -32,6 +32,21 @@ public enum InstallBlockReason {
         public String message(String detail) {
             return "추가 패키지 그룹(id " + detail + ")을 카탈로그에서 찾을 수 없습니다.";
         }
+    },
+    /** HF54 전에 저장한 정의서의 할당. 저장은 이제 막히므로 옛 할당에서만 난다. detail = 사용자 이름. */
+    USER_PASSWORD_MISSING {
+        @Override
+        public String message(String detail) {
+            return "정의서에 사용자(" + detail + ")의 비밀번호가 없습니다. 정의서에서 비밀번호를 입력한 뒤 다시 할당해야 합니다.";
+        }
+    },
+    /** HF54 전에 저장한 Ubuntu 정의서의 할당. detail = 첫 사용자 이름. */
+    FIRST_USER_NOT_SUDO {
+        @Override
+        public String message(String detail) {
+            return "정의서의 첫 사용자(" + detail + ")는 sudo 권한이 없습니다. Ubuntu 설치는 첫 사용자에게 sudo 권한이 있어야 합니다. "
+                    + "정의서를 고친 뒤 다시 할당해야 합니다.";
+        }
     };
 
     public abstract String message(String detail);

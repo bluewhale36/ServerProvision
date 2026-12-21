@@ -13,7 +13,7 @@
 #           loop      상한을 넘길 때까지 재PXE — FAILED REPXE_LOOP · 다음 /boot 의 실패 안내
 #           token     옛 토큰(OLD_TOKEN_URL, 마지막 서빙의 토큰 URL 접두)으로 seed · 커널 GET — 401 기대
 #           boot      /boot 한 번만 보내고 응답을 그대로 보인다
-#           complete  (E4-1-c-5) 첫 부팅 완료 보고 재연 — GUEST_TOKEN 필수. 1회 = 200 closed:true, 2회 = 200 closed:false
+#           complete  (E4-1-c-5) 첫 부팅 완료 보고 재연 — GUEST_TOKEN 필수. 1회 = 200 closed:true, 2회 = 401(HF57, 토큰이 없어졌다)
 #           report    완료 보고 한 번만 보낸다(409 · 400 확인용). ROOT_DISK · REPORT_UUID · KERNEL 로 본문 조정
 #           failed    (E4-1-c-5) 설치 프로그램 오류 보고 재연 — GUEST_TOKEN 필수, LOG_TAIL 로 본문 조정
 #   OS_SETTING_JSON='{"selinux":"","services":[...],"packages":[...],"scriptExitCodes":[0]}' — (E4-1-c-6) 보고에 OS 설정

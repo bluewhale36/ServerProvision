@@ -1,5 +1,6 @@
 package com.example.serverprovision.execution.service;
 
+import com.example.serverprovision.execution.engine.osinstall.OsInstallOrigin;
 import com.example.serverprovision.execution.engine.firmware.step.PowerOnStep;
 import com.example.serverprovision.execution.engine.setting.BmcSettingItem;
 
@@ -54,6 +55,7 @@ final class ScreenNote {
                     "$1 명령을 보냈습니다."),
             new Rewrite("(켜기|재시작|강제 끄기|정상 종료)\\((?:On|ForceRestart|ForceOff|GracefulShutdown|PowerCycle)\\) 명령이 전달되었습니다 — \\[상태 조회\\] 로 결과를 확인하세요\\.",
                     "$1 명령을 보냈습니다."),
+            // 옛 전원 차단 문장. HF59 부터는 엔진이 화면 문장을 그대로 적으므로 지난 기록에만 쓰인다.
             new Rewrite("전원 차단\\(ForceOff\\) — 굽는 동안 꺼진 채 유지됩니다", "전원을 껐습니다. 굽는 동안 꺼진 채로 둡니다."),
             new Rewrite("전원이 켜졌습니다 \\(Reset\\(On\\) → PowerState 폴링 확인\\)\\.", "전원을 켰습니다."),
             new Rewrite("PowerCycle 폴백으로 전원이 켜졌습니다\\.", "전원을 껐다 켜서 켰습니다."),
@@ -98,8 +100,16 @@ final class ScreenNote {
     private ScreenNote() {
     }
 
+    private static boolean isOsInstallOrigin(String note) {
+        return Arrays.stream(OsInstallOrigin.values()).anyMatch(origin -> origin.wire().equals(note));
+    }
+
+    /**
+     * 원장 사유를 화면 문장으로 바꾼다. OS 설치 행의 출처 표지('rhel-install' 등) 하나뿐인 사유는 내부 식별자라 null 로 바꿔 화면이 '-' 를 보인다
+     * (HF56, 트래커 7-020 · 8-028. 사유가 없는 설치 중 행에서 {@code displayNote} 가 출처로 대신 채운 값이다).
+     */
     static String of(String note) {
-        if (note == null) {
+        if (note == null || isOsInstallOrigin(note)) {
             return null;
         }
         String rewritten = note;

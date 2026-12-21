@@ -11,6 +11,7 @@ import com.example.serverprovision.provisioning.setting.enums.VdStripSize;
 import com.example.serverprovision.provisioning.setting.enums.VdWritePolicy;
 import com.example.serverprovision.provisioning.biossetting.service.BiosTemplateFirmwarePolicy;
 import com.example.serverprovision.provisioning.setting.dto.request.AbstractProcessRequest;
+import com.example.serverprovision.provisioning.setting.exception.InvalidUserAccessException;
 import com.example.serverprovision.provisioning.setting.dto.request.SettingSaveRequest;
 import com.example.serverprovision.provisioning.setting.exception.InvalidBiosTemplateSelectionException;
 import com.example.serverprovision.provisioning.setting.dto.request.BasicUpdateRequest;
@@ -126,6 +127,12 @@ public class SettingController {
         model.addAttribute("scriptMaxBytes", OsSettingScriptRequest.MAX_BYTES);
     }
 
+    /** 일반 사용자 구획의 계정 규칙(HF54). 저장 검사(LinuxAccountRules)와 같은 계열 표지와 문장을 내려 폼이 먼저 막는다. */
+    private void addUserAccountRules(Model model) {
+        model.addAttribute("firstUserSudoFamilies", OSFamily.firstUserSudoFixedNames());
+        model.addAttribute("userPasswordRequiredPattern", InvalidUserAccessException.PASSWORD_REQUIRED_PATTERN);
+    }
+
     /** BIOS 설정 카드가 보이는 문장. 저장 가드, 할당 판정, 상세의 경고와 같은 문장을 내려 폼이 먼저 알린다. */
     private void addBiosSettingNotices(Model model) {
         model.addAttribute("biosSettingNeedsFirmwareUpdate", SettingSaveRequest.BIOS_SETTING_NEEDS_FIRMWARE_UPDATE);
@@ -147,6 +154,7 @@ public class SettingController {
         model.addAttribute("boardOptions", settingQueryService.findBoardOptions());
         model.addAttribute("osOptions", settingQueryService.findOSOptions());
         addOsSettingOptions(model);
+        addUserAccountRules(model);
         // E4-1-a-2 — Windows 설치 이미지 선택지(설치 소스 채집). 소스 미준비면 빈 목록 + Windows 옵션은 installBlockReason 으로 차단.
         model.addAttribute("windowsImageOptions", settingQueryService.findWindowsImageOptions());
         model.addAttribute("biosTemplateOptions", settingQueryService.findBiosTemplateOptions());

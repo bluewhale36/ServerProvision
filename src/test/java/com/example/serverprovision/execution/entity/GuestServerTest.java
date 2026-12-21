@@ -23,4 +23,30 @@ class GuestServerTest {
         assertThat(server(null, "").displayLabel()).isEqualTo("8d709bc972b1");
         assertThat(server(null, null).displayLabel()).isEqualTo("8d709bc972b1");
     }
+
+    @Test
+    @DisplayName("HF57 회수하면 게스트 토큰이 함께 없어진다. 이미 회수된 서버를 다시 회수해도 같다")
+    void decommission_retiresGuestToken() {
+        GuestServer server = GuestServer.builder().id(java.util.UUID.randomUUID()).systemUUID(java.util.UUID.randomUUID()).build();
+        server.issueTokenIfAbsent();
+
+        server.decommission(java.time.LocalDateTime.of(2026, 12, 21, 1, 0));
+        assertThat(server.getGuestToken()).isNull();
+
+        server.decommission(java.time.LocalDateTime.of(2026, 12, 21, 2, 0));
+        assertThat(server.getGuestToken()).isNull();
+        assertThat(server.getDecommissionedAt()).isEqualTo(java.time.LocalDateTime.of(2026, 12, 21, 1, 0));
+    }
+
+    @Test
+    @DisplayName("HF57 없앤 뒤 다시 발급하면 앞 값과 다른 새 토큰이다")
+    void retireToken_thenIssue_givesNewValue() {
+        GuestServer server = GuestServer.builder().id(java.util.UUID.randomUUID()).systemUUID(java.util.UUID.randomUUID()).build();
+        var first = server.issueTokenIfAbsent();
+
+        server.retireToken();
+        assertThat(server.getGuestToken()).isNull();
+
+        assertThat(server.issueTokenIfAbsent()).isNotEqualTo(first);
+    }
 }

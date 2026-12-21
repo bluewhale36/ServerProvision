@@ -800,8 +800,12 @@ public class GuestServerQueryService {
         BmcContact contact = bmcContactBoard.of(context.server().getId()).orElse(null);
         BmcContactStatus status = bmcContactBoard.statusOf(contact, progress.getLastTransitionAt(),
                 context.bmcRebootExpected(bmcContactBoard.rebootGrace()), context.now());
+        // 원장의 단절 줄과 같은 판정으로 재기동 구간을 가린다. 경고로 넘어가면 예정된 침묵이 아니므로 가리지 않는다.
+        boolean rebootingAfterFlash = status == BmcContactStatus.RETRYING
+                && context.bmcRebootingAfterFlash(bmcContactBoard.rebootGrace());
         return new GuestServerDetailResponse.BmcContactView(status,
-                contact == null ? null : contact.lastReachedAt(), status.lost() ? contact.unreachableSince() : null);
+                contact == null ? null : contact.lastReachedAt(), status.lost() ? contact.unreachableSince() : null,
+                rebootingAfterFlash);
     }
 
     /** 착수 전 신원 확인이 보드 시리얼이 없어 보내지지 않는 상태인가. 엔진은 이대로 첫 접촉 한도에 실패로 닫는다. */
@@ -1103,6 +1107,7 @@ public class GuestServerQueryService {
                 running.isEmpty() ? null : policy.map(p -> p.remainingMinutes(servedAt, now)).orElse(null),
                 failedRow.flatMap(row -> ledger.map(l -> l.reasonOf(row))).orElse(null),
                 failedRow.flatMap(row -> ledger.flatMap(l -> l.failureMessageOf(row))).orElse(null),
+                failedRow.flatMap(row -> ledger.flatMap(l -> l.failureGuidanceOf(row))).orElse(null),
                 holding,
                 holding ? holdRemainingMinutes(progress) : 0L,
                 completed.flatMap(row -> ledger.map(l -> l.completedAtOf(row))).orElse(null),

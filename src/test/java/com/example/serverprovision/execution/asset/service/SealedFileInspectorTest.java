@@ -2,6 +2,7 @@ package com.example.serverprovision.execution.asset.service;
 
 import com.example.serverprovision.execution.asset.spi.AssetSlotStatus;
 import com.example.serverprovision.execution.asset.spi.SealedFileCondition;
+import com.example.serverprovision.execution.asset.vo.SealedFileLocation;
 import com.example.serverprovision.global.marker.MarkerContent;
 import com.example.serverprovision.global.marker.MarkerLayout;
 import com.example.serverprovision.global.marker.service.ProvisionMarkerService;
@@ -52,7 +53,7 @@ class SealedFileInspectorTest {
     void absentFile_missing() {
         Path asset = root.resolve("absent.efi");   // 생성하지 않음
 
-        AssetSlotStatus status = inspector.inspect(asset, MarkerLayout.SIDECAR);
+        AssetSlotStatus status = inspector.inspect(SealedFileLocation.beside(asset), MarkerLayout.SIDECAR);
 
         assertThat(status.present()).isFalse();
         assertThat(status.condition()).isEqualTo(SealedFileCondition.MISSING);
@@ -63,7 +64,7 @@ class SealedFileInspectorTest {
     void hashCache_reusesUntilInvalidated() throws IOException {
         Path asset = root.resolve("kernel.img");
         Files.writeString(asset, "AAAA");
-        inspector.seal(asset, MarkerLayout.SIDECAR, "TEST", 0, "kernel.img");   // "AAAA" 기준 봉인 + 캐시 채움
+        inspector.seal(SealedFileLocation.beside(asset), MarkerLayout.SIDECAR, "TEST", 0, "kernel.img");   // "AAAA" 기준 봉인 + 캐시 채움
         FileTime sealedMtime = Files.getLastModifiedTime(asset);
 
         // 같은 길이로 내용만 바꾸고 mtime 을 봉인 시점으로 되돌린다(mtime 보존 변조) — (mtime,size) 지문이 동일해진다.
@@ -71,12 +72,12 @@ class SealedFileInspectorTest {
         Files.setLastModifiedTime(asset, sealedMtime);
 
         // 캐시 적중 → 옛 "AAAA" 해시 재사용 → 여전히 ORIGINAL(캐시가 실제로 쓰였다는 증거 — 없으면 재해시로 TAMPERED).
-        assertThat(inspector.inspect(asset, MarkerLayout.SIDECAR).condition())
+        assertThat(inspector.inspect(SealedFileLocation.beside(asset), MarkerLayout.SIDECAR).condition())
                 .isEqualTo(SealedFileCondition.ORIGINAL);
 
         // 재검사 = 캐시 무효화 → 재해시 → mtime 보존 변조까지 감지.
         inspector.invalidateHashCache();
-        assertThat(inspector.inspect(asset, MarkerLayout.SIDECAR).condition())
+        assertThat(inspector.inspect(SealedFileLocation.beside(asset), MarkerLayout.SIDECAR).condition())
                 .isEqualTo(SealedFileCondition.TAMPERED);
     }
 
@@ -85,7 +86,7 @@ class SealedFileInspectorTest {
     void noMarker_markerMissing() throws IOException {
         Path asset = Files.writeString(root.resolve("a.efi"), "boot-bytes");
 
-        AssetSlotStatus status = inspector.inspect(asset, MarkerLayout.SIDECAR);
+        AssetSlotStatus status = inspector.inspect(SealedFileLocation.beside(asset), MarkerLayout.SIDECAR);
 
         assertThat(status.present()).isTrue();
         assertThat(status.condition()).isEqualTo(SealedFileCondition.MARKER_MISSING);
@@ -95,11 +96,11 @@ class SealedFileInspectorTest {
     @DisplayName("마커 손상(파싱 불가) — 마커를 읽을 수 없어 SIGNATURE_INVALID")
     void corruptMarker_signatureInvalid() throws IOException {
         Path asset = Files.writeString(root.resolve("a.efi"), "boot-bytes");
-        inspector.seal(asset, MarkerLayout.SIDECAR, "TEST", 0L, "a.efi");
+        inspector.seal(SealedFileLocation.beside(asset), MarkerLayout.SIDECAR, "TEST", 0L, "a.efi");
         Path marker = markerService.resolveMarkerFile(asset, MarkerLayout.SIDECAR);
         Files.writeString(marker, "{ not-valid-json");
 
-        assertThat(inspector.inspect(asset, MarkerLayout.SIDECAR).condition())
+        assertThat(inspector.inspect(SealedFileLocation.beside(asset), MarkerLayout.SIDECAR).condition())
                 .isEqualTo(SealedFileCondition.SIGNATURE_INVALID);
     }
 
@@ -112,7 +113,7 @@ class SealedFileInspectorTest {
                 "TEST", 0L, Map.of("filename", "a.efi"), Instant.now(), "deadbeef", "forged-signature");
         markerService.write(asset, MarkerLayout.SIDECAR, forged);
 
-        assertThat(inspector.inspect(asset, MarkerLayout.SIDECAR).condition())
+        assertThat(inspector.inspect(SealedFileLocation.beside(asset), MarkerLayout.SIDECAR).condition())
                 .isEqualTo(SealedFileCondition.SIGNATURE_INVALID);
     }
 
@@ -120,10 +121,10 @@ class SealedFileInspectorTest {
     @DisplayName("해시 불일치 — 봉인 후 자산 바이트가 바뀌면 TAMPERED (서명은 유효)")
     void modifiedAfterSeal_tampered() throws IOException {
         Path asset = Files.writeString(root.resolve("a.efi"), "boot-bytes-v1");
-        inspector.seal(asset, MarkerLayout.SIDECAR, "TEST", 0L, "a.efi");
+        inspector.seal(SealedFileLocation.beside(asset), MarkerLayout.SIDECAR, "TEST", 0L, "a.efi");
         Files.writeString(asset, "TAMPER", StandardOpenOption.APPEND);
 
-        assertThat(inspector.inspect(asset, MarkerLayout.SIDECAR).condition())
+        assertThat(inspector.inspect(SealedFileLocation.beside(asset), MarkerLayout.SIDECAR).condition())
                 .isEqualTo(SealedFileCondition.TAMPERED);
     }
 
@@ -132,10 +133,10 @@ class SealedFileInspectorTest {
     void sealedThenInspect_original() throws IOException {
         Path asset = Files.writeString(root.resolve("a.efi"), "boot-bytes-v1");
 
-        boolean sealed = inspector.seal(asset, MarkerLayout.SIDECAR, "TEST", 0L, "a.efi");
+        boolean sealed = inspector.seal(SealedFileLocation.beside(asset), MarkerLayout.SIDECAR, "TEST", 0L, "a.efi");
 
         assertThat(sealed).isTrue();
-        AssetSlotStatus status = inspector.inspect(asset, MarkerLayout.SIDECAR);
+        AssetSlotStatus status = inspector.inspect(SealedFileLocation.beside(asset), MarkerLayout.SIDECAR);
         assertThat(status.present()).isTrue();
         assertThat(status.condition()).isEqualTo(SealedFileCondition.ORIGINAL);
         assertThat(status.sizeBytes()).isEqualTo("boot-bytes-v1".getBytes(StandardCharsets.UTF_8).length);
@@ -147,5 +148,52 @@ class SealedFileInspectorTest {
         } catch (IOException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    @Test
+    @DisplayName("HF60 표지 폴더 자리 — 표지는 표지 폴더에 생기고 본체 폴더에는 아무것도 생기지 않는다. 봉인 뒤 검증은 ORIGINAL")
+    void markerInOtherDirectory_sealsWithoutTouchingBodyDirectory() throws IOException {
+        Path bodyDir = Files.createDirectory(root.resolve("tftp"));
+        Path markerDir = Files.createDirectory(root.resolve("markers"));
+        Path asset = Files.writeString(bodyDir.resolve("boot.ipxe"), "#!ipxe\nchain http://pxe.example/boot\n");
+        SealedFileLocation location = SealedFileLocation.markerIn(asset, markerDir);
+
+        assertThat(inspector.inspect(location, MarkerLayout.SIDECAR).condition()).isEqualTo(SealedFileCondition.MARKER_MISSING);
+        assertThat(inspector.seal(location, MarkerLayout.SIDECAR, "TEST", 0L, "boot.ipxe")).isTrue();
+
+        try (var files = Files.list(bodyDir)) {
+            assertThat(files.map(f -> f.getFileName().toString())).containsExactly("boot.ipxe");
+        }
+        assertThat(markerDir.resolve("boot.ipxe.provision.json")).exists();
+        assertThat(inspector.inspect(location, MarkerLayout.SIDECAR).condition()).isEqualTo(SealedFileCondition.ORIGINAL);
+    }
+
+    @Test
+    @DisplayName("HF60 표지 폴더 자리 — 본체 폴더가 쓰기 금지여도 봉인되고, 본체가 바뀌면 TAMPERED 다")
+    void markerInOtherDirectory_readOnlyBodyDirectory() throws IOException {
+        Path bodyDir = Files.createDirectory(root.resolve("tftp-ro"));
+        Path markerDir = Files.createDirectory(root.resolve("markers-ro"));
+        Path asset = Files.writeString(bodyDir.resolve("ipxe.efi"), "efi-bytes-v1");
+        SealedFileLocation location = SealedFileLocation.markerIn(asset, markerDir);
+        org.junit.jupiter.api.Assumptions.assumeTrue(bodyDir.toFile().setWritable(false), "폴더 권한을 바꿀 수 없는 파일 시스템");
+        try {
+            assertThat(inspector.seal(location, MarkerLayout.SIDECAR, "TEST", 0L, "ipxe.efi")).isTrue();
+            assertThat(inspector.inspect(location, MarkerLayout.SIDECAR).condition()).isEqualTo(SealedFileCondition.ORIGINAL);
+
+            Files.writeString(asset, "efi-bytes-v2-longer");   // 파일 자체의 쓰기 권한은 남아 있어 내용을 바꿀 수 있다
+            assertThat(inspector.inspect(location, MarkerLayout.SIDECAR).condition()).isEqualTo(SealedFileCondition.TAMPERED);
+        } finally {
+            bodyDir.toFile().setWritable(true);
+        }
+    }
+
+    @Test
+    @DisplayName("HF60 본체 옆 자리 — 본체 경로와 표지 기준 경로가 같다(종전 동작). 표지 폴더 자리는 폴더 안의 같은 파일 이름이다")
+    void location_factories() {
+        Path body = root.resolve("a.efi");
+
+        assertThat(SealedFileLocation.beside(body).markerAnchor()).isEqualTo(body);
+        assertThat(SealedFileLocation.markerIn(body, root.resolve("m")))
+                .isEqualTo(new SealedFileLocation(body, root.resolve("m").resolve("a.efi")));
     }
 }

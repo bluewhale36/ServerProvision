@@ -405,6 +405,24 @@ class JpaSettingCommandServiceTest {
     }
 
     @Test
+    @DisplayName("HF54 CP5 D-1 create — 이어받을 저장본이 없으므로 사용자 유지 표시는 400 RetainedPasswordUnavailableException(field users), 저장하지 않는다")
+    void create_linuxUserKeepWithoutStored_throws400() {
+        given(referenceInspectors.inspectorFor(any())).willReturn(inspector);
+        given(repository.existsByNameAndIsDeletedFalse("새 세팅")).willReturn(false);
+
+        assertThatThrownBy(() -> service.create(new SettingSaveRequest("새 세팅", List.of(rhel("R00t!", false, null, true)))))
+                .isInstanceOf(com.example.serverprovision.provisioning.setting.exception.RetainedPasswordUnavailableException.class)
+                .satisfies(e -> assertThat(((com.example.serverprovision.provisioning.setting.exception.RetainedPasswordUnavailableException) e).fieldName())
+                        .isEqualTo("users"));
+        verify(repository, never()).save(any());
+        // root 유지 표시도 같은 400(field rootPassword). 생성 경로가 단계의 유지 병합을 '저장본 없음' 으로 거치기 때문이다.
+        assertThatThrownBy(() -> service.create(new SettingSaveRequest("새 세팅", List.of(rhel(null, true, "Op5!", false)))))
+                .isInstanceOf(com.example.serverprovision.provisioning.setting.exception.RetainedPasswordUnavailableException.class)
+                .satisfies(e -> assertThat(((com.example.serverprovision.provisioning.setting.exception.RetainedPasswordUnavailableException) e).fieldName())
+                        .isEqualTo("rootPassword"));
+    }
+
+    @Test
     @DisplayName("update — 이름이 그대로여도 정의서 자신이 dirty 가 된다(touch · HF12 결함 A): 갱신 전 null 이던 updatedAt 이 채워진다")
     void update_sameName_touchesDefinition() {
         given(referenceInspectors.inspectorFor(any())).willReturn(inspector);
