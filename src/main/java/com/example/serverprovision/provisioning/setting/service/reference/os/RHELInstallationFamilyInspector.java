@@ -79,7 +79,7 @@ public class RHELInstallationFamilyInspector implements OSInstallationFamilyInsp
                 .filter(e -> e.getId().equals(environmentId))
                 .findFirst()
                 .orElseThrow(() -> InvalidEnvironmentSelectionException.environmentNotProvidedByIso(environmentId));
-        // 허용 그룹은 옵션 조립(toIsoOption)과 같은 도메인 메서드로 구한다(U13, 환경 그룹과 사용자 표시 그룹, ISO 제공 안).
+        // 허용 그룹은 옵션 조립(toIsoOption)과 같은 도메인 메서드로 구한다(U13, 환경 그룹과 사용자 표시 그룹, ISO 제공 안, 늘 깔리는 그룹 제외).
         var allowedGroupIds = iso.selectableGroupIds(environment);
         for (Long groupId : rhel.getPackageGroupIds()) {
             if (!allowedGroupIds.contains(groupId)) {

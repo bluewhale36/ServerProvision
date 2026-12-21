@@ -230,8 +230,9 @@ public class RHELCompsExtractor implements CompsExtractorStrategy {
 			String id = textContent(env, "id");
 			if (id == null || id.isBlank()) continue;
 
-			List<String> groupCodes = new ArrayList<>();
-			collectGroupIds(env, "grouplist", groupCodes);
+			List<String> mandatoryGroupCodes = new ArrayList<>();
+			collectGroupIds(env, "grouplist", mandatoryGroupCodes);
+			List<String> groupCodes = new ArrayList<>(mandatoryGroupCodes);
 			collectGroupIds(env, "optionlist", groupCodes);
 
 			result.add(new CompsExtractionResult.EnvironmentData(
@@ -239,7 +240,8 @@ public class RHELCompsExtractor implements CompsExtractorStrategy {
 					defaultLangName(env),
 					textContent(env, "description"),
 					"true".equals(textContent(env, "default")),
-					groupCodes
+					groupCodes,
+					mandatoryGroupCodes
 			));
 		}
 		return result;

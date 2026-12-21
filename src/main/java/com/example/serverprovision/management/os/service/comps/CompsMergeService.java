@@ -87,15 +87,14 @@ public class CompsMergeService {
 			OSEnvironment env = savedEnvs.get(i);
 			EnvironmentData d = result.environments().get(i);
 
-			List<OSPackageGroup> newGroups = d.groupCodes().stream()
-					.map(savedGroupsByCode::get)
-					.filter(Objects::nonNull)
-					.toList();
-
-			Set<Long> newIds = newGroups.stream().map(OSPackageGroup::getId).collect(Collectors.toSet());
-			Set<Long> oldIds = env.getGroups().stream().map(OSPackageGroup::getId).collect(Collectors.toSet());
-			if (!newIds.equals(oldIds)) {
+			List<OSPackageGroup> newGroups = resolveGroups(d.groupCodes(), savedGroupsByCode);
+			if (!sameIds(newGroups, env.getGroups())) {
 				env.replaceGroups(newGroups);
+			}
+			// 늘 깔리는 그룹(grouplist)도 같은 방식으로 맞춘다(U13 추가 수정). 정의서 선택지가 이 목록을 뺀다.
+			List<OSPackageGroup> newMandatory = resolveGroups(d.mandatoryGroupCodes(), savedGroupsByCode);
+			if (!sameIds(newMandatory, env.getMandatoryGroups())) {
+				env.replaceMandatoryGroups(newMandatory);
 			}
 		}
 
@@ -118,5 +117,17 @@ public class CompsMergeService {
 				"[CompsMergeService] 병합 완료. osMetadataId={}, isoId={}, envs={}, groups={}",
 				osMetadataId, isoId, savedEnvs.size(), allProvided.size()
 		);
+	}
+
+	private static List<OSPackageGroup> resolveGroups(List<String> codes, Map<String, OSPackageGroup> groupsByCode) {
+		return codes.stream().map(groupsByCode::get).filter(Objects::nonNull).toList();
+	}
+
+	private static boolean sameIds(List<OSPackageGroup> left, List<OSPackageGroup> right) {
+		return idsOf(left).equals(idsOf(right));
+	}
+
+	private static Set<Long> idsOf(List<OSPackageGroup> groups) {
+		return groups.stream().map(OSPackageGroup::getId).collect(Collectors.toSet());
 	}
 }

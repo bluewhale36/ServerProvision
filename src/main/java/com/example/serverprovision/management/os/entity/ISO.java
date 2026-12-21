@@ -156,7 +156,8 @@ public class ISO extends LifecycleEntity implements Markable {
 
 	/**
 	 * 정의서가 이 ISO 의 환경과 함께 고를 수 있는 패키지 그룹 id(U13). 환경에 딸린 그룹과 설치 프로그램이 사용자에게 보여 주는 그룹을 합쳐
-	 * 이 ISO 가 제공하는 것만 남긴다. 정의서 폼의 선택지와 저장 검증이 이 한 식을 함께 쓴다. 순서는 환경의 그룹, 그다음 ISO 제공 순서다.
+	 * 이 ISO 가 제공하는 것만 남기고, 그 환경이면 늘 깔리는 그룹은 뺀다(U13 추가 수정, 설치 프로그램과 같다).
+	 * 정의서 폼의 선택지와 저장 검증이 이 한 식을 함께 쓴다. 순서는 환경의 그룹, 그다음 ISO 제공 순서다.
 	 */
 	public java.util.Set<Long> selectableGroupIds(OSEnvironment environment) {
 		List<OSPackageGroup> providedGroups = getProvidedPackageGroups();
@@ -165,6 +166,7 @@ public class ISO extends LifecycleEntity implements Markable {
 		java.util.Set<Long> selectable = new java.util.LinkedHashSet<>();
 		environment.getGroups().stream().map(OSPackageGroup::getId).filter(provided::contains).forEach(selectable::add);
 		providedGroups.stream().filter(OSPackageGroup::isUserVisible).map(OSPackageGroup::getId).forEach(selectable::add);
+		environment.getMandatoryGroups().forEach(group -> selectable.remove(group.getId()));
 		return selectable;
 	}
 

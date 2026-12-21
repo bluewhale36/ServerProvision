@@ -19,7 +19,7 @@ class IsoSelectableGroupsTest {
     }
 
     @Test
-    @DisplayName("(환경 그룹 ∪ 사용자 표시 그룹) ∩ ISO 제공: 환경 그룹이 먼저, 제공 밖 환경 그룹 · 숨은 그룹은 빠진다")
+    @DisplayName("(환경 그룹 ∪ 사용자 표시 그룹) ∩ ISO 제공 − 늘 깔리는 그룹: 환경 그룹이 먼저, 제공 밖 · 숨은 그룹 · 늘 깔리는 그룹은 빠진다")
     void selectable() {
         OSPackageGroup core = group(1, false);       // 환경 grouplist, 숨김
         OSPackageGroup standard = group(2, true);    // 환경 optionlist
@@ -28,15 +28,32 @@ class IsoSelectableGroupsTest {
         OSPackageGroup conflicts = group(5, false);  // 환경 밖, 숨김
         OSEnvironment env = Mockito.mock(OSEnvironment.class);
         Mockito.when(env.getGroups()).thenReturn(List.of(core, standard, notProvided));
+        Mockito.when(env.getMandatoryGroups()).thenReturn(List.of(core));
         ISO iso = Mockito.mock(ISO.class);
         Mockito.when(iso.getProvidedPackageGroups()).thenReturn(List.of(core, standard, development, conflicts));
         Mockito.when(iso.selectableGroupIds(env)).thenCallRealMethod();
 
-        assertThat(iso.selectableGroupIds(env)).containsExactly(1L, 2L, 4L);
+        assertThat(iso.selectableGroupIds(env)).containsExactly(2L, 4L);
     }
 
     @Test
-    @DisplayName("재추출 전(모든 그룹이 숨김으로 저장됨)에는 지금과 같은 선택지(환경 그룹 ∩ 제공)")
+    @DisplayName("U13 추가 수정: 사용자 표시 그룹이라도 그 환경에 늘 깔리면 선택지에서 빠진다(설치 프로그램과 같다)")
+    void userVisibleButMandatory() {
+        OSPackageGroup core = group(1, false);
+        OSPackageGroup standard = group(2, true);    // 환경 grouplist 이면서 사용자 표시
+        OSPackageGroup monitoring = group(3, true);  // 환경 optionlist
+        OSEnvironment env = Mockito.mock(OSEnvironment.class);
+        Mockito.when(env.getGroups()).thenReturn(List.of(core, standard, monitoring));
+        Mockito.when(env.getMandatoryGroups()).thenReturn(List.of(core, standard));
+        ISO iso = Mockito.mock(ISO.class);
+        Mockito.when(iso.getProvidedPackageGroups()).thenReturn(List.of(core, standard, monitoring));
+        Mockito.when(iso.selectableGroupIds(env)).thenCallRealMethod();
+
+        assertThat(iso.selectableGroupIds(env)).containsExactly(3L);
+    }
+
+    @Test
+    @DisplayName("재추출 전(모든 그룹이 숨김, 늘 깔리는 그룹 표가 비어 있음)에는 지금과 같은 선택지(환경 그룹 ∩ 제공)")
     void beforeReextraction() {
         OSPackageGroup core = group(1, false);
         OSPackageGroup standard = group(2, false);

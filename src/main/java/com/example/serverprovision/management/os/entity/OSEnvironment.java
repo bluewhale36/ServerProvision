@@ -58,6 +58,18 @@ public class OSEnvironment extends BaseTimeEntity {
 	@Builder.Default
 	private List<OSPackageGroup> groups = new ArrayList<>();
 
+	// 그 환경이면 늘 깔리는 그룹(comps grouplist, U13 추가 수정). groups 의 부분 집합이고 정의서 선택지에서 빠진다.
+	// 재추출 전의 환경은 비어 있어 선택지가 U13 과 같다.
+	@ManyToMany(fetch = FetchType.LAZY)
+	@OnDelete(action = OnDeleteAction.CASCADE)
+	@JoinTable(
+			name = "environment_mandatory_group",
+			joinColumns = @JoinColumn(name = "os_environment_id"),
+			inverseJoinColumns = @JoinColumn(name = "os_package_group_id")
+	)
+	@Builder.Default
+	private List<OSPackageGroup> mandatoryGroups = new ArrayList<>();
+
 	// ---- 도메인 메서드 ----------------------------------------------
 
 	public void update(String displayName, String description, boolean isDefault) {
@@ -72,5 +84,11 @@ public class OSEnvironment extends BaseTimeEntity {
 	public void replaceGroups(List<OSPackageGroup> newGroups) {
 		this.groups.clear();
 		this.groups.addAll(newGroups);
+	}
+
+	/** 늘 깔리는 그룹 목록을 치환한다. replaceGroups 와 같이 실제 변경이 있을 때만 caller 가 부른다. */
+	public void replaceMandatoryGroups(List<OSPackageGroup> newGroups) {
+		this.mandatoryGroups.clear();
+		this.mandatoryGroups.addAll(newGroups);
 	}
 }
