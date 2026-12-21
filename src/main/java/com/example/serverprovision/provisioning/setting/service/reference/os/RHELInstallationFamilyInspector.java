@@ -4,7 +4,6 @@ import com.example.serverprovision.management.os.entity.OSMetadata;
 import com.example.serverprovision.management.os.enums.OSName;
 import com.example.serverprovision.management.os.enums.RhelRelease;
 import com.example.serverprovision.management.os.entity.OSEnvironment;
-import com.example.serverprovision.management.os.entity.OSPackageGroup;
 import com.example.serverprovision.management.os.repository.ISORepository;
 import com.example.serverprovision.provisioning.setting.dto.request.OSInstallationRequest;
 import com.example.serverprovision.provisioning.setting.dto.request.RHELInstallationRequest;
@@ -80,13 +79,8 @@ public class RHELInstallationFamilyInspector implements OSInstallationFamilyInsp
                 .filter(e -> e.getId().equals(environmentId))
                 .findFirst()
                 .orElseThrow(() -> InvalidEnvironmentSelectionException.environmentNotProvidedByIso(environmentId));
-        var providedGroupIds = iso.getProvidedPackageGroups().stream()
-                .map(OSPackageGroup::getId).collect(Collectors.toSet());
-        // 허용 그룹 = 환경 허용 목록 ∩ ISO 제공 목록 — 옵션 조립(toIsoOption)과 같은 식(단일 SSOT).
-        var allowedGroupIds = environment.getGroups().stream()
-                .map(OSPackageGroup::getId)
-                .filter(providedGroupIds::contains)
-                .collect(Collectors.toSet());
+        // 허용 그룹은 옵션 조립(toIsoOption)과 같은 도메인 메서드로 구한다(U13, 환경 그룹과 사용자 표시 그룹, ISO 제공 안, 늘 깔리는 그룹 제외).
+        var allowedGroupIds = iso.selectableGroupIds(environment);
         for (Long groupId : rhel.getPackageGroupIds()) {
             if (!allowedGroupIds.contains(groupId)) {
                 throw InvalidEnvironmentSelectionException.groupNotAllowed(groupId);

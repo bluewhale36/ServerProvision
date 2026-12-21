@@ -430,6 +430,7 @@ class JpaSettingQueryServiceTest {
         Mockito.lenient().when(env.getGroups()).thenReturn(List.of(providedGroup, unprovidedGroup));
         Mockito.lenient().when(usableIso.getProvidedEnvironments()).thenReturn(List.of(env));
         Mockito.lenient().when(usableIso.getProvidedPackageGroups()).thenReturn(List.of(providedGroup));
+        Mockito.lenient().when(usableIso.selectableGroupIds(env)).thenCallRealMethod();   // U13 — 선택지 식은 ISO 도메인 메서드
         given(rocky.getIsos()).willReturn(List.of(usableIso));
         // R11 — Windows 계열은 이제 옵션에 실린다(식별 전용 기록의 대상). ISO 규칙은 계열 무관 유지.
         OSMetadata windows = Mockito.mock(OSMetadata.class);

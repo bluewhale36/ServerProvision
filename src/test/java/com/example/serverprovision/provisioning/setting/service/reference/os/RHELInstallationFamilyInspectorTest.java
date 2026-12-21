@@ -70,21 +70,36 @@ class RHELInstallationFamilyInspectorTest {
 
     /** ISO 스텁 — 제공 환경 1개(envId, 허용 그룹 envGroupIds) + ISO 제공 그룹(providedIds). */
     private void stubIso(Long isoId, Long envId, List<Long> envGroupIds, List<Long> providedIds) {
+        stubIso(isoId, envId, envGroupIds, providedIds, List.of());
+    }
+
+    /** U13 — 사용자 표시 그룹(visibleIds)을 더한 스텁. */
+    private void stubIso(Long isoId, Long envId, List<Long> envGroupIds, List<Long> providedIds, List<Long> visibleIds) {
+        stubIso(isoId, envId, envGroupIds, providedIds, visibleIds, List.of());
+    }
+
+    /** U13 추가 수정 — 환경에 늘 깔리는 그룹(mandatoryIds)까지 더한 스텁. 허용 판정은 실제 도메인 메서드 ISO.selectableGroupIds 가 한다. */
+    private void stubIso(Long isoId, Long envId, List<Long> envGroupIds, List<Long> providedIds, List<Long> visibleIds,
+                         List<Long> mandatoryIds) {
         var iso = Mockito.mock(com.example.serverprovision.management.os.entity.ISO.class);
         OSEnvironment env = Mockito.mock(OSEnvironment.class);
         Mockito.lenient().when(env.getId()).thenReturn(envId);
         // 주의: 스터빙 인자 안에서 group() 을 호출하면 중첩 스터빙 — 반드시 선생성 후 전달.
-        List<OSPackageGroup> envGroups = envGroupIds.stream().map(this::group).toList();
-        List<OSPackageGroup> provided = providedIds.stream().map(this::group).toList();
+        List<OSPackageGroup> envGroups = envGroupIds.stream().map(id -> group(id, visibleIds.contains(id))).toList();
+        List<OSPackageGroup> provided = providedIds.stream().map(id -> group(id, visibleIds.contains(id))).toList();
+        List<OSPackageGroup> mandatory = mandatoryIds.stream().map(id -> envGroups.get(envGroupIds.indexOf(id))).toList();
         Mockito.lenient().when(env.getGroups()).thenReturn(envGroups);
+        Mockito.lenient().when(env.getMandatoryGroups()).thenReturn(mandatory);
         Mockito.lenient().when(iso.getProvidedEnvironments()).thenReturn(List.of(env));
         Mockito.lenient().when(iso.getProvidedPackageGroups()).thenReturn(provided);
+        Mockito.lenient().when(iso.selectableGroupIds(env)).thenCallRealMethod();
         given(isoRepository.findById(isoId)).willReturn(Optional.of(iso));
     }
 
-    private OSPackageGroup group(Long id) {
+    private OSPackageGroup group(Long id, boolean userVisible) {
         OSPackageGroup g = Mockito.mock(OSPackageGroup.class);
         Mockito.lenient().when(g.getId()).thenReturn(id);
+        Mockito.lenient().when(g.isUserVisible()).thenReturn(userVisible);
         return g;
     }
 
@@ -141,6 +156,28 @@ class RHELInstallationFamilyInspectorTest {
                 .isInstanceOf(com.example.serverprovision.provisioning.setting.exception.InvalidUserAccessException.class)
                 .hasFieldOrPropertyWithValue("fieldName", "users")
                 .hasMessage("사용자(ops)의 비밀번호를 입력해야 합니다.");
+    }
+
+    @Test
+    @DisplayName("U13 — 환경 밖이어도 ISO 가 제공하는 사용자 표시 그룹은 통과, 사용자에게 보이지 않는 그룹은 400(설치 프로그램의 선택지와 같은 범위)")
+    void userVisibleGroups() {
+        // 환경 그룹 {10}, ISO 제공 {10, 30, 40}, 사용자 표시 {30} → 허용 {10, 30}
+        stubIso(100L, 5L, List.of(10L), List.of(10L, 30L, 40L), List.of(30L));
+        assertThatCode(() -> inspector.validateReferences(rhel(1L, 5L, List.of(10L, 30L)))).doesNotThrowAnyException();
+        assertThatThrownBy(() -> inspector.validateReferences(rhel(1L, 5L, List.of(40L))))
+                .isInstanceOf(com.example.serverprovision.provisioning.setting.exception.InvalidEnvironmentSelectionException.class);
+    }
+
+    @Test
+    @DisplayName("U13 추가 수정 — 그 환경에 늘 깔리는 그룹(사용자 표시여도)을 직접 요청하면 400, 고를 수 있는 그룹은 통과")
+    void mandatoryGroups_rejected() {
+        // 환경 그룹 {10, 20, 30}, 늘 깔림 {10, 20}, 사용자 표시 {20, 30}, ISO 제공 전부 → 허용 {30}
+        stubIso(100L, 5L, List.of(10L, 20L, 30L), List.of(10L, 20L, 30L), List.of(20L, 30L), List.of(10L, 20L));
+        assertThatCode(() -> inspector.validateReferences(rhel(1L, 5L, List.of(30L)))).doesNotThrowAnyException();
+        assertThatThrownBy(() -> inspector.validateReferences(rhel(1L, 5L, List.of(10L))))
+                .isInstanceOf(InvalidEnvironmentSelectionException.class);
+        assertThatThrownBy(() -> inspector.validateReferences(rhel(1L, 5L, List.of(20L))))
+                .isInstanceOf(InvalidEnvironmentSelectionException.class);
     }
 
     @Test

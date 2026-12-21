@@ -518,12 +518,9 @@ public class JpaSettingQueryService implements SettingQueryService {
 
     /**
      * ISO 선택지 + 그 ISO 가 제공하는 환경/패키지 그룹(사용자 확정 2026-07-11 — comps.xml 은
-     * ISO 스코프). 환경의 groupIds 는 "환경 허용 그룹 ∩ ISO 제공 그룹" — UI·서버 가드가 같은 식.
+     * ISO 스코프). 환경의 groupIds 는 {@code ISO.selectableGroupIds} 로 구한다(U13). 저장 검증이 같은 메서드를 쓴다.
      */
     private SettingOSOptionResponse.IsoOption toIsoOption(ISO iso) {
-        var providedGroupIds = iso.getProvidedPackageGroups().stream()
-                .map(com.example.serverprovision.management.os.entity.OSPackageGroup::getId)
-                .collect(java.util.stream.Collectors.toSet());
         return new SettingOSOptionResponse.IsoOption(
                 iso.getId(), iso.getName(), iso.getIsoPath(), iso.isDeprecated(), deprecatedAtDisplay(iso),
                 iso.getDescription(),
@@ -532,10 +529,7 @@ public class JpaSettingQueryService implements SettingQueryService {
                 iso.getProvidedEnvironments().stream()
                         .map(e -> new SettingOSOptionResponse.EnvironmentOption(
                                 e.getId(), e.getDisplayName(),
-                                e.getGroups().stream()
-                                        .map(com.example.serverprovision.management.os.entity.OSPackageGroup::getId)
-                                        .filter(providedGroupIds::contains)
-                                        .toList(),
+                                List.copyOf(iso.selectableGroupIds(e)),
                                 e.isDefault()))
                         .toList(),
                 iso.getProvidedPackageGroups().stream()
