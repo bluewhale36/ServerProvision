@@ -17,6 +17,8 @@ import java.util.UUID;
  */
 @Entity
 @Table(name = "guest_server")
+// 바꾼 열만 쓴다. 전체 열을 쓰면 먼저 읽어 둔 다른 트랜잭션(운영자 수정, 접촉 시각 갱신)이 없앤 게스트 토큰과 회수 시각을 옛 값으로 되돌린다(HF57).
+@org.hibernate.annotations.DynamicUpdate
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @AllArgsConstructor(access = AccessLevel.PRIVATE)
@@ -56,7 +58,7 @@ public class GuestServer extends BaseTimeEntity {
 
     /**
      * 게스트 신원 토큰(E1-0b, DEC-5) — 부팅 스크립트의 커널 인자로 전달되고 에이전트 API 가 대조한다.
-     * U1 기존 등록분은 null 일 수 있어 /boot 재진입 시 lazy 발급({@link #issueTokenIfAbsent()}).
+     * null 은 둘 가운데 하나다: 토큰 없이 등록된 옛 행(부팅 요청이 채운다), 게스트가 보고할 일이 끝나 없앤 행({@link #retireToken()}).
      */
     @Convert(converter = com.example.serverprovision.execution.converter.GuestTokenConverter.class)
     @Column(name = "guest_token", length = 32, unique = true)
@@ -140,11 +142,13 @@ public class GuestServer extends BaseTimeEntity {
 
     /**
      * 서버 회수 — 회수 시각 기록. 이미 회수된 경우 최초 시각을 보존한다(멱등).
+     * 회수된 기록에 게스트 토큰이 남지 않게 함께 없앤다(HF57). 인증도 회수된 서버를 따로 거른다(HF53).
      */
     public void decommission(LocalDateTime at) {
         if (this.decommissionedAt == null) {
             this.decommissionedAt = at;
         }
+        retireToken();
     }
 
     /**
@@ -178,7 +182,15 @@ public class GuestServer extends BaseTimeEntity {
         this.lastSeenAt = at;
     }
 
-    /** 토큰 lazy 발급(멱등) — U1 기존 등록분(null) 보정 경로. 발급됐으면 보존(회전 없음, DEC-5). */
+    /**
+     * 게스트 토큰을 없앤다. 게스트가 서버에 보고할 일이 끝났을 때(OS 설치 완료 보고를 받은 때, 회수한 때) 부른다(HF57).
+     * 없앤 값은 인증에서 찾을 수 없어 그 토큰의 요청은 401 이 된다.
+     */
+    public void retireToken() {
+        this.guestToken = null;
+    }
+
+    /** 토큰 lazy 발급(멱등) — 토큰 없이 등록된 옛 행을 부팅 요청과 설치 서빙이 채운다. 발급됐으면 보존한다(DEC-5). */
     public com.example.serverprovision.execution.vo.GuestToken issueTokenIfAbsent() {
         if (this.guestToken == null) {
             this.guestToken = com.example.serverprovision.execution.vo.GuestToken.issue();

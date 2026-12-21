@@ -360,4 +360,16 @@ public class ProvisioningProgress extends BaseTimeEntity {
     public boolean isCompleted() {
         return completedAt != null;
     }
+
+    /**
+     * OS 설치 완료 보고까지 받은 진행인가. 커서가 OS 설치 뒤의 단계에 있거나 OS 설치 단계에서 완료됐으면 참이다.
+     * 그 뒤로는 게스트가 서버에 보고할 일이 없어 게스트 토큰을 다시 내주지 않는다(HF57).
+     */
+    public boolean isPastOsInstallReport() {
+        ProvisioningPhase phase = currentPhase();
+        if (phase == null) {
+            return false;
+        }
+        return phase.isAfterOsInstall() || (isCompleted() && phase == ProvisioningPhase.OS_INSTALLING);
+    }
 }

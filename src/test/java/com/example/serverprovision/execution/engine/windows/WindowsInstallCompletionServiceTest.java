@@ -113,7 +113,9 @@ class WindowsInstallCompletionServiceTest {
         willAnswer(inv -> { p.markCompleted(inv.getArgument(2)); return null; })
                 .given(cursorAdvancer).advanceOrComplete(eq(p), eq(guest.getId()), any());
 
+        guest.issueTokenIfAbsent();
         OsInstallCompletionResponse res = service.complete(GUEST, report(2));
+        assertThat(guest.getGuestToken()).isNull();   // HF57 — 완료 보고를 받아들이면 게스트 토큰을 없앤다
 
         assertThat(res.closed()).isTrue();
         assertThat(res.provisioningCompleted()).isTrue();

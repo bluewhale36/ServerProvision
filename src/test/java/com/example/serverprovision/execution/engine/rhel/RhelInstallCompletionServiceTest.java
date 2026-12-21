@@ -227,9 +227,12 @@ class RhelInstallCompletionServiceTest {
         given(historyRepository.findFirstByGuestServer_IdAndStepCodeOrderByCreatedAtDesc(guest.getId(), ProvisioningPhaseStep.OS_INSTALLING))
                 .willReturn(Optional.of(done));
 
+        var kept = guest.issueTokenIfAbsent();   // HF57 전에 완료돼 토큰이 남아 있는 서버의 재전송을 흉내 낸다
+
         OsInstallCompletionResponse res = service.complete(GUEST, matching());
 
         assertThat(res).isEqualTo(new OsInstallCompletionResponse(false, true, null));
+        assertThat(guest.getGuestToken()).isEqualTo(kept);          // 중복 보고는 토큰을 건드리지 않는다
         verify(installer).releaseAfterCompletion(any());            // 첫 보고 한 번뿐
         verify(cursorAdvancer).advanceOrComplete(any(), any(), any());
     }
@@ -284,5 +287,37 @@ class RhelInstallCompletionServiceTest {
         assertThat(meta.get("detail")).isEqualTo("설치 프로그램이 오류로 멈췄습니다. 서버의 설치 로그를 확인해야 합니다.");
         assertThat(p.isFailed()).isTrue();
         org.mockito.Mockito.verify(provider, org.mockito.Mockito.never()).osSettingFor(any());
+    }
+
+    @Test
+    @DisplayName("HF57 완료 보고를 받아들이면 게스트 토큰을 없앤다. 같은 보고로 OS 설정이 실패해도 없앤다")
+    void complete_retiresGuestToken() {
+        guest.issueTokenIfAbsent();
+        ProvisioningProgress p = installing();
+        openRow();
+        willAnswer(inv -> { p.advanceToEntry(ProvisioningPhaseStep.OS_SETTING, inv.getArgument(2)); return null; })
+                .given(cursorAdvancer).advanceOrComplete(eq(p), eq(guest.getId()), any());
+        willAnswer(inv -> { p.markFailed(inv.getArgument(4)); return null; })
+                .given(osSettingCloser).closeIfReached(eq(guest), eq(p), any(), any(), any());
+
+        service.complete(GUEST, matching());
+
+        assertThat(guest.getGuestToken()).isNull();
+        assertThat(p.isPastOsInstallReport()).isTrue();   // 다음 부팅 요청이 토큰을 다시 채우지 않는 상태
+    }
+
+    @Test
+    @DisplayName("HF57 거절된 완료 보고(409)와 설치 오류 보고는 게스트 토큰을 그대로 둔다(재시도가 같은 토큰을 쓴다)")
+    void rejectedOrInstallerError_keepsGuestToken() {
+        var token = guest.issueTokenIfAbsent();
+        installing();
+        noOpenRow();
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.complete(GUEST, matching()))
+                .isInstanceOf(com.example.serverprovision.execution.exception.AgentReportRejectedException.class);
+        assertThat(guest.getGuestToken()).isEqualTo(token);
+
+        openRow();
+        service.reportInstallerError(GUEST, new com.example.serverprovision.execution.dto.request.OsInstallErrorReportRequest("anaconda", "error"));
+        assertThat(guest.getGuestToken()).isEqualTo(token);
     }
 }

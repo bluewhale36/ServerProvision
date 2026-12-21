@@ -104,10 +104,12 @@ class UbuntuInstallCompletionServiceTest {
         willAnswer(inv -> { p.markCompleted(inv.getArgument(2)); return null; })
                 .given(cursorAdvancer).advanceOrComplete(eq(p), eq(guest.getId()), any());
 
+        guest.issueTokenIfAbsent();
         OsInstallCompletionResponse res = service.complete(GUEST, new LinuxInstallCompletionRequest("ubuntu", "24.04",
                 "Ubuntu 24.04.1 LTS", "6.8.0-41-generic", "ubuntu-node-01", TARGET_DISK, SYSTEM_UUID.toString(), null));
 
         assertThat(res.closed()).isTrue();
+        assertThat(guest.getGuestToken()).isNull();   // HF57 — 완료 보고를 받아들이면 게스트 토큰을 없앤다
         assertThat(row.getStatus()).isEqualTo(ProvisioningStatus.SUCCEEDED);
         LinuxInstallLedger.LinuxCompletion c = ledger.completionOf(row).orElseThrow();
         assertThat(c.osPrettyName()).isEqualTo("Ubuntu 24.04.1 LTS");

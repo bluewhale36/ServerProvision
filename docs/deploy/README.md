@@ -29,6 +29,7 @@ git diff --name-status 6f984df origin/dev -- ddl/ sql/ src/main/resources/applic
 | E4-1-c | 환경 변수, 서버 준비, 사용자 결정 | [pending/E4-1-c.md](pending/E4-1-c.md) |
 | HF54 | 점검 SQL | [pending/HF54.md](pending/HF54.md) |
 | HF60 | 환경 변수, 사용자 결정 | [pending/HF60.md](pending/HF60.md) |
+| HF57 | 점검 SQL, DML | [pending/HF57.md](pending/HF57.md) |
 
 ## 항목 파일 쓰는 법
 

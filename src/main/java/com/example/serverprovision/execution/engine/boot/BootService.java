@@ -39,6 +39,10 @@ public class BootService {
         ProvisioningProgress progress = provisioningProgressRepository.findByGuestServer_Id(server.getId())
                 .orElseThrow(() -> new IllegalStateException(
                         "provisioning_progress 1:1 불변 위반 — 등록 seed 누락. guestServerId=" + server.getId()));
+        // 토큰 없이 등록된 옛 행에는 토큰을 채운다. OS 설치 보고까지 끝난 서버는 토큰을 없앤 것이므로 다시 발급하지 않는다(HF57).
+        if (!progress.isPastOsInstallReport()) {
+            server.issueTokenIfAbsent();
+        }
         // 진입 판정 + 결손 사다리 집행(E2-1-b). 상태를 바꾸는 쪽은 게이트, 그 상태를 스크립트로
         // 표현하는 쪽은 dispatcher — 같은 트랜잭션 안이라 판정 · 전이 · 응답이 한 스냅샷이다.
         PhaseReadiness readiness = phaseEntryGate.evaluate(server, progress, now);

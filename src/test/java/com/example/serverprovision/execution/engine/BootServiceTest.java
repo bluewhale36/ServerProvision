@@ -106,4 +106,72 @@ class BootServiceTest {
         assertThat(script).isEqualTo("#!ipxe\nkernel wimboot");
         verify(executor).onBootScriptServed(org.mockito.ArgumentMatchers.eq(server), org.mockito.ArgumentMatchers.eq(progress), any());
     }
+
+    private String bootWith(GuestServer server, ProvisioningProgress progress) {
+        given(registrationService.initialRegistry(REQUEST)).willReturn(GuestRegistration.of(server));
+        given(provisioningProgressRepository.findByGuestServer_Id(server.getId())).willReturn(Optional.of(progress));
+        given(phaseEntryGate.evaluate(org.mockito.ArgumentMatchers.eq(server),
+                org.mockito.ArgumentMatchers.eq(progress), org.mockito.ArgumentMatchers.any()))
+                .willReturn(PhaseReadiness.ready());
+        given(bootScriptDispatcher.dispatch(org.mockito.ArgumentMatchers.eq(server),
+                org.mockito.ArgumentMatchers.eq(progress), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.anyString())).willReturn(
+                com.example.serverprovision.execution.engine.boot.BootDispatch.plain("#!ipxe\nexit"));
+        return service.boot(REQUEST, "/api/pxe/v1/boot?systemUUID=x");
+    }
+
+    @Test
+    @DisplayName("HF57 boot — 토큰 없이 등록된 서버가 OS 설치 보고 전이면 토큰을 채운다")
+    void boot_issuesTokenBeforeOsInstallReport() {
+        GuestServer server = GuestServer.builder().id(UUID.randomUUID()).systemUUID(UUID.randomUUID()).build();
+        ProvisioningProgress progress = ProvisioningProgress.builder()
+                .currentStep(com.example.serverprovision.execution.enums.ProvisioningPhaseStep.DIAGNOSTIC_BOOTING)
+                .lastTransitionAt(LocalDateTime.now()).build();
+
+        bootWith(server, progress);
+
+        assertThat(server.getGuestToken()).isNotNull();
+    }
+
+    @Test
+    @DisplayName("HF57 boot — OS 설치 보고까지 끝난 서버는 토큰을 다시 발급하지 않는다")
+    void boot_doesNotReissueTokenAfterOsInstallReport() {
+        GuestServer server = GuestServer.builder().id(UUID.randomUUID()).systemUUID(UUID.randomUUID()).build();
+        ProvisioningProgress progress = ProvisioningProgress.builder()
+                .currentStep(com.example.serverprovision.execution.enums.ProvisioningPhaseStep.OS_INSTALLING)
+                .lastTransitionAt(LocalDateTime.now()).startedAt(LocalDateTime.now()).build();
+        progress.markCompleted(LocalDateTime.now());
+
+        bootWith(server, progress);
+
+        assertThat(server.getGuestToken()).isNull();
+    }
+
+    @Test
+    @DisplayName("HF57 boot — OS 설정에서 실패한 서버도 OS 설치 보고를 지났으므로 토큰을 다시 발급하지 않는다")
+    void boot_doesNotReissueTokenAfterOsSettingFailure() {
+        GuestServer server = GuestServer.builder().id(UUID.randomUUID()).systemUUID(UUID.randomUUID()).build();
+        ProvisioningProgress progress = ProvisioningProgress.builder()
+                .currentStep(com.example.serverprovision.execution.enums.ProvisioningPhaseStep.OS_SETTING)
+                .lastTransitionAt(LocalDateTime.now()).startedAt(LocalDateTime.now()).build();
+        progress.markFailed(LocalDateTime.now());
+
+        bootWith(server, progress);
+
+        assertThat(server.getGuestToken()).isNull();
+    }
+
+    @Test
+    @DisplayName("HF57 boot — 진단만 하고 완료된 서버는 OS 설치 보고를 지나지 않았으므로 토큰이 없으면 채운다")
+    void boot_issuesTokenForDiagnosisOnlyCompletion() {
+        GuestServer server = GuestServer.builder().id(UUID.randomUUID()).systemUUID(UUID.randomUUID()).build();
+        ProvisioningProgress progress = ProvisioningProgress.builder()
+                .currentStep(com.example.serverprovision.execution.enums.ProvisioningPhaseStep.DIAGNOSTIC_BOOTING)
+                .lastTransitionAt(LocalDateTime.now()).startedAt(LocalDateTime.now()).build();
+        progress.markCompleted(LocalDateTime.now());
+
+        bootWith(server, progress);
+
+        assertThat(server.getGuestToken()).isNotNull();
+    }
 }
