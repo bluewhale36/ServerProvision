@@ -30,6 +30,10 @@
 
         const banner = form.querySelector('.n-form-banner');
         const showBanner = lines => UiUtil.showBanner(banner, lines);
+        /** 스크립트가 칸의 값을 바꿨을 때 내는 사건의 이름(HF60). 제출 오류를 지우는 쪽이 듣는다. */
+        const FIELD_EDITED = 'field:edited';
+        /** 칸 안에 있지만 값이 아닌 입력(목록을 좁히는 검색칸). 여기 치는 글자로는 제출 오류를 지우지 않는다. */
+        const SEARCH_BOXES = '[data-board-q], [data-picker-q], .n-lookup-search input';
 
         /* ─────────────────────────── 공통 유틸 ─────────────────────────── */
 
@@ -980,7 +984,10 @@
             row.querySelector('.pSize').addEventListener('input', refreshOsVolumeTargetHint);
             row.querySelector('.pSizeUnit').addEventListener('change', refreshOsVolumeTargetHint);
             bindRowRemove(row);
-            row.querySelector('[data-row-remove]').addEventListener('click', () => setTimeout(refreshOsVolumeTargetHint, 0));
+            row.querySelector('[data-row-remove]').addEventListener('click', () => setTimeout(() => {
+                refreshOsVolumeTargetHint();
+                announceEdited(oiPartitionTbody);   // 줄이 지워진 뒤에 알린다. 지워진 줄에서는 사건이 폼에 닿지 않는다
+            }, 0));
             oiPartitionTbody.appendChild(row);
             applyFsConstraint(row);
             refreshOsVolumeTargetHint();
@@ -1147,12 +1154,15 @@
                 // close(→cleanup) 가 onConfirm 보다 먼저 돌므로 확인 여부는 beforeConfirm 에서 표시한다(watchDeprecatedSelect 와 같은 관용구).
                 const proceed = await new Promise(resolve => {
                     let confirmed = false;
-                    window.ConfirmModal.open('defaultPartitions', {
+                    // 확인 창의 틀은 이 화면이 싣는 범용 틀(deprecatedUse) 하나다. 제목, 본문, 버튼 글자는 여는 쪽이 모두 덮어쓴다.
+                    // 종전에는 이 화면에 없는 틀 이름을 불러 브라우저 기본 확인 창으로 떨어졌고, 확인해도 바뀌지 않았다(HF60 CP5).
+                    window.ConfirmModal.open('deprecatedUse', {
                         title: '기본 파티션 자동 생성',
                         message: '지금 파티션 구성을 지우고 기본 파티션으로 바꿉니다.',
                         confirmLabel: '바꾸기',
                         beforeConfirm: () => { confirmed = true; },
-                        afterOpen: () => () => resolve(confirmed)
+                        afterOpen: () => () => resolve(confirmed),
+                        onConfirm: () => { /* 확인 여부는 위에서 이미 넘겼다. 확인 창은 닫은 뒤 이 함수를 늘 부른다 */ }
                     });
                 });
                 if (!proceed) return;
@@ -1180,6 +1190,7 @@
                 sizeUnit: p.sizeUnit,
                 isGrow: pickBool(p, 'isGrow', 'grow')
             }));
+            announceEdited(oiPartitionTbody);
         }
 
         if (oiDefaultPartitions) oiDefaultPartitions.addEventListener('click', loadDefaultPartitions);
@@ -2235,13 +2246,23 @@
             return bsTemplateRows().filter(row => !row.hidden);
         }
 
+        /** 고른 템플릿의 id 를 이은 글. 선택이 바뀌었는지 견주는 데 쓴다. */
+        function chosenTemplateIds() {
+            return chosenTemplateRows().map(row => row.dataset.templateId).join(',');
+        }
+
         /** 고른 템플릿을 ids 로 바꾼다. 선택지에 없는 id 는 건너뛰고 그 수를 돌려준다(삭제 레이스). */
         function setChosenTemplates(ids) {
             const wanted = ids.map(String);
             const rows = bsTemplateRows();
+            const before = chosenTemplateIds();
             rows.forEach(row => { row.hidden = !wanted.includes(row.dataset.templateId); });
             const empty = bsTemplatePanel ? bsTemplatePanel.querySelector('[data-template-empty]') : null;
             if (empty) empty.hidden = chosenTemplateRows().length > 0;
+            // 고르기는 조회 창에서 하므로 폼의 입력 사건이 나지 않는다. 고른 것이 실제로 바뀌었을 때만 이 칸의 오류를 지운다(HF60).
+            // 이 함수는 메인보드나 단계가 바뀔 때도 같은 선택으로 다시 불리므로, 바뀌지 않았으면 오류를 둔다.
+            const errored = bsTemplatePanel ? bsTemplatePanel.closest('.has-error') : null;
+            if (errored && window.FormError && before !== chosenTemplateIds()) window.FormError.clearField(errored);
             return wanted.filter(id => !rows.some(row => row.dataset.templateId === id)).length;
         }
 
@@ -3006,6 +3027,28 @@
             e.preventDefault();
             submitSetting();
         });
+
+        /** 스크립트가 칸의 값을 바꿨음을 알린다. 브라우저는 스크립트가 바꾼 값에는 입력 사건을 내지 않는다. */
+        function announceEdited(container) {
+            if (container) container.dispatchEvent(new Event(FIELD_EDITED, {bubbles: true}));
+        }
+
+        // 제출이 막힌 뒤 값을 고치면 그 칸의 오류를 지운다(HF60). 다음 제출까지 남으면 값이 있는데도 필수 오류가 보인다.
+        // 어느 칸의 것인지 가를 수 없어 단계 카드 본문에 붙인 오류는 지우지 않는다. 다시 제출하면 서버가 다시 판정한다.
+        function clearEditedFieldError(event) {
+            if (!(event.target instanceof Element) || !window.FormError) return;
+            // 검색칸에 치는 글자는 값을 고른 것이 아니다. 목록을 좁힐 뿐이다.
+            if (event.target.matches(SEARCH_BOXES)) return;
+            const edited = event.target.closest('.has-error');
+            if (!edited) return;
+            if (edited.matches('.n-accordion-body, details[data-process-card]')) return;
+            window.FormError.clearField(edited);
+        }
+        // 잡는 단계(capture)에서 듣는다. 칸마다의 실시간 검사가 그 뒤에 돌아, 고친 값이 여전히 틀리면 제 표시를 다시 단다.
+        form.addEventListener('input', clearEditedFieldError, true);
+        form.addEventListener('change', clearEditedFieldError, true);
+        // 스크립트가 값을 바꾼 자리(기본 파티션 채우기, 줄 지우기)는 입력 사건이 나지 않아 announceEdited 로 알린다.
+        form.addEventListener(FIELD_EDITED, clearEditedFieldError);
 
         /* ─────────────────────────── 수정 폼 pre-fill ─────────────────────────── */
 

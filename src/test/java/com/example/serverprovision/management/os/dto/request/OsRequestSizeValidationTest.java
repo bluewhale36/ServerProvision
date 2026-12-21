@@ -76,7 +76,7 @@ class OsRequestSizeValidationTest {
 	@DisplayName("OSMetadataCreateRequest.osVersion 65자 → @Size 위반 (os_version VARCHAR(64))")
 	void osMetadataCreate_osVersionOverLimit_violates() {
 		var request = new OSMetadataCreateRequest(
-				com.example.serverprovision.management.os.enums.OSName.UBUNTU_24_04, "24.04." + chars(59), null);
+				com.example.serverprovision.management.os.enums.OSName.UBUNTU_24_04, "24.04." + "1".repeat(59), null);   // 길이만 어기게 숫자로 채운다(HF60: 숫자가 아닌 세부 버전은 따로 거절된다)
 
 		Set<ConstraintViolation<OSMetadataCreateRequest>> violations = validator.validate(request);
 
