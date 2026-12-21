@@ -1,0 +1,864 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>수정 창 2 무중단 실행 최종 보고</title>
+<style>
+  :root {
+    --bg:#f6f8fa; --card:#fff; --text:#1f2328; --text-muted:#57606a;
+    --border:#d0d7de; --border-soft:#eaecef;
+    --blue:#0075de; --blue-bg:#e6f0ff; --orange:#dd5b00; --orange-bg:rgba(221,91,0,0.10);
+    --yellow:#C29343; --yellow-bg:#FAF3DD; --green:#1aae39; --green-bg:rgba(26,174,57,0.10);
+    --red:#bf2626; --red-bg:rgba(191,38,38,0.10); --purple:#6f4cdd; --purple-bg:rgba(111,76,221,0.10);
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  }
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif;
+    margin:0; background:var(--bg); color:var(--text); line-height:1.65; font-size:14px; }
+
+  /* 헤더 (데스크톱 sticky) */
+  header.page-header { background:var(--card); border-bottom:1px solid var(--border); padding:18px 24px; position:sticky; top:0; z-index:100; }
+  header h1 { margin:0 0 6px; font-size:20px; font-weight:700; letter-spacing:-0.2px; }
+  .meta { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--text-muted); }
+  .meta strong { color:var(--text); font-weight:600; }
+
+  /* 2단 레이아웃 + ToC */
+  .layout { display:grid; grid-template-columns:220px 1fr; gap:24px; max-width:1680px; margin:0 auto; padding:24px; }
+  main { min-width:0; }
+  nav.toc { position:sticky; top:108px; align-self:start; background:var(--card); border:1px solid var(--border); border-radius:8px; padding:14px 16px; font-size:12px; max-height:calc(100vh - 130px); overflow-y:auto; }
+  nav.toc strong { display:block; margin-bottom:6px; font-size:11px; text-transform:uppercase; color:var(--text-muted); letter-spacing:0.5px; }
+  nav.toc ol { list-style:none; padding:0; margin:0 0 12px; }
+  nav.toc ol ol { margin:2px 0 4px; padding-left:12px; }
+  nav.toc li { padding:3px 0; }
+  nav.toc ol ol li { padding:1px 0; }
+  nav.toc a { color:var(--text-muted); text-decoration:none; display:block; padding:3px 6px; border-radius:4px; }
+  nav.toc a:hover { background:var(--bg); color:var(--blue); }
+  nav.toc .toc-actions { display:flex; gap:6px; flex-wrap:wrap; }
+  nav.toc button { border:1px solid var(--border); background:var(--card); padding:4px 8px; font-size:11px; border-radius:4px; cursor:pointer; flex:1; }
+
+  /* 검색 */
+  .filter-box { width:100%; padding:9px 12px; font-size:13px; border:1px solid var(--border); border-radius:6px; margin-bottom:14px; background:var(--card); }
+  .filter-box:focus { outline:2px solid var(--blue); outline-offset:-1px; border-color:var(--blue); }
+
+  /* 접이식 섹션 */
+  details.section { background:var(--card); border:1px solid var(--border); border-radius:8px; margin-bottom:14px; overflow:hidden; }
+  details.section > summary { cursor:pointer; padding:14px 18px; font-size:15px; font-weight:600; list-style:none; user-select:none; display:flex; align-items:center; gap:10px; }
+  details.section > summary::-webkit-details-marker { display:none; }
+  details.section > summary::before { content:'›'; color:var(--text-muted); font-size:18px; transition:transform 0.15s; display:inline-block; width:14px; }
+  details.section[open] > summary::before { transform:rotate(90deg); color:var(--blue); }
+  details.section .body { padding:0 18px 18px; border-top:1px solid var(--border-soft); padding-top:14px; }
+  /* 접지 않는 절(§2): 접이 절과 같은 판에 제목만 고정 */
+  div.section { background:var(--card); border:1px solid var(--border); border-left:3px solid var(--orange); border-radius:8px; margin-bottom:14px; }
+  div.section > h2 { margin:0; padding:14px 18px; font-size:15px; font-weight:600; }
+  div.section > .body { padding:14px 18px 18px; border-top:1px solid var(--border-soft); }
+  /* 절 안에 든 단계별 접이 구획 */
+  details.section details.section { margin:10px 0; border-color:var(--border-soft); }
+  details.section details.section > summary { padding:10px 14px; font-size:14px; }
+  details.section details.section .body { padding:12px 14px 14px; }
+
+  /* 타이포 / 표 / 코드 */
+  h4 { margin:16px 0 6px; font-size:13.5px; color:var(--blue); }
+  h4:first-child { margin-top:0; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; font-size:13px; }
+  .table-scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  th,td { border-bottom:1px solid var(--border-soft); padding:7px 9px; text-align:left; vertical-align:middle; word-break:keep-all; overflow-wrap:break-word; min-width:10em; }
+  th:first-child, td:first-child { min-width:7em; }
+  th { background:var(--bg); font-weight:600; font-size:12px; color:var(--text-muted); }
+  tr:last-child td { border-bottom:none; }
+  code { background:var(--bg); padding:1px 5px; border-radius:3px; font-size:0.92em; font-family:var(--mono); }
+  ul,ol { padding-left:22px; } li { padding:2px 0; }
+
+  /* chip */
+  .chip { display:inline-block; white-space:nowrap; padding:1px 7px; border-radius:9px; font-size:11px; font-weight:600; letter-spacing:0.3px; }
+  .chip.new,.chip.add{background:var(--green-bg);color:var(--green);} .chip.mod{background:var(--yellow-bg);color:var(--yellow);} .chip.keep{background:var(--bg);color:var(--text-muted);border:1px solid var(--border);}
+
+  /* callout */
+  .callout { border-left:3px solid var(--blue); background:var(--blue-bg); padding:10px 14px; border-radius:0 6px 6px 0; margin:10px 0; font-size:13px; }
+  .callout.warn { border-color:var(--yellow); background:var(--yellow-bg); }
+  .callout.success { border-color:var(--green); background:var(--green-bg); }
+  .callout.danger { border-color:var(--red); background:var(--red-bg); }
+  .callout ul { margin:6px 0 0; }
+
+  /* 체크리스트 (localStorage 동기화) */
+  ul.check-list { list-style:none; padding:0; }
+  ul.check-list li { padding:4px 0; }
+  ul.check-list label { cursor:pointer; display:inline-flex; align-items:flex-start; gap:8px; }
+  ul.check-list input[type="checkbox"] { margin-top:4px; cursor:pointer; }
+  ul.check-list label.done span { color:var(--text-muted); text-decoration:line-through; }
+  .hidden { display:none !important; }
+
+  /* 반응형 (명세 3장, 데스크톱 무변경) */
+  html { -webkit-text-size-adjust:100%; -moz-text-size-adjust:100%; text-size-adjust:100%; }
+  @media (max-width:1024px){
+    .layout { grid-template-columns:1fr; gap:16px; padding:16px; }
+    header.page-header { position:static; }
+    nav.toc { position:static; max-height:none; top:auto; }
+    code { overflow-wrap:break-word; }
+  }
+  @media (max-width:600px){
+    body { font-size:13.5px; line-height:1.6; }
+    header.page-header { padding:14px 16px; }
+    header h1 { font-size:17px; line-height:1.35; }
+    .meta { gap:6px 12px; font-size:11px; }
+    .layout { padding:12px; gap:12px; }
+    details.section > summary { padding:12px 14px; font-size:14px; }
+    details.section .body { padding-left:12px; padding-right:12px; }
+    div.section > h2 { padding:12px 14px; font-size:14px; }
+    div.section > .body { padding-left:12px; padding-right:12px; }
+    details.section details.section .body { padding:10px; }
+    table { display:block; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    th, td { padding:9px 13px; }
+    th:first-child, td:first-child { white-space:nowrap; }
+    th:not(:first-child), td:not(:first-child) { min-width:15em; }
+    /* 단계별 구획의 표는 첫 칸이 문장이라 줄을 바꾼다 */
+    details.section details.section th:first-child, details.section details.section td:first-child { white-space:normal; min-width:15em; }
+    table code { font-size:11px; padding:1px 4px; }
+  }
+
+</style>
+</head>
+<body>
+
+<header class="page-header">
+  <h1>수정 창 2 무중단 실행 최종 보고</h1>
+  <div class="meta">
+    <span><strong>성격</strong> 실행 전체의 마무리 보고(단계 하나의 CP6 report 가 아니다)</span>
+    <span><strong>사진</strong> 없음. 단계마다의 검증 사진과 기록은 각 단계의 report 에 있다</span>
+    <span><strong>판</strong> 고친 판 2026-12-21 10:58(처음 판 01:51)</span>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc">
+    <strong>목차</strong>
+    <ol id="toc-list">
+      <li><a href="#s1">§1. 한눈에</a></li><li><a href="#s2">§2. 사용자에게 구하는 것과 받은 답</a></li><li><a href="#s3">§3. 단계별 요약</a></li><li><a href="#s4">§4. 사용자 대신 정한 결정</a><ol><li><a href="#s4-hf53">HF53</a></li><li><a href="#s4-hf54">HF54</a></li><li><a href="#s4-hf55">HF55</a></li><li><a href="#s4-hf56">HF56</a></li><li><a href="#s4-u13">U13</a></li><li><a href="#s4-s27">S27</a></li><li><a href="#s4-hf58">HF58</a></li><li><a href="#s4-hf59">HF59</a></li><li><a href="#s4-hf60">HF60</a></li><li><a href="#s4-hf61">HF61</a></li><li><a href="#s4-hf57">HF57</a></li></ol></li><li><a href="#s5">§5. 미수행으로 남은 검증 줄</a></li><li><a href="#s6">§6. 배포 대기 항목</a></li><li><a href="#s7">§7. CP7 실기에서 볼 줄</a></li><li><a href="#s8">§8. 범위 밖에서 나온 것(판단 대기)</a></li><li><a href="#s9">§9. 다른 세션에 넘길 것</a></li><li><a href="#s10">§10. 진행 중의 잘못과 정정</a></li><li><a href="#s11">§11. 남은 일</a></li>
+    </ol>
+    <div class="toc-actions">
+      <button id="btn-expand">전부 펴기</button>
+      <button id="btn-collapse">전부 접기</button>
+    </div>
+  </nav>
+
+  <main>
+    <input type="text" class="filter-box" placeholder="섹션 / 단어 검색" id="filter">
+
+<details class="section" id="s1" open>
+<summary>§1. 한눈에</summary>
+<div class="body">
+<div class="callout"><b>한 줄 요약</b> : 2026-12-20 사용자 지시로 시작한 수정 창 2 의 무중단 실행은 범위의 열한 단계가 모두 CP6 에 닿았다. 열린 PR 일곱이 병합 승인을 기다린다.</div>
+<div class="table-scroll"><table>
+<thead><tr>
+<th>항목</th>
+<th>값</th>
+</tr></thead><tbody>
+<tr><td>시작과 끝</td><td>2026-12-20 시작(사용자가 앵커 세션에서 <code>/nonstop-run 수정창2</code> 입력). 2026-12-21 01:31 에 HF57 이 CP6, 01:51 에 처음 판의 최종 보고. 그 뒤 사용자 지시로 둘을 더 했다: 09:11 에 HF60 의 TFTP 항목이 CP6, 10:20 에 U13 의 추가 수정이 CP6</td></tr>
+<tr><td>참여 세션</td><td>SPV_DEV(앵커) 다섯 단계, SPV_UE 넷, SPV_M 하나, SPV_Design 하나. 다른 세션은 사용자가 그 세션에서 합류 명령을 입력해 들어왔다</td></tr>
+<tr><td>dev 에 병합된 것</td><td>넷: PR #177(HF53), #179(HF54), #181(HF55), #182(HF56). 2026-12-20 22:38, 사용자가 뒤 단계가 기대는 것의 병합을 허가했다</td></tr>
+<tr><td>병합 승인을 기다리는 것</td><td>일곱: PR #178(HF61), #180(HF59), #183(S27), #184(U13), #185(HF58), #186(HF60), #187(HF57). 사용자가 이 보고서를 다 읽을 때까지 병합을 기다리라고 했다</td></tr>
+<tr><td>상태</td><td>열한 단계 모두 'CP6 완료'. CP7 은 사용자 몫이라 '완료' 로 바꾼 단계는 없다</td></tr>
+<tr><td>운영</td><td>쓴 것이 없다. 배포, 운영 DB 변경이 없다. 사용자 승인을 받아 운영 서버를 한 번 읽기 전용으로 확인했다(TFTP 폴더의 설정과 권한, 2026-12-21 08:30 무렵)</td></tr>
+</tbody></table></div>
+</div>
+</details>
+<div class="section" id="s2">
+<h2>§2. 사용자에게 구하는 것과 받은 답</h2>
+<div class="body">
+<h4>2-1. 병합 승인 (PR 일곱, 아직 구하는 중)</h4>
+<p>앵커가 임시 작업 폴더에서 일곱 PR 을 dev(ddb08bac) 위에 아래 순서로 시험 병합했다. 처음은 2026-12-21 01:35 무렵이고, 새 커밋(HF60 의 TFTP 항목, U13 의 추가 수정, HF57 의 배포 문서)이 더해져 10:14 에 다시 했다. 아래는 둘째 시험 병합의 결과다. 원격과 브랜치는 건드리지 않았고 임시 폴더는 지웠다.</p>
+<div class="table-scroll"><table>
+<thead><tr>
+<th>순서</th>
+<th>PR</th>
+<th>단계</th>
+<th>커밋</th>
+<th>시험 병합</th>
+</tr></thead><tbody>
+<tr><td>1</td><td>#178</td><td>HF61</td><td>3c34cb1d</td><td>충돌 없음</td></tr>
+<tr><td>2</td><td>#180</td><td>HF59</td><td>64134a3b</td><td>충돌 없음</td></tr>
+<tr><td>3</td><td>#183</td><td>S27</td><td>26fb92f3</td><td>충돌 없음</td></tr>
+<tr><td>4</td><td>#185</td><td>HF58</td><td>bbe93f69</td><td>충돌 없음</td></tr>
+<tr><td>5</td><td>#186</td><td>HF60</td><td>afac639a</td><td>충돌 없음</td></tr>
+<tr><td>6</td><td>#187</td><td>HF57</td><td>7e5c7994</td><td><code>docs/T3-checklist.md</code> 한 곳(HF60 이 고친 줄 앞에 HF57 이 새 줄을 넣었다. 새 줄과 고친 줄을 둘 다 둔다)과 <code>docs/deploy/README.md</code> 의 배포 대기 표 한 곳(HF60 줄과 HF57 줄을 둘 다 둔다)</td></tr>
+<tr><td>7</td><td>#184</td><td>U13</td><td>229a0bec</td><td><code>docs/deploy/README.md</code> 의 배포 대기 표 한 곳(U13 줄을 더한다. 표는 HF54, HF60, HF57, U13 네 줄이 된다)</td></tr>
+</tbody></table></div><ul><li>충돌은 문서 두 파일뿐이다. 코드 충돌은 없다.</li><li><strong>이 판 뒤의 변화(2026-12-21 10:56)</strong>: 사용자 지시로 단계의 report 를 고친 판으로 다시 내면서 세 PR 에 문서 커밋이 더해졌다. PR 의 머리는 #186 이 <code>02545035</code>, #187 이 <code>78205459</code>, #184 가 <code>bb910488</code> 이다(위 표의 커밋은 그 전의 것이고 코드는 같다). 세 번째 시험 병합(10:56)에서 #184 에 충돌이 하나 더 생겼다: <code>report/<wbr>26-12-20_20-38-56_HF56_report.html</code>(dev 에 있는 파일을 #184 가 고친 판으로 다시 넣는다. #184 쪽을 고른다). 코드 충돌은 없고 일곱을 모두 병합한 상태의 전체 테스트는 5,584 건 통과다(실패 0, 건너뜀 8).</li><li>일곱을 모두 병합한 상태의 전체 테스트: 5,584 건 통과(실패 0, 건너뜀 8). 첫 시험 병합 때는 5,572 건이었다.</li><li>승인하면 앵커가 이 순서로 병합하고 충돌을 위와 같이 푼다. 그때 브랜치가 더 바뀌어 있으면 시험 병합을 다시 한다. 병합 뒤 dev 에서 전체 테스트를 다시 돌린다.</li><li>U13 에는 DDL 이 둘 있다. 병합은 코드만 dev 에 넣는 것이고 운영 적용은 배포 때의 일이다.</li></ul><h4>병합 승인 때 범위를 봐 주어야 하는 것(plan 밖으로 넣은 변경)</h4>
+<div class="table-scroll"><table>
+<thead><tr>
+<th>PR</th>
+<th>넣은 것</th>
+<th>까닭</th>
+</tr></thead><tbody>
+<tr><td>#185(HF58)</td><td>서버 상세가 스스로 갱신된 뒤 [이 서버 회수] 와 검증 개시가 확인 창 없이 제출되던 것을 고침(<code>server-stream.js</code> 한 줄)</td><td>CP5 에서 찾았다. 운영 배포본에도 있는 결함이고 회수는 되돌릴 수 없다. 배포 전까지는 회수를 누르기 전에 화면을 새로 고친다</td></tr>
+<tr><td>#186(HF60)</td><td>전부터 있던 결함 둘: OS 버전의 앞뒤 공백, 정의서 폼의 [기본 파티션 자동 생성] 확인 창</td><td>CP5 에서 찾았다</td></tr>
+<tr><td>#187(HF57)</td><td><code>GuestServer</code> 가 바꾼 열만 쓰게 함(<code>@DynamicUpdate</code>)</td><td>코드 검토가 짚었다. 없앤 토큰이 다른 트랜잭션의 커밋으로 되살아나는 틈을 닫는다</td></tr>
+<tr><td>#184(U13)</td><td>전역 CSS(<code>.n-row</code> 의 휴대폰 규칙)와 <code>DESIGN.md</code> 4 절 행</td><td>360 폭 결함을 디자인 세션 판정에 따라 고쳤다</td></tr>
+<tr><td>#183(S27)</td><td>BIOS 세팅 편집기의 CSS 한 규칙과 <code>DESIGN.md</code> 한 단락</td><td>디자인 세션 판정</td></tr>
+</tbody></table></div><h4>2-2. 처음 판에서 물은 다섯과 받은 답 (모두 닫힘)</h4>
+<div class="table-scroll"><table>
+<thead><tr>
+<th>번호</th>
+<th>단계</th>
+<th>물음</th>
+<th>사용자 답(2026-12-21)</th>
+<th>한 일</th>
+</tr></thead><tbody>
+<tr><td>1</td><td>HF57</td><td>토론 Q5 의 답을 '완료 보고를 받아들일 때와 회수 즉시, 두 시점' 으로 읽은 것이 맞는가</td><td>맞다</td><td>구현을 그대로 둔다</td></tr>
+<tr><td>2</td><td>HF57</td><td>배포 때 운영의 기존 토큰을 비우는 DML 을 적용할지</td><td>적용</td><td>배포 대기 항목과 PR #187 에 '적용한다' 로 적었다(커밋 7e5c7994). 시점은 새 jar 배포 뒤</td></tr>
+<tr><td>3</td><td>HF60</td><td>TFTP 0/2 를 위한 운영 서버의 읽기 전용 확인</td><td>읽기 승인, 읽은 뒤 결과 보고. 이어서 "가 로 진행"</td><td>읽어 보니 원인은 앱 환경에 <code>PXE_TFTP_ROOT</code> 가 없는 것이었다(앵커의 앞선 추정은 틀렸다). 봉인 표지를 앱의 자료 폴더에 두게 고쳤다. CP6(커밋 afac639a, PR #186)</td></tr>
+<tr><td>4</td><td>HF56</td><td>OS 설치 실패의 '다음 할 일' 줄을 서버 상세 맨 위의 실패 띠에도 둘지</td><td>디자인 세션 판정 먼저. 이어서 "디자인 세션의 판정대로 HF56 을 닫을 것"</td><td>디자인 세션의 판정은 '두지 않는다' 였다(디자인 원장 D-111). 닫았다. 코드 변경 없음</td></tr>
+<tr><td>5</td><td>U13</td><td>환경에 늘 깔리는 그룹(예: Minimal Install 의 core)이 선택지에 섞여 남는 것</td><td>"이번 수정 창에서 '선택지에서 뺀다'로 개발 진행. U13 에서 추가 수정." 담당은 UE 세션으로 고름</td><td>SPV_UE 가 PR #184 에 더했다. CP6(커밋 229a0bec)</td></tr>
+</tbody></table></div><p>지금 사용자에게 남은 것은 2-1 의 병합 승인 하나다.</p>
+
+</div>
+</div>
+<details class="section" id="s3" open>
+<summary>§3. 단계별 요약</summary>
+<div class="body">
+<div class="table-scroll"><table>
+<thead><tr>
+<th>단계</th>
+<th>담당</th>
+<th>무엇을 고쳤는가</th>
+<th>전체 테스트</th>
+<th>CP5 판정</th>
+<th>PR 과 상태</th>
+</tr></thead><tbody>
+<tr><td>HF53</td><td>SPV_DEV(앵커)</td><td>회수된 서버의 게스트 토큰이 회수 뒤에도 인증을 지나던 것을, 인증이 회수된 서버를 principal 로 만들지 않게 해 위조 토큰과 같은 401 로 막음. 운영 DML 없음</td><td>5,486 건 통과</td><td>1 차 10 항목: 기준 충족 9, 확인 못 함 1(B3), 기준 어김 0. 재검증 5 항목: 기준 충족 4, 일부 확인 1(R3), 기준 어김 0. 검증 2 회</td><td>#177 병합됨. CP6 완료</td></tr>
+<tr><td>HF54</td><td>SPV_UE</td><td>Ubuntu 22.04 에서 '비밀번호 없음, sudo 아님' 첫 사용자가 빈 비밀번호와 sudo 그룹으로 설치되던 것을, 사용자 비밀번호를 모든 계열에서 필수로 하고 Ubuntu 첫 사용자를 sudo 로 고정해 입력에서 막음</td><td>5,486 건 통과</td><td>계획 11 항목 '통과'. 계획 밖 B5 에서 결함 D-1 발견. 재검증 R1, R3 부터 R5 '통과', R2 의 Windows 쪽 미수행. 검증 2 회</td><td>#179 병합됨. CP6 완료</td></tr>
+<tr><td>HF55</td><td>SPV_UE</td><td>RHEL 서비스 지시를 kickstart <code>services</code> 명령에서 <code>%post</code> 의 <code>systemctl … || true</code> 로 옮겨 firewalld 끄기가 덮이던 것(7-041)과 없는 이름이 설치를 세우던 것(7-038)을 고침</td><td>5,478 건 통과</td><td>계획 6 항목 '통과'. 계획 밖 X1 에서 결함 D-1 발견. 재검증 R1 부터 R4 '통과'. 검증 2 회</td><td>#181 병합됨. CP6 완료</td></tr>
+<tr><td>HF56</td><td>SPV_UE</td><td><code>%onerror</code> 로 RHEL 설치 오류를 바로 보고하고, 원인을 가려 한국어로 안내하며, 사유 칸의 출처 표지를 '-' 로 바꿈(8-036, 7-020, 8-028). 맨 위 실패 띠의 할 일 줄은 2026-12-21 사용자 결정으로 두지 않기로 닫음(코드 변경 없음)</td><td>5,496 건 통과</td><td>1 차 '10 항목 중 통과 6', '실패 3', 'C1 은 통과'. 재검증 R1 부터 R6 과 보강 4 항목 '통과'. R7-1, R7-2 '통과'. 검증 3 회</td><td>#182 병합됨. CP6 완료</td></tr>
+<tr><td>U13</td><td>SPV_UE</td><td>처음 판: RHEL 패키지 그룹 선택지를 '(환경의 그룹 ∪ 사용자 표시 그룹) ∩ ISO 제공' 한 식(<code>ISO.selectableGroupIds</code>)으로 넓힘. 추가 수정(2026-12-21): 환경에 늘 깔리는 그룹(comps grouplist, 예: Minimal 의 core)을 선택지에서 뺌(새 연결 표 <code>environment_mandatory_group</code>). 이미 추출한 ISO 는 배포 때 재추출</td><td>5,484 건 통과</td><td>처음 판: 계획 8 항목과 보강 3 항목 '통과'. D-1, D-R1 고침. 재검증 'R1 ~ R6 통과'(페이지). 검증: 1 차와 재검증(PR 기준 두 번의 재검증). 추가 수정: 12 항목 모두 '통과', 결함 0. 검증 1 회</td><td>#184 열림(CONFLICTING). CP6 완료</td></tr>
+<tr><td>S27</td><td>SPV_DEV(앵커)</td><td>다른 탭에서 다른 계정으로 로그인하면 먼저 연 탭에 새로 고치라는 알림 판을 띄움(<code>/jobs</code> 응답 머리의 <code>X-Session-Account</code> 대조). 탭마다 다른 계정은 쓰게 하지 않음</td><td>5,487 건 통과</td><td>1 차 22 줄: 기준 충족 17, 일부 확인 4, 기준 어김 1, 관찰 0. 첫 재검증 15 줄: 기준 충족 3, 일부 확인 7, 기준 어김 1, 관찰 4. 둘째 재검증 10 줄: 기준 충족 6, 일부 확인 2, 기준 어김 0, 관찰 2. 검증 3 회</td><td>#183 열림(MERGEABLE). CP6 완료</td></tr>
+<tr><td>HF58</td><td>SPV_DEV(앵커)</td><td>응답을 잃은 전원 명령을 연결 실패와 다른 문장(회색 '미확인')으로 알리고 정상 종료면 지켜봄. 끝 문장을 화면 갱신 뒤에도 읽은 시각과 함께 되살림. 예에서 '진단 리눅스' 를 뺌(1-036, 1-037). 확인 창 결함 하나를 함께 고침</td><td>5,483 건 통과</td><td>1 차 18 줄: 기준 충족 14, 일부 확인 1, 기준 어김 2, 기준 밖에서 찾은 결함 1. 재검증 12 줄: 기준 충족 10, 일부 확인 1, 기준 어김 0, 관찰 1. 검증 2 회</td><td>#185 열림(MERGEABLE). CP6 완료</td></tr>
+<tr><td>HF59</td><td>SPV_M</td><td>굽기 구간의 문장 둘(BMC 재기동 중의 접촉 줄, 구울 펌웨어가 남지 않은 재시도의 전원 차단 줄)을 서버가 판정해 고르게 함(2-056, 2-058). 굽기 뒤 전원 투입의 되풀이는 그대로</td><td>5,483 건 통과</td><td>7 항목(A1 부터 A5, B1, C1) 모두 '통과'. 결함 0, 미수행 0. 검증 1 회</td><td>#180 열림(MERGEABLE). CP6 완료</td></tr>
+<tr><td>HF60</td><td>SPV_DEV(앵커)</td><td>앞 다섯 항목: OS 버전 형식, 실시간 연결의 시한 경고, 'PXE 부팅 응답' 줄, 정의서 폼의 제출 오류 지우기, 직결 데이터 디스크 미지원 문서. 전부터 있던 결함 둘도 고침. TFTP 항목(0/2): 운영의 앱 환경에 <code>PXE_TFTP_ROOT</code> 가 빠진 것이 원인. 봉인 표지를 앱의 표지 폴더(<code>pxe.tftp.marker-dir</code>)에 쓰고 TFTP 폴더는 읽기만 하게 함(<code>SealedFileLocation</code>)</td><td>5,533 건 통과</td><td>1 차 14 줄: 기준 충족 10, 일부 확인 4, 확인 못 함 0, 기준 어김 0, 관찰 0. 첫 재검증 15 줄: 기준 충족 9, 일부 확인 1, 확인 못 함 2, 기준 어김 1, 관찰 2. 둘째 재검증 13 줄: 기준 충족 7, 일부 확인 1, 확인 못 함 0, 기준 어김 2, 관찰 3. 셋째 재검증 15 줄: 기준 충족 10, 일부 확인 0, 확인 못 함 0, 기준 어김 1, 관찰 4. 넷째 재검증 9 줄: 기준 충족 8, 일부 확인 0, 확인 못 함 0, 기준 어김 0, 관찰 1. 검증 5 회. TFTP 항목 14 항목: 기준 충족 12, 일부 확인 2(B6, C2), 확인 못 함 0, 기준 어김 0. 검증 1 회</td><td>#186 열림(MERGEABLE). CP6 완료(여섯 항목 모두)</td></tr>
+<tr><td>HF61</td><td>SPV_Design</td><td>정의서 상세의 빈 선택 목록을 '-' 로 맞추고(뜻이 실린 '미지정' 은 그대로), RAID 카드 표지를 '관측 일치' 로 줄임. 360 폭 ISO 머리 줄의 두 줄 접힘은 규약대로 받아들임(9-023, 9-025)</td><td>5,477 건 통과</td><td>9 항목 모두 '통과'. 검증 1 회</td><td>#178 열림(MERGEABLE). CP6 완료</td></tr>
+<tr><td>HF57</td><td>SPV_DEV(앵커)</td><td>게스트 토큰을 OS 설치 완료 보고를 받아들인 순간과 회수할 때 없애고(<code>GuestServer.retireToken</code>), 완료된 서버의 네트워크 부팅에서 다시 발급하지 않음(8-033, 8-035). 배너 폴더는 없을 때만 0755(8-031). 24.04 의 ssh 끄기(8-044)는 실기 점검표에 적음. 운영에 이미 있는 토큰은 새 jar 배포 뒤 DML 로 비움(2026-12-21 사용자 결정)</td><td>5,533 건 통과(문서 커밋 7e5c7994 뒤의 테스트 기록은 없다)</td><td>20 항목: 기준 충족 16, 일부 확인 3(B1, B4, C4), 확인 못 함 1(A1-W), 기준 어김 0. 검증 1 회</td><td>#187 열림(MERGEABLE). CP6 완료</td></tr>
+</tbody></table></div><p>단계마다 테스트 수가 다른 것은 브랜치를 딴 dev 가 달라서다. 일곱 PR 을 모두 병합한 상태는 5,584 건이다.</p>
+<div class="callout warn"><b>발췌본의 어긋남 표기</b><ul><li>HF53: 원장의 HF53 줄은 'PR #177(병합은 사용자 승인 대기)' 와 'PR 없음' 을 한 줄에 함께 적고 있다. 원장 '병합 기록' 은 #177 을 병합했다고 적는다.</li><li>HF56: 원장의 HF56 줄은 'CP6 완료(12-20), 병합 승인 대기' 로 적혀 있고, 원장 '병합 기록' 은 #182 를 2026-12-20 22:38 에 dev 에 병합했다고 적는다(GitHub 도 병합됨). 단계 페이지는 2026-12-20 판 그대로다. 맨 위 실패 띠(D-111)를 닫은 기록은 원장의 '최종 보고 2-2 에 대한 사용자 답' 4 번과 '이어서 하는 일' 에만 있다.</li><li>HF60: 앞 다섯 항목의 새 테스트 수가 페이지 CP4 절은 8 건, PR 은 9 건이다(페이지에는 최종 판의 새 테스트 수가 적혀 있지 않다). TFTP 항목의 새 테스트 수는 PR 의 '더한 것' 절에 기록 없음(페이지는 8 건).</li><li>HF57: 페이지의 ④ 후속 마일스톤과 CP6 절은 커밋 fd58313a 와 'DML 적용은 사용자가 정한다' 로 적혀 있고, 뒤에 붙은 '사용자 답(2026-12-21)' 절이 커밋 7e5c7994 와 '적용한다' 를 적는다. 원장의 HF57 줄도 커밋 fd58313a 만 적는다. 원장 '둘째 시험 병합' 은 #187 을 7e5c7994 로 적는다.</li><li>HF57: PR #187 본문의 병합 순서 문단은 첫 시험 병합(2026-12-21 01:35) 내용을 적는다(#186 뒤 병합하면 <code>docs/T3-checklist.md</code> 한 곳이 충돌, 전체 테스트 5,572 건 통과). 원장 '둘째 시험 병합'(10:14)은 <code>docs/deploy/README.md</code> 의 배포 대기 표 한 곳도 충돌하고 전체 테스트 5,584 건 통과라고 적는다. PR 본문은 첫 시험 병합 뒤 고쳐지지 않았다.</li></ul></div>
+
+</div>
+</details>
+<details class="section" id="s4">
+<summary>§4. 사용자 대신 정한 결정</summary>
+<div class="body">
+<p>무중단 진행은 승인을 없애지 않고 뒤로 미룬다. 아래가 미룬 승인의 목록이다. 뒤집을 결정이 있으면 그 줄의 '뒤집으면 고칠 자리' 가 고칠 곳이다. 원문은 각 단계 Notion 페이지의 '무중단 진행 기록' 절에 있다.</p>
+<p>표의 '-' 는 발췌본에 그 칸에 해당하는 내용이 없다는 뜻이고, '기록 없음' 은 발췌본이 그렇게 적은 칸이다.</p>
+<details class="section" id="s4-hf53">
+<summary>HF53 : 회수된 서버의 게스트 토큰 차단</summary>
+<div class="body">
+<p>담당: SPV_DEV(앵커)</p>
+<h4>사용자 대신 정한 것</h4>
+<div class="table-scroll"><table>
+<thead><tr>
+<th>정한 것</th>
+<th>탈락한 대안과 까닭</th>
+<th>뒤집으면 고칠 자리</th>
+</tr></thead><tbody>
+<tr><td>CP1 Q1 회수된 토큰을 막는 자리: 인증에서 거른다(<code>GuestPrincipalResolver</code> 가 회수된 서버를 principal 로 만들지 않음)</td><td>'회수 때 토큰을 지우고 56 건은 운영 DML' 은 막는 자리가 자료라 지우는 경로가 빠지면 되살아나고 운영 DML 이 생김. '둘 다' 는 DML 비용이 이득보다 큼</td><td><code>GuestServer.decommission</code>(토큰 비우기)과 배포 대기 항목의 DML 한 줄</td></tr>
+<tr><td>CP1 Q2 서빙 토큰 경로에도 같은 검사를 둔다(두 경로가 principal 을 만드는 한 메서드에서 만남)</td><td>'헤더 토큰 경로에만' 은 불변식이 경로마다 달라짐</td><td><code>GuestPrincipalResolver.principalOf</code> 를 부르는 두 줄</td></tr>
+<tr><td>CP1 Q3 인증을 지난 뒤 같은 요청 안에서 회수된 경우는 다루지 않는다(겹치는 요청 하나만 해당, 다음 요청부터 401)</td><td>기록 없음</td><td><code>GuestPrincipalLoader.require</code></td></tr>
+<tr><td>CP1 응답: 회수된 토큰은 위조 토큰과 같은 401 본문, 회수 사실을 응답으로 알리지 않음</td><td>기록 없음</td><td>게스트 체인의 entry point</td></tr>
+<tr><td>CP4 로그: 회수된 토큰과 위조 토큰을 로그에서도 가르지 않는다. 결과: 회수 뒤 켜 둔 진단 리눅스가 30 초마다 checkin 해 인증 실패 경고가 30 초에 한 줄씩 남고 위조 시도와 구별되지 않음</td><td>'응답은 그대로, 로그에서만 사유를 가름' 은 인증 실패 갈래를 하나 더 만들어야 해 범위를 넘음</td><td><code>GuestPrincipalResolver.principalOf</code> 와 <code>AuthenticationEventLogger</code></td></tr>
+<tr><td>(사용자 결정) 2026-12-19 사용자: 당연히 막혀야 한다. 제품 결함으로 고친다.</td><td>-</td><td>-</td></tr>
+</tbody></table></div><h4>plan 에서 벗어난 점(CP4 검토 반영으로 늘어난 것)</h4>
+<div class="table-scroll"><table>
+<thead><tr>
+<th>벗어난 점</th>
+<th>까닭</th>
+<th>뒤집으면 고칠 자리</th>
+</tr></thead><tbody>
+<tr><td><code>WindowsOemTemplates</code> 의 Windows 완료 보고 스크립트가 401 을 종단 응답으로 보게 함</td><td>회수된 서버의 보고가 409 대신 401 을 받는데 종단으로 보지 않으면 20 회, 15 초 간격으로 재시도하기 때문</td><td>그 스크립트의 종단 목록 한 줄</td></tr>
+<tr><td><code>GuestServer</code> 의 전원 조작, 영구 삭제, 정의서 할당 차단 사유 세 메서드가 <code>isDecommissioned()</code> 를 쓰게 통일(동작 그대로)</td><td>-</td><td>-</td></tr>
+<tr><td><code>GuestServerRepository.findByGuestToken</code> 의 낡은 Javadoc 수정</td><td>-</td><td>-</td></tr>
+<tr><td>테스트 셋 추가(서빙 경로의 응답 본문, <code>/boot</code> 에 회수된 토큰, 영구 삭제된 서버)</td><td>-</td><td>-</td></tr>
+</tbody></table></div>
+</div>
+</details>
+<details class="section" id="s4-hf54">
+<summary>HF54 : 정의서 사용자 계정의 입력 규칙</summary>
+<div class="body">
+<p>담당: SPV_UE. 페이지: 모든 Q 는 권장안 채택</p>
+<h4>사용자 대신 정한 것</h4>
+<div class="table-scroll"><table>
+<thead><tr>
+<th>정한 것</th>
+<th>탈락한 대안과 까닭</th>
+<th>뒤집으면 고칠 자리</th>
+</tr></thead><tbody>
+<tr><td>CP1 Q1 비밀번호 필수 검사의 자리: <code>LinuxAccountRules</code>(계열 검사기 단계, 400 field users)</td><td><code>UserRequest</code> 의 Layer A 검증은 수정 저장의 '기존 비밀번호 유지' 병합과 섞이고 오류 자리가 폼과 안 맞음. 렌더러 분기는 사용자 결정(엔진 분기 금지)에 어긋남</td><td><code>LinuxAccountRules</code>, <code>InvalidUserAccessException</code></td></tr>
+<tr><td>CP1 Q2 Ubuntu 첫 사용자 sudo 고정의 표현: <code>OSFamily.isFirstUserSudoFixed()</code> 하나를 서버 규칙과 폼(모델 값 firstUserSudoFamilies)이 함께 읽음</td><td>JS 에서 계열 이름 비교는 규칙이 두 곳으로 갈라짐</td><td><code>OSFamily</code>, <code>setting-form.js</code> syncFirstUserSudo</td></tr>
+<tr><td>CP1 Q3 이미 저장된 옛 값: 실행 해석에서 <code>InstallBlockReason</code> 두 개(USER_PASSWORD_MISSING, FIRST_USER_NOT_SUDO)로 막고 렌더러의 잠금 값과 그룹 빼기 명령을 지움</td><td>렌더러 잠금을 남기면 22.04 에서 같은 결함. 개시 판정에서 막으면 범위가 커짐</td><td><code>LinuxInstallMaterials</code>, 두 렌더러</td></tr>
+<tr><td>CP1 Q4 RHEL 의 옛 비밀번호 없는 사용자도 막음(사용자 결정이 '모든 OS 계열')</td><td>기록 없음</td><td>기록 없음</td></tr>
+<tr><td>CP1 Q5 root 비밀번호는 필수로 하지 않음(결정 대상이 '사용자 비밀번호 칸')</td><td>기록 없음</td><td>기록 없음</td></tr>
+<tr><td>CP1 Q6 sudo 잠금 사유를 표 위 안내 줄에 한 번 둠. 디자인 세션 판정 통과, 안내 줄 문장과 실행 막힘 사유 두 문장은 디자인 판정대로 고침</td><td>기록 없음</td><td>기록 없음</td></tr>
+<tr><td>CP4 옛 테스트 두 개(CV-6 의 '전부 잠긴 RHEL 사용자', Ubuntu 의 '로그인할 수 있는 sudo 사용자 없음')는 새 규칙이 먼저 막아 기대 필드와 문장을 바꿈</td><td>-</td><td><code>RHELInstallationFamilyInspectorTest</code>, <code>DebianInstallationFamilyInspectorTest</code></td></tr>
+<tr><td>CP5 범위 확대: root 와 Windows 의 유지 표시도 같은 400 으로 바뀜(사용자 대신 정한 범위 확대)</td><td>-</td><td><code>JpaSettingCommandService.create</code></td></tr>
+<tr><td>CP5 독립 검토 중간 '옛 정의서의 새 할당 거절이 없다' 는 plan Q3 결정 유지. 나머지 중간 둘(복제와 복원, 이미 설치된 서버)은 점검 SQL 과 배포 문서로 다룸. 낮음 가운데 셋은 고침(<code>UbuntuInstallTarget</code> 불변식, root 유지 표시 테스트, SQL 의 휴지통 포함), 둘은 그대로 둠(잠금 해제 때 sudo 값 유지, JSON null 원소)</td><td>-</td><td>할당 판정(<code>BiosSettingApplicability</code> 와 같은 꼴)</td></tr>
+<tr><td>(사용자 결정) 12-19: 사용자 비밀번호 칸 필수, 판별 엔진 분기 대신 입력에서 막음, Ubuntu 정의서 첫 사용자 sudo 고정.</td><td>-</td><td>-</td></tr>
+<tr><td>(사용자 결정) 12-20: 비밀번호 필수는 모든 OS 계열에 적용. 이 단계는 SPV_UE 가 함. OS 세부 버전별로 다른 로직을 최대한 만들지 않음.</td><td>-</td><td>-</td></tr>
+</tbody></table></div><h4>plan 에서 벗어난 점</h4>
+<div class="table-scroll"><table>
+<thead><tr>
+<th>벗어난 점</th>
+<th>까닭</th>
+<th>뒤집으면 고칠 자리</th>
+</tr></thead><tbody>
+<tr><td>저장 400 의 필드 경로가 plan 첫 판의 <code>processList[i].users</code> 가 아니라 <code>users</code></td><td>참조 검사는 단계 순번을 붙이지 않음(plan 을 고침)</td><td>-</td></tr>
+<tr><td>CP5 D-1 수정과 그에 따른 root, Windows 유지 표시 400(위)</td><td>-</td><td>-</td></tr>
+</tbody></table></div>
+</div>
+</details>
+<details class="section" id="s4-hf55">
+<summary>HF55 : RHEL 설치의 서비스 지시</summary>
+<div class="body">
+<p>담당: SPV_UE. 페이지: 모든 Q 는 권장안 채택</p>
+<h4>사용자 대신 정한 것</h4>
+<div class="table-scroll"><table>
+<thead><tr>
+<th>정한 것</th>
+<th>탈락한 대안과 까닭</th>
+<th>뒤집으면 고칠 자리</th>
+</tr></thead><tbody>
+<tr><td>CP1 Q1 서비스 지시의 자리: kickstart 명령 절의 <code>services</code> 를 지우고 <code>%post</code> 에서 <code>systemctl enable|disable 이름 || true</code></td><td>저장 때 이름 검증은 서버가 설치 매체의 유닛 목록을 모름. <code>services</code> 에 firewall 명령만 더하면 없는 이름의 설치 정지를 못 고침</td><td><code>KickstartRenderer</code></td></tr>
+<tr><td>CP1 Q2 <code>firewall --disabled</code> 는 싣지 않음(<code>%post</code> 가 방화벽 기본 설정 뒤에 돌아 끄기가 남고 서비스 이름별 분기가 생기지 않음). 남는 위험: 설치 프로그램이 <code>%post</code> 뒤에 방화벽을 다시 켜는 판이 있는 경우, 실기(7-041)에서 드러나면 이 대안으로 되돌림</td><td>-</td><td><code>KickstartRenderer.osSettingCommands</code></td></tr>
+<tr><td>CP1 Q3 블록은 사용자 스크립트 앞, 로그는 <code>/root/spv-services.log</code></td><td>기록 없음</td><td>기록 없음</td></tr>
+<tr><td>CP1 Q4 Ubuntu 렌더러는 같은 줄을 만드는 <code>OsSettingPlan.serviceCommands()</code> 를 함께 쓰게만 함(출력 그대로, Ubuntu 골든 파일 무변 통과)</td><td>기록 없음</td><td>기록 없음</td></tr>
+<tr><td>CP5 F-R1: 렌더 방어선이 막은 뒤 게스트가 재시도만 되풀이하고 화면에 드러나지 않는 것은 이 단계에서 고치지 않음(PXE 경로의 종전 설계 DEC-5, DB 를 바꿔야만 닿음)</td><td>-</td><td>PXE 부팅 예외 처리</td></tr>
+<tr><td>(사용자 결정) 12-20: NetworkManager-wait-online 실패는 이번 수정 창에서 뺀다. 다음 실기에서 원인을 본 뒤 다시 정한다.</td><td>-</td><td>-</td></tr>
+<tr><td>(사용자 결정) OS 세부 버전별로 다른 로직을 최대한 만들지 않는다(HF57 의 답에서).</td><td>-</td><td>-</td></tr>
+</tbody></table></div><h4>plan 에서 벗어난 점</h4>
+<div class="table-scroll"><table>
+<thead><tr>
+<th>벗어난 점</th>
+<th>까닭</th>
+<th>뒤집으면 고칠 자리</th>
+</tr></thead><tbody>
+<tr><td>CP4 에서 '없다'. 골든 파일 문장은 바로잡음</td><td>RHEL 골든에는 서비스 지시가 든 것이 없어 바뀌지 않음</td><td>-</td></tr>
+<tr><td>CP5 D-1 수정으로 <code>ServiceDirective.NAME_REGEX</code> 공용화가 더해짐</td><td>-</td><td>-</td></tr>
+</tbody></table></div>
+</div>
+</details>
+<details class="section" id="s4-hf56">
+<summary>HF56 : OS 설치 실패의 즉시 보고와 원인 안내</summary>
+<div class="body">
+<p>담당: SPV_UE. 페이지: 모든 Q 는 권장안 채택</p>
+<h4>사용자 대신 정한 것</h4>
+<div class="table-scroll"><table>
+<thead><tr>
+<th>정한 것</th>
+<th>탈락한 대안과 까닭</th>
+<th>뒤집으면 고칠 자리</th>
+</tr></thead><tbody>
+<tr><td>CP1 Q1 RHEL 오류 보고 창구를 계열별로(<code>POST /api/pxe/v1/agent/rhel/install-failed</code>, Ubuntu 와 같은 꼴)</td><td>계열 무관 창구 하나(완료 보고도 계열별이고 원장 출처는 계열 서비스가 정함)</td><td><code>RhelInstallReportRestController</code></td></tr>
+<tr><td>CP1 Q2 보고 스크립트 하나를 인자(단계 이름, 로그 파일)로 넓혀 함께 씀, 계열 차이는 <code>InstallerLogSource</code></td><td>기록 없음</td><td>기록 없음</td></tr>
+<tr><td>CP1 Q3 원인 분류는 서버가 받은 logTail 로(<code>InstallerErrorCause</code>)</td><td>게스트 스크립트에서 분류</td><td>기록 없음</td></tr>
+<tr><td>CP1 Q4 분류 근거: subiquity 의 <code>install_package</code> 프레임과 할당된 정의서의 추가 패키지 이름 대조(낱말 경계), apt 문장 <code>Unable to locate package</code> 는 보조. 남는 위험: 본 것은 22.04.5 의 한 줄 조각뿐이라 실기에서 맞춤</td><td>-</td><td>기록 없음</td></tr>
+<tr><td>CP1 Q5 정의서 탓 실패는 재시도를 막음(<code>RetryBlock.OS_INSTALL_DEFINITION</code>, OS 설정 실패와 맞춤). 아래 독립 검토 높음 1 로 좁혀짐</td><td>기록 없음</td><td>기록 없음</td></tr>
+<tr><td>CP1 Q6 사유 칸의 'rhel-install', 'ubuntu-install' 은 화면 경계(<code>ScreenNote</code>)에서 지움</td><td>기록 없음</td><td>-</td></tr>
+<tr><td>CP1 Q7 문장의 몫(디자인 판정): 구획은 원인만, 경보 띠는 막는 까닭과 할 일</td><td>기록 없음</td><td>-</td></tr>
+<tr><td>CP4 독립 검토 높음 1: 막는 조건을 apt 의 '없는 이름' 문장에 정의서 패키지 이름이 나올 때(<code>MISSING_PACKAGE</code>)로 좁힘. 프레임과 이름만 있을 때(<code>PACKAGE_INSTALL_FAILED</code>, 12-19 실기 꼴)는 원인 문장만 보이고 재시도는 엶. 근거: 잘못 막으면 회수와 재투입이 필요하고 잘못 열면 설치를 한 번 더 도는 것으로 끝남. 사용자 결정 '정의서 탓 실패는 OS 설정과 맞춰 막는다' 를 '정의서 탓이 확실할 때' 로 좁힌 것(페이지: 사용자 대신 정한 것은 이것 하나)</td><td>-</td><td><code>InstallerErrorCause.PACKAGE_INSTALL_FAILED</code> 의 retryBlock</td></tr>
+<tr><td>CP4 독립 검토 높음 2: RHEL 은 <code>--ignoremissing</code> 이라 정의서 패키지와 대조하지 않음(<code>RhelInstallCompletionService.definitionPackagesOf</code> 가 빈 목록), 프레임은 낱말 경계로만 봄</td><td>-</td><td>-</td></tr>
+<tr><td>CP4 독립 검토 중간: 보고 스크립트가 로그 끝(<code>tail -c 3900</code>)을 남김, <code>RetryPolicy</code> 의 중복 필터를 하나로 뺌, <code>%traceback</code> 을 RHEL 8, 10 이 받는지 CP5 ksvalidator 검사로 더함</td><td>-</td><td>-</td></tr>
+<tr><td>CP4 그대로 둔 것: Ubuntu logTail 에 토큰이 섞일 수 있는 점(HF54 전부터, DB 안에 머묾, 실기에서 확인), 내부 식별자를 숨기는 규칙이 <code>displayNote</code> 와 <code>ScreenNote</code> 두 층에 있는 점(엔티티가 엔진 enum 을 읽지 않게)</td><td>-</td><td>-</td></tr>
+<tr><td>R7(디자인 렌더 판정): 열림에서 원인과 할 일이 한 덩어리로 네 번 나와 서버가 원인(detail, message)과 할 일(meta guidance)을 따로 내게 함. 할 일은 OS 설치 판에서만 원인 아래 줄에 보임. 맨 위 실패 띠는 원인 한 줄로 둠(공용 자리라 수정 창 2 경계 밖)</td><td>-</td><td>-</td></tr>
+<tr><td>(사용자 결정) 12-19: 경로가 있으면 자동 설치에는 즉시 보고를 반드시 넣는다. 기록에서 알 수 있는 원인을 한국어로 안내하고 정의서 탓 실패는 정의서 수정, 회수, 재투입을 안내한다.</td><td>-</td><td>-</td></tr>
+<tr><td>(사용자 결정) 2026-12-21: "디자인 세션의 판정대로 HF56 을 닫을 것"(맨 위 실패 띠에 할 일 줄을 두지 않음, 원장).</td><td>-</td><td>-</td></tr>
+</tbody></table></div><h4>plan 에서 벗어난 점</h4>
+<div class="table-scroll"><table>
+<thead><tr>
+<th>벗어난 점</th>
+<th>까닭</th>
+<th>뒤집으면 고칠 자리</th>
+</tr></thead><tbody>
+<tr><td>CP4: OS 설치 카드는 원장 meta <code>message</code> 를 읽으므로 <code>failByInstaller</code> 가 분류 문장으로 그 값을 덮음</td><td>-</td><td>-</td></tr>
+<tr><td>CP4: 원인 이름의 meta 키를 <code>ProvisioningHistory.INSTALLER_CAUSE_KEY</code> 에 둠</td><td>-</td><td>-</td></tr>
+<tr><td>CP4: 골든 파일 넷(rocky8, 9, 10, ubuntu-golden)을 다시 만듦</td><td>-</td><td>-</td></tr>
+<tr><td>CP5 D-1 로 <code>%traceback</code> 을 뺌</td><td>-</td><td>-</td></tr>
+<tr><td>R7 로 원인과 할 일을 나눔</td><td>-</td><td>-</td></tr>
+</tbody></table></div>
+</div>
+</details>
+<details class="section" id="s4-u13">
+<summary>U13 : RHEL 패키지 그룹 선택지</summary>
+<div class="body">
+<p>담당: SPV_UE. 페이지: 처음 판, 추가 수정 모두 권장안 채택</p>
+<h4>사용자 대신 정한 것</h4>
+<div class="table-scroll"><table>
+<thead><tr>
+<th>정한 것</th>
+<th>탈락한 대안과 까닭</th>
+<th>뒤집으면 고칠 자리</th>
+</tr></thead><tbody>
+<tr><td>처음 판 CP1 Q1 선택지 식: (환경 그룹 ∪ 사용자 표시 그룹) ∩ ISO 제공, 늘 깔리는 그룹(grouplist, 예: Minimal 의 core)은 빼지 않음. 근거: 사용자 결정의 동사가 '넓힌다', 빼려면 환경과 그룹 연결의 뜻을 바꿔야 해 관리 화면의 환경 그룹 목록과 기존 정의서가 함께 바뀜. 2026-12-21 사용자가 이 결정을 뒤집음(추가 수정)</td><td>-</td><td><code>RHELCompsExtractor.parseEnvironments</code>, <code>ISO.selectableGroupIds</code></td></tr>
+<tr><td>처음 판 CP1 Q2 식은 <code>ISO.selectableGroupIds</code> 하나에 둠(선택지와 저장 검증이 함께 씀, 두 곳 복붙 제거)</td><td>기록 없음</td><td>-</td></tr>
+<tr><td>처음 판 CP1 Q3 uservisible 값이 없으면 comps 기본값(보임)</td><td>기록 없음</td><td>-</td></tr>
+<tr><td>처음 판 CP1 Q4 새 열 <code>is_user_visible</code> 의 기본값 0(재추출 전까지 선택지 그대로)</td><td>기록 없음</td><td>-</td></tr>
+<tr><td>처음 판 CP1 Q5 재추출은 배포 DML 로 <code>extracted_at</code> 을 비운 뒤 운영자가 화면에서 [추출]</td><td>새 재추출 기능을 만드는 것, 기동할 때 자동 재추출</td><td>기록 없음</td></tr>
+<tr><td>처음 판 CP1 Q6 정의서 폼 마크업은 그대로, 늘어난 목록의 모양은 CP5 뒤 디자인 판정</td><td>기록 없음</td><td>-</td></tr>
+<tr><td>처음 판 CP5 디자인 판정에 따른 전역 CSS 변경(세션은 이 구획만 고치자고 권했음). 펌웨어 카드와 시간대에도 함께 닿음</td><td>-</td><td>기록 없음</td></tr>
+<tr><td>추가 수정 CP1 Q7 저장: 환경의 늘 깔리는 그룹을 새 연결 표 <code>environment_mandatory_group</code> 에 따로 둠, 기존 <code>environment_package_group</code>(grouplist 와 optionlist 를 합친 것)은 뜻을 바꾸지 않음</td><td>기존 연결 표에 구분 열을 더하고 연결 엔티티로 바꾸기(추출 병합, 엔티티, 테스트를 함께 다시 써야 해 바뀌는 양이 큼). 환경 행에 코드 목록 문자열 열(원시 값으로 관계를 담음)</td><td><code>OSEnvironment</code>, <code>CompsMergeService</code>, DDL</td></tr>
+<tr><td>추가 수정 CP1 Q8 식: <code>ISO.selectableGroupIds</code> = (환경의 그룹 ∪ 사용자 표시 그룹) ∩ ISO 제공 에서 그 환경의 늘 깔리는 그룹을 뺌, 사용자 표시 그룹이라도 그 환경에 늘 깔리면 뺌(설치 프로그램과 같음). 선택지와 저장 검증이 이 한 식을 씀</td><td>기록 없음</td><td>-</td></tr>
+<tr><td>추가 수정 CP1 Q9 기존 정의서: 손대지 않음(늘 깔리는 그룹을 고른 기존 정의서는 설치 설정에 같은 그룹이 한 번 더 실릴 뿐 설치 결과가 같고, 수정 화면을 열면 체크가 보이지 않고 저장하면 빠짐. 저장 검증은 저장할 때만 돌아 할당과 설치를 막지 않음). 점검 SQL 과 DML 을 두지 않음</td><td>점검 SQL(운영자가 할 일이 없음). DML 로 지우기(되돌리기 어렵고 얻는 것이 없음)</td><td>-</td></tr>
+<tr><td>추가 수정 CP1 Q10 재추출: U13 의 재추출 한 번으로 묶음(U13 배포 대기의 DML 이 이미 추출 표시를 비우므로 새 jar 로 [추출] 을 누르면 사용자 표시 값과 늘 깔리는 그룹이 함께 들어옴. 재추출 전에는 새 표가 비어 선택지가 U13 과 같음)</td><td>기록 없음</td><td>-</td></tr>
+<tr><td>추가 수정 CP1 Q11 화면: 정의서 폼과 관리 화면의 마크업과 문구를 바꾸지 않음(선택지 수만 줌)</td><td>기록 없음</td><td>-</td></tr>
+<tr><td>추가 수정 CP5 O-1 을 고치지 않음(ISO 단위로 바꾸려면 환경과 그룹의 관계 전체를 옮겨야 해 수정 창 2 범위 밖)</td><td>-</td><td>-</td></tr>
+<tr><td>(사용자 결정) 12-19: 평일에 반드시 고친다. 12-20: 이 단계는 SPV_UE 가 HF54, HF55, HF56 다음에 함. 정의서 폼에서는 패키지 그룹 구획만 고친다.</td><td>-</td><td>-</td></tr>
+<tr><td>(사용자 결정) 2026-12-21: "이번 수정 창에서 '선택지에서 뺀다'로 개발 진행. U13 에서 추가 수정." 담당은 사용자가 고른 SPV_UE.</td><td>-</td><td>-</td></tr>
+</tbody></table></div><h4>plan 에서 벗어난 점</h4>
+<div class="table-scroll"><table>
+<thead><tr>
+<th>벗어난 점</th>
+<th>까닭</th>
+<th>뒤집으면 고칠 자리</th>
+</tr></thead><tbody>
+<tr><td>처음 판: plan 이 적은 재추출 때 사용자 표시 값 갱신을 보는 merge 단위 테스트를 쓰지 않음. 추가 수정 CP4 의 새 <code>CompsMergeServiceTest</code> 둘이 이 빈자리를 채웠다(페이지)</td><td>CP5 A1, A5b 에서 DB 값으로 확인</td><td><code>CompsExtractionServiceTest</code> 에 갱신 사례를 더함</td></tr>
+<tr><td>처음 판: CP5 D-1, D-R1 로 전역 CSS 와 <code>DESIGN.md</code> 를 고침</td><td>-</td><td>-</td></tr>
+<tr><td>추가 수정: 없음. 덧붙임 둘: <code>sql/U13_reextract_reset.sql</code> 에 재추출 뒤 확인 SELECT 를 더함, <code>RHELInstallationFamilyInspector</code> 의 주석 한 줄</td><td>-</td><td>-</td></tr>
+</tbody></table></div>
+</div>
+</details>
+<details class="section" id="s4-s27">
+<summary>S27 : 계정이 바뀐 탭의 알림</summary>
+<div class="body">
+<p>담당: SPV_DEV(앵커)</p>
+<h4>사용자 대신 정한 것</h4>
+<div class="table-scroll"><table>
+<thead><tr>
+<th>정한 것</th>
+<th>탈락한 대안과 까닭</th>
+<th>뒤집으면 고칠 자리</th>
+</tr></thead><tbody>
+<tr><td>CP1 Q1 계정이 바뀐 것을 알아채는 방법: 이미 도는 폴링의 응답에 계정 표식을 실음</td><td>'브라우저 저장소로 탭끼리 알린다' 는 기준이 다른 탭의 스크립트라 놓치는 경우가 생김. '전용 주소를 두고 탭이 보일 때 묻는다' 는 있는 폴링과 겹침</td><td><code>SessionAccountHeaderInterceptor</code>, <code>account-watch.js</code></td></tr>
+<tr><td>CP1 Q2 계정 표식의 값: 사용자 행의 id(같은 계정으로 다시 로그인하면 알림 없음)</td><td>아이디(머리 값 인코딩 필요, 아이디가 머리에 실림). 세션 id 의 지문(같은 계정 재로그인에도 알림이 떠 범위를 넘음)</td><td><code>UserDetails_Impl.accountMark()</code></td></tr>
+<tr><td>CP1 Q3 머리를 싣는 자리: Spring MVC 인터셉터(<code>preHandle</code>)</td><td>Spring Security 의 머리 기록기(작은 응답은 체인이 끝난 뒤 머리를 써 보안 컨텍스트가 빔). <code>/jobs</code> 응답 본문(배경 작업 응답에 계정이 섞임)</td><td><code>SessionAccountWebConfig</code></td></tr>
+<tr><td>CP1 Q4 알림이 뜬 탭의 제출을 막지 않음(범위가 알림이고 권한 판정은 서버가 지금 세션의 계정으로 함). 남는 것: 알림 전 5 초 안의 제출은 새 계정으로 처리되고 기록됨</td><td>'알림이 뜨면 전역 제출 경로가 멈춘다', '화면을 그린 계정을 요청에 실어 서버가 대조한다'</td><td><code>form-submit.js</code> 와 새 서버 가드</td></tr>
+<tr><td>CP1 Q5 탭이 다시 보일 때 바로 확인한다(브라우저가 배경 탭 타이머를 늦춤)</td><td>기록 없음</td><td>-</td></tr>
+<tr><td>CP1 알림 판의 컴포넌트, 자리, 문장, 버튼은 디자인 세션(SPV_Design) 판정을 그대로 따름(<code>n-alert n-alert-warning</code>, [새로 고침] 버튼, 새 <code>n-</code> 클래스 없음, 판이 화면 밖이면 한 번 스크롤)</td><td>-</td><td>-</td></tr>
+<tr><td>CP4 계정 표식의 타입을 글자(<code>String</code>)로 둠</td><td>값 객체로 감싸기</td><td><code>UserDetails_Impl.accountMark()</code> 와 <code>CurrentUser</code></td></tr>
+<tr><td>CP4 오류 화면에는 표식이 없어 알림이 뜨지 않는 것을 그대로 둠(틀린 알림이 아니라 안 뜨는 쪽)</td><td>-</td><td>기록 없음</td></tr>
+<tr><td>CP4 한 번 뜬 알림은 원래 계정으로 돌아와도 새로 고칠 때까지 남음(디자인 세션 판정)</td><td>-</td><td>-</td></tr>
+<tr><td>CP5 탭을 앞에 둔 채 내려 쓰던 중에는 판으로 화면을 옮기지 않음</td><td>'언제나 판으로 옮긴다'(쓰던 화면이 갑자기 움직임)</td><td><code>account-watch.js</code> 의 <code>observe</code></td></tr>
+<tr><td>CP5 브라우저 자동 보정이 든 경우에도 반 픽셀이 남아 되돌리는 호출이 한 번 나가는 것을 그대로 둠(0.5px 이하, 문턱 값을 더하면 검증한 판과 커밋할 판이 달라짐)</td><td>-</td><td><code>account-watch.js</code> 의 <code>keepViewport</code></td></tr>
+<tr><td>CP5 메뉴 서랍(1024 이하)을 연 채 돌아오면 판이 서랍 뒤에 있는 것을 그대로 둠(디자인 세션 동의)</td><td>-</td><td>기록 없음</td></tr>
+<tr><td>(사용자 결정) 12-19: 계정이 바뀐 탭에 알림을 더한다. 탭마다 다른 계정을 쓰게 바꾸지 않는다.</td><td>-</td><td>-</td></tr>
+</tbody></table></div><h4>plan 에서 벗어난 점</h4>
+<div class="table-scroll"><table>
+<thead><tr>
+<th>벗어난 점</th>
+<th>까닭</th>
+<th>뒤집으면 고칠 자리</th>
+</tr></thead><tbody>
+<tr><td>plan 은 인터셉터를 '기존 설정' 에 등록한다고 적었지만 <code>SessionAccountWebConfig</code> 를 새로 만듦</td><td>전역 설정이 없음</td><td>-</td></tr>
+<tr><td>머리를 싣는 경로를 '화면 요청 전부' 에서 <code>/jobs</code> 하나로 좁힘</td><td>검토 반영</td><td><code>SessionAccountWebConfig</code> 의 경로 한 줄</td></tr>
+<tr><td>로그인 principal 을 꺼내는 코드를 <code>CurrentActor.webPrincipal()</code> 로 모으고 기존 세 곳(<code>MustChangePasswordInterceptor</code>, <code>PasswordChangeController</code>, <code>CurrentUserModelAdvice</code>)도 쓰게 함(plan 에 없던 기존 코드 수정, 동작 그대로)</td><td>그 코드가 네 번째로 복제됨</td><td>-</td></tr>
+<tr><td>[새로고침] 버튼이 <code>location.reload()</code> 대신 같은 주소를 GET 으로 다시 엶</td><td>POST 로 그린 화면의 재제출 방지</td><td>-</td></tr>
+<tr><td>숨은 동안 알아챘으면 표시해 두었다가 돌아올 때 판으로 옮기게 고침</td><td>검토의 중요 지적</td><td>-</td></tr>
+<tr><td>버튼 글자를 '새로고침'(붙여 씀)으로 함</td><td>디자인 세션이 앞 판정을 바로잡음</td><td>-</td></tr>
+<tr><td>BIOS 세팅 템플릿 수정 화면에만 판의 바깥 여백(<code>bios-setting.css</code> 한 규칙), <code>DESIGN.md</code> 5 절에 판의 자리를 적은 단락</td><td>CP5 디자인 판정</td><td>-</td></tr>
+</tbody></table></div>
+</div>
+</details>
+<details class="section" id="s4-hf58">
+<summary>HF58 : 운영자 전원 조작의 응답 상실과 끝 문장</summary>
+<div class="body">
+<p>담당: SPV_DEV(앵커)</p>
+<h4>사용자 대신 정한 것</h4>
+<div class="table-scroll"><table>
+<thead><tr>
+<th>정한 것</th>
+<th>탈락한 대안과 까닭</th>
+<th>뒤집으면 고칠 자리</th>
+</tr></thead><tbody>
+<tr><td>CP1 Q1 응답 상실을 가르는 자리: 예외(<code>RedfishRequestException</code>)가 응답을 잃었는지 스스로 답하게 함, <code>RedfishError</code> 와 <code>RedfishRequestFate</code> 는 그대로</td><td>'분류에 상수를 더한다', '적용 여부 값을 고친다'(둘 다 펌웨어 굽기의 대기와 재전송 판정이 함께 바뀜)</td><td><code>RedfishRequestException.responseLost()</code></td></tr>
+<tr><td>CP1 Q2 결과에 실을 것: 전원 결과에 응답 상실 표시를 더하고 종류는 실패 그대로</td><td>'종류를 하나 더한다'(엔진 단계들의 값 비교 뜻이 바뀜), '화면이 문장을 읽어 가른다'</td><td><code>PowerControlResult</code></td></tr>
+<tr><td>CP1 Q3 응답을 잃은 정상 종료를 지켜봄(사용자 결정)</td><td>-</td><td>-</td></tr>
+<tr><td>CP1 Q4 끝 문장 남기는 법: 문장만 읽은 시각과 함께 다시 칠하고 배지는 서버가 그린 '미조회' 로 둠(디자인 세션 판정). 범위: 지켜본 끝 문장, [상태 조회] 결과, 전원 명령의 결과 전부</td><td>앵커의 권고 '배지와 문장을 모두 되살림'(배지에 시각을 붙일 자리가 없어 예전 상태가 지금 상태처럼 읽힘)</td><td><code>server-power.js</code></td></tr>
+<tr><td>CP1 Q5 무응답 안내의 예에서 '진단 리눅스' 를 뺌(사용자 결정)</td><td>-</td><td>-</td></tr>
+<tr><td>CP1 문장 다섯과 배지 모양은 디자인 세션 판정 그대로</td><td>-</td><td>-</td></tr>
+<tr><td>CP1 범위에 넣지 않은 것: 전원 상태 조회의 응답 상실은 종전 문장, 응답을 잃은 켜기와 강제 끄기는 문장만 바뀌고 지켜보지 않음, 디자인 원장의 [강제 끄기] 강조가 [상태 조회] 뒤에도 남는 건은 넣지 않음</td><td>-</td><td>-</td></tr>
+<tr><td>CP4 요청을 보낸 뒤 연결이 도중에 닫힌 실패는 응답 상실로 보지 않고 종전 연결 실패 문장</td><td>'끊긴 경우도 응답 상실로 본다'(명령이 나가지 않은 경우까지 적용됐을 수 있다고 말하게 됨)</td><td><code>RedfishRequestException.responseLost()</code></td></tr>
+<tr><td>CP4 응답을 잃은 정상 종료를 지켜보다 끝내 읽지 못하면 종전 문장('정상 종료를 요청했지만 전원 상태를 확인하지 못했습니다.'). 사유: 디자인 판정 표에 이 경우 문장이 없음</td><td>-</td><td><code>server-power.js</code> 의 <code>paintRefusedTimeout</code></td></tr>
+<tr><td>CP5 D-1 을 이 단계에 넣어 고침(plan 범위 밖, 같은 파일의 같은 자리이고 회수는 되돌릴 수 없음). 사용자에게 대화로 알림(2026-12-20 21:40 무렵)</td><td>'수정 창 2 에 올리고 새 단계로 뗀다'(병합과 배포가 한 번 더 필요하고 그동안 운영에 남음)</td><td><code>server-stream.js</code> 의 <code>bindWithin</code> 한 줄을 이 PR 에서 빼 다른 단계로 옮김</td></tr>
+<tr><td>CP5 되살린 문장에 [강제 끄기] 강조를 되살리지 않음(디자인 세션 판정)</td><td>-</td><td>-</td></tr>
+<tr><td>CP5 응답 상실의 서버 로그에 '(응답 시한 초과)' 를 붙임, 줄 끝의 예외 메시지('연결하지 못했습니다')는 그대로(로그 문체 전반 정비는 범위 밖)</td><td>-</td><td>-</td></tr>
+<tr><td>(사용자 결정) 2026-12-20: '정할 것' 셋에 권장안대로 하라는 답. 진입은 토론이 아니라 CP1.</td><td>-</td><td>-</td></tr>
+</tbody></table></div><h4>plan 에서 벗어난 점</h4>
+<div class="table-scroll"><table>
+<thead><tr>
+<th>벗어난 점</th>
+<th>까닭</th>
+<th>뒤집으면 고칠 자리</th>
+</tr></thead><tbody>
+<tr><td>모의 BMC(<code>scripts/mock-redfish/mock-redfish.py</code>)에 모드 셋(<code>reset-response-lost</code>, <code>reset-held</code>, <code>graceful-noop</code>)을 더함</td><td>plan 의 파일 목록에 없던 검증 도구</td><td>-</td></tr>
+<tr><td><code>RedfishPowerService.guarded</code> 가 변환 함수를 받아 전원 명령(<code>reset</code>)만 응답 상실을 가름</td><td>동작은 plan 과 같음</td><td>-</td></tr>
+<tr><td>화면 스크립트에서 정상 종료를 지켜보는 두 경우의 문장과 배지를 두 묶음의 표기로 나눔</td><td>-</td><td>-</td></tr>
+<tr><td>CP5 D-1 의 확인 창 수정(plan 밖)</td><td>-</td><td>-</td></tr>
+</tbody></table></div>
+</div>
+</details>
+<details class="section" id="s4-hf59">
+<summary>HF59 : 굽기 구간의 진행 문장과 전원 투입</summary>
+<div class="body">
+<p>담당: SPV_M. 페이지: 권장안이 갈린 결정 없음</p>
+<h4>사용자 대신 정한 것</h4>
+<div class="table-scroll"><table>
+<thead><tr>
+<th>정한 것</th>
+<th>탈락한 대안과 까닭</th>
+<th>뒤집으면 고칠 자리</th>
+</tr></thead><tbody>
+<tr><td>CP1 D1 화면에 '구운 뒤 재기동 중' 을 넘기는 방법: <code>BmcContactView</code> 에 <code>rebootingAfterFlash</code>(RETRYING 이고 <code>FlashContext.bmcRebootingAfterFlash</code> 가 참일 때 참, 원장 단절 줄과 같은 판정)</td><td><code>BmcContactStatus</code> 에 REBOOTING 을 더하는 안(상태 판정의 입력이 바뀌어 경고로 넘어가는 시점까지 흔들림). 템플릿이 스스로 가리는 안(서버 판정을 화면에서 다시 짬)</td><td><code>GuestServerQueryService.bmcContactOf</code>, <code>GuestServerDetailResponse.BmcContactView</code></td></tr>
+<tr><td>CP1 D2 전원 차단 줄을 가르는 자리: <code>BeginFlashStep</code> 이 전원을 끌 때 <code>FlashContext.nextAxisToFlash</code> 로 고름(화면의 '전원을 곧 켭니다' 와 같은 메서드)</td><td>화면이 뒤의 굽기 기록을 보고 고치는 안(굽기 직전에는 둘을 가릴 수 없음)</td><td><code>BeginFlashStep.powerOffDetail</code></td></tr>
+<tr><td>CP1 D3 원장 문장의 꼴: 새 문장 둘을 화면 문장 그대로 원장에 적고 <code>ScreenNote</code> 의 옛 문장 바꾸기 줄은 지난 기록용으로 남김</td><td>엔진 문장과 바꾸기 줄을 하나 더 두는 안(화면 문장의 출처가 둘이 됨)</td><td>기록 없음</td></tr>
+<tr><td>CP1 문장: 디자인 세션(SPV_Design) 판정 그대로. 재기동 문장 'BMC 를 구운 뒤 재기동하는 중이라 닿지 않습니다. 다시 시도하고 있습니다.'(제안했던 시작 시각은 뺌). 전원 차단 문장 '전원을 껐습니다. 구울 펌웨어가 남지 않아 다시 켭니다.'(엔진 동작과 맞는지 메인 세션이 확인)</td><td>-</td><td>-</td></tr>
+<tr><td>CP6 P-1 그대로 둠: 여유가 지나 경고로 바뀌면 판의 접촉 한 줄은 단절 문장이 되는데 세부 단계 표의 원장 단절 줄은 재기동 문장으로 남음. 근거: 원장 줄은 닿지 않기 시작한 그때의 기록이고 지금 상태는 경고 띠와 접촉 한 줄이 말함</td><td>경고로 넘어갈 때 원장에 줄을 더하는 안(HF48 의 접촉 기록 설계를 바꾸는 일이라 범위 밖)</td><td><code>BmcContactJournal</code></td></tr>
+<tr><td>(사용자 결정) 2026-12-20: 굽기 뒤 전원 투입이 되풀이되는 것은 그대로 둔다(결함이 아니다). 전원 투입 줄이 여럿 남는 것도 그대로. 남는 범위는 문장 둘. 서버 상세에서는 펌웨어 업데이트 단계 구획만 고친다.</td><td>-</td><td>-</td></tr>
+</tbody></table></div><h4>plan 에서 벗어난 점</h4>
+<div class="table-scroll"><table>
+<thead><tr>
+<th>벗어난 점</th>
+<th>까닭</th>
+<th>뒤집으면 고칠 자리</th>
+</tr></thead><tbody>
+<tr><td>CP4 '없음'</td><td>-</td><td>-</td></tr>
+<tr><td>CP5 에서 샌드박스를 sbx-ma9 에서 sbx-s23-2-1 로 바꿈</td><td>굽기 구간을 재현하는 하네스가 그곳에만 있음</td><td>-</td></tr>
+</tbody></table></div>
+</div>
+</details>
+<details class="section" id="s4-hf60">
+<summary>HF60 : 수정 창 2 의 작은 수정</summary>
+<div class="body">
+<p>담당: SPV_DEV(앵커)</p>
+<h4>사용자 대신 정한 것</h4>
+<div class="table-scroll"><table>
+<thead><tr>
+<th>정한 것</th>
+<th>탈락한 대안과 까닭</th>
+<th>뒤집으면 고칠 자리</th>
+</tr></thead><tbody>
+<tr><td>범위 나눔: 여섯 가운데 넷을 먼저 함. 정의서 폼 필수 오류는 HF54(#179) 병합 뒤, TFTP 0/2 는 사용자 답 뒤. 단계 상태는 '진행 중' 으로 두었다가 TFTP 항목이 CP6 에 닿은 뒤 'CP6 완료' 로 바꿈</td><td>-</td><td>-</td></tr>
+<tr><td>CP1 Q1 OS 버전을 어디까지 거절: 숫자를 점으로 이은 꼴만 받음('9', '9.6', '24.04', '24.04.4' 받음, '9.', '9.x', '24.04.' 거절)</td><td>'세부 버전을 반드시 요구한다'(Ubuntu 24.04 첫 판은 '24.04' 이고 ISO 의 버전 대조도 같은 규칙을 써 그쪽 동작까지 바뀜)</td><td><code>OSVersionRule</code> 의 판정 메서드 하나</td></tr>
+<tr><td>CP1 검증 문장: 디자인 세션 판정 'OS 버전은 미리 채운 값 뒤에 세부 버전 숫자까지 입력해야 합니다.'</td><td>앵커의 초안('… 점 뒤에 숫자를 적어야 합니다.')</td><td>-</td></tr>
+<tr><td>CP1 Q2 시한에 닿은 실시간 연결: 시한 콜백이 연결을 끝냄, 시한을 설정 값(<code>provision.server-stream.subscription-timeout-ms</code>, 기본 30 분)으로 뺌</td><td>'시한 예외를 advice 가 받아 조용히 넘긴다'(다른 비동기 응답의 시한까지 가림), '시한을 없앤다'(죽은 연결을 걷어 내던 장치가 사라짐)</td><td><code>GuestServerStreamService.register</code></td></tr>
+<tr><td>CP1 Q3 부팅 요청의 응답 갈래 기록: 내준 스크립트가 게스트 콘솔에 처음 찍는 안내 줄을 적음, 스크립트 본문은 적지 않음(커널 인자에 게스트 토큰)</td><td>'갈래 이름을 값으로 만들어 응답마다 붙인다'(스크립트를 만드는 모든 자리를 고쳐야 함), '스크립트 내용을 보고 분류한다'(문장에 기대는 판정이 늚)</td><td><code>BootService.boot</code> 의 한 줄과 <code>IpxeScripts.headline</code></td></tr>
+<tr><td>CP1 Q4 미지원 문서: <code>docs/T3-checklist.md</code> 의 두 항목(RHEL 설치 트리 서빙 ⑤, Ubuntu autoinstall 생성물 ⑦)을 실기 대상에서 빼고 <code>docs/dev/maintenance-points.md</code> 끝에 '지원하지 않는 구성' 절. plan 은 ⑦ 만 적었고 plan 을 옮긴 에이전트가 ⑤ 를 짚어 함께 반영. 사용자 매뉴얼은 문서 세션 몫</td><td>-</td><td>-</td></tr>
+<tr><td>범위 확대 Q5 고친 칸의 오류를 지우는 범위: 값을 고치면 그 칸의 오류만 지움(<code>form-error.js</code> 의 <code>clearField</code>, 듣는 자리는 정의서 폼에만, 단계 카드 본문의 오류는 지우지 않음)</td><td>'값을 고칠 때마다 화면에서 다시 검증한다'(서버 검증과 같은 규칙을 화면에 한 벌 더 둠), '값을 고치면 폼의 오류를 모두 지운다'(아직 고치지 않은 칸의 오류까지 사라짐)</td><td><code>setting-form.js</code> 의 <code>clearEditedFieldError</code></td></tr>
+<tr><td>CP5 빈 줄만 더하는 버튼([+ 파티션 추가], [+ 사용자 추가])으로는 오류를 지우지 않음</td><td>'칸 안의 버튼을 누르면 지운다'(둘째 재검증에서 과한 것으로 드러남)</td><td><code>setting-form.js</code> 의 <code>announceEdited</code> 를 부르는 자리</td></tr>
+<tr><td>CP5 고친 값이 여전히 틀려도 제출 오류는 사라짐(다시 제출하면 서버가 다시 판정, 사용자 결정의 글자대로). 실시간 검사의 표시는 값이 틀리면 남음</td><td>-</td><td>-</td></tr>
+<tr><td>CP5 기본 파티션 확인 창 결함과 버전 앞뒤 공백을 이 단계에 넣어 고침(둘 다 전부터, plan 범위 밖, 같은 입력과 같은 버튼이라 떼지 않음)</td><td>-</td><td>확인 창은 <code>setting-form.js</code> 의 <code>loadDefaultPartitions</code>, 공백은 <code>OSMetadataCreateRequest</code> 의 생성자</td></tr>
+<tr><td>CP5 오류 지우기는 정의서 폼에만(OS 버전 등록 화면 같은 다른 폼은 다음 제출까지 오류가 남음, 사용자 결정의 범위가 정의서 폼)</td><td>-</td><td>-</td></tr>
+<tr><td>TFTP CP1 Q1 본체의 자리와 표지의 자리를 나눠 담는 값 객체(<code>SealedFileLocation</code>)를 더하고 봉인 검사기(<code>SealedFileInspector</code>)가 그것을 받음, 전역 표지 서비스와 배치 enum 은 고치지 않음</td><td>배치 enum 에 새 상수(자원 도메인 전체가 쓰는 enum 이고 표지 자리가 자원 경로만으로 계산되지 않음). TFTP 구획이 표지를 직접 읽고 씀(판정 사다리를 복붙하게 됨)</td><td><code>SealedFileLocation</code>, <code>TftpAssetArea</code> 의 두 호출</td></tr>
+<tr><td>TFTP CP1 Q2 표지 폴더는 기본값이 있는 설정 값(<code>pxe.tftp.marker-dir</code>), TFTP 가 설정된 인스턴스는 기동 때 폴더를 만들고 못 만들면 기동을 멈춤</td><td>필수 키(배포 때 넣을 줄이 둘이 됨). 진단 자산 폴더 아래(게스트에 HTTP 로 서빙하는 자리)</td><td><code>application.properties</code> 의 한 줄, <code>TftpAssetsProperties</code></td></tr>
+<tr><td>TFTP CP1 Q3 설정되지 않은 구획을 요약의 분모에서 빼지 않음(그대로)</td><td>뺀다(설정이 빠진 것이 요약에서 보이지 않게 됨. 이번에 키가 빠진 것을 알아챈 것이 그 분모 덕)</td><td>요약의 셈</td></tr>
+<tr><td>TFTP CP1 Q4 TFTP 폴더에 옛 표지가 있는 환경은 새 자리만 읽고 한 번 다시 봉인함, 옮기거나 지우는 코드를 두지 않음</td><td>옮기는 코드(운영에는 옛 표지가 없음, 한 번 쓰고 버리는 코드가 됨)</td><td>없음</td></tr>
+<tr><td>TFTP CP1 plan 전사 에이전트가 짚은 것: plan 이 화면의 판정을 풀어 쓴 말로 적어, 검증 표의 기대를 화면의 실제 글자(서빙 비활성, 자산 미배치, 마커 파일 누락, 서명 무효, 변조 감지, 원본 유지)로 고침</td><td>-</td><td>-</td></tr>
+<tr><td>(사용자 결정) 2026-12-20: '정해야 하는 것' 에 권장안대로. 필수 오류 잔존 고침, 시한 경고 고침, 응답 갈래 로그 고침, TFTP 0/2 는 조사부터. 정의서 폼 스크립트 항목은 HF54 병합 뒤에.</td><td>-</td><td>-</td></tr>
+<tr><td>(사용자 결정) 12-19: 직결 데이터 디스크 구성은 미지원으로 문서에 적고 코드는 바꾸지 않는다.</td><td>-</td><td>-</td></tr>
+<tr><td>(사용자 결정) 2026-12-20: TFTP 에 대해 "배포 초반에도 그랬었다. 무슨 이유가 있어서 안 뜨는 것으로 기억한다. 어떤 자산의 형태를 어떻게 읽어와야 띄울 수 있는지, 그럴 만한 가치가 있는지 판단하고 고친다."</td><td>-</td><td>-</td></tr>
+<tr><td>(사용자 결정) 2026-12-21: 운영 읽기 승인(읽은 뒤 결과 보고), 이어서 "가 로 진행"(진행한 뒤 보고, 병합은 기다림).</td><td>-</td><td>-</td></tr>
+</tbody></table></div><h4>plan 에서 벗어난 점</h4>
+<div class="table-scroll"><table>
+<thead><tr>
+<th>벗어난 점</th>
+<th>까닭</th>
+<th>뒤집으면 고칠 자리</th>
+</tr></thead><tbody>
+<tr><td>앞 다섯 항목: 기존 테스트 하나의 입력을 고침(<code>OsRequestSizeValidationTest</code> 의 65 자 버전, 숫자로 채움)</td><td>-</td><td>-</td></tr>
+<tr><td>앞 다섯 항목: Q4 문서에서 plan 이 적지 않은 ⑤ 항목도 반영</td><td>-</td><td>-</td></tr>
+<tr><td>앞 다섯 항목: 정의서 폼 필수 오류 항목을 더해 plan 을 다시 냄(같은 파일 이름)</td><td>-</td><td>-</td></tr>
+<tr><td>앞 다섯 항목: CP5 에서 전부터 있던 결함 둘을 넣어 고침(plan 범위 밖)</td><td>-</td><td>-</td></tr>
+<tr><td>TFTP 항목: 없다(페이지 CP4). plan 은 따로 냈다(<code>plan/26-12-21_08-42-27_HF60-tftp_plan.html</code>, plan 탭의 둘째 파일)</td><td>-</td><td>-</td></tr>
+</tbody></table></div>
+</div>
+</details>
+<details class="section" id="s4-hf61">
+<summary>HF61 : 화면 표기와 360 폭의 남은 수정</summary>
+<div class="body">
+<p>담당: SPV_Design. 페이지: 권장안 채택</p>
+<h4>사용자 대신 정한 것</h4>
+<div class="table-scroll"><table>
+<thead><tr>
+<th>정한 것</th>
+<th>탈락한 대안과 까닭</th>
+<th>뒤집으면 고칠 자리</th>
+</tr></thead><tbody>
+<tr><td>CP1 Q1 빈 값 표기: 고르지 않아도 되는 목록이 빈 경우(서비스 지시, 추가 패키지, 추가 패키지 그룹)는 '-', 빈 것에 뜻이 실린 자리(구 저장본, RAID 구성 유지, 카드 미선택)는 '미지정'</td><td>추가 스크립트를 '미지정' 으로 맞추기(<code>DESIGN.md</code> 7절 표기 3 '빈 값은 '-' 다.' 와 같은 카드의 타임존, 호스트명을 거스름). 정의서 상세의 '미지정' 을 모두 '-' 로(구 저장본과 RAID 구성 유지의 뜻이 사라짐)</td><td><code>setting-process-cards.html</code> 의 서비스 지시와 추가 패키지 줄, <code>detail-rhel.html</code> 의 추가 패키지 그룹 줄</td></tr>
+<tr><td>CP1 Q2 360 폭 ISO 머리 줄: 두 줄을 받아들이고 코드를 바꾸지 않음(근거 <code>DESIGN.md</code> 124행 '항목 이름은 말줄임 없이 줄을 바꾼다', 203행 '이름과 시각은 공백에서만 접는다', <code>accordion.css</code> 의 제목 규칙, ISO 이름은 끝부분으로 갈려 말줄임이 가르는 글자를 지움)</td><td>한 줄 말줄임</td><td><code>accordion.css</code> 의 <code>.n-accordion-title</code></td></tr>
+<tr><td>CP1 Q3 RAID 카드 표지: '관측 일치' 로 줄임(값과 서버 수는 아래 펼침 요약 줄이 말함, 근거 <code>DESIGN.md</code> 7절 문체 4 와 203행 '배지 칸은 한 줄이다.')</td><td>문장을 표지 밖 글자로 내기(같은 값을 세 번 말함). 표지를 여러 줄로 접기(배지 칸 한 줄 규칙에 어긋남)</td><td><code>messages.properties</code> 의 <code>management.raid-card.observation.matches</code>, <code>raidcard/list.html</code> 의 그 표지</td></tr>
+<tr><td>CP1 <code>DESIGN.md</code> 는 고치지 않음(지금 규약으로 세 항목이 판정됨). 미커밋 원장 파일(<code>docs/design-audit.md</code>)은 이 단계 커밋에 넣지 않음</td><td>-</td><td>-</td></tr>
+<tr><td>(사용자 결정) 2026-12-20: 이 단계는 디자인 세션에 넘긴다. 어느 쪽으로 고칠지는 디자인 세션이 규약에 대어 판정한다.</td><td>-</td><td>-</td></tr>
+</tbody></table></div><h4>plan 에서 벗어난 점</h4>
+<div class="table-scroll"><table>
+<thead><tr>
+<th>벗어난 점</th>
+<th>까닭</th>
+<th>뒤집으면 고칠 자리</th>
+</tr></thead><tbody>
+<tr><td>CP4 '없음'</td><td>-</td><td>-</td></tr>
+<tr><td>실측으로 더 안 것: 표지 잘림은 360 만이 아니라 390 에서도 난다(값 칸 156px, 표지 252px)</td><td>-</td><td>-</td></tr>
+</tbody></table></div>
+</div>
+</details>
+<details class="section" id="s4-hf57">
+<summary>HF57 : Ubuntu 설치 뒤의 토큰 잔존과 서비스 관측</summary>
+<div class="body">
+<p>담당: SPV_DEV(앵커)</p>
+<h4>사용자 대신 정한 것</h4>
+<div class="table-scroll"><table>
+<thead><tr>
+<th>정한 것</th>
+<th>탈락한 대안과 까닭</th>
+<th>뒤집으면 고칠 자리</th>
+</tr></thead><tbody>
+<tr><td>CP1 Q1 토큰 없애기를 엔티티에 둠(<code>GuestServer.retireToken</code>). 회수(<code>GuestServer.decommission</code>)가 그 안에서 부르고, 완료 보고는 세 계열이 함께 쓰는 <code>OsInstallCompletionService.complete</code> 한 곳에서 닫은 뒤 부름. 같은 보고로 OS 설정이 실패해도 없앰(사용자 결정: 보고를 받아들인 순간)</td><td>서비스마다 저장소로 지움(회수 경로가 늘 때 빠뜨릴 자리가 생김)</td><td><code>OsInstallCompletionService.complete</code> 의 한 줄, <code>GuestServer.decommission</code></td></tr>
+<tr><td>CP1 Q2 이미 등록된 서버의 '없으면 발급' 을 등록 서비스에서 <code>BootService</code> 로 옮기고, 진행이 OS 설치 보고를 지났으면(<code>ProvisioningProgress.isPastOsInstallReport</code>) 발급하지 않음</td><td>'없으면 발급' 을 없앰(토큰 없이 등록된 옛 행이 있으면 진단 부팅이 오류). 단계 실행기가 발급(부팅 응답을 고르는 판정이 상태를 바꾸게 됨)</td><td><code>BootService.boot</code> 의 한 줄</td></tr>
+<tr><td>CP1 Q3 운영에 이미 있는 토큰은 배포 대기 항목의 점검 SQL 과 DML 로 다룸, DML 적용은 배포 때 사용자가 정함(권고는 적용). 2026-12-21 사용자가 '적용' 으로 답함(아래)</td><td>인증이 진행 상태까지 조회해 거름(게스트 요청마다 조회가 늘고 한 번의 정리로 끝나는 일)</td><td>배포 대기 항목</td></tr>
+<tr><td>CP1 Q4 (사용자 결정) 배너 폴더는 없을 때만 0755 로 만듦</td><td>-</td><td><code>spv-report.sh</code> 의 <code>banner</code></td></tr>
+<tr><td>CP1 Q5 (사용자 결정) ssh 끄기는 엔진을 고치지 않고 <code>docs/T3-checklist.md</code> 에 사실을 적음, 사용자 매뉴얼은 문서 세션에 알림</td><td>-</td><td>문서</td></tr>
+<tr><td>CP4 <code>@DynamicUpdate</code> 를 게스트 서버 엔티티에 둠</td><td>낙관적 잠금(<code>@Version</code>)은 게스트 요청마다 도는 접촉 시각 갱신끼리도 충돌. 토큰만 따로 UPDATE 하는 쿼리는 다른 트랜잭션이 나중에 덮어쓰는 것을 막지 못함</td><td><code>GuestServer</code> 의 클래스 선언</td></tr>
+<tr><td>CP4 검토 낮음 처리: 부팅 응답 표의 판정 흩어짐은 고치지 않음(그 표의 두 줄은 새 판정과 같은 집합이 아니고 범위 밖), 게스트 체인 테스트에서 완료 서비스가 불리지 않았는지 보는 것은 더하지 않음(그 테스트 구성에 완료 서비스가 없고 401 은 인증 단계에서 끝남). 나머지는 고침</td><td>-</td><td>-</td></tr>
+<tr><td>CP5 확인 못 함 1 과 일부 확인 3 을 남긴 채 CP6 으로 넘어감. 까닭: 넷 다 이 컴퓨터에서 조건을 만들 수 없는 줄이고 핵심 줄(완료 보고 뒤 401, 회수 뒤 401, 다시 발급하지 않음, 없애지 않는 경우)은 충족, 못 본 절은 실기 점검표에 옮김</td><td>-</td><td>실기 전에 qemu 로 실제 설치를 돌려 보는 검증을 더함</td></tr>
+<tr><td>(사용자 결정) 2026-12-20 ssh 끄기: 서비스 지시는 입력 값 그대로, 소켓을 함께 다루는 로직을 더하지 않음.</td><td>-</td><td>-</td></tr>
+<tr><td>(사용자 결정) 2026-12-20 빈 /etc/issue.d 폴더: 관례 조사 먼저. 토론 Q2 에 '권고안'(0755 로 만들고 남김).</td><td>-</td><td>-</td></tr>
+<tr><td>(사용자 결정) 토론 Q1 '완료 후 이전 토큰을 쓰는 흐름의 여부를 먼저 조사한다.' Q3 '권고안'(매뉴얼에 적음, 8-044 기준을 고쳐 다시 봄). Q5 '승인. 토큰을 없애는 시점은 회수 후 즉시.'</td><td>-</td><td>-</td></tr>
+<tr><td>토론 종결 정리의 읽기(앵커): Q5 의 항목 전부를 승인한 것으로 읽고 덧붙인 문장은 회수 쪽 시점(회수 처리 안에서 곧바로)을 정한 것으로 읽음. 2026-12-21 사용자가 이 읽기가 맞다고 답함(아래)</td><td>달리 읽을 수 있는 것: '없애는 시점은 회수할 때 하나뿐'</td><td>-</td></tr>
+<tr><td>(사용자 결정) 2026-12-21: Q5 의 읽기 '맞다'. 운영 DML '적용'(새 jar 배포 뒤).</td><td>-</td><td>-</td></tr>
+</tbody></table></div><h4>plan 에서 벗어난 점</h4>
+<div class="table-scroll"><table>
+<thead><tr>
+<th>벗어난 점</th>
+<th>까닭</th>
+<th>뒤집으면 고칠 자리</th>
+</tr></thead><tbody>
+<tr><td><code>@DynamicUpdate</code> 한 줄</td><td>-</td><td>-</td></tr>
+<tr><td>모의 설치 하네스(<code>scripts/mock-guest/</code>)의 중복 보고 기대를 200 에서 401 로 고침</td><td>-</td><td>-</td></tr>
+<tr><td>보고 스크립트를 담은 골든 파일 넷을 새 스크립트로 맞춤</td><td>-</td><td>-</td></tr>
+<tr><td>DML 을 <code>ddl/HF57_retire_guest_tokens.sql</code> 로 둠</td><td>-</td><td>-</td></tr>
+<tr><td>CP1 에서 plan 전사 에이전트가 짚은 문장 하나를 고침(보고 스크립트는 설치 설정 사본도 지움)</td><td>-</td><td>-</td></tr>
+<tr><td>CP6 에서 plan 탭을 판정 이름을 고친 판으로 바꿈</td><td>-</td><td>-</td></tr>
+</tbody></table></div>
+</div>
+</details>
+
+</div>
+</details>
+<details class="section" id="s5">
+<summary>§5. 미수행으로 남은 검증 줄</summary>
+<div class="body">
+<p>판정은 기준의 모든 절을 그 줄이 요구하는 조건에서 확인했을 때만 충족으로 적었다. 아래는 조건을 만들지 못했거나 일부만 본 줄이다. 대부분 실제 설치나 실제 장비, 실제 휴대폰이 있어야 하는 줄이라 CP7 실기에서 본다.</p>
+<div class="table-scroll"><table>
+<thead><tr>
+<th>단계</th>
+<th>못 한 것</th>
+<th>사유</th>
+<th>어디서 다시 보는가</th>
+</tr></thead><tbody>
+<tr><td>HF53</td><td>B3 회수된 서버의 서빙 토큰(확인 못 함)</td><td>샌드박스에 설치 원본이 없어 서빙 토큰이 살아 있는 상태를 만들 수 없음. 단위 테스트와 통합 테스트로만 확인</td><td>기록 없음</td></tr>
+<tr><td>HF53</td><td>R3 회수된 서버 상세의 전원 조작 절(일부 확인)</td><td>대상 서버에 BMC 정보가 없어 사유 자리가 그려지지 않음. 다른 시험 서버로 본 것은 참고로만 적음</td><td>기록 없음</td></tr>
+<tr><td>HF53</td><td>Windows 완료 보고 스크립트의 401 종단(미수행)</td><td>실제 Windows 설치가 필요. jar 안의 스크립트 문자열에 401 이 들어간 것만 확인</td><td>기록 없음</td></tr>
+<tr><td>HF53</td><td>수정 전 jar 와의 전후 비교(미수행)</td><td>수정 전 동작의 근거는 2026-12-19 운영에서 본 것</td><td>-</td></tr>
+<tr><td>HF54</td><td>R2 의 Windows 쪽</td><td>샌드박스에 설치 소스 없음</td><td>기록 없음</td></tr>
+<tr><td>HF55</td><td>설치 프로그램 안의 실제 동작(firewalld 끄기가 남는지, 없는 이름으로 설치가 끝까지 가는지)</td><td>이 맥에서 qemu 로 Rocky 전체 설치를 돌리지 못함</td><td>CP7 실기(트래커 7-041, 7-038)</td></tr>
+<tr><td>HF56</td><td>실제 설치 프로그램의 오류 절 동작과 실기 로그의 꼴</td><td>이 맥은 qemu 전체 설치 불가</td><td>CP7 실기</td></tr>
+<tr><td>U13</td><td>처음 판: 실제 Rocky ISO 재추출과 고른 그룹의 설치</td><td>qemu 설치는 하지 않음</td><td>CP7 실기</td></tr>
+<tr><td>U13</td><td>추가 수정: 실제 Rocky ISO 재추출과 설치, Q9 의 판단(core 를 고른 기존 정의서도 설치 결과가 같다)</td><td>-</td><td>CP7 실기</td></tr>
+<tr><td>S27</td><td>실제 탭 전환(흉내로 봄)</td><td>창을 띄우지 않는 방식으로는 만들 수 없음</td><td>CP7</td></tr>
+<tr><td>S27</td><td>브라우저의 재전송 확인 창(네트워크 기록으로 봄)</td><td>창을 띄우지 않는 방식으로는 만들 수 없음</td><td>CP7</td></tr>
+<tr><td>S27</td><td>실제 휴대폰(창 크기로 봄)</td><td>창을 띄우지 않는 방식으로는 만들 수 없음</td><td>기록 없음</td></tr>
+<tr><td>S27</td><td>서버 상세 화면에서의 D-2 수정 경로(서버 목록에서만 확인)</td><td>그 화면에서는 자동 보정이 들어 직접 되돌리는 경로가 돌지 않음</td><td>기록 없음</td></tr>
+<tr><td>HF58</td><td>전원 명령이 나가는 단계에서 연결을 맺지 못하는 경로(일부 확인)</td><td>화면에서는 앞의 BMC 신원 대조가 먼저 실패. 단위 테스트로만 확인</td><td>CP7 실기</td></tr>
+<tr><td>HF58</td><td>실제 장비</td><td>모두 모의 BMC</td><td>CP7 실기</td></tr>
+<tr><td>HF59</td><td>없음(페이지 '없음')</td><td>-</td><td>실기 확인(트래커 2-056, 2-058)은 다음 BMC 굽기 실기로 넘김(<code>docs/T3-checklist.md</code> 의 HF59 절). 대상 보드가 있어야 한다</td></tr>
+<tr><td>HF60</td><td>앞 다섯 항목: 실제 30 분 시한</td><td>20 초로 줄여 봄</td><td>CP7 의 볼 줄과 겹침</td></tr>
+<tr><td>HF60</td><td>앞 다섯 항목: 실제 장비의 부팅 요청</td><td>모의 게스트로 봄</td><td>CP7 의 볼 줄과 겹침</td></tr>
+<tr><td>HF60</td><td>앞 다섯 항목: 'OS 설치까지 완료' 와 '진단만 완료' 상태의 부팅 응답 줄(PR 은 일부 확인)</td><td>진행 상태를 SQL 로 만들어 봄</td><td>CP7 의 볼 줄과 겹침</td></tr>
+<tr><td>HF60</td><td>앞 다섯 항목: 단계 카드 본문에 붙는 오류(PR 은 일부 확인)</td><td>정상 조작으로 만들지 못함</td><td>기록 없음</td></tr>
+<tr><td>HF60</td><td>TFTP 항목: 권한이 낮은 계정의 봉인 요청(B6 일부 확인)</td><td>샌드박스에 쓸 수 있는 일반 계정이 없음. 이 항목은 봉인의 권한 판정을 고치지 않음</td><td>기록 없음</td></tr>
+<tr><td>HF60</td><td>TFTP 항목: 진단 자산의 전후 대조(C2 일부 확인)</td><td>고치기 전 판과 나란히 대조하지 못함. 표지는 종전대로 파일 옆에 써짐</td><td>기록 없음</td></tr>
+<tr><td>HF60</td><td>TFTP 항목: 운영 서버에서의 실제 동작(유닛의 보호 아래에서 두 파일을 읽고 표지 폴더를 만드는지)</td><td>-</td><td>배포 때와 CP7</td></tr>
+<tr><td>HF61</td><td>Ubuntu 정의서의 OS 설정 '-'</td><td>샌드박스에 데이터가 없음(RHEL 과 같은 조각)</td><td>기록 없음</td></tr>
+<tr><td>HF61</td><td>메인보드 모델 '미지정 (구 형식 저장본)'</td><td>사진 없이 수치로만 봄</td><td>기록 없음</td></tr>
+<tr><td>HF61</td><td>정의서 58 건 문구 수집 B3</td><td>1440 한 폭에서만</td><td>기록 없음</td></tr>
+<tr><td>HF57</td><td>실제 OS 설치와 설치 서빙(설치된 디스크의 로그에 남은 토큰으로 요청하면 401 인지, 실제 보고 스크립트가 401 을 받고 정리하는지)</td><td>설치 트리 설정과 실제 ISO 가 없어 앱이 설치를 서빙하지 못함</td><td>CP7 실기(<code>docs/T3-checklist.md</code> 의 '설치 뒤의 게스트 토큰, 배너 폴더, ssh 끄기' 줄)</td></tr>
+<tr><td>HF57</td><td>재시도 뒤 같은 토큰으로 설치 서빙을 다시 받는 것(B1 일부)</td><td>-</td><td>CP7 실기(같은 줄)</td></tr>
+<tr><td>HF57</td><td>Windows 의 완료 보고(A1-W 확인 못 함)</td><td>Windows ISO 와 설치 소스 설정 없음</td><td>CP7 실기(같은 줄)</td></tr>
+<tr><td>HF57</td><td>옛 화면과의 나란한 대조(B4, C4 일부)</td><td>재기동이 필요했음</td><td>CP7 실기(같은 줄)</td></tr>
+<tr><td>HF57</td><td>운영자 수정과 완료 보고가 실제로 겹치는 경합</td><td>테스트로 고정</td><td>기록 없음</td></tr>
+</tbody></table></div>
+</div>
+</details>
+<details class="section" id="s6">
+<summary>§6. 배포 대기 항목</summary>
+<div class="body">
+<div class="table-scroll"><table>
+<thead><tr>
+<th>단계</th>
+<th>항목 파일</th>
+<th>종류</th>
+<th>적용 시점과 유의점</th>
+</tr></thead><tbody>
+<tr><td>HF54</td><td><code>docs/deploy/pending/HF54.md</code></td><td>점검 SQL(읽기 전용)</td><td>배포 전후 아무 때나. 걸리는 정의서는 사용자가 화면에서 고친다</td></tr>
+<tr><td>U13</td><td><code>docs/deploy/pending/U13.md</code></td><td>DDL 둘, DML, ISO 재추출</td><td>DDL(사용자 표시 열, 늘 깔리는 그룹의 연결 표)은 새 jar 앞. 배포 뒤 DML 을 적용하고 운영자가 OS 관리 화면에서 ISO 마다 [추출]. 재추출은 한 번이면 두 값이 함께 들어온다</td></tr>
+<tr><td>HF60</td><td><code>docs/deploy/pending/HF60.md</code></td><td>환경 변수, 사용자 결정</td><td>앱 환경 파일에 <code>PXE_TFTP_ROOT=/var/lib/tftpboot</code> 한 줄을 새 jar 와 함께(옛 jar 에 먼저 넣으면 봉인이 실패한다). 재기동 뒤 화면에서 TFTP 구획의 무결성 봉인. 누르기 전에 <code>boot.ipxe</code> 가 맞는 서버를 가리키는지 사람이 확인한다. TFTP 폴더의 권한과 서비스 유닛은 고치지 않는다</td></tr>
+<tr><td>HF57</td><td><code>docs/deploy/pending/HF57.md</code></td><td>점검 SQL, DML</td><td>DML 은 새 jar 뒤(앞에 적용하면 옛 jar 가 토큰을 다시 채운다). 적용하기로 정해졌다(2026-12-21 사용자 결정)</td></tr>
+</tbody></table></div><h4>배포 때의 순서</h4>
+<div class="table-scroll"><table>
+<thead><tr>
+<th>시점</th>
+<th>할 일</th>
+</tr></thead><tbody>
+<tr><td>새 jar 앞</td><td>U13 의 DDL 둘</td></tr>
+<tr><td>새 jar 와 함께</td><td>HF60 의 환경 파일 한 줄</td></tr>
+<tr><td>새 jar 뒤</td><td>HF57 의 DML, U13 의 재추출용 DML 과 화면의 [추출], HF60 의 TFTP 구획 봉인, 운영의 OS 버전 '24.04.' 행 삭제(화면에서)</td></tr>
+<tr><td>아무 때나</td><td>HF54 와 HF57 의 점검 SQL(읽기 전용)</td></tr>
+</tbody></table></div><ul><li>항목 파일이 없는 단계: HF53, HF55, HF56, S27, HF58, HF59, HF61.</li><li>이 실행 전부터 대기 중인 항목(S23-1, U7, E4-1-c)은 <code>docs/deploy/README.md</code> 의 대기 목록에 그대로 있다.</li><li>운영 배포는 이 실행의 범위가 아니다. 사용자 지시를 기다린다.</li></ul>
+</div>
+</details>
+<details class="section" id="s7">
+<summary>§7. CP7 실기에서 볼 줄</summary>
+<div class="body">
+<div class="table-scroll"><table>
+<thead><tr>
+<th>단계</th>
+<th>트래커 줄</th>
+<th>볼 것</th>
+</tr></thead><tbody>
+<tr><td>HF53</td><td>1-019</td><td>다시 본다(회수 뒤 401, 위조 401, 회수 전 정상)</td></tr>
+<tr><td>HF54</td><td>8-011, 8-014, 8-015, 8-019</td><td>22.04 설치 뒤 계정 상태</td></tr>
+<tr><td>HF55</td><td>7-041, 7-038</td><td>설치 프로그램 안의 실제 동작(firewalld 끄기가 남는지, 없는 이름으로 설치가 끝까지 가는지)</td></tr>
+<tr><td>HF55</td><td>7-027(범위 밖)</td><td>NetworkManager-wait-online 은 다음 실기에서 <code>nmcli device status</code> 로 어느 장치가 걸리는지 본다</td></tr>
+<tr><td>HF56</td><td>8-036, 7-020, 8-028</td><td>실제 설치 프로그램의 오류 절 동작과 실기 로그의 꼴</td></tr>
+<tr><td>HF56</td><td>-</td><td>Ubuntu logTail 의 토큰 섞임 여부</td></tr>
+<tr><td>HF56</td><td>-</td><td>개요 탭 재시도 버튼 곁의 할 일 줄은 운영자가 링크를 못 찾는 일이 보일 때 연다(디자인 판정)</td></tr>
+<tr><td>U13</td><td>기록 없음</td><td>실제 Rocky ISO 재추출과 고른 그룹의 설치</td></tr>
+<tr><td>U13</td><td>기록 없음</td><td>추가 수정의 Q9 판단(core 를 고른 기존 정의서도 설치 결과가 같은지)</td></tr>
+<tr><td>S27</td><td>-</td><td>실제 브라우저의 탭 둘과 계정 둘로 (1) 판이 뜨는지 (2) 배경에 둔 탭으로 돌아올 때 판이 보이는 자리로 오는지(넓은 창과 1024 이하) (3) POST 로 그린 화면(예: 비밀번호 변경을 빈 칸으로 제출한 화면)에서 [새로고침] 을 눌러도 재전송 확인 창이 뜨지 않는지</td></tr>
+<tr><td>HF58</td><td>1-036, 1-037</td><td>[정상 종료] 직후 BMC 랜선을 빼 응답 상실 문장과 지켜보기가 뜨는지, 끝 문장이 화면 갱신 뒤에도 시각과 함께 남는지, 서버 상세를 연 채 신호가 온 뒤 [이 서버 회수] 에 확인 창이 뜨는지</td></tr>
+<tr><td>HF59</td><td>2-056, 2-058</td><td><code>docs/T3-checklist.md</code> 의 HF59 절, 다음 BMC 굽기 실기</td></tr>
+<tr><td>HF60</td><td>-</td><td>앞 다섯 항목: 운영에서 OS 버전 등록 화면의 거절(미리 채운 값 그대로 등록), 화면을 30 분 넘게 열어 둔 뒤 앱 로그에 시한 경고가 없는지, 부팅 요청마다 'PXE 부팅 응답' 줄이 남는지, 정의서 폼에서 오류가 뜬 뒤 값을 고칠 때의 모습, 파티션이 있는 상태의 [기본 파티션 자동 생성]</td></tr>
+<tr><td>HF60</td><td>8-016</td><td>문서 반영</td></tr>
+<tr><td>HF60</td><td>기록 없음</td><td>TFTP 항목: 운영 서버에서 유닛의 보호 아래 두 파일을 읽고 표지 폴더를 만드는지(배포 때와 CP7)</td></tr>
+<tr><td>HF61</td><td>9-023, 9-025</td><td>실제 휴대폰으로(④ 후속 마일스톤의 검증 문장). CP6 절에는 CP7 볼 줄이 따로 적혀 있지 않다</td></tr>
+<tr><td>HF57</td><td>8-033, 8-035, 8-031, 8-044</td><td>실제 설치 뒤 디스크의 로그에 남은 토큰으로 요청하면 401 인지, 보고 스크립트가 401 을 받고 정리하는지, 재시도 뒤 같은 토큰의 설치 서빙, Windows 완료 보고</td></tr>
+<tr><td>HF57</td><td>-</td><td>다음 Ubuntu 설치 뒤 <code>dpkg -S /etc/issue.d</code> 와 <code>stat -c '%a %U:%G' /etc/issue.d</code>(토론 Q2)</td></tr>
+<tr><td>HF57</td><td>8-044</td><td>정의서에 <code>ssh.socket</code> 까지 적었을 때 접속이 막히는지로 기준을 고쳐 다시 본다</td></tr>
+</tbody></table></div><div class="callout"><b>참고</b> : HF57 에서 달라지는 동작(PR): 완료 보고의 응답을 잃고 다시 보낸 같은 보고는 200 대신 401 을 받는다.</div>
+
+</div>
+</details>
+<details class="section" id="s8">
+<summary>§8. 범위 밖에서 나온 것(판단 대기)</summary>
+<div class="body">
+<p>무중단 실행 중 검증에서 본, 그 단계가 바꾼 자리가 아닌 관찰이다. 고칠지와 어느 단계로 갈지는 사용자가 정한다. 전문은 수정 창 2 Notion 페이지에 있다. '고치는 중' 으로 적힌 HF58 의 항목은 PR #185 에 들어 있다.</p>
+<p>원장 판단 대기의 항목 수: 23(앞 판의 20 에서 셋이 늘었다). 체크된 상자는 8 번 하나이고 나머지 스물둘은 비어 있다.</p>
+<ol><li>인코딩한 경로가 서빙 경로 판정을 비껴간다(HF53 의 코드 검토에서 나와 샌드박스에서 실측, 2026-12-20).</li><li>진단 단계에서 서버를 회수하면 열려 있던 단계 기록이 '실행 중' 으로 남는다(HF53 의 CP5 에서 검증 에이전트가 봄, 2026-12-20 샌드박스).</li><li>설치 설정을 만드는 중의 프로그램 오류로 부팅 요청이 막히면 화면과 기록에 드러나지 않는다(UE 세션이 HF55 의 CP5 에서 봄, 2026-12-20).</li><li>신원 불일치 사유 문장에 마침표가 없다(M 세션이 HF59 의 CP5 에서 봄, 2026-12-20).</li><li>재시도 뒤 전원 차단과 전원 투입 줄의 세부 단계 코드가 첫 펌웨어 자리(BIOS 굽기)로 적힌다(M 세션이 HF59 의 CP5 에서 봄, 2026-12-20).</li><li>360 폭 서버 목록에서 실시간 교체 직후 한 프레임(약 40ms) 동안 내용이 42.5px 위로 튀었다가 돌아온다(앵커가 S27 의 CP5 에서 봄, 2026-12-20).</li><li>시스템 자산 요약의 TFTP 0/2 는 코드만으로 원인을 가릴 수 없다(HF60 조사, 2026-12-20).</li><li><b>닫음(2026-12-21 사용자 결정: 디자인 세션의 판정대로 두지 않는다).</b> OS 설치 실패의 '다음 할 일' 줄을 서버 상세 맨 위의 실패 띠에도 둘지 정한다(UE 세션이 HF56 에서 올림, 2026-12-20). <span class="chip keep">닫음(체크 상자 체크됨)</span></li><li><b>운영에도 있는 결함, HF58 에 넣어 고치는 중(2026-12-20).</b> 서버 상세 화면이 스스로 갱신된 뒤에는 [이 서버 회수] 가 확인 창 없이 바로 실행된다(HF58 의 CP5 에서 검증 에이전트가 발견, 샌드박스에서 두 번 재현). 고친 것: 영역을 교체한 직후 확인 창을 다시 단다. <span class="chip mod">고치는 중(HF58)</span></li><li>다른 탭에서 서버를 회수하면 보고 있던 서버 상세의 회수 구획은 바뀌지만 영구 삭제 구획은 새로 고칠 때까지 나타나지 않는다(HF58 재검증에서 봄, 2026-12-20).</li><li>검증 개시 확인 창의 본문이 '진행하시겠습니까?' 로 끝난다(HF58 재검증에서 봄, 2026-12-20).</li><li>보이지 않는 탭 안의 교체된 영역에 반짝임 표지가 남는다(HF58 재검증에서 봄, 2026-12-20).</li><li>전원 명령의 응답을 기다리는 동안 화면이 스스로 갱신되면 '응답을 기다리는 중' 문장이 사라지고 버튼이 다시 눌린다(HF58 의 CP5 에서 봄, 2026-12-20).</li><li>OS 버전 등록이 DB 의 모든 무결성 오류를 '이미 등록된 OS 버전입니다' 로 바꿔 말한다(HF60 의 CP5 에서 봄, 2026-12-20 샌드박스).</li><li>값이 빠지거나 형식이 틀린 부팅 요청이 500 과 전체 스택으로 남는다(HF60 의 CP5 에서 봄, 2026-12-20).</li><li>조작이 없어도 약 10 초마다 실시간 신호가 와 서버 목록이 다시 받는다(HF60 의 CP5 에서 봄, 2026-12-20 샌드박스).</li><li>정의서 폼에서 고를 수 있는 ISO 가 하나뿐이면, 그 ISO 가 사용 중단 상태여도 확인 창 없이 골라진다(HF60 의 넷째 재검증에서 봄, 2026-12-21 샌드박스).</li><li><b>전부터 있던 결함, HF60 에 넣어 고침(2026-12-21).</b> 정의서 폼에서 파티션이 하나라도 있는 상태로 [기본 파티션 자동 생성] 을 누르면 앱의 확인 창이 아니라 브라우저의 기본 확인 창이 뜨고, 확인을 눌러도 파티션이 바뀌지 않았다(HF60 의 셋째 재검증에서 발견). <span class="chip new">고침(HF60, 체크 상자는 비어 있음)</span></li><li>RAID 구성만 있는 정의서(OS 설치 없음)로 완료한 서버가 네트워크로 다시 부팅하면 부팅 응답의 안내 줄이 <code>diagnosis complete. awaiting assignment (intake hold)</code> 다(HF57 의 CP5 에서 봄, 2026-12-21 샌드박스).</li><li>OS 설치 중에 서버를 회수하면 열려 있던 OS 설치 기록은 '실패, 회수' 로 닫히지만 진행 기록의 운동 표시(<code>provisioning_progress.motion</code>)는 '단계 실행 중' 으로 남는다(HF57 의 CP5 에서 봄, 2026-12-21 샌드박스. OS 설치 단계의 커서는 DB 로 만든 상태였다).</li><li>시스템 자산의 봉인이 표지 파일을 쓰지 못하면 오류 창의 본문이 예외 문장 그대로다(HF60 의 TFTP 항목 CP5 에서 봄, 2026-12-21 샌드박스. 표지 폴더를 일부러 쓰기 금지로 만든 상태). <span class="chip add">새 항목</span></li><li>봉인 중 첫 파일의 표지를 쓰지 못하면 같은 구획의 나머지 파일도 봉인되지 않는다(같은 검증에서 봄, 2026-12-21). <span class="chip add">새 항목</span></li><li>1400 폭에서 시스템 자산 화면의 막힌 봉인 버튼 안내(tooltip)가 화면 오른쪽 끝에서 잘린다(같은 검증에서 봄, 2026-12-21). <span class="chip add">새 항목</span></li></ol>
+
+</div>
+</details>
+<details class="section" id="s9">
+<summary>§9. 다른 세션에 넘길 것</summary>
+<div class="body">
+<div class="table-scroll"><table>
+<thead><tr>
+<th>받는 쪽</th>
+<th>넘기는 것</th>
+<th>나온 단계</th>
+</tr></thead><tbody>
+<tr><td>문서 세션</td><td>사용자 매뉴얼의 미지원 구성 반영</td><td>HF60</td></tr>
+<tr><td>문서 세션</td><td>사용자 매뉴얼의 Ubuntu 24.04 ssh 끄기 한 줄(접속까지 막으려면 정의서에 <code>ssh.socket</code> 도 끄도록 적는다)</td><td>HF57</td></tr>
+<tr><td>디자인 세션</td><td>390 과 360 폭의 사용자 표 가로 밀림(전부터 있던 것). 디자인 원장 R21 후속으로 넘어감</td><td>HF54</td></tr>
+<tr><td>디자인 세션</td><td>D-111 결정을 디자인 세션에 알림(원장). 디자인 원장의 D-111 을 닫는 것은 디자인 세션 몫이고, 디자인 세션이 <code>docs/design-audit.md</code> 의 D-111 을 판정으로 고쳤다(원장: 커밋 전)</td><td>HF56</td></tr>
+<tr><td>디자인 세션</td><td>원인을 모를 때의 두 문장(HF56 전부터). 디자인 원장 D-110</td><td>HF56</td></tr>
+<tr><td>디자인 세션</td><td>O-5 신원 불일치 사유 문장에 마침표가 없음(원장: 문구라 디자인 세션 몫)</td><td>HF59</td></tr>
+<tr><td>디자인 세션</td><td>막힌 봉인 버튼의 안내 잘림(원장: 화면이라 디자인 세션 몫)</td><td>HF60</td></tr>
+<tr><td>디자인 세션</td><td>'우선순위에 따름' 이 7절 문체 5 의 '~음' 꼴(D-105, 디자인 HF 몫)</td><td>HF61</td></tr>
+<tr><td>디자인 세션</td><td>360 의 RAID 카드 값 칸이 좁아 요약 줄과 경고 띠가 여러 줄로 접힘(D-106, R21 후속)</td><td>HF61</td></tr>
+<tr><td>앵커</td><td>트래커 9-025 의 기준 정정('넘침과 가려짐 없이 하이픈이나 공백에서 접힘')</td><td>HF61</td></tr>
+<tr><td>앵커</td><td>dev 병합(사용자 승인 뒤)</td><td>HF59</td></tr>
+</tbody></table></div>
+</div>
+</details>
+<details class="section" id="s10">
+<summary>§10. 진행 중의 잘못과 정정</summary>
+<div class="body">
+<p>앵커와 검증 과정에서 난 잘못을 적는다. 제품의 결함이 아니라 진행의 잘못이다.</p>
+<div class="table-scroll"><table>
+<thead><tr>
+<th>단계</th>
+<th>무슨 일이 있었나</th>
+<th>어떻게 했나</th>
+</tr></thead><tbody>
+<tr><td>HF53</td><td>앵커가 CP5 검증이 도는 동안 코드 검토 반영으로 추적 파일을 고쳐, 검증 에이전트의 자기 점검 값이 어긋났다</td><td>jar 를 다시 올려 재검증했다. 그 뒤로 검증이 도는 동안에는 추적 파일을 고치지 않는다</td></tr>
+<tr><td>S27</td><td>report 사진에 호스트 IP 가 찍혔다</td><td>가린 사본으로 다시 조립했다. 그 뒤로 검증 브리프에 가림 대상을 처음부터 적는다</td></tr>
+<tr><td>HF58</td><td>앵커가 '영구 삭제도 같은 사정' 이라고 잘못 알렸다(영구 삭제 폼은 실시간 영역 밖이다)</td><td>재검증에서 드러나 사용자 보고, Notion, 코드 주석을 정정했다</td></tr>
+<tr><td>HF58</td><td>앵커가 쓴 검증 기대가 모의 BMC 의 동작과 어긋나 기준 어김이 났다</td><td>모의 BMC 를 고쳐 재검증에서 충족했다</td></tr>
+<tr><td>HF60</td><td>정의서 폼의 '제출 오류 지우기' 설계를 세 번 고쳤다(선택이 그대로여도 지움, 칸 안의 버튼을 고친 것으로 봄, 묶음 표시 잔존)</td><td>재검증 네 번으로 닫았다. 값을 바꾼 코드가 알리는 방식으로 바꿨다</td></tr>
+<tr><td>HF60</td><td>1 차 검증에서 검증 에이전트가 자기 출력 파일을 다시 읽는 검색을 돌려 임시 파일이 91 GB 까지 자랐다</td><td>지웠다. 그 뒤로 브리프에 금지를 적는다</td></tr>
+<tr><td>HF57</td><td>검증 에이전트가 서빙 기록을 SQL 로 만들 때 DB 의 현재 시각(UTC)을 써서 설치 시한 스위퍼가 시험 서버 넷을 실패 처리했다</td><td>화면의 재시도로 되돌렸다</td></tr>
+<tr><td>HF60</td><td>앵커가 TFTP 0/2 의 원인을 '키는 있고 봉인이 한 번도 성공하지 못했다' 로 추정했다. 운영을 읽어 보니 그보다 앞 단계였다(키가 없다)</td><td>읽기 전용 확인 뒤 원인 판단을 고쳐 적고 그에 맞게 고쳤다</td></tr>
+<tr><td>HF60</td><td>앵커가 TFTP 검증 브리프에서 진단 자산 구획의 봉인도 눌러 보게 했는데 그 폴더는 여러 샌드박스가 함께 쓰는 공용 폴더였다. 표지 둘이 그 샌드박스의 서명 키로 다시 써졌다</td><td>검증 에이전트가 보관해 둔 원래 표지로 되돌렸다. 그 뒤로 공용 폴더에 쓰는 조작은 브리프에 넣지 않는다</td></tr>
+<tr><td>HF60</td><td>앵커가 운영 확인 시각을 실제(08:30 무렵)와 다르게 02:05 로 적었다</td><td>고치고 고친 사실을 적었다</td></tr>
+<tr><td>원장</td><td>앵커가 실제와 다른 시각을 세 번 적었다(병합 시각, 브리프 날짜, HF57 의 CP4 시각을 미리 적음). 시각은 그때마다 시계로 확인하지 않고 어림해 적은 것이 원인이다</td><td>실제 시각으로 고치고 고친 사실을 적었다</td></tr>
+</tbody></table></div>
+</div>
+</details>
+<details class="section" id="s11">
+<summary>§11. 남은 일</summary>
+<div class="body">
+<ul class="check-list" data-storage="fix-window-2-nonstop-remaining"><li><label><input type="checkbox" data-key="merge"> <span>병합: 사용자가 이 보고서를 읽은 뒤 승인하면 앵커가 2-1 의 순서로 한다.</span></label></li><li><label><input type="checkbox" data-key="deploy"> <span>운영 배포: 사용자 지시 뒤. 6 절의 항목과 순서를 따른다.</span></label></li><li><label><input type="checkbox" data-key="cp7"> <span>CP7: 사용자. 7 절의 줄. 단계의 상태는 그때까지 'CP6 완료' 다.</span></label></li><li><label><input type="checkbox" data-key="pending"> <span>8 절의 판단 대기 항목: 사용자가 고칠지와 단계를 정한다.</span></label></li><li><label><input type="checkbox" data-key="firewalld"> <span>RHEL 계열의 firewalld 끄기(HF55, 트래커 7-041)는 코드가 고쳐져 dev 에 있지만 실제 설치로는 확인하지 못했다. 다음 실기에서 본다.</span></label></li><li><label><input type="checkbox" data-key="file"> <span>이 보고서 파일은 어느 PR 에도 들어 있지 않다(추적되지 않은 파일이다). 저장소에 넣을지는 병합 때 함께 정한다.</span></label></li></ul>
+
+</div>
+</details>
+
+  </main>
+</div>
+
+<script>
+  // 1. 목차 클릭: 대상 구획과 그 바깥 구획을 펴고 부드럽게 스크롤
+  document.querySelectorAll('nav.toc a').forEach(a => {
+    a.addEventListener('click', e => {
+      const href = a.getAttribute('href');
+      if (!href || !href.startsWith('#')) return;
+      e.preventDefault();
+      const target = document.querySelector(href);
+      if (!target) return;
+      for (let d = target; d; d = d.parentElement) { if (d.tagName === 'DETAILS') d.open = true; }
+      const offset = window.matchMedia('(max-width:1024px)').matches ? 8 : 108;
+      window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - offset, behavior: 'smooth' });
+    });
+  });
+  // 2. 전부 펴기 / 접기
+  document.getElementById('btn-expand').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = true));
+  document.getElementById('btn-collapse').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = false));
+  // 3. 검색: 글자가 든 구획만 보이고 편다
+  document.getElementById('filter').addEventListener('input', e => {
+    const q = e.target.value.trim().toLowerCase();
+    document.querySelectorAll('details.section').forEach(d => {
+      if (!q) { d.classList.remove('hidden'); return; }
+      if (d.textContent.toLowerCase().includes(q)) { d.classList.remove('hidden'); d.open = true; }
+      else d.classList.add('hidden');
+    });
+  });
+  // 4. 체크리스트 localStorage 동기화
+  document.querySelectorAll('ul.check-list').forEach(ul => {
+    const key = ul.dataset.storage;
+    let stored = {};
+    try { stored = JSON.parse(localStorage.getItem(key) || '{}'); } catch (err) { stored = {}; }
+    ul.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      cb.checked = !!stored[cb.dataset.key];
+      cb.closest('label').classList.toggle('done', cb.checked);
+      cb.addEventListener('change', () => {
+        stored[cb.dataset.key] = cb.checked;
+        try { localStorage.setItem(key, JSON.stringify(stored)); } catch (err) {}
+        cb.closest('label').classList.toggle('done', cb.checked);
+      });
+    });
+  });
+
+</script>
+</body>
+</html>
