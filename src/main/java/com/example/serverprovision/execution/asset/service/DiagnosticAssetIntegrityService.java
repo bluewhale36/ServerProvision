@@ -1,5 +1,6 @@
 package com.example.serverprovision.execution.asset.service;
 
+import com.example.serverprovision.execution.asset.vo.SealedFileLocation;
 import com.example.serverprovision.execution.asset.dto.response.SystemAssetSlotResponse;
 import com.example.serverprovision.execution.asset.enums.DiagnosticAsset;
 import com.example.serverprovision.execution.asset.exception.SystemAssetServingDisabledException;
@@ -57,7 +58,7 @@ public class DiagnosticAssetIntegrityService {
         if (props == null) {
             return offSlot(asset);
         }
-        return toResponse(asset, inspector.inspect(asset.resolve(props.getRoot()), asset.layout()));
+        return toResponse(asset, inspector.inspect(SealedFileLocation.beside(asset.resolve(props.getRoot())), asset.layout()));
     }
 
     /** 서빙 활성 여부(비throwing) — 상세 화면의 교체·롤백 버튼 disabled 게이트. {@link #requireServingRoot()} 와 동일 조건 SSOT. */
@@ -83,7 +84,7 @@ public class DiagnosticAssetIntegrityService {
      * 가 SSOT 이며, 여기서는 진단 자산의 resourceType/서수/파일명을 넘길 뿐이다(복붙 금지).
      */
     public boolean sealOne(DiagnosticAsset asset, Path root) {
-        return inspector.seal(asset.resolve(root), asset.layout(), RESOURCE_TYPE, asset.ordinal(), asset.filename());
+        return inspector.seal(SealedFileLocation.beside(asset.resolve(root)), asset.layout(), RESOURCE_TYPE, asset.ordinal(), asset.filename());
     }
 
     // ── 응답 조립 (뷰는 문자열만 받는다) ──────────────────────────────────────
