@@ -73,6 +73,29 @@ class OSNameTest {
     }
 
     @Test
+    @DisplayName("등록 요청은 버전의 앞뒤 공백을 떼어 담는다(HF60, 공백이 든 값이 다른 행으로 등록되지 않게)")
+    void createRequest_stripsVersion() {
+        var request = new com.example.serverprovision.management.os.dto.request.OSMetadataCreateRequest(
+                OSName.ROCKY_LINUX_9, " 9.6 ", null);
+
+        assertThat(request.osVersion()).isEqualTo("9.6");
+    }
+
+    @Test
+    @DisplayName("버전 규칙: 미리 채운 값 그대로이거나 점 뒤가 숫자가 아닌 값은 받지 않는다(HF60)")
+    void acceptsVersion_rejectsDanglingDotAndNonNumericMinor() {
+        assertThat(OSName.ROCKY_LINUX_9.acceptsVersion("9.")).isFalse();
+        assertThat(OSName.ROCKY_LINUX_9.acceptsVersion("9.x")).isFalse();
+        assertThat(OSName.ROCKY_LINUX_9.acceptsVersion("9..6")).isFalse();
+        assertThat(OSName.ROCKY_LINUX_9.acceptsVersion(" 9.6 ")).isTrue();
+        assertThat(OSName.ROCKY_LINUX_9.acceptsVersion("9.6.1")).isTrue();
+        assertThat(OSName.UBUNTU_24_04.acceptsVersion("24.04.")).isFalse();
+        assertThat(OSName.UBUNTU_24_04.acceptsVersion("24.04.x")).isFalse();
+        assertThat(OSName.UBUNTU_24_04.acceptsVersion("24.04.4")).isTrue();
+        assertThat(OSName.UBUNTU.acceptsVersion("20.04.")).isTrue();   // 지원을 끝낸 상수는 형식을 정하지 않는다
+    }
+
+    @Test
     @DisplayName("수정 화면 선택지: 지금 값이 미지원이면 맨 앞에 남기고, 지원 값이면 지원 상수만")
     void selectableKeeping() {
         assertThat(OSName.selectableKeeping(OSName.CENTOS)).first().isEqualTo(OSName.CENTOS);

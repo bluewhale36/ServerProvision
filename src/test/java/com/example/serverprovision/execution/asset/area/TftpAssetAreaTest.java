@@ -42,6 +42,10 @@ class TftpAssetAreaTest {
 
     private TftpAssetArea area;
 
+    /** 봉인 표지를 두는 폴더(HF60). TFTP 폴더와 다른 자리다. */
+    @org.junit.jupiter.api.io.TempDir
+    Path markers;
+
     @BeforeEach
     void setUp() {
         ProvisionMarkerService markerService = new ProvisionMarkerService();
@@ -49,7 +53,7 @@ class TftpAssetAreaTest {
         FileSystemHardener hardener = new FileSystemHardener(mock(FileSystemSecurityProperties.class));
         SealedFileInspector inspector = new SealedFileInspector(markerService, new BundleManifestService(), hardener);
         area = new TftpAssetArea(propertiesProvider, inspector);
-        given(propertiesProvider.getIfAvailable()).willReturn(new TftpAssetsProperties(root.toString()));
+        given(propertiesProvider.getIfAvailable()).willReturn(new TftpAssetsProperties(root.toString(), markers.toString()));
     }
 
     private SystemAssetSlot ipxeSlot() {
@@ -98,6 +102,24 @@ class TftpAssetAreaTest {
         assertThat(result.sealed()).isEqualTo(1);
         assertThat(result.skipped()).isEqualTo(1);   // boot.ipxe 슬롯(2026-09-17)은 이 픽스처에 없다 — 부재는 건너뜀
         assertThat(area.inspect(ipxeSlot()).condition()).isEqualTo(SealedFileCondition.ORIGINAL);
+    }
+
+    @Test
+    @DisplayName("HF60 봉인은 TFTP 폴더에 아무것도 쓰지 않고 표지를 표지 폴더에 둔다")
+    void seal_writesMarkerOutsideTftpRoot() throws IOException {
+        Files.writeString(ipxeFile(), "efi-bytes-v1");
+        Files.writeString(root.resolve("boot.ipxe"), "#!ipxe\n");
+
+        SealResult result = area.seal();
+
+        assertThat(result.sealed()).isEqualTo(2);
+        try (var files = Files.list(root)) {
+            assertThat(files.map(f -> f.getFileName().toString())).containsExactlyInAnyOrder("ipxe.efi", "boot.ipxe");
+        }
+        try (var files = Files.list(markers)) {
+            assertThat(files.map(f -> f.getFileName().toString()))
+                    .containsExactlyInAnyOrder("ipxe.efi.provision.json", "boot.ipxe.provision.json");
+        }
     }
 
     @Test

@@ -3,6 +3,7 @@ package com.example.serverprovision.execution.service;
 import com.example.serverprovision.execution.event.GuestServerChangedEvent;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
@@ -26,14 +27,19 @@ import java.util.concurrent.CopyOnWriteArrayList;
 @Service
 public class GuestServerStreamService {
 
-    /** 구독 타임아웃 30분 — 만료 시 EventSource 가 자동 재구독하므로 좀비 연결이 주기적으로 정리된다. */
-    private static final long SUBSCRIPTION_TIMEOUT_MILLIS = 30L * 60 * 1000;
+    /** 구독 시한(기본 30 분). 시한에 닿으면 연결을 끝내고 EventSource 가 다시 구독하므로 죽은 연결이 주기적으로 정리된다. */
+    private final long subscriptionTimeoutMillis;
 
     /** 순회 중 제거가 일어나는 브로드캐스트 특성상 CopyOnWrite — 구독자는 운영자 소수 전제(plan §8). */
     private final List<SseEmitter> emitters = new CopyOnWriteArrayList<>();
 
+    public GuestServerStreamService(
+            @Value("${provision.server-stream.subscription-timeout-ms:1800000}") long subscriptionTimeoutMillis) {
+        this.subscriptionTimeoutMillis = subscriptionTimeoutMillis;
+    }
+
     public SseEmitter subscribe() {
-        SseEmitter emitter = new SseEmitter(SUBSCRIPTION_TIMEOUT_MILLIS);
+        SseEmitter emitter = new SseEmitter(subscriptionTimeoutMillis);
         register(emitter);
         return emitter;
     }
@@ -41,7 +47,11 @@ public class GuestServerStreamService {
     /** 등록 + 수명 콜백 배선 — 테스트가 mock emitter 로 콜백·send 실패 경로를 검증하는 이음새. */
     void register(SseEmitter emitter) {
         emitter.onCompletion(() -> emitters.remove(emitter));
-        emitter.onTimeout(() -> emitters.remove(emitter));
+        // 시한에 닿은 연결은 여기서 끝낸다. 끝내지 않으면 Spring 이 시한 예외를 일으켜, 정상인 일이 경고로 남는다.
+        emitter.onTimeout(() -> {
+            emitters.remove(emitter);
+            emitter.complete();
+        });
         emitter.onError(e -> emitters.remove(emitter));
         emitters.add(emitter);
         // 구독 직후 comment 1프레임 — 응답 스트림을 즉시 흘려 브라우저/프록시가 연결 수립을 확정하게 한다

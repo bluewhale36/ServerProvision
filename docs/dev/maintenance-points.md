@@ -156,3 +156,16 @@ RHEL 계열과 Ubuntu 가 OS 설정(서비스, 추가 패키지, 사용자 스�
 | `DiagnosticReportParser` 의 `kindOf` | 종류 판정 키워드 추가(예: `x710`, `connectx`, `lpe32`) | DiagnosticReportParserTest | E1-2 |
 | `DiagnosticReportParser` 의 `CARD_CLASSES` | 적재할 lspci 장치 클래스 추가 | DiagnosticReportParserTest | 미상 |
 | `DiagnosticReportParser` 의 `KNOWN_VENDORS` | 제조사 이름 목록 추가. 없으면 설명의 첫 낱말을 쓴다 | DiagnosticReportParserTest | E1-2 |
+
+## 지원하지 않는 구성
+
+지원 대상이 늘 때 고칠 자리가 아니라, 지원하지 않기로 정한 구성을 적는다. 같은 구성을 다시 검토하지 않도록 까닭을 함께 둔다.
+
+### 직결 데이터 디스크
+
+RAID 카드를 거치지 않고 메인보드에 직접 꽂은 데이터 디스크가 있는 구성은 지원 대상이 아니다(2026-12-19 결정, 실기 트래커 8-016).
+
+- 그렇게 쓰는 경우가 거의 없다.
+- 그 디스크들은 대부분 메인보드의 onboard RAID 로 묶어 쓰는데, onboard RAID 구성은 자동화로 돌릴 수 없다.
+- OS 영역은 RAID 카드의 볼륨에 설치한다. OS 영역 RAID 볼륨과 직결 데이터 디스크가 함께 있는 구성은 실기 확인 대상에서 뺐다(`docs/T3-checklist.md` 의 RHEL 설치 트리 서빙 항목 ⑤ 와 Ubuntu autoinstall 생성물 항목 ⑦).
+- 서버 상세 화면은 RAID 레벨이 없는 볼륨이 섞여 있으면 지원하지 않는다고 알린다. 그 문구와 코드는 이 결정으로 바꾸지 않았다.

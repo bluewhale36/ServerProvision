@@ -21,6 +21,11 @@
     flex-direction: column;
 }
 
+/* 계정이 바뀐 탭의 판(S27). 본문 루트가 여백 없는 콘솔이라 판의 가장자리를 메타 띠의 안쪽 여백에 맞춘다 */
+.bios-console > .n-alert {
+    margin: 16px 28px;
+}
+
 /* 템플릿 메타 입력 스트립 — n-form-group/n-label/n-input 을 담는 흰 띠 */
 .bios-setting-meta {
     background: var(--n-surface);

@@ -308,6 +308,7 @@ ssh <운영자>@<admin IP>
 
 - 호스트명 · NIC 역할과 고정 IP(§7) · nginx 인증서의 SAN(web IP).
 - 환경 파일(§9)에 PXE 변수 — `PXE_ASSETS_ROOT` · `PXE_TFTP_ROOT` · `PXE_SERVER_BASE_URL` · `PXE_BOOT_SECRET`(S19-2). 프로비저닝 대역은 env 가 아니라 시스템 설정의 프로비저닝 허용 대역이다(HF35). base-url 과 대역은 첫 접촉 통로(proxyDHCP · 네트워크 관리사 회신 대기)가 정해지면 확정한다.
+- `PXE_TFTP_ROOT` 는 tftpd 가 서빙하는 폴더(`/var/lib/tftpboot`)다. 앱은 그 폴더를 읽기만 하고, 무결성 봉인 표지는 앱의 자료 폴더(`/var/lib/serverprovision/internal/tftp-markers`, `PXE_TFTP_MARKER_DIR` 로 바꿀 수 있다)에 둔다(HF60). TFTP 폴더의 권한과 서비스 유닛의 쓰기 허용 경로는 이 때문에 고치지 않는다. 이 키가 빠지면 시스템 자산 화면의 TFTP 구획이 설정되지 않은 것으로 보인다(운영에서 2026-12-21 까지 빠져 있었다).
 - DHCP 는 켜지 않는다(사내망). proxyDHCP 로 가면 dhcpd 대신 dnsmasq 이고, 그 결정은 별도 슬라이스가 앱의 PXE 네트워크 화면과 함께 옮긴다.
 - 실 DB DDL 은 배포 시점 `ddl/` 의 미적용분을 순서대로.
 - **메모리 배분(96 GB)** — 런북과 유닛에는 크기 설정이 없어 기본값으로 뜬다. 이 기기에서는 앱 JVM 힙 `-Xmx8g`(유닛 `Environment=JAVA_OPTS=…` 또는 ExecStart 인자 · 업로드 스트리밍은 힙을 크게 쓰지 않는다), MariaDB `innodb_buffer_pool_size = 16G`(`/etc/my.cnf.d/`) 정도로 잡고 나머지는 페이지 캐시에 맡긴다 — ISO · modloop 같은 큰 파일 서빙은 페이지 캐시가 곧 성능이다. swap 16 GB 는 사내 표준대로 둔다.

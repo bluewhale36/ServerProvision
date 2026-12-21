@@ -174,6 +174,44 @@ class SettingControllerViewTest {
         assertThat(html.indexOf("<summary>1. init-ntp.sh</summary>")).isLessThan(html.indexOf("</table>", html.indexOf("<th>추가 스크립트</th>")));
     }
 
+    @Test
+    @DisplayName("HF61 GET /{id} — 고르지 않은 선택 목록(패키지 그룹 · 서비스 · 추가 패키지 · 스크립트)은 빈 값 '-' 로 같게 그린다")
+    void detail_emptyOptionalLists_renderDash() throws Exception {
+        given(queryService.findDetail(1L)).willReturn(detailWithEmptyOptionalLists(1L));
+
+        String html = mvc.perform(get("/provisioning/setting/{id}", 1L))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        for (String label : List.of("추가 패키지 그룹", "서비스 지시", "추가 패키지", "추가 스크립트")) {
+            assertThat(html).containsPattern("(?s)<th>" + label + "</th>\\s*<td[^>]*>\\s*<span class=\"n-muted\">-</span>");
+            assertThat(html).doesNotContainPattern("(?s)<th>" + label + "</th>\\s*<td[^>]*>\\s*<span class=\"n-muted\">미지정</span>");
+        }
+    }
+
+    /** RHEL 설치와 OS 설정의 선택 목록을 모두 비운 정의서(HF61). */
+    private SettingDetailResponse detailWithEmptyOptionalLists(long id) {
+        RHELInstallationRequest rhel = new RHELInstallationRequest(
+                1L, 100L,
+                new TimezoneRequest("Asia/Seoul", true),
+                List.of(new PartitionRequest("/", FileSystem.XFS, 0L, SizeUnit.GB, true)),
+                new RootPasswordRequest("root-secret-pw", null, false, false),
+                List.of(new UserRequest("admin", "user-secret-pw", null, true, false, false)),
+                1L, List.of(), true, null);
+        return new SettingDetailResponse(id, "빈 선택 목록",
+                false, true, false, 0L,
+                List.of(
+                        new BasicUpdateRequest(
+                                BoardModelSelectionRequest.specified(1L),
+                                new FirmwareSelectionRequest(FirmwareSelectionMode.LATEST, null),
+                                new FirmwareSelectionRequest(FirmwareSelectionMode.SPECIFIED, 1L)),
+                        rhel,
+                        new RHELOSSettingRequest(1L, "enforcing", List.of(), List.of(), List.of())),
+                List.of(), List.of(),
+                ReferenceNamesResponse.empty(),
+                LocalDateTime.now(), LocalDateTime.now());
+    }
+
     // ==== 성공 2xx ====================================================
 
     @Test

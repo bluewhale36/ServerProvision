@@ -2,6 +2,8 @@ package com.example.serverprovision.management.os.enums;
 
 import com.example.serverprovision.management.os.vo.OsMajorVersion;
 
+import java.util.regex.Pattern;
+
 /**
  * OS 버전 칸을 채우는 규칙(S23-1). 등록 화면이 미리 채울 값과 서버가 받아들일 값을 같은 상수에서 읽는다.
  */
@@ -11,7 +13,7 @@ public enum OSVersionRule {
 	MAJOR_PREFIX {
 		@Override
 		public boolean accepts(OsMajorVersion major, String version) {
-			return major != null && major.leads(version);
+			return major != null && dottedNumbers(version) && major.leads(version);
 		}
 
 		@Override
@@ -47,7 +49,7 @@ public enum OSVersionRule {
 			}
 			String line = releaseLine(major);
 			String v = version.strip();
-			return v.equals(line) || v.startsWith(line + ".");
+			return dottedNumbers(v) && (v.equals(line) || v.startsWith(line + "."));
 		}
 
 		@Override
@@ -73,6 +75,13 @@ public enum OSVersionRule {
 			return "";
 		}
 	};
+
+	private static final Pattern DOTTED_NUMBERS = Pattern.compile("\\d+(\\.\\d+)*");
+
+	/** 숫자를 점으로 이은 꼴인가. "9.6", "24.04.4" 는 맞고 미리 채운 값 그대로인 "9.", "24.04." 과 "9.x" 는 아니다. */
+	private static boolean dottedNumbers(String version) {
+		return version != null && DOTTED_NUMBERS.matcher(version.strip()).matches();
+	}
 
 	/** 이 규칙에서 받아들이는 버전인가. */
 	public abstract boolean accepts(OsMajorVersion major, String version);

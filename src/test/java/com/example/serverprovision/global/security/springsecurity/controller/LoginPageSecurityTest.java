@@ -102,6 +102,21 @@ class LoginPageSecurityTest {
 	}
 
 	@Test
+	@DisplayName("S27 계정 표식 meta — 로그인한 화면에는 그 계정의 표식이 심기고, 익명 화면(로그인 화면)에는 없다")
+	void sessionAccountMeta_onlyForLoggedInScreens() throws Exception {
+		UserDetails_Impl loggedIn = user("pw-1234!", false, Role.USER);
+		given(usersService.bootstrapOpen()).willReturn(false);
+		mvc.perform(get("/login").accept(MediaType.TEXT_HTML)
+						.with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user(loggedIn)))
+				.andExpect(content().string(containsString(
+						"<meta name=\"session-account\" content=\"" + loggedIn.accountMark() + "\"")));
+
+		mvc.perform(get("/login").accept(MediaType.TEXT_HTML))
+				.andExpect(status().isOk())
+				.andExpect(content().string(org.hamcrest.Matchers.not(containsString("session-account\" content"))));
+	}
+
+	@Test
 	@DisplayName("세션 없는 XHR(X-Requested-With) 은 302 /login 이다. XhrRedirectFilter 가 브라우저 이동으로 바꾼다(CP5 C3)")
 	void anonymous_xhr_redirectsToLogin() throws Exception {
 		mvc.perform(post("/system/windows-install/oem-sync")

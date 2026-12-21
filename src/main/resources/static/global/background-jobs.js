@@ -410,6 +410,7 @@
             if (resp.status === 401 && reloadForLostSession()) {
                 return;   // 새로 고침으로 넘어갔다. 실패로 세지 않는다
             }
+            if (window.AccountWatch) window.AccountWatch.observe(resp);
             if (!resp.ok) {
                 // 비-2xx (5xx 우선, 4xx 도 포함) — 실패로 카운트
                 recordFailure();

@@ -9,6 +9,7 @@ import tools.jackson.databind.JsonNode;
 import java.time.Duration;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 
 /**
  * 전원 제어 (E1.5) — 실측 계약(E0-4)이 정의한 두 얼굴을 가진다.
@@ -66,7 +67,7 @@ public class RedfishPowerService {
             RedfishPowerState after = readPowerStateQuietly(target, credentials);
             return PowerControlResult.sent(after,
                     type.getDisplayName() + " 명령을 보냈습니다. 결과는 [상태 조회] 로 확인할 수 있습니다.");
-        });
+        }, RedfishPowerService::commandFailure);
     }
 
     /**
@@ -112,8 +113,23 @@ public class RedfishPowerService {
         PowerControlResult run(BmcCredentials credentials);
     }
 
-    /** 공통 가드 — BMC 미검출 · 자격증명 부재 · 401 폴백 · 저수준 실패의 결과화. */
+    /** 사용자 문구는 RedfishError 상수가 보유(SSOT) — 상수가 늘어도 여기는 안 자란다. */
+    private static PowerControlResult failure(RedfishRequestException e) {
+        return PowerControlResult.failed(null, e.getError().getUserMessage());
+    }
+
+    /** 전원 명령의 실패. 응답을 잃은 명령은 적용됐을 수 있어 연결 실패와 다른 결과로 알린다. */
+    private static PowerControlResult commandFailure(RedfishRequestException e) {
+        return e.responseLost() ? PowerControlResult.commandResponseLost() : failure(e);
+    }
+
     private PowerControlResult guarded(RedfishTarget target, Attempt attempt) {
+        return guarded(target, attempt, RedfishPowerService::failure);
+    }
+
+    /** 공통 가드 — BMC 미검출 · 자격증명 부재 · 401 폴백 · 저수준 실패의 결과화. 저수준 실패를 결과로 바꾸는 방법은 호출자가 고른다. */
+    private PowerControlResult guarded(RedfishTarget target, Attempt attempt,
+                                       Function<RedfishRequestException, PowerControlResult> onFailure) {
         if (target == null || !target.bmcDetected()) {
             return PowerControlResult.unsupported();
         }
@@ -125,9 +141,9 @@ public class RedfishPowerService {
             // 후보 순회와 401 폴백 규칙은 펌웨어 집행(E2-2)과 공유한다 — 규칙이 갈라지면 한쪽만 고쳐지는 사고가 난다.
             return credentialsFallback.attempt(target, attempt::run);
         } catch (RedfishRequestException e) {
-            log.warn("[redfish] {} — 전원 제어 실패: {}", target.bmcIp(), e.getMessage());
-            // 사용자 문구는 RedfishError 상수가 보유(SSOT) — 상수가 늘어도 여기는 안 자란다.
-            return PowerControlResult.failed(null, e.getError().getUserMessage());
+            log.warn("[redfish] {} — 전원 제어 실패{}: {}", target.bmcIp(),
+                    e.responseLost() ? "(응답 시한 초과)" : "", e.getMessage());
+            return onFailure.apply(e);
         }
     }
 
