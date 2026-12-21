@@ -182,6 +182,7 @@
     <details class="section" id="s1" open>
       <summary>§1. 무엇을 바꿨는가</summary>
       <div class="body">
+        <div class="callout"><b>갱신(2026-12-21)</b> : 이 report 의 Q1(늘 깔리는 그룹을 선택지에서 빼지 않음)은 사용자가 뒤집었다. 사용자 결정 "이번 수정 창에서 '선택지에서 뺀다'로 개발 진행. U13 에서 추가 수정." 에 따라 환경에 늘 깔리는 그룹(comps grouplist)을 선택지와 저장 검증에서 빼는 추가 수정을 같은 브랜치에 더했다(커밋 229a0bec, 추가 수정 report <code>report/26-12-21_10-05-04_U13_report.html</code>). 아래 본문의 Q1 과 '늘 깔리는 그룹이 선택지에 섞이는 것' 을 남은 일로 적은 자리는 그 추가 수정으로 닫혔다. 나머지 내용(사용자 표시 그룹으로 넓힘, D-1 · D-R1, CP5 기록)은 그대로다.</div>
         <div class="callout">정의서에서 RHEL 계열의 패키지 그룹 선택지가 설치 프로그램보다 적었다(Minimal Install 이면 core, standard 만). comps 그룹의 uservisible 을 읽어 저장하고, 선택지와 저장 검증을 '(환경의 그룹 ∪ 사용자 표시 그룹) ∩ ISO 제공' 한 식(<code>ISO.selectableGroupIds</code>)으로 넓혔다. 기존 ISO 는 배포 때 재추출해야 값이 들어온다.</div>
         <h4>결과</h4>
         <ul>
@@ -190,7 +191,7 @@
           <li>D-1 을 디자인 판정대로 고친 뒤 재검증 <a href="#it-R1">R1</a> ~ <a href="#it-R5">R5</a> 가 통과했다. 재검증 R3 에서 이번 수정이 만든 <a href="#d-DR1">D-R1</a> 을 찾아 고쳤고, 추가 재검증 <a href="#it-R6">R6</a> 이 통과했다. 디자인 세션이 D-R1 diff 검수를 통과시켰고, R6 결과로 D-1 · D-R1 을 모두 닫았다.</li>
         </ul>
         <h4>사용자 대신 정한 것</h4>
-        <p>늘 깔리는 그룹(grouplist)은 선택지에서 빼지 않았다(plan Q1, <a href="#s3-q">§3 결정</a>).</p>
+        <p>늘 깔리는 그룹(grouplist)은 선택지에서 빼지 않았다(plan Q1, <a href="#s3-q">§3 결정</a>). 2026-12-21 사용자가 뒤집어 추가 수정에서 뺐다(위 갱신).</p>
         <h4>진행 방식</h4>
         <p>무중단 진행(2026-12-20 사용자 지시, 수정 창 2 원장)으로 했다. CP1 · CP4 · CP6 승인을 기다리지 않고 권장안을 채택했고, 정한 것은 Notion 단계 페이지 '무중단 진행 기록' 에 있다. CP6 뒤 커밋 · push · PR 까지 하고 병합은 사용자 승인 뒤 앵커가 한다.</p>
       </div>
@@ -235,7 +236,7 @@
         <div class="table-scroll"><table>
           <thead><tr><th>#</th><th>질문</th><th>채택</th><th>탈락 대안</th></tr></thead>
           <tbody>
-            <tr><td>Q1</td><td>선택지 식</td><td>(환경 그룹 ∪ 사용자 표시 그룹) ∩ ISO 제공. 환경 그룹(grouplist + optionlist)은 그대로</td><td>A: optionlist ∪ 사용자 표시(grouplist 를 뺌). B: ISO 가 제공하는 모든 그룹</td></tr>
+            <tr><td>Q1</td><td>선택지 식</td><td>(환경 그룹 ∪ 사용자 표시 그룹) ∩ ISO 제공. 환경 그룹(grouplist + optionlist)은 그대로. 2026-12-21 사용자가 뒤집음: 추가 수정에서 늘 깔리는 그룹을 뺐다</td><td>A: optionlist ∪ 사용자 표시(grouplist 를 뺌). B: ISO 가 제공하는 모든 그룹</td></tr>
             <tr><td>Q2</td><td>식의 자리</td><td><code>ISO.selectableGroupIds(OSEnvironment)</code> 하나를 선택지와 저장 검증이 함께 부름. 복붙된 식 삭제</td><td>두 곳에 같은 식을 고쳐 적기</td></tr>
             <tr><td>Q3</td><td>uservisible 이 없는 그룹</td><td>comps 기본값대로 true</td><td>-</td></tr>
             <tr><td>Q4</td><td>이미 저장된 행</td><td>새 열 <code>is_user_visible</code> NOT NULL DEFAULT false</td><td>-</td></tr>
@@ -649,7 +650,7 @@ exit=0
         <ul class="check-list" data-storage="u13-report-next">
           <li><label><input type="checkbox" data-key="deploy"><span><b>배포</b> : <code>docs/deploy/pending/U13.md</code> 순서(DDL → jar → DML → ISO 마다 [추출] → 확인 SQL). 같은 OS 에 ISO 가 여럿이면 <a href="#d-O1">O-1</a> · <a href="#d-O2">O-2</a> 때문에 누르는 순서를 정한다.</span></label></li>
           <li><label><input type="checkbox" data-key="cp7"><span><b>CP7 실기</b> : 실제 Rocky ISO 재추출 뒤 Minimal + Development Tools 로 설치해 그룹이 깔리는지 본다.</span></label></li>
-          <li><label><input type="checkbox" data-key="out"><span><b>범위 밖</b> : 늘 깔리는 그룹이 선택지에 섞이는 것(Q1 탈락 A), ISO 단위 그룹 속성(O-1 · O-2)은 수정 창 2 범위 밖이고, 다룰 단계는 사용자가 정한다.</span></label></li>
+          <li><label><input type="checkbox" data-key="out"><span><b>범위 밖</b> : ISO 단위 그룹 속성(O-1 · O-2)은 수정 창 2 범위 밖이고, 다룰 단계는 사용자가 정한다. 늘 깔리는 그룹이 선택지에 섞이는 것(Q1 탈락 A)은 2026-12-21 추가 수정으로 닫혔다.</span></label></li>
         </ul>
       </div>
     </details>
