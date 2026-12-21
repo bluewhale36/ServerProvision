@@ -55,6 +55,7 @@ final class ScreenNote {
                     "$1 명령을 보냈습니다."),
             new Rewrite("(켜기|재시작|강제 끄기|정상 종료)\\((?:On|ForceRestart|ForceOff|GracefulShutdown|PowerCycle)\\) 명령이 전달되었습니다 — \\[상태 조회\\] 로 결과를 확인하세요\\.",
                     "$1 명령을 보냈습니다."),
+            // 옛 전원 차단 문장. HF59 부터는 엔진이 화면 문장을 그대로 적으므로 지난 기록에만 쓰인다.
             new Rewrite("전원 차단\\(ForceOff\\) — 굽는 동안 꺼진 채 유지됩니다", "전원을 껐습니다. 굽는 동안 꺼진 채로 둡니다."),
             new Rewrite("전원이 켜졌습니다 \\(Reset\\(On\\) → PowerState 폴링 확인\\)\\.", "전원을 켰습니다."),
             new Rewrite("PowerCycle 폴백으로 전원이 켜졌습니다\\.", "전원을 껐다 켜서 켰습니다."),

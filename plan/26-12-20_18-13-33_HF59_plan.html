@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HF59 Plan : 굽기 구간의 진행 문장과 전원 투입</title>
+<style>
+  :root {
+    --bg:#f6f8fa; --card:#fff; --text:#1f2328; --text-muted:#57606a;
+    --border:#d0d7de; --border-soft:#eaecef;
+    --blue:#0075de; --blue-bg:#e6f0ff; --orange:#dd5b00; --orange-bg:rgba(221,91,0,0.10);
+    --yellow:#C29343; --yellow-bg:#FAF3DD; --green:#1aae39; --green-bg:rgba(26,174,57,0.10);
+    --red:#bf2626; --red-bg:rgba(191,38,38,0.10); --purple:#6f4cdd; --purple-bg:rgba(111,76,221,0.10);
+    --code-kw:#cf222e; --code-str:#0a3069; --code-com:#6e7781; --code-ann:#8250df; --code-type:#953800; --code-key:#0550ae;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  }
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif;
+    margin:0; background:var(--bg); color:var(--text); line-height:1.65; font-size:14px; }
+
+  /* 헤더 (top sticky) */
+  header.page-header { background:linear-gradient(180deg,#fff 0%,#fbfcfd 100%);
+    border-bottom:1px solid var(--border); padding:18px 24px; position:sticky; top:0; z-index:100; }
+  header h1 { margin:0 0 6px; font-size:20px; font-weight:700; letter-spacing:-0.2px; }
+  .meta { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--text-muted); }
+  .meta strong { color:var(--text); font-weight:600; }
+  .meta a { color:var(--blue); }
+  .v2-badge { background:var(--blue-bg); color:var(--blue); font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; }
+
+  /* 2단 레이아웃 + ToC */
+  .layout { display:grid; grid-template-columns:220px 1fr; gap:24px; max-width:1680px; margin:0 auto; padding:24px; }
+  main { min-width:0; }
+  nav.toc { position:sticky; top:108px; align-self:start; background:var(--card); border:1px solid var(--border); border-radius:8px; padding:14px 16px; font-size:12px; max-height:calc(100vh - 130px); overflow-y:auto; }
+  nav.toc strong { display:block; margin-bottom:6px; font-size:11px; text-transform:uppercase; color:var(--text-muted); letter-spacing:0.5px; }
+  nav.toc ol { list-style:none; padding:0; margin:0 0 12px; }
+  nav.toc li { padding:3px 0; }
+  nav.toc a { color:var(--text-muted); text-decoration:none; display:block; padding:3px 6px; border-radius:4px; }
+  nav.toc a:hover { background:var(--bg); color:var(--blue); }
+  nav.toc a.preview { color:var(--orange); font-weight:600; }
+  nav.toc .toc-actions { display:flex; gap:6px; flex-wrap:wrap; }
+  nav.toc button { border:1px solid var(--border); background:var(--card); padding:4px 8px; font-size:11px; border-radius:4px; cursor:pointer; flex:1; }
+
+  /* 검색 */
+  .filter-box { width:100%; padding:9px 12px; font-size:13px; border:1px solid var(--border); border-radius:6px; margin-bottom:14px; background:var(--card); }
+  .filter-box:focus { outline:2px solid var(--blue); outline-offset:-1px; border-color:var(--blue); }
+
+  /* 접이식 섹션 */
+  details.section { background:var(--card); border:1px solid var(--border); border-radius:8px; margin-bottom:14px; overflow:hidden; }
+  details.section > summary { cursor:pointer; padding:14px 18px; font-size:15px; font-weight:600; list-style:none; user-select:none; display:flex; align-items:center; gap:10px; }
+  details.section > summary::-webkit-details-marker { display:none; }
+  details.section > summary::before { content:'›'; color:var(--text-muted); font-size:18px; transition:transform 0.15s; display:inline-block; width:14px; }
+  details.section[open] > summary::before { transform:rotate(90deg); color:var(--blue); }
+  details.section .body { padding:0 18px 18px; border-top:1px solid var(--border-soft); padding-top:14px; }
+  details.section.preview > summary { background:linear-gradient(90deg,var(--orange-bg) 0%,transparent 60%); }
+
+  /* 타이포 / 표 / 코드 */
+  h4 { margin:16px 0 6px; font-size:13.5px; color:var(--blue); }
+  h4:first-child { margin-top:0; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; font-size:13px; }
+  .table-scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  th,td { border-bottom:1px solid var(--border-soft); padding:7px 9px; text-align:left; vertical-align:middle; word-break:keep-all; overflow-wrap:break-word; min-width:10em; }
+  th:first-child, td:first-child { min-width:7em; }
+  th { background:var(--bg); font-weight:600; font-size:12px; color:var(--text-muted); }
+  tr:last-child td { border-bottom:none; }
+  code { background:var(--bg); padding:1px 5px; border-radius:3px; font-size:0.92em; font-family:var(--mono); }
+  pre { background:var(--bg); padding:12px 14px; border-radius:6px; overflow-x:auto; font-size:12px; font-family:var(--mono); line-height:1.5; }
+  pre code { background:none; padding:0; }
+  .tok-kw{color:var(--code-kw);font-weight:600;} .tok-str{color:var(--code-str);} .tok-com{color:var(--code-com);font-style:italic;} .tok-ann{color:var(--code-ann);} .tok-type{color:var(--code-type);} .tok-key{color:var(--code-key);}
+  ul,ol { padding-left:22px; } li { padding:2px 0; }
+  .mono { font-family:var(--mono); font-size:0.92em; }
+
+  /* chip */
+  .chip { display:inline-block; white-space:nowrap; padding:1px 7px; border-radius:9px; font-size:11px; font-weight:600; letter-spacing:0.3px; }
+  .chip.cp1{background:var(--blue-bg);color:var(--blue);}  .chip.cp2{background:var(--green-bg);color:var(--green);}
+  .chip.cp3{background:var(--yellow-bg);color:var(--yellow);} .chip.cp4{background:var(--orange-bg);color:var(--orange);}
+  .chip.cp5{background:var(--red-bg);color:var(--red);} .chip.cp6{background:var(--purple-bg);color:var(--purple);}
+  .chip.cp7{background:var(--bg);color:var(--text-muted);}
+  .chip.new,.chip.add{background:var(--green-bg);color:var(--green);} .chip.mod{background:var(--yellow-bg);color:var(--yellow);} .chip.fact{background:var(--green-bg);color:var(--green);} .chip.guess{background:var(--yellow-bg);color:var(--yellow);}
+  .chip.move{background:var(--blue-bg);color:var(--blue);} .chip.del{background:var(--red-bg);color:var(--red);}
+  .chip.keep{background:var(--bg);color:var(--text-muted);} .chip.force{background:var(--red-bg);color:var(--red);}
+  .chip.opt{background:var(--blue-bg);color:var(--blue);}
+
+  /* callout */
+  .callout { border-left:3px solid var(--blue); background:var(--blue-bg); padding:10px 14px; border-radius:0 6px 6px 0; margin:10px 0; font-size:13px; }
+  .callout.warn { border-color:var(--yellow); background:var(--yellow-bg); }
+  .callout.success { border-color:var(--green); background:var(--green-bg); }
+  .callout.danger { border-color:var(--red); background:var(--red-bg); }
+
+  /* 체크리스트 (localStorage 동기화) */
+  ul.check-list { list-style:none; padding:0; }
+  ul.check-list li { padding:4px 0; }
+  ul.check-list label { cursor:pointer; display:inline-flex; align-items:flex-start; gap:8px; }
+  ul.check-list input[type="checkbox"] { margin-top:4px; cursor:pointer; }
+  ul.check-list label.done span { color:var(--text-muted); text-decoration:line-through; }
+  .hidden { display:none !important; }
+
+  /* 비교 · 강조 */
+  .diff-add { background:var(--green-bg); color:var(--green); padding:0 3px; border-radius:3px; }
+  .diff-del { background:var(--red-bg); color:var(--red); padding:0 3px; border-radius:3px; text-decoration:line-through; }
+
+  /* 호출 · 데이터 이동 도식 */
+  .pkg-tree { font-family:var(--mono); font-size:12px; line-height:1.7; background:var(--bg); border:1px solid var(--border-soft); border-radius:6px; padding:14px; white-space:pre; overflow-x:auto; }
+
+  /* 반응형 (명세 3장, 데스크톱 무변경) */
+  html { -webkit-text-size-adjust:100%; -moz-text-size-adjust:100%; text-size-adjust:100%; }
+  @media (max-width:1024px){
+    .layout { grid-template-columns:1fr; gap:16px; padding:16px; }
+    header.page-header { position:static; }
+    nav.toc { position:static; max-height:none; top:auto; }
+    code { overflow-wrap:break-word; }
+  }
+  @media (max-width:600px){
+    body { font-size:13.5px; line-height:1.6; }
+    header.page-header { padding:14px 16px; }
+    header h1 { font-size:17px; line-height:1.35; }
+    .meta { gap:6px 12px; font-size:11px; }
+    .meta span { min-width:0; overflow-wrap:anywhere; }
+    .layout { padding:12px; gap:12px; }
+    details.section > summary { padding:12px 14px; font-size:14px; }
+    pre { font-size:11.5px; }
+    table { display:block; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    th, td { padding:9px 13px; }
+    th:first-child, td:first-child { white-space:nowrap; }
+    th:not(:first-child), td:not(:first-child) { min-width:15em; }
+    table code { font-size:11px; padding:1px 4px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="page-header">
+  <h1>HF59 : 굽기 구간의 진행 문장과 전원 투입 <span class="v2-badge">버그 수정</span></h1>
+  <div class="meta">
+    <span><strong>슬라이스</strong> HF59 (hotfix)</span>
+    <span><strong>브랜치</strong> <code>fix/HF59_flash-window-copy</code> (origin/dev 0a672718 에서 땀)</span>
+    <span><strong>진행</strong> 무중단(수정 창 2, 2026-12-20 사용자 지시) · 승인 대신 권장안 채택을 기록</span>
+    <span><strong>담당</strong> SPV_M</span>
+    <span><strong>생성</strong> 2026-12-20 18:13:33 KST</span>
+    <span><strong>Notion</strong> <a href="https://app.notion.com/p/43cef0e868f981b9815df704041897d2">단계 페이지</a> · <a href="https://app.notion.com/p/433ef0e868f981a99eaeec293a739a8c">실행 원장</a></span>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc">
+    <strong>목차</strong>
+    <ol id="toc-list">
+      <li><a href="#s1">§1 무엇이 문제인가</a></li>
+      <li><a href="#s2">§2 범위 · 화면 문장 · 비목표</a></li>
+      <li><a href="#s2-preview" class="preview">🎬 미리보기 (생략)</a></li>
+      <li><a href="#s3">§3 URL / 데이터 흐름</a></li>
+      <li><a href="#s4">§4 판정 메서드 (SSOT)</a></li>
+      <li><a href="#s5">§5 12단계 + CP</a></li>
+      <li><a href="#s6">§6 테스트 계획</a></li>
+      <li><a href="#s7">§7 예외 계층</a></li>
+      <li><a href="#s8">§8 결정 · 주의</a></li>
+      <li><a href="#s9">§9 Verification</a></li>
+      <li><a href="#s10">§10 Critical Files</a></li>
+      <li><a href="#s11">§11 다음 마일스톤</a></li>
+    </ol>
+    <div class="toc-actions">
+      <button id="btn-expand">전부 펴기</button>
+      <button id="btn-collapse">전부 접기</button>
+    </div>
+  </nav>
+
+  <main>
+    <input type="text" class="filter-box" placeholder="섹션 / 단어 검색 …" id="filter">
+
+    <!-- §1 -->
+    <details class="section" id="s1" open>
+      <summary>§1. 무엇이 문제인가 (실측)</summary>
+      <div class="body">
+        <p>12-19 실기(MS04-CE0, BMC 와 BIOS 굽기)에서 사용자가 본 두 문장이다.</p>
+
+        <h4>1. BMC 를 구운 직후의 진행 문장 (트래커 2-056)</h4>
+        <ul>
+          <li>서버 상세의 펌웨어 업데이트 구획에 'BMC 신원을 다시 확인하는 중, 남은 시간 19분(17:18 까지)' 와 'BMC 에 16:58 부터 닿지 못해 다시 시도하고 있습니다.' 가 함께 떴다.</li>
+          <li>BMC 는 펌웨어를 구운 뒤 스스로 재기동하므로 그동안 닿지 않는 것은 정상이다. 그런데 랜선이 빠졌을 때와 같은 문장이라 이상이 난 것처럼 읽힌다.</li>
+          <li>같은 화면의 세부 단계 표는 이미 'BMC 를 구운 뒤 재기동하는 중이라 닿지 않습니다. 다시 시도합니다.' 로 구분해 적는다(원장 문장, <code>BmcContactJournal.REBOOTING_DETAIL</code>).</li>
+          <li><b>원인(코드)</b> : 원장 줄은 <code>BmcContactJournal.record</code> 가 <code>FlashContext.bmcRebootingAfterFlash(grace)</code> 로 문장을 고른다. 화면의 접촉 한 줄은 <code>GuestServerQueryService.bmcContactOf</code> 가 만드는 <code>GuestServerDetailResponse.BmcContactView(status, lastReachedAt, unreachableSince)</code> 만 받는다. 이 값에는 '구운 뒤 재기동 중' 이라는 사실이 없어서, 템플릿(<code>provisioning/server-detail.html</code> 의 구간 문구 줄)이 늘 <code>provisioning.firmware.flash.contact.retrying</code> 한 문장을 쓴다.</li>
+          <li>재기동 여유(기본 5분, <code>BmcContactBoard.rebootGrace</code>) 안에서는 상태가 <code>RETRYING</code> 이고, 여유가 지나면 <code>WARNING</code> 이 되어 화면 위 경고 알림('BMC 연결 확인 필요')이 뜬다. 경고 쪽은 정말로 오래 닿지 않는 것이므로 지금 문장이 맞다.</li>
+        </ul>
+
+        <h4>2. 굽지 않는 재시도의 전원 차단 줄 (트래커 2-058)</h4>
+        <ul>
+          <li>복귀 실패 뒤 재시도(17:20:45)에서 펌웨어는 이미 구워져 있어 다시 굽지 않았다. 그런데 세부 단계 표의 전원 차단 줄(17:20:51)이 '전원을 껐습니다. 굽는 동안 꺼진 채로 둡니다.' 로 적혔다. 이때는 서버를 다시 켜 PXE 로 돌아오게 하려고 끈 것이다.</li>
+          <li><b>원인(코드)</b> : <code>BeginFlashStep.execute</code> 가 집행 착수 때 늘 전원을 끄고, 원장에 고정 문장 <code>전원 차단(ForceOff) — 굽는 동안 꺼진 채 유지됩니다</code> 를 적는다. 화면은 <code>ScreenNote</code> 가 이것을 '전원을 껐습니다. 굽는 동안 꺼진 채로 둡니다.' 로 바꿔 보인다. 재시도하면 앞 시도에서 구운 펌웨어의 기록이 닫힌 채 남아 <code>FlashAxisStep</code> 이 그 펌웨어를 다시 굽지 않는데, 전원 차단 문장은 이것을 보지 않는다.</li>
+          <li><b>착수 시점에 이미 알 수 있다</b> : <code>FlashContext.nextAxisToFlash()</code> 가 '손대지 않았고 굽기로 정해진 첫 펌웨어' 를 준다. 비어 있으면 이번 집행은 아무것도 굽지 않고 전원 투입(<code>PowerOnStep</code>)으로 간다. 화면의 구간 문구도 같은 메서드로 '전원을 곧 켭니다' 를 고른다.</li>
+        </ul>
+      </div>
+    </details>
+
+    <!-- §2 -->
+    <details class="section" id="s2" open>
+      <summary>§2. 범위 · 화면 문장 · 비목표</summary>
+      <div class="body">
+        <h4>범위</h4>
+        <ul>
+          <li>§1 의 두 문장을 그 구간의 사정에 맞게 가른다. 서버가 구간을 판정해 넘기고, 문장은 디자인 세션(SPV_Design)이 정했다(아래 표).</li>
+          <li>고치는 자리는 서버 상세 화면의 펌웨어 업데이트 단계 구획뿐이다. 전원 판은 HF58(SPV_DEV), OS 설치 단계 구획은 HF56(SPV_UE)이 고친다.</li>
+        </ul>
+
+        <h4>화면 문장 (디자인 세션 판정 반영, 2026-12-20 SPV_Design)</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>자리</th><th>지금</th><th>바꾼 뒤</th></tr></thead>
+          <tbody>
+            <tr><td>접촉 한 줄, BMC 를 구운 뒤 재기동 중(여유 안)</td><td>BMC 에 {0} 부터 닿지 못해 다시 시도하고 있습니다.</td><td><span class="diff-add">BMC 를 구운 뒤 재기동하는 중이라 닿지 않습니다. 다시 시도하고 있습니다.</span><br>새 키 <code>provisioning.firmware.flash.contact.rebooting</code>, 인자 없음</td></tr>
+            <tr><td>접촉 한 줄, 그 밖</td><td>그대로</td><td>그대로</td></tr>
+            <tr><td>전원 차단 줄, 구울 펌웨어가 남음</td><td>전원을 껐습니다. 굽는 동안 꺼진 채로 둡니다.</td><td>그대로(원장에 화면 문장으로 적는다)</td></tr>
+            <tr><td>전원 차단 줄, 구울 펌웨어가 없음</td><td>전원을 껐습니다. 굽는 동안 꺼진 채로 둡니다.</td><td><span class="diff-add">전원을 껐습니다. 구울 펌웨어가 남지 않아 다시 켭니다.</span></td></tr>
+          </tbody>
+        </table></div>
+        <p>디자인 판정의 근거는 다음과 같다.</p>
+        <ul>
+          <li>재기동 문장에서 시작 시각을 뺐다. 이 구간은 여유 5분 안의 정상 진행이고, 남은 시간과 시한은 앞의 구간 문구가 이미 말한다. 시작 시각은 경고로 바뀐 뒤(지금 문장)에 쓸모가 있다. 앞 문장은 세부 단계 표의 원장 문장과 같게 두어 한 사실을 화면에서 한 말로 읽게 한다.</li>
+          <li>재기동 문장은 보통 글자 한 줄이다(DESIGN.md 7절 위계 표, 문턱 전의 다시 시도). 경고 색(<code>n-hint-warn</code>)을 쓰지 않는다. 지금 템플릿도 경고일 때만 그 클래스를 단다.</li>
+          <li>전원 차단 문장은 같은 줄의 다른 갈래와 다른 까닭을 앞에 둔다. 다시 켠 결과는 바로 뒤의 전원 투입 줄이 말한다.</li>
+          <li>엔진 확인(메인 세션) : 전원을 끈 다음 주기에 <code>FlashAxisStep</code> 은 손대지 않은 펌웨어가 없어 지나가고(건너뛸 것만 남았으면 건너뜀 줄만 적는다), <code>PowerOnStep</code> 이 신원 확인 뒤 전원을 켠다. 끈 뒤 따로 기다리는 일이 없으므로 '다시 켭니다' 가 사실과 맞다.</li>
+          <li>구간 문구 'BMC 신원을 다시 확인하는 중, 남은 시간 …' 는 7절 위계 표의 '시한이 있는 대기' 꼴이라 그대로 둔다(디자인 판정).</li>
+        </ul>
+
+        <div class="callout warn"><b>비 목표</b> :
+          <ul>
+            <li>굽기 뒤 전원 투입이 되풀이되는 것은 그대로 둔다(2026-12-20 사용자 결정, 결함 아님). 세부 단계 표에 전원 투입 줄이 여럿 남는 것도 그대로다.</li>
+            <li>굽기 구간의 대기 판정(HF48)과 시한은 바꾸지 않는다.</li>
+            <li>구간 문구 'BMC 신원을 다시 확인하는 중, 남은 시간 …' 는 사실이라 바꾸지 않는다(디자인 세션이 바꾸라고 하면 따른다).</li>
+            <li>이미 원장에 적힌 옛 전원 차단 줄(운영의 12-19 재시도 줄 포함)은 고치지 않는다. 그 줄만으로는 뒤에 굽기가 있었는지 알 수 없고, 원장을 고쳐 쓰지 않는다.</li>
+          </ul>
+        </div>
+      </div>
+    </details>
+
+    <!-- 🎬 미리보기 -->
+    <details class="section preview" id="s2-preview">
+      <summary>🎬 미리보기 (생략)</summary>
+      <div class="body">
+        <p>해당 없음. 버그 수정 plan 이라 라이브 데모를 생략한다. 바뀌는 문장은 §2 표, 문장을 가르는 판정은 §4 에 있다.</p>
+      </div>
+    </details>
+
+    <!-- §3 -->
+    <details class="section" id="s3">
+      <summary>§3. URL / 데이터 흐름</summary>
+      <div class="body">
+        <p>URL 과 요청 · 응답 경로는 바뀌지 않는다. 서버 상세 화면이 받는 <code>BmcContactView</code> 에 값 하나가 늘고, 엔진이 원장에 적는 전원 차단 문장이 둘로 갈린다.</p>
+        <div class="pkg-tree">[접촉 한 줄]
+워커 주기   ─▶ BmcContactJournal.record
+                └ FlashContext.bmcRebootingAfterFlash(grace) 로 원장 문장을 고른다        (지금도 갈림)
+화면 조회   ─▶ GuestServerQueryService.bmcContactOf
+                └ BmcContactView(status, lastReachedAt, unreachableSince, <span class="diff-add">rebootingAfterFlash</span>)
+                └ server-detail.html 구간 문구 줄
+                    rebootingAfterFlash 참  ─▶ provisioning.firmware.flash.contact.rebooting  (새 키)
+                    거짓                    ─▶ provisioning.firmware.flash.contact.retrying   (지금 문장)
+
+[전원 차단 줄]
+BeginFlashStep.execute ─▶ 전원 차단 명령이 보내짐(SENT)
+                └ context.nextAxisToFlash().isPresent()
+                    참   ─▶ 원장: 전원을 껐습니다. 굽는 동안 꺼진 채로 둡니다.
+                    거짓 ─▶ 원장: 전원을 껐습니다. 구울 펌웨어가 남지 않아 다시 켭니다.
+다음 주기   ─▶ FlashAxisStep (손대지 않은 펌웨어가 없으면 지나감)
+            ─▶ PowerOnStep  (신원 확인 뒤 전원 투입)</div>
+      </div>
+    </details>
+
+    <!-- §4 -->
+    <details class="section" id="s4">
+      <summary>§4. 판정 메서드 (SSOT)</summary>
+      <div class="body">
+        <p>엔티티 · Value Object · Enum 신설과 스키마 변경은 없다. 두 문장을 가르는 판정은 이미 있는 <code>FlashContext</code> 의 메서드 둘을 그대로 쓴다. 원장 줄과 화면이 같은 메서드를 불러 서로 어긋나지 않게 하는 것이 이 수정의 뼈대다.</p>
+        <ul>
+          <li><code>FlashContext.bmcRebootingAfterFlash(Duration grace)</code> : BMC 가 굽기 요청을 받아들였고 그 뒤의 재기동이 예정된 때인가. 요청이 닿았는지 모르는 굽기 기록(작업 경로 없음)은 세지 않는다. 지금은 <code>BmcContactJournal.record</code> 만 쓰고, 이 수정으로 <code>GuestServerQueryService.bmcContactOf</code> 도 쓴다.</li>
+          <li><code>FlashContext.nextAxisToFlash()</code> : 손대지 않았고 굽기로 정해진 첫 펌웨어. 비어 있으면 전원 투입으로 간다. 지금은 화면의 구간 문구('전원을 곧 켭니다')가 쓰고, 이 수정으로 <code>BeginFlashStep</code> 도 쓴다.</li>
+        </ul>
+        <pre><code>// GuestServerQueryService.bmcContactOf 가 BmcContactView 에 채우는 값 (D1)
+rebootingAfterFlash = status == RETRYING &amp;&amp; context.bmcRebootingAfterFlash(board.rebootGrace())
+
+// BeginFlashStep 이 전원을 끌 때 원장 문장을 고르는 조건 (D2)
+context.nextAxisToFlash().isPresent()   참  : 굽는 동안 문장
+                                        거짓 : 구울 펌웨어가 남지 않아 다시 켭니다 문장</code></pre>
+        <ul>
+          <li>경고(<code>WARNING</code>)일 때는 <code>rebootingAfterFlash</code> 가 거짓이다. 여유가 지났으면 더는 예정된 침묵이 아니므로 지금 문장과 경고 알림을 그대로 쓴다.</li>
+          <li>요청 결과를 모르는 굽기(작업 경로 없음)에서 닿지 않으면 지금 문장을 쓴다. 원장도 이때 '구운 뒤' 라고 쓰지 않는다(<code>bmcRebootingAfterFlash</code> 의 Javadoc).</li>
+        </ul>
+        <p>채택 근거와 탈락안은 §8 의 D1 · D2 · D3 에 있다.</p>
+      </div>
+    </details>
+
+    <!-- §5 -->
+    <details class="section" id="s5">
+      <summary>§5. 수직 슬라이스 12 단계 + CP 묶음</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>Step</th><th>이 슬라이스의 산출물</th><th>CP</th><th>경계</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td>plan html (본 문서)</td><td><span class="chip cp1">CP1</span></td><td>권장안 채택 기록(무중단)</td></tr>
+            <tr><td>2~5</td><td><code>server-detail.html</code> 접촉 한 줄의 키 선택, <code>messages.properties</code> 새 키, <code>BmcContactView</code> 에 <code>rebootingAfterFlash</code>. Controller 와 Service 시그니처는 바뀌지 않는다</td><td><span class="chip cp2">CP2</span></td><td>보고</td></tr>
+            <tr><td>6~7</td><td>해당 없음(Repository · Entity 변경 없음)</td><td><span class="chip cp3">CP3</span></td><td>해당 없음</td></tr>
+            <tr><td>8~9</td><td><code>bmcContactOf</code> 가 값을 채움, <code>BeginFlashStep</code> 문장 둘, <code>ScreenNote</code> 주석, 테스트 3 묶음. Step 9 는 해당 없음(DDL 없음). 규약 검사 포함 전체 테스트 green</td><td><span class="chip cp4">CP4</span></td><td>권장안 채택 기록(무중단)</td></tr>
+            <tr><td>10</td><td>샌드박스 sbx-ma9, 모의 BMC 로 A1 ~ C1 (§9)</td><td><span class="chip cp5">CP5</span></td><td>보고</td></tr>
+            <tr><td>11</td><td>report html</td><td><span class="chip cp6">CP6</span></td><td>권장안 채택 기록(무중단)</td></tr>
+            <tr><td>12</td><td>다음 BMC 굽기 실기에서 트래커 2-056, 2-058 확인</td><td><span class="chip cp7">CP7</span></td><td>사용자</td></tr>
+          </tbody>
+        </table></div>
+        <div class="callout">이 단계는 무중단 진행(수정 창 2, 2026-12-20 사용자 지시)으로 간다. 승인 게이트(CP1 · CP4 · CP6)에서 기다리지 않고 권장안 채택을 기록한다. CP3 은 Step 6 · 7 이 비어 해당 없으며, CP2 보고에 그 사유를 함께 적는다.</div>
+      </div>
+    </details>
+
+    <!-- §6 -->
+    <details class="section" id="s6">
+      <summary>§6. Step 8 테스트 계획</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>분류</th><th>시나리오</th><th>수</th></tr></thead>
+          <tbody>
+            <tr><td>단위<br><code>FlashStepExecutionTest</code></td><td>구울 펌웨어가 남은 착수 → 원장 전원 차단 줄이 '굽는 동안' 문장. 앞 시도에서 두 펌웨어를 모두 구운 재시도 착수 → '구울 펌웨어가 남지 않아 다시 켭니다' 문장</td><td>2</td></tr>
+            <tr><td>조회<br><code>GuestServerQueryServiceExecutionViewTest</code></td><td>BMC 굽기 기록에 작업 경로가 있고 끝난 지 여유 안, 접촉 기록이 연속 실패 → <code>rebootingAfterFlash</code> 참. 작업 경로 없는 굽기 기록 → 거짓. 여유가 지나 경고 → 거짓. BMC 를 굽지 않은 대기의 단절 → 거짓</td><td>4</td></tr>
+            <tr><td>화면 2xx<br><code>GuestServerControllerTest</code> (<code>@WebMvcTest</code>)</td><td>재기동 값이 참이면 새 문장이 나오고 '닿지 못해 다시 시도하고 있습니다' 가 없다. 거짓이면 지금 문장. 경고면 경고 알림과 지금 문장</td><td>3</td></tr>
+            <tr><td>400 · 404 · 409 · 500</td><td>해당 없음. 새 엔드포인트 · 입력 · 예외가 없다(§7)</td><td>0</td></tr>
+          </tbody>
+        </table></div>
+        <ul>
+          <li>전원 명령이 보내지지 않으면(SENT 아님) 전원 차단 줄이 없음은 기존 테스트가 본다.</li>
+          <li><code>BmcContactView</code> 생성자를 쓰는 테스트는 인자를 하나 더한다.</li>
+          <li>시나리오 수는 위에 적은 항목을 센 값(9)이다. 전체 테스트(규약 검사 포함) green 이 CP4 기준이다.</li>
+        </ul>
+      </div>
+    </details>
+
+    <!-- §7 -->
+    <details class="section" id="s7">
+      <summary>§7. 예외 계층</summary>
+      <div class="body">
+        <p>해당 없음. 신규 예외도, 기존 예외의 HTTP 매핑 변경도 없다. 바뀌는 것은 응답 레코드 값 하나와 원장 문장뿐이라 "새 예외에는 트리거 시나리오 필수" 규율에 걸리는 항목이 없다.</p>
+      </div>
+    </details>
+
+    <!-- §8 -->
+    <details class="section" id="s8">
+      <summary>§8. 결정 · 주의</summary>
+      <div class="body">
+        <h4>D1. 화면에 '구운 뒤 재기동 중' 을 넘기는 방법 (Q1)</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>안</th><th>내용</th><th>판정</th></tr></thead>
+          <tbody>
+            <tr><td><b>A (채택)</b></td><td><code>BmcContactView</code> 에 <code>rebootingAfterFlash</code> 를 더한다. 값은 <code>status == RETRYING &amp;&amp; context.bmcRebootingAfterFlash(board.rebootGrace())</code>. 템플릿은 이 값으로 메시지 키를 고른다</td><td>원장 줄과 같은 판정 메서드를 쓴다(단일 판정). 바뀌는 것은 응답 레코드 하나와 조립 한 자리</td></tr>
+            <tr><td>B</td><td><code>BmcContactStatus</code> 에 <code>REBOOTING</code> 상수를 더하고 <code>BmcContactBoard.statusOf</code> 가 고른다</td><td>탈락. <code>statusOf</code> 는 지금 <code>bmcRebootExpected</code>(요청 결과를 모르는 굽기도 포함)를 받는데, 원장 문장은 더 좁은 <code>bmcRebootingAfterFlash</code> 를 쓴다. 상태 판정의 입력을 바꾸면 경고로 넘어가는 시점까지 흔들린다. 상태는 '닿는가' 를, 재기동은 '왜 안 닿는가' 를 말하므로 축이 다르다</td></tr>
+            <tr><td>C</td><td>템플릿이 구간 문구나 축 상태를 보고 스스로 가린다</td><td>탈락. 서버 판정을 화면에서 다시 짜는 것이라 원장 줄과 어긋날 수 있다</td></tr>
+          </tbody>
+        </table></div>
+
+        <h4>D2. 전원 차단 줄을 가르는 자리 (Q2)</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>안</th><th>내용</th><th>판정</th></tr></thead>
+          <tbody>
+            <tr><td><b>A (채택)</b></td><td><code>BeginFlashStep</code> 이 전원을 끌 때 <code>context.nextAxisToFlash().isPresent()</code> 로 두 문장 가운데 하나를 원장에 적는다</td><td>판정 시점에 사실을 가장 잘 안다. 화면의 '전원을 곧 켭니다' 와 같은 메서드다</td></tr>
+            <tr><td>B</td><td>화면(<code>ScreenNote</code> 또는 조회 서비스)이 전원 차단 줄 뒤에 굽기 기록이 있는지 보고 문장을 고친다</td><td>탈락. 굽기 직전(아직 굽기 기록이 없을 때)에는 둘을 가릴 수 없다. 원장 문장과 화면 문장이 어긋난다</td></tr>
+          </tbody>
+        </table></div>
+
+        <h4>D3. 원장에 적는 문장의 꼴 (Q3)</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>안</th><th>내용</th><th>판정</th></tr></thead>
+          <tbody>
+            <tr><td><b>A (채택)</b></td><td>새로 적는 두 문장을 화면 문장 그대로 원장에 적는다(<code>BeginFlashStep</code> 의 상수 둘). <code>ScreenNote</code> 의 옛 문장 바꾸기 줄은 지난 기록을 위해 그대로 둔다</td><td><code>BmcContactJournal</code> 이 이미 이렇게 한다. 새 문장에 바꾸기 줄을 더 만들지 않는다</td></tr>
+            <tr><td>B</td><td>새 엔진 문장을 만들고 <code>ScreenNote</code> 에 바꾸기 줄을 하나 더 단다</td><td>탈락. 바꾸기 줄이 늘수록 화면 문장의 출처가 둘이 된다</td></tr>
+          </tbody>
+        </table></div>
+
+        <h4>무중단 진행 기록 (이 plan 에서 정한 것)</h4>
+        <ul>
+          <li>D1 · D2 · D3 은 권장안 채택(무중단 진행). 근거는 위 표.</li>
+          <li>문장 둘은 디자인 세션 판정(2026-12-20)을 그대로 받았다. 제안에서 재기동 문장의 시작 시각을 뺐고, 전원 차단 문장을 '구울 펌웨어가 남지 않아 다시 켭니다' 로 바꿨다.</li>
+        </ul>
+
+        <div class="callout warn"><b>주의</b> : 운영의 12-19 재시도 줄은 옛 문장 그대로 남는다(§2 비목표). 원장을 고쳐 쓰지 않으므로 이 수정 뒤에 새로 적히는 줄부터 갈린다.</div>
+      </div>
+    </details>
+
+    <!-- §9 -->
+    <details class="section" id="s9">
+      <summary>§9. Verification 체크리스트</summary>
+      <div class="body">
+        <h4>빌드</h4>
+        <ul class="check-list" data-storage="HF59-verify-build">
+          <li><label><input type="checkbox" data-key="test"> <span>전체 테스트 green(<code>ArchitectureConventionTest</code> · <code>CodingConventionTest</code> 포함), CP4 기준</span></label></li>
+        </ul>
+        <h4>CP5 검증 (샌드박스 sbx-ma9, 모의 BMC)</h4>
+        <p>굽기 구간 재현은 모의 Redfish 로 한다(HF48 때와 같은 방식, CP5 에서 준비를 확인한다). 정상 흐름 A, 비정상 B, 막는 방식 C 로 번호를 단다.</p>
+        <ul class="check-list" data-storage="HF59-verify-cp5">
+          <li><label><input type="checkbox" data-key="A1"> <span><b>A1</b> BMC 를 굽고 모의 BMC 가 재기동(응답 없음)하는 동안 서버 상세의 접촉 한 줄이 새 문장(보통 글자, 경고 색 없음). 세부 단계 표의 원장 줄과 앞 문장이 같다</span></label></li>
+          <li><label><input type="checkbox" data-key="A2"> <span><b>A2</b> 재기동 여유가 지나도 닿지 않으면 경고 알림과 지금 문장으로 바뀐다</span></label></li>
+          <li><label><input type="checkbox" data-key="A3"> <span><b>A3</b> 굽기 전 첫 신원 확인에서 닿지 않으면(재기동이 아닌 단절) 지금 문장</span></label></li>
+          <li><label><input type="checkbox" data-key="A4"> <span><b>A4</b> 처음 집행(구울 펌웨어 있음)의 전원 차단 줄이 '굽는 동안' 문장</span></label></li>
+          <li><label><input type="checkbox" data-key="A5"> <span><b>A5</b> 복귀 실패 뒤 재시도(구울 펌웨어 없음)의 전원 차단 줄이 '구울 펌웨어가 남지 않아 다시 켭니다' 문장이고 바로 뒤 전원 투입 줄이 이어진다. 같은 서버의 앞 시도 줄은 옛 문장 그대로</span></label></li>
+          <li><label><input type="checkbox" data-key="B1"> <span><b>B1</b> BMC 굽기 요청의 결과를 모르는 채(작업 경로 없음) 닿지 않으면 재기동 문장을 쓰지 않는다</span></label></li>
+          <li><label><input type="checkbox" data-key="C1"> <span><b>C1</b> 두 문장을 DESIGN.md 7절에 대어 본다(합니다체, 대시 · 가운뎃점 없음). 1440 · 1024 · 360 에서 구획 넘침 0(overflow-scan), copy-scan</span></label></li>
+        </ul>
+        <h4>보고와 실기</h4>
+        <ul class="check-list" data-storage="HF59-verify-close">
+          <li><label><input type="checkbox" data-key="report"> <span>report html 산출 (CP6)</span></label></li>
+          <li><label><input type="checkbox" data-key="e2e"> <span>다음 BMC 굽기 실기에서 트래커 2-056, 2-058 재확인 (CP7, 사용자)</span></label></li>
+        </ul>
+      </div>
+    </details>
+
+    <!-- §10 -->
+    <details class="section" id="s10">
+      <summary>§10. Critical Files</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>분류</th><th>파일</th><th>변경</th></tr></thead>
+          <tbody>
+            <tr><td><span class="chip mod">수정</span></td><td><code>src/main/java/com/example/serverprovision/execution/dto/response/GuestServerDetailResponse.java</code></td><td><code>BmcContactView</code> 에 <code>boolean rebootingAfterFlash</code></td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>src/main/java/com/example/serverprovision/execution/service/GuestServerQueryService.java</code></td><td><code>bmcContactOf</code> 가 위 값을 채운다</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>src/main/resources/templates/provisioning/server-detail.html</code></td><td>구간 문구 줄의 접촉 한 줄이 키를 고른다. 위쪽 경고 알림 안의 줄은 그대로(경고일 때만 뜬다)</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>src/main/resources/messages.properties</code></td><td>새 키 하나(<code>provisioning.firmware.flash.contact.rebooting</code>)</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>src/main/java/com/example/serverprovision/execution/engine/firmware/step/BeginFlashStep.java</code></td><td>전원 차단 문장 상수 둘과 고르는 자리</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>src/main/java/com/example/serverprovision/execution/service/ScreenNote.java</code></td><td>옛 문장 바꾸기 줄에 '지난 기록용' 주석만</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td>테스트 <code>FlashStepExecutionTest</code> · <code>GuestServerQueryServiceExecutionViewTest</code> · <code>GuestServerControllerTest</code></td><td>§6 시나리오. <code>BmcContactView</code> 생성자를 쓰는 테스트는 인자를 하나 더한다</td></tr>
+            <tr><td><span class="chip keep">유지</span></td><td><code>FlashContext</code> · <code>BmcContactJournal</code> · <code>BmcContactBoard</code></td><td>판정 메서드와 원장 문장을 그대로 쓴다. <code>statusOf</code> 의 입력은 바꾸지 않는다(D1 B 탈락)</td></tr>
+            <tr><td><span class="chip keep">없음</span></td><td>DDL · env · 배포 대기 항목 · 관리 포인트 · 권한 원장</td><td>없음</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- §11 -->
+    <details class="section" id="s11">
+      <summary>§11. 다음 마일스톤</summary>
+      <div class="body">
+        <ul class="check-list" data-storage="HF59-next">
+          <li><label><input type="checkbox" data-key="field"> <span>다음 BMC 굽기 실기에서 트래커 2-056, 2-058 을 다시 본다. 대상 보드가 있어야 한다</span></label></li>
+          <li><label><input type="checkbox" data-key="legacy-rows"> <span>운영의 12-19 재시도 줄은 옛 문장 그대로 남는다(고치지 않음, §2 비목표)</span></label></li>
+        </ul>
+        <p>같은 수정 창에서 이웃 자리를 고치는 단계 : 전원 판 HF58(SPV_DEV), OS 설치 단계 구획 HF56(SPV_UE).</p>
+      </div>
+    </details>
+
+  </main>
+</div>
+
+<script>
+  // ① ToC 클릭 → 해당 섹션 펼치고 부드럽게 스크롤
+  document.querySelectorAll('nav.toc a').forEach(a => {
+    a.addEventListener('click', e => {
+      const href = a.getAttribute('href');
+      if (!href || !href.startsWith('#')) return;
+      e.preventDefault();
+      const target = document.querySelector(href);
+      if (!target) return;
+      target.open = true;
+      window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - 108, behavior: 'smooth' });
+    });
+  });
+  // ② 전부 펴기 / 접기
+  document.getElementById('btn-expand').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = true));
+  document.getElementById('btn-collapse').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = false));
+  // ③ filter 입력 → 매칭 섹션만 표시 (.hidden 토글 + open)
+  document.getElementById('filter').addEventListener('input', e => {
+    const q = e.target.value.trim().toLowerCase();
+    document.querySelectorAll('details.section').forEach(d => {
+      if (!q) { d.classList.remove('hidden'); return; }
+      if (d.textContent.toLowerCase().includes(q)) { d.classList.remove('hidden'); d.open = true; }
+      else d.classList.add('hidden');
+    });
+  });
+  // ④ check-list localStorage 동기화 (+ .done 토글)
+  document.querySelectorAll('ul.check-list').forEach(ul => {
+    const key = ul.dataset.storage;
+    const stored = JSON.parse(localStorage.getItem(key) || '{}');
+    ul.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      cb.checked = !!stored[cb.dataset.key];
+      cb.closest('label').classList.toggle('done', cb.checked);
+      cb.addEventListener('change', () => {
+        stored[cb.dataset.key] = cb.checked;
+        localStorage.setItem(key, JSON.stringify(stored));
+        cb.closest('label').classList.toggle('done', cb.checked);
+      });
+    });
+  });
+</script>
+</body>
+</html>

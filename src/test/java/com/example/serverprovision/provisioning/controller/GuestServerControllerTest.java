@@ -1005,7 +1005,7 @@ class GuestServerControllerTest {
     void detail_bmcContactWarningShowsBand() throws Exception {
         UUID id = UUID.randomUUID();
         var contact = new GuestServerDetailResponse.BmcContactView(com.example.serverprovision.execution.engine.firmware.BmcContactStatus.WARNING,
-                null, FLASH_NOW.minusMinutes(2));
+                null, FLASH_NOW.minusMinutes(2), false);
         GuestServerDetailResponse flashDetail1 = detailWithFirmwareFlash(id, waitingFlash(contact, false), true);
         given(queryService.findDetail(id)).willReturn(flashDetail1);
 
@@ -1027,7 +1027,7 @@ class GuestServerControllerTest {
     void detail_bmcContactRetryingStaysInThePanel() throws Exception {
         UUID id = UUID.randomUUID();
         var contact = new GuestServerDetailResponse.BmcContactView(com.example.serverprovision.execution.engine.firmware.BmcContactStatus.RETRYING,
-                null, FLASH_NOW.minusMinutes(2));
+                null, FLASH_NOW.minusMinutes(2), false);
         GuestServerDetailResponse flashDetail2 = detailWithFirmwareFlash(id, waitingFlash(contact, false), true);
         given(queryService.findDetail(id)).willReturn(flashDetail2);
 
@@ -1039,11 +1039,29 @@ class GuestServerControllerTest {
     }
 
     @Test
+    @DisplayName("HF59 화면: BMC 를 구운 뒤 재기동하는 동안이면 접촉 한 줄이 그 까닭을 말하고 단절 문장을 쓰지 않는다")
+    void detail_bmcRebootingAfterFlashSaysWhy() throws Exception {
+        UUID id = UUID.randomUUID();
+        var rebooting = new GuestServerDetailResponse.BmcContactView(com.example.serverprovision.execution.engine.firmware.BmcContactStatus.RETRYING,
+                FLASH_NOW.minusMinutes(3), FLASH_NOW.minusMinutes(2), true);
+        GuestServerDetailResponse rebootingDetail = detailWithFirmwareFlash(id, waitingFlash(rebooting, false), true);
+        given(queryService.findDetail(id)).willReturn(rebootingDetail);
+
+        mvc.perform(get("/provisioning/server/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("BMC 를 구운 뒤 재기동하는 중이라 닿지 않습니다. 다시 시도하고 있습니다.")))
+                .andExpect(content().string(not(containsString("닿지 못해 다시 시도하고 있습니다."))))
+                .andExpect(content().string(not(containsString("BMC 연결 확인 필요"))))
+                // 문턱 전이라 경고 색을 달지 않는다.
+                .andExpect(content().string(not(containsString("n-firmware-detail n-hint-warn"))));
+    }
+
+    @Test
     @DisplayName("HF48-1 화면: 닿고 있으면 접촉 문장이 없고, 보드 시리얼이 없으면 그 띠가 뜬다")
     void detail_reachedShowsNoContactLine_serialMissingShowsBand() throws Exception {
         UUID id = UUID.randomUUID();
         var reached = new GuestServerDetailResponse.BmcContactView(com.example.serverprovision.execution.engine.firmware.BmcContactStatus.REACHED,
-                FLASH_NOW.minusSeconds(10), null);
+                FLASH_NOW.minusSeconds(10), null, false);
         GuestServerDetailResponse flashDetail3 = detailWithFirmwareFlash(id, waitingFlash(reached, false), true);
         given(queryService.findDetail(id)).willReturn(flashDetail3);
         mvc.perform(get("/provisioning/server/{id}", id))
@@ -1051,7 +1069,7 @@ class GuestServerControllerTest {
                 .andExpect(content().string(not(containsString("닿지 못해 다시 시도하고 있습니다."))))
                 .andExpect(content().string(not(containsString("BMC 신원 확인 불가"))));
 
-        var unknown = new GuestServerDetailResponse.BmcContactView(com.example.serverprovision.execution.engine.firmware.BmcContactStatus.UNKNOWN, null, null);
+        var unknown = new GuestServerDetailResponse.BmcContactView(com.example.serverprovision.execution.engine.firmware.BmcContactStatus.UNKNOWN, null, null, false);
         GuestServerDetailResponse flashDetail4 = detailWithFirmwareFlash(id, waitingFlash(unknown, true), true);
         given(queryService.findDetail(id)).willReturn(flashDetail4);
         mvc.perform(get("/provisioning/server/{id}", id))
@@ -1065,7 +1083,7 @@ class GuestServerControllerTest {
     void detail_flashingContactLostMarksProgressStale() throws Exception {
         UUID id = UUID.randomUUID();
         var lost = new GuestServerDetailResponse.BmcContactView(com.example.serverprovision.execution.engine.firmware.BmcContactStatus.WARNING,
-                FLASH_NOW.minusMinutes(3), FLASH_NOW.minusMinutes(2));
+                FLASH_NOW.minusMinutes(3), FLASH_NOW.minusMinutes(2), false);
         var flash = new GuestServerDetailResponse.FirmwareFlash(true, List.of(
                 new GuestServerDetailResponse.AxisFlash("BIOS", com.example.serverprovision.execution.engine.firmware.AxisFlashState.RUNNING, "F29", null, 37)),
                 "BIOS 굽는 중", GuestServerDetailResponse.FlashWait.of(com.example.serverprovision.execution.engine.firmware.FlashWaitKind.FLASHING,
@@ -1090,7 +1108,7 @@ class GuestServerControllerTest {
     void detail_expiredWaitDoesNotForetell() throws Exception {
         UUID id = UUID.randomUUID();
         var contact = new GuestServerDetailResponse.BmcContactView(com.example.serverprovision.execution.engine.firmware.BmcContactStatus.WARNING,
-                null, FLASH_NOW.minusMinutes(6));
+                null, FLASH_NOW.minusMinutes(6), false);
         var flash = new GuestServerDetailResponse.FirmwareFlash(true, List.of(
                 new GuestServerDetailResponse.AxisFlash("BIOS", com.example.serverprovision.execution.engine.firmware.AxisFlashState.PENDING, null, null)),
                 "BMC 신원을 확인하는 중", GuestServerDetailResponse.FlashWait.of(com.example.serverprovision.execution.engine.firmware.FlashWaitKind.BMC_FIRST_CONTACT,

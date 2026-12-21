@@ -52,11 +52,21 @@ public class BeginFlashStep implements FlashStep {
         progressRepository.flush();
         PowerControlResult off = powerService.reset(context.target(), RedfishResetType.FORCE_OFF);
         if (off.kind() == PowerControlResult.Kind.SENT) {
-            // 되돌릴 수 없는 일회 사건의 감사 기록(E2-4 Q4). detail 은 엔진 문구다 — 화면 경로의
-            // "[상태 조회] …" 안내가 원장에 남으면 운영자가 누른 것처럼 읽힌다(CP5 F-7).
+            // 되돌릴 수 없는 일회 사건의 감사 기록(E2-4 Q4). 화면 경로의 "[상태 조회] …" 안내가 원장에 남으면
+            // 운영자가 누른 것처럼 읽히므로 이 자리의 문장을 따로 둔다(CP5 F-7).
             ledger.instantPower(context.server(), first.getStep(), FlashLedger.POWER_OFF,
-                    "전원 차단(ForceOff) — 굽는 동안 꺼진 채 유지됩니다", context.now());
+                    powerOffDetail(context), context.now());
         }
         log.info("[flash] {} — 집행 착수, 전원 차단", context.server().getId());
+    }
+
+    /** 굽기 전에 끈 전원은 굽는 동안 꺼 둔다. */
+    static final String POWER_OFF_FOR_FLASH = "전원을 껐습니다. 굽는 동안 꺼진 채로 둡니다.";
+    /** 재시도에서 앞 시도가 이미 모두 구웠으면 굽지 않고 다시 켠다. 끈 것은 서버를 PXE 로 돌아오게 하려는 것이다. */
+    static final String POWER_OFF_FOR_RETURN = "전원을 껐습니다. 구울 펌웨어가 남지 않아 다시 켭니다.";
+
+    /** 전원 차단 줄의 문장. 이번 집행에서 구울 펌웨어가 남았는지로 고른다. 화면의 '전원을 곧 켭니다' 와 같은 판정이다(HF59). */
+    private static String powerOffDetail(FlashContext context) {
+        return context.nextAxisToFlash().isPresent() ? POWER_OFF_FOR_FLASH : POWER_OFF_FOR_RETURN;
     }
 }
