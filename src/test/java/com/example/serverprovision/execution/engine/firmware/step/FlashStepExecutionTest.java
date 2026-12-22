@@ -1319,7 +1319,7 @@ class FlashStepExecutionTest {
     }
 
     @Test
-    @DisplayName("HF48-3 굽는 중에 처음 닿지 못하면 단절 한 줄을 남긴다. BMC 를 굽는 중이라 재기동 문장이다. 굽기 기록은 열린 채다")
+    @DisplayName("HF48-3 굽는 중에 처음 닿지 못하면 단절 한 줄을 남긴다. 굽기가 끝나지 않아 재기동 문장이 아니다. 굽기 기록은 열린 채다")
     void poll_firstMissWhileFlashingWritesLost() {
         ProvisioningProgress progress = flashing(FirmwareAxis.BMC);
         ProvisioningHistory row = ProvisioningHistory.openRunning(server(), FirmwareAxis.BMC.getStep(), T,
@@ -1329,7 +1329,7 @@ class FlashStepExecutionTest {
         pollStep().execute(new FlashContext(server(), progress, detail(), List.of(row), ready(), provider, T.plusMinutes(2)));
 
         assertThat(metaOf(ProvisioningStatus.SUCCEEDED)).contains("\"origin\":\"bmc-lost\"")
-                .contains("BMC 를 구운 뒤 재기동하는 중이라 닿지 않습니다. 다시 시도합니다.");
+                .contains("BMC 에 닿지 못해 다시 시도합니다.").doesNotContain("재기동");
         assertThat(row.getStatus()).isEqualTo(ProvisioningStatus.RUNNING);
     }
 
