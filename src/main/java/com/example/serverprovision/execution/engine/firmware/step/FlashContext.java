@@ -74,12 +74,15 @@ public record FlashContext(
     }
 
     /**
-     * BMC 가 굽기 요청을 받아들였고 그 뒤의 재기동이 예정된 때인가. 요청이 닿았는지 모르는 굽기 기록(작업 경로 없음)은 세지 않는다.
-     * 원장의 단절 줄이 재기동이라고 말할지를 고를 때 쓴다. 닿지 않은 요청을 두고 '구운 뒤' 라고 적지 않는다.
+     * BMC 굽기가 끝났다고 판정한 뒤의 재기동 여유 안인가. 굽는 중인 기록과 요청이 닿았는지 모르는 기록(작업 경로 없음)은 세지 않는다.
+     * 원장의 단절 줄과 화면이 재기동이라고 말할지를 고를 때 쓴다. 굽는 중에 끊긴 것은 재기동인지 알 수 없어 '구운 뒤' 라고 적지 않는다.
      */
     public boolean bmcRebootingAfterFlash(Duration grace) {
-        return bmcRebootExpected(grace)
-                && flashRowOf(FirmwareAxis.BMC).filter(ProvisioningHistory::hasFlashTask).isPresent();
+        return flashRowOf(FirmwareAxis.BMC)
+                .filter(ProvisioningHistory::hasFlashTask)
+                .map(ProvisioningHistory::getFinishedAt)
+                .filter(finishedAt -> !finishedAt.plus(grace).isBefore(now))
+                .isPresent();
     }
 
     /** 이번 주기에 BMC 를 불러 본 결과를 지금 대기의 기점에 묶어 기록판에 적는다. 전이 시각을 바꾸기 전에 부른다. */

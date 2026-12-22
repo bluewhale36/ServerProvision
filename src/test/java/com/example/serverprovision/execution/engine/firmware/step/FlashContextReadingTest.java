@@ -94,6 +94,27 @@ class FlashContextReadingTest {
     }
 
     @Test
+    @DisplayName("재기동이라고 말하는 것은 BMC 굽기가 끝났다고 판정한 뒤의 여유 시간 안뿐이다. 굽는 중이거나 작업 경로가 없으면 아니다")
+    void bmcRebootingAfterFlashOnlyOnceTheFlashIsClosed() {
+        ProvisioningHistory open = ProvisioningHistory.openRunning(server, ProvisioningPhaseStep.BMC_UPDATING, T,
+                ProvisioningHistory.flashTargetMeta("13.06.27", 2L, "/redfish/v1/TaskService/Tasks/3"));
+        assertThat(context(beforeStart(), List.of(open), ready(), provider, T.plusMinutes(2)).bmcRebootingAfterFlash(GRACE)).isFalse();
+        // 굽는 중에도 경고 띠는 여유 시간으로 미룬다. 말만 달라진다.
+        assertThat(context(beforeStart(), List.of(open), ready(), provider, T.plusMinutes(2)).bmcRebootExpected(GRACE)).isTrue();
+
+        ProvisioningHistory closed = ProvisioningHistory.openRunning(server, ProvisioningPhaseStep.BMC_UPDATING, T,
+                ProvisioningHistory.flashTargetMeta("13.06.27", 2L, "/redfish/v1/TaskService/Tasks/3"));
+        closed.closeFlash(ProvisioningStatus.SUCCEEDED, FlashLedger.FLASH_COMPLETED, "굽기 완료", T.plusMinutes(8));
+        assertThat(context(beforeStart(), List.of(closed), ready(), provider, T.plusMinutes(12)).bmcRebootingAfterFlash(GRACE)).isTrue();
+        assertThat(context(beforeStart(), List.of(closed), ready(), provider, T.plusMinutes(14)).bmcRebootingAfterFlash(GRACE)).isFalse();
+
+        ProvisioningHistory noTask = ProvisioningHistory.openRunning(server, ProvisioningPhaseStep.BMC_UPDATING, T,
+                ProvisioningHistory.flashTargetMeta("13.06.27", 2L, null));
+        noTask.closeFlash(ProvisioningStatus.SUCCEEDED, FlashLedger.FLASH_COMPLETED, "굽기 완료", T.plusMinutes(8));
+        assertThat(context(beforeStart(), List.of(noTask), ready(), provider, T.plusMinutes(9)).bmcRebootingAfterFlash(GRACE)).isFalse();
+    }
+
+    @Test
     @DisplayName("BMC 를 굽지 않고 건너뛴 기록과 BIOS 굽기 기록은 BMC 재기동으로 읽지 않는다")
     void skippedBmcOrBiosFlashIsNotABmcReboot() {
         ProvisioningHistory skipped = ProvisioningHistory.instant(server, ProvisioningPhaseStep.BMC_UPDATING,

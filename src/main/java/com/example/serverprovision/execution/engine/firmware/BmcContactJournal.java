@@ -14,7 +14,7 @@ import org.springframework.stereotype.Component;
 public class BmcContactJournal {
 
     static final String LOST_DETAIL = "BMC 에 닿지 못해 다시 시도합니다.";
-    /** BMC 는 펌웨어를 구운 뒤 스스로 재기동한다. 그 동안 닿지 않는 것은 예정된 일이다. BMC 가 굽기 요청을 받아들인 뒤에만 쓴다. */
+    /** BMC 는 펌웨어를 구운 뒤 스스로 재기동한다. 그 동안 닿지 않는 것은 예정된 일이다. BMC 굽기가 끝났다고 판정한 뒤에만 쓴다. */
     static final String REBOOTING_DETAIL = "BMC 를 구운 뒤 재기동하는 중이라 닿지 않습니다. 다시 시도합니다.";
     static final String RECOVERED_DETAIL = "BMC 에 다시 닿았습니다.";
 

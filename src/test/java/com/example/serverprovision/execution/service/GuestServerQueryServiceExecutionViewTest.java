@@ -879,8 +879,21 @@ class GuestServerQueryServiceExecutionViewTest {
     }
 
     @Test
-    @DisplayName("HF59 BMC 가 굽기 요청을 받아들인 뒤 여유 안에서 닿지 않으면 재기동 중으로 넘긴다. 원장 줄과 같은 판정이다")
-    void bmcFlash_acceptedRequestSilenceIsRebooting() {
+    @DisplayName("HF59 BMC 굽기가 끝난 뒤 여유 안에서 닿지 않으면 재기동 중으로 넘긴다. 원장 줄과 같은 판정이다")
+    void bmcFlash_silenceAfterTheFlashClosedIsRebooting() {
+        ProvisioningHistory bmc = closedAxis(ProvisioningPhaseStep.BMC_UPDATING, "BMC 표준", "13.06.27", now.minusMinutes(2));
+        ProvisioningProgress progress = flashingAt(ProvisioningPhaseStep.BMC_UPDATING, now.minusMinutes(4));
+        unreached(progress, 5, now.minusSeconds(70));
+
+        GuestServerDetailResponse.BmcContactView contact = detailWith(progress, List.of(bmc)).firmwareFlash().bmcContact();
+
+        assertThat(contact.status()).isEqualTo(com.example.serverprovision.execution.engine.firmware.BmcContactStatus.RETRYING);
+        assertThat(contact.rebootingAfterFlash()).isTrue();
+    }
+
+    @Test
+    @DisplayName("BMC 를 굽는 중(굽기 완료 판정 전)에 닿지 않으면 경고는 미루되 재기동 중이라고 하지 않는다. 화면은 단절 문장을 쓴다")
+    void bmcFlash_silenceWhileFlashingIsNotRebooting() {
         ProvisioningHistory bmc = ProvisioningHistory.openRunning(server, ProvisioningPhaseStep.BMC_UPDATING,
                 now.minusMinutes(3), ProvisioningHistory.flashTargetMeta("BMC 표준", "13.06.27", 2L, "/task/2"));
         ProvisioningProgress progress = flashingAt(ProvisioningPhaseStep.BMC_UPDATING, now.minusMinutes(4));
@@ -889,7 +902,7 @@ class GuestServerQueryServiceExecutionViewTest {
         GuestServerDetailResponse.BmcContactView contact = detailWith(progress, List.of(bmc)).firmwareFlash().bmcContact();
 
         assertThat(contact.status()).isEqualTo(com.example.serverprovision.execution.engine.firmware.BmcContactStatus.RETRYING);
-        assertThat(contact.rebootingAfterFlash()).isTrue();
+        assertThat(contact.rebootingAfterFlash()).isFalse();
     }
 
     @Test

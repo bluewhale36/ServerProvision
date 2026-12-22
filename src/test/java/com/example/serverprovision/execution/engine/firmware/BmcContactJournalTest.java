@@ -129,14 +129,15 @@ class BmcContactJournalTest {
     }
 
     @Test
-    @DisplayName("BMC 가 굽는 중(작업 경로 있음)의 단절은 재기동이라고 적는다")
-    void lostWhileTheBmcIsFlashingSaysReboot() {
+    @DisplayName("BMC 가 굽는 중(작업 경로 있음, 굽기 완료 판정 전)의 단절은 재기동이라고 적지 않는다. 굽기가 끝나지 않았는데 '구운 뒤' 라고 하지 않는다")
+    void lostWhileTheBmcIsFlashingIsPlain() {
         ProvisioningHistory flashing = ProvisioningHistory.openRunning(server, ProvisioningPhaseStep.BMC_UPDATING, T.minusMinutes(2),
                 ProvisioningHistory.flashTargetMeta("13.06.27", 2L, "/redfish/v1/TaskService/Tasks/2"));
 
         journal.record(context(List.of(flashing)), BmcContactEffect.UNREACHED);
 
-        assertThat(writtenMeta()).contains(BmcContactJournal.REBOOTING_DETAIL);
+        assertThat(writtenMeta()).contains("\"origin\":\"bmc-lost\"").contains(BmcContactJournal.LOST_DETAIL)
+                .doesNotContain("재기동");
     }
 
     @Test
