@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HF63 Plan : OS 설치와 OS 설정의 세부 단계 기록</title>
+<style>
+  :root {
+    --bg:#f6f8fa; --card:#fff; --text:#1f2328; --text-muted:#57606a;
+    --border:#d0d7de; --border-soft:#eaecef;
+    --blue:#0075de; --blue-bg:#e6f0ff; --orange:#dd5b00; --orange-bg:rgba(221,91,0,0.10);
+    --yellow:#C29343; --yellow-bg:#FAF3DD; --green:#1aae39; --green-bg:rgba(26,174,57,0.10);
+    --red:#bf2626; --red-bg:rgba(191,38,38,0.10); --purple:#6f4cdd; --purple-bg:rgba(111,76,221,0.10);
+    --code-kw:#cf222e; --code-str:#0a3069; --code-com:#6e7781; --code-ann:#8250df; --code-type:#953800; --code-key:#0550ae;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  }
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif;
+    margin:0; background:var(--bg); color:var(--text); line-height:1.65; font-size:14px; }
+
+  header.page-header { background:linear-gradient(180deg,var(--card) 0%,var(--bg) 100%);
+    border-bottom:1px solid var(--border); padding:18px 24px; position:sticky; top:0; z-index:100; }
+  header h1 { margin:0 0 6px; font-size:20px; font-weight:700; letter-spacing:-0.2px; }
+  .meta { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--text-muted); }
+  .meta strong { color:var(--text); font-weight:600; }
+  .meta a { color:var(--blue); }
+  .v2-badge { background:var(--blue-bg); color:var(--blue); font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; }
+
+  .layout { display:grid; grid-template-columns:220px 1fr; gap:24px; max-width:1680px; margin:0 auto; padding:24px; }
+  main { min-width:0; }
+  nav.toc { position:sticky; top:108px; align-self:start; background:var(--card); border:1px solid var(--border); border-radius:8px; padding:14px 16px; font-size:12px; max-height:calc(100vh - 130px); overflow-y:auto; }
+  nav.toc strong { display:block; margin-bottom:6px; font-size:11px; text-transform:uppercase; color:var(--text-muted); letter-spacing:0.5px; }
+  nav.toc ol { list-style:none; padding:0; margin:0 0 12px; }
+  nav.toc li { padding:3px 0; }
+  nav.toc a { color:var(--text-muted); text-decoration:none; display:block; padding:3px 6px; border-radius:4px; }
+  nav.toc a:hover { background:var(--bg); color:var(--blue); }
+  nav.toc .toc-actions { display:flex; gap:6px; flex-wrap:wrap; }
+  nav.toc button { border:1px solid var(--border); background:var(--card); padding:4px 8px; font-size:11px; border-radius:4px; cursor:pointer; flex:1; }
+
+  .filter-box { width:100%; padding:9px 12px; font-size:13px; border:1px solid var(--border); border-radius:6px; margin-bottom:14px; background:var(--card); }
+  .filter-box:focus { outline:2px solid var(--blue); outline-offset:-1px; border-color:var(--blue); }
+
+  details.section { background:var(--card); border:1px solid var(--border); border-radius:8px; margin-bottom:14px; overflow:hidden; }
+  details.section > summary { cursor:pointer; padding:14px 18px; font-size:15px; font-weight:600; list-style:none; user-select:none; display:flex; align-items:center; gap:10px; }
+  details.section > summary::-webkit-details-marker { display:none; }
+  details.section > summary::before { content:'›'; color:var(--text-muted); font-size:18px; transition:transform 0.15s; display:inline-block; width:14px; }
+  details.section[open] > summary::before { transform:rotate(90deg); color:var(--blue); }
+  details.section .body { padding:0 18px 18px; border-top:1px solid var(--border-soft); padding-top:14px; }
+
+  h4 { margin:16px 0 6px; font-size:13.5px; color:var(--blue); }
+  h4:first-child { margin-top:0; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; font-size:13px; }
+  .table-scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  th,td { border-bottom:1px solid var(--border-soft); padding:7px 9px; text-align:left; vertical-align:middle; word-break:keep-all; overflow-wrap:break-word; min-width:10em; }
+  th:first-child, td:first-child { min-width:7em; }
+  th { background:var(--bg); font-weight:600; font-size:12px; color:var(--text-muted); }
+  tr:last-child td { border-bottom:none; }
+  code { background:var(--bg); padding:1px 5px; border-radius:3px; font-size:0.92em; font-family:var(--mono); }
+  pre { background:var(--bg); padding:12px 14px; border-radius:6px; overflow-x:auto; font-size:12px; font-family:var(--mono); line-height:1.5; }
+  pre code { background:none; padding:0; }
+  .tok-kw{color:var(--code-kw);font-weight:600;} .tok-str{color:var(--code-str);} .tok-com{color:var(--code-com);font-style:italic;} .tok-ann{color:var(--code-ann);} .tok-type{color:var(--code-type);} .tok-key{color:var(--code-key);}
+  ul,ol { padding-left:22px; } li { padding:2px 0; }
+
+  .chip { display:inline-block; white-space:nowrap; padding:1px 7px; border-radius:9px; font-size:11px; font-weight:600; letter-spacing:0.3px; }
+  .chip.cp5{background:var(--red-bg);color:var(--red);} .chip.cp7{background:var(--bg);color:var(--text-muted);}
+  .chip.new,.chip.add{background:var(--green-bg);color:var(--green);} .chip.mod{background:var(--yellow-bg);color:var(--yellow);}
+  .chip.keep{background:var(--bg);color:var(--text-muted);} .chip.opt{background:var(--blue-bg);color:var(--blue);}
+
+  .callout { border-left:3px solid var(--blue); background:var(--blue-bg); padding:10px 14px; border-radius:0 6px 6px 0; margin:10px 0; font-size:13px; }
+  .callout.warn { border-color:var(--yellow); background:var(--yellow-bg); }
+  .callout.success { border-color:var(--green); background:var(--green-bg); }
+  .callout.danger { border-color:var(--red); background:var(--red-bg); }
+
+  ul.check-list { list-style:none; padding:0; }
+  ul.check-list li { padding:4px 0; }
+  ul.check-list label { cursor:pointer; display:inline-flex; align-items:flex-start; gap:8px; }
+  ul.check-list input[type="checkbox"] { margin-top:4px; cursor:pointer; }
+  ul.check-list label.done span { color:var(--text-muted); text-decoration:line-through; }
+  .hidden { display:none !important; }
+
+  html { -webkit-text-size-adjust:100%; -moz-text-size-adjust:100%; text-size-adjust:100%; }
+  @media (max-width:1024px){
+    .layout { grid-template-columns:1fr; gap:16px; padding:16px; }
+    header.page-header { position:static; }
+    nav.toc { position:static; max-height:none; top:auto; }
+    code { overflow-wrap:break-word; }
+  }
+  @media (max-width:600px){
+    body { font-size:13.5px; line-height:1.6; }
+    header.page-header { padding:14px 16px; }
+    header h1 { font-size:17px; line-height:1.35; }
+    .meta { gap:6px 12px; font-size:11px; }
+    .layout { padding:12px; gap:12px; }
+    details.section > summary { padding:12px 14px; font-size:14px; }
+    pre { font-size:11.5px; }
+    table { display:block; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    th, td { padding:9px 13px; }
+    th:first-child, td:first-child { white-space:nowrap; }
+    th:not(:first-child), td:not(:first-child) { min-width:15em; }
+    table code { font-size:11px; padding:1px 4px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="page-header">
+  <h1>HF63 OS 설치와 OS 설정의 세부 단계 기록 <span class="v2-badge">버그 수정</span></h1>
+  <div class="meta">
+    <span><strong>단계</strong> HF63 'OS 설치와 OS 설정의 세부 단계 기록'</span>
+    <span><strong>브랜치</strong> <code>fix/HF63_step-record-notes</code> (origin/dev 75525175)</span>
+    <span><strong>Notion</strong> <a href="https://app.notion.com/p/440ef0e868f9817abf06d0a9f7a29c03">HF63 단계 페이지</a></span>
+    <span><strong>진행 방식</strong> 무중단 진행(2026-12-24). 결정은 권장안 채택</span>
+    <span><strong>생성</strong> 2026-12-24 KST</span>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc">
+    <strong>목차</strong>
+    <ol id="toc-list">
+      <li><a href="#s1">§1 배경</a></li>
+      <li><a href="#s2">§2 실측(코드)</a></li>
+      <li><a href="#s3">§3 결론</a></li>
+      <li><a href="#s4">§4 수정 방향</a></li>
+      <li><a href="#s5">§5 결정(Q)</a></li>
+      <li><a href="#s6">§6 검증</a></li>
+      <li><a href="#s7">§7 Critical Files</a></li>
+    </ol>
+    <div class="toc-actions">
+      <button id="btn-expand">전부 펴기</button>
+      <button id="btn-collapse">전부 접기</button>
+    </div>
+  </nav>
+
+  <main>
+    <input type="text" class="filter-box" placeholder="섹션 / 단어 검색 …" id="filter">
+
+    <!-- ===== §1 배경 ===== -->
+    <details class="section" id="s1" open>
+      <summary>§1. 배경</summary>
+      <div class="body">
+        <p>출처는 수정 창 2 의 판단 대기 둘과 HF69 에서 넘겨받은 하나다.</p>
+        <ol>
+          <li>OS 설정 세부 단계의 사유 칸에 내부 식별자 'rhel-first-boot' 가 보인다(2026-12-22, 운영판 dev 3955dbb, 12-19 설치한 Ubuntu 22.04 완료 서버). 스크립트도 실패도 없어 판정 문장이 비는 완료 행.</li>
+          <li>수동 실패 전환 뒤 세부 단계 표에 'OS 설치' 행이 둘(2026-12-22 회차 7). 하나는 사유 '운영자 수동 실패 전환', 다른 하나는 사유 '-' 이고 시작과 종료가 같다. 단계 페이지 지시: 의도된 기록인지 코드로 확인부터, 의도된 것이면 고치지 않고 까닭을 적어 닫는다.</li>
+          <li>(HF69 에서 넘겨받음, 2026-12-24 디자인 세션 요청 · 앵커 승인) 신원 불일치 사유 문장에 마침표가 없고 한 줄은 대시가 있다(HF59 CP5 에서 M 이 봄). 고칠 자리가 HF63 만 고치는 <code>ScreenNote</code> 라서 넘어왔다.</li>
+        </ol>
+        <div class="callout warn"><b>비 목표</b> :
+          <ul>
+            <li>세부 단계 표의 구조와 화면 배치는 바꾸지 않는다.</li>
+            <li>원장에 쓰는 쪽(<code>IdentityCheck.MISMATCH_DETAIL</code>, <code>BmcAccountStandardizationService</code>, 엔진은 HF66 구역)은 고치지 않는다.</li>
+          </ul>
+        </div>
+      </div>
+    </details>
+
+    <!-- ===== §2 실측(코드) ===== -->
+    <details class="section" id="s2" open>
+      <summary>§2. 실측(코드)</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>항목</th><th>자리</th><th>지금</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td><code>ProvisioningHistory.displayNote</code></td><td>detail 이 비면 meta origin 을 대신 낸다(flash · setting · operator 만 뺀다)</td></tr>
+            <tr><td>1</td><td><code>ScreenNote.of</code></td><td><code>OsInstallOrigin</code> 의 wire('rhel-install' 등)만 null 로 바꾼다(HF56). OS 설정 원장의 출처 <code>OsSettingLedger.ORIGIN = "rhel-first-boot"</code>(package-private)는 거르지 않아 그대로 보인다. Ubuntu 서버의 OS 설정 행도 같은 출처 이름을 쓴다</td></tr>
+            <tr><td>2</td><td><code>GuestServerCommandService.<wbr>markFailedManually</code></td><td>① <code>progress.markFailedManually(now)</code> ② <code>recordInstant(server, currentStep, FAILED, OPERATOR_ORIGIN_META, now)</code> 표식 행(시작 = 종료 = now) ③ <code>phaseExecutorRegistry.notifyHalted(..., OPERATOR_FAILED, now)</code></td></tr>
+            <tr><td>2</td><td><code>OsInstallCycle.halted</code></td><td>열린 서빙 행을 <code>abortRunning(closing(cause), '운영자 수동 실패 전환', now)</code> 로 닫는다. 같은 now</td></tr>
+            <tr><td>2</td><td>표식 행의 쓰임</td><td><code>GuestServerQueryService.deriveFailedStep</code>: 실패 시각 = finishedAt 인 운영자 행이 있으면 '운영자 전환' 배지(실패 지점 null). 표식 행은 ES-2 D-5 가 옛 failed_step_code null 표식을 대신해 만든 기록</td></tr>
+            <tr><td>2</td><td>표 조립</td><td><code>GuestServerQueryService</code> 가 원장 행 전부를 <code>GuestServerDetailResponse.Step</code> 으로 그대로 옮긴다. 표식 행은 detail 이 없고 origin 이 operator 라 사유 '-'</td></tr>
+            <tr><td>2</td><td>이력</td><td>표식 행은 E1-2 · ES-2(열린 행이 없는 단계 기준), 실행기의 halted 훅은 뒤에 E4-1-a-3 CP5 F-1 로 붙었다. 두 줄을 의도한 흔적은 없다</td></tr>
+            <tr><td>3</td><td>원장 원문</td><td><code>IdentityCheck.MISMATCH_DETAIL</code> = '응답한 장비의 보드 시리얼이 이 서버와 다릅니다'(마침표 없음, 저장된 운영 행과 글자를 맞추려고 일부러 뺌). <code>BmcAccountStandardizationService</code> 는 그 뒤에 <code>' — 계정 변경을 중단했습니다'</code> 를 붙여 적는다. <code>ScreenNote.of</code> 는 다시 쓰기 뒤 <code>UserFacingMessage.punctuate</code> 로 대시를 콜론으로만 바꾸고 마침표는 붙이지 않는다</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- ===== §3 결론 ===== -->
+    <details class="section" id="s3" open>
+      <summary>§3. 결론</summary>
+      <div class="body">
+        <ol>
+          <li><b>1 은 결함이다.</b> HF56 이 OS 설치 출처만 걸렀고 OS 설정 출처가 빠졌다. 판정과 진행에는 영향이 없다.</li>
+          <li><b>2 는 기록은 의도이고 화면의 두 줄은 의도가 아니다.</b> 표식 행은 실패 지점 판독이 쓰므로 원장에서 빼면 안 된다. 실행기가 열린 행을 같은 시각에 닫는 단계(OS 설치)에서만 표에 겹쳐 보인다. 열린 행이 없는 단계(진단 등)에서는 표식 행 하나뿐이라 그대로 둬야 한다.</li>
+          <li><b>3 은 화면 쪽에서 고친다.</b> 쓰는 쪽을 고치면 옛 운영 행이 그대로 남는다(<code>REWRITES</code> 가 옛 문장과 지금 문장을 함께 받는 선례).</li>
+        </ol>
+      </div>
+    </details>
+
+    <!-- ===== §4 수정 방향 ===== -->
+    <details class="section" id="s4" open>
+      <summary>§4. 수정 방향</summary>
+      <div class="body">
+        <ol>
+          <li><code>ScreenNote</code>: 내부 출처 판정 <code>isInternalOrigin</code> 이 <code>OsInstallOrigin</code> wire 와 <code>OsSettingLedger.ORIGIN</code> 을 함께 본다. <code>OsSettingLedger.ORIGIN</code> 을 public 으로(Javadoc 한 줄).</li>
+          <li>세부 단계 표: <code>GuestServerQueryService</code> 가 Step 목록을 만들 때 '겹친 운영자 표식 행' 을 뺀다. 판정: 운영자 출처 · FAILED · 시작 = 종료 이고, 같은 phase 에서 같은 시각에 닫힌 다른 행이 있다. 판정은 <code>ProvisioningHistory</code> 의 도메인 메서드 하나(예: <code>isOperatorMarkFoldedInto(List)</code> 또는 서비스 쪽 작은 판정 클래스)로 둔다. 원장, <code>deriveFailedStep</code>, 재시도 판정은 전체 원장을 그대로 본다.</li>
+          <li><code>ScreenNote.REWRITES</code>(디자인 판정 그대로, 구체적인 것이 먼저):
+            <div class="table-scroll"><table>
+              <thead><tr><th>순서</th><th>패턴</th><th>화면 문장</th></tr></thead>
+              <tbody>
+                <tr><td>1</td><td><code>^응답한 장비의 보드 시리얼이 이 서버와 다릅니다 — 계정 변경을 중단했습니다$</code></td><td>'응답한 장비의 보드 시리얼이 이 서버와 다릅니다. BMC 계정을 바꾸지 않았습니다.'</td></tr>
+                <tr><td>2</td><td><code>^응답한 장비의 보드 시리얼이 이 서버와 다릅니다$</code></td><td>'응답한 장비의 보드 시리얼이 이 서버와 다릅니다.'</td></tr>
+              </tbody>
+            </table></div>
+          </li>
+          <li>배포 대기 항목 없음. 화면 템플릿 무변경.</li>
+        </ol>
+      </div>
+    </details>
+
+    <!-- ===== §5 결정(Q) ===== -->
+    <details class="section" id="s5" open>
+      <summary>§5. 결정(Q). 모두 '권장안 채택(무중단 진행)'</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>Q</th><th>권장안</th><th>탈락 대안과 사유</th></tr></thead>
+          <tbody>
+            <tr><td>Q1 OS 설정 출처를 거르는 자리</td><td><code>ScreenNote</code> 의 내부 출처 판정에 더함(HF56 과 같은 자리)</td><td><code>displayNote</code> 의 제외 목록에 넣기: 엔티티가 실행기 상수를 알아야 하고, 원장 판독(로그 · 재시도)까지 바뀐다</td></tr>
+            <tr><td>Q2 두 줄</td><td>표를 만들 때만 겹친 표식 행을 접는다</td><td>표식 행을 남기고 사유를 '운영자 수동 실패 전환' 으로 보이기: 같은 문장 두 줄이 남는다.<br>실행기가 행을 닫았으면 표식을 쓰지 않기: 실패 지점 판독(<code>deriveFailedStep</code>)이 표식에 기대므로 원장 의미가 바뀐다.<br>고치지 않고 닫기: 같은 사건이 두 줄로 보여 회차 7 처럼 운영자가 헷갈린다</td></tr>
+            <tr><td>Q3 신원 불일치 문장</td><td>화면 다시 쓰기(디자인 판정 그대로)</td><td>쓰는 쪽 고치기: 옛 운영 행이 남는다, HF66 구역</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- ===== §6 검증 ===== -->
+    <details class="section" id="s6" open>
+      <summary>§6. 검증</summary>
+      <div class="body">
+        <ul class="check-list" data-storage="HF63-verify">
+          <li><label><input type="checkbox" data-key="unit"> <span><b>단위</b>: <code>ScreenNoteTest</code>(rhel-first-boot → null, 신원 불일치 두 줄), <code>ProvisioningHistoryTest</code> 의 접기 판정(겹친 표식 행은 빠짐, 열린 행이 없는 단계의 표식 행은 남음, 시각이 다르면 남음), <code>GuestServerQueryServiceTest</code> 상세 응답(Step 목록, <code>failedStep</code> 은 그대로 null).</span></label></li>
+          <li><label><input type="checkbox" data-key="cp5-osinstall"> <span><span class="chip cp5">CP5</span> 샌드박스(sbx-u9, headless): 모의 게스트로 OS 설치 서빙 뒤 [수동 실패 전환] → 세부 단계 표의 OS 설치 행 하나(사유 '운영자 수동 실패 전환'), 개요의 '운영자 전환' 배지 그대로.</span></label></li>
+          <li><label><input type="checkbox" data-key="cp5-diagnose"> <span><span class="chip cp5">CP5</span> 진단 단계에서 수동 실패 전환 → 표식 행 하나 그대로.</span></label></li>
+          <li><label><input type="checkbox" data-key="cp5-ossetting"> <span><span class="chip cp5">CP5</span> OS 설정 완료 행(detail 없음)의 사유 '-'.</span></label></li>
+          <li><label><input type="checkbox" data-key="cp5-identity"> <span><span class="chip cp5">CP5</span> 신원 불일치 원장 행(샌드박스 DB 에 원문 그대로 넣음) → 마침표 문장과 둘째 문장.</span></label></li>
+          <li><label><input type="checkbox" data-key="cp7"> <span><span class="chip cp7">CP7</span> 12-26 실기: 회차 7 처럼 OS 설치 중 수동 실패 전환을 누를 일이 생기면 행이 하나인지 본다(일부러 만들지는 않는다).</span></label></li>
+        </ul>
+      </div>
+    </details>
+
+    <!-- ===== §7 Critical Files ===== -->
+    <details class="section" id="s7" open>
+      <summary>§7. Critical Files</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>분류</th><th>파일</th><th>변경</th></tr></thead>
+          <tbody>
+            <tr><td><span class="chip mod">수정</span></td><td><code>execution/<wbr>service/<wbr>ScreenNote.java</code></td><td><code>isInternalOrigin</code> 에 OS 설정 출처, <code>REWRITES</code> 두 줄</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>execution/<wbr>engine/<wbr>osinstall/<wbr>ossetting/<wbr>OsSettingLedger.java</code></td><td><code>ORIGIN</code> 공개(Javadoc 한 줄)</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>execution/<wbr>service/<wbr>GuestServerQueryService.java</code></td><td>Step 목록에서 겹친 표식 행 제외</td></tr>
+            <tr><td><span class="chip opt">판정 자리에 따라</span></td><td><code>execution/<wbr>entity/<wbr>ProvisioningHistory.java</code></td><td>판정 메서드를 두면</td></tr>
+            <tr><td>테스트</td><td><code>ScreenNoteTest</code>, <code>ProvisioningHistoryTest</code>(접기 판정), <code>GuestServerQueryServiceTest</code>(상세 응답)</td><td>§6 단위 항목</td></tr>
+            <tr><td><span class="chip keep">유지</span></td><td><code>IdentityCheck</code>, <code>BmcAccountStandardizationService</code></td><td>원장에 쓰는 쪽(HF66 구역)</td></tr>
+            <tr><td><span class="chip keep">유지</span></td><td>화면 템플릿</td><td>무변경</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+  </main>
+</div>
+
+<script>
+  // ① ToC 클릭 → 해당 섹션 펼치고 부드럽게 스크롤
+  document.querySelectorAll('nav.toc a').forEach(a => {
+    a.addEventListener('click', e => {
+      const href = a.getAttribute('href');
+      if (!href || !href.startsWith('#')) return;
+      e.preventDefault();
+      const target = document.querySelector(href);
+      if (!target) return;
+      target.open = true;
+      window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - 108, behavior: 'smooth' });
+    });
+  });
+  // ② 전부 펴기 / 접기
+  document.getElementById('btn-expand').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = true));
+  document.getElementById('btn-collapse').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = false));
+  // ③ filter 입력 → 매칭 섹션만 표시 (.hidden 토글 + open)
+  document.getElementById('filter').addEventListener('input', e => {
+    const q = e.target.value.trim().toLowerCase();
+    document.querySelectorAll('details.section').forEach(d => {
+      if (!q) { d.classList.remove('hidden'); return; }
+      if (d.textContent.toLowerCase().includes(q)) { d.classList.remove('hidden'); d.open = true; }
+      else d.classList.add('hidden');
+    });
+  });
+  // ④ check-list localStorage 동기화 (+ .done 토글)
+  document.querySelectorAll('ul.check-list').forEach(ul => {
+    const key = ul.dataset.storage;
+    const stored = JSON.parse(localStorage.getItem(key) || '{}');
+    ul.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      cb.checked = !!stored[cb.dataset.key];
+      cb.closest('label').classList.toggle('done', cb.checked);
+      cb.addEventListener('change', () => {
+        stored[cb.dataset.key] = cb.checked;
+        localStorage.setItem(key, JSON.stringify(stored));
+        cb.closest('label').classList.toggle('done', cb.checked);
+      });
+    });
+  });
+</script>
+</body>
+</html>

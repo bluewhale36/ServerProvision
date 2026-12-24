@@ -26,6 +26,24 @@ class ScreenNoteTest {
     }
 
     @Test
+    @DisplayName("HF63 OS 설정 원장의 출처 표지(rhel-first-boot) 하나뿐인 사유도 null 이다(스크립트 · 실패 없는 완료 행)")
+    void osSettingOriginIsHidden() {
+        assertThat(ScreenNote.of("rhel-first-boot")).isNull();
+        assertThat(ScreenNote.of("rhel-first-boot 판정 실패")).isNotNull();
+    }
+
+    @Test
+    @DisplayName("HF63 신원 불일치 원문(마침표 없음, 계정 표준화의 대시 줄)을 디자인 판정 문장으로 바꾼다. 다른 문장에 든 같은 글귀는 그대로")
+    void identityMismatchSentences() {
+        assertThat(ScreenNote.of("응답한 장비의 보드 시리얼이 이 서버와 다릅니다"))
+                .isEqualTo("응답한 장비의 보드 시리얼이 이 서버와 다릅니다.");
+        assertThat(ScreenNote.of("응답한 장비의 보드 시리얼이 이 서버와 다릅니다 — 계정 변경을 중단했습니다"))
+                .isEqualTo("응답한 장비의 보드 시리얼이 이 서버와 다릅니다. BMC 계정을 바꾸지 않았습니다.");
+        assertThat(ScreenNote.of("응답한 장비의 보드 시리얼이 이 서버와 다릅니다."))
+                .isEqualTo("응답한 장비의 보드 시리얼이 이 서버와 다릅니다.");
+    }
+
+    @Test
     @DisplayName("저장된 엔진 · 에이전트 문장(옛 문장 포함)을 사람 말로 바꾼다")
     void rewritesStoredSentences() {
         assertThat(ScreenNote.of("no raid-class pci device")).isEqualTo("RAID 카드(PCI)를 찾지 못했습니다");
