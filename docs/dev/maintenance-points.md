@@ -22,6 +22,7 @@
 | `JpaSettingQueryService.findDefaultPartitions` | 고정 프리셋 유지. 설치 프로그램이 `/boot`, `/boot/efi` 최소 크기를 올렸는지만 확인 | 없음 | U2 |
 | `KickstartRenderer` | 새 메이저의 kickstart 문법 차이(명령 이름, 옵션, `%addon com_redhat_kdump`)를 확인한다. 메이저마다 다른 것은 `RhelRelease` 의 능력 메서드로 가르고, 절 단위로 갈라지면 그때 메이저별로 나눈다 | KickstartRendererTest(골든 `src/test/resources/kickstart/rocky8.ks`, `rocky9.ks`, `rocky10.ks`), ksvalidator 하네스 | E4-1-b-3 |
 | `src/main/resources/kickstart/spv-report.sh` | 첫 부팅 보고 스크립트가 쓰는 명령(`curl` 7.55 이상의 `-H @파일`, `findmnt`, `lsblk`, `udevadm`, `systemctl`, `restorecon`, `sed`, `tr`)이 새 메이저의 최소 설치에 있는지, 유닛 `Type=simple` 과 `/etc/issue.d` 배너를 그대로 지원하는지 확인 | SpvReportScriptTest(가짜 명령), CP5 rockylinux 컨테이너, 실기 | E4-1-b-5 |
+| `MandatorySpoke`, `RhelInstallChainload` 의 `inst.noninteractive` | 무입력 설치에서 필수 항목이 비었을 때 설치 프로그램이 남기는 문장(`mandatory spokes are not completed:`)과 항목 제목이 그대로인지 확인한다. 바뀌면 원인이 일반 문장으로 떨어지고 재시도가 열린다. 부족한 kickstart(디스크보다 큰 고정 파티션)로 한 번 설치해 보고 본문을 본다 | InstallerErrorCauseTest | HF62 |
 
 ## 새 RHEL 계열 배포판 지원(AlmaLinux 등)
 
