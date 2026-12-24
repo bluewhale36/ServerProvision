@@ -20,6 +20,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
@@ -81,48 +82,56 @@ public class ResourceUsageQueryImpl implements ResourceUsageQuery {
 	}
 
 	/**
-	 * 서버에 걸려 있는 할당이 지목한 자원 — 소비 전이면 {@code ASSIGNED}, 소비됐고 프로비저닝이
-	 * 아직 끝나지 않았으면 {@code RUNNING}.
+	 * 서버에 걸려 있는 할당 가운데 앞으로 쓰일 수 있는 것이 지목한 자원. 깊이는 {@link #levelOf} 가 정한다.
 	 *
-	 * <p>대체된 할당({@code supersededAt} 존재)은 세지 않는다. 그 스냅샷은 더 이상 그 서버가 따르는
-	 * 계약이 아니다.</p>
+	 * <p>대체된 할당({@code supersededAt} 존재)은 조회에서부터 빠진다. 그 스냅샷은 더 이상 그 서버가 따르는
+	 * 계약이 아니다. 완료와 회수는 할당을 대체하지 않으므로 여기서 거른다(HF65).</p>
 	 */
 	private void collectFromAssignments(Set<ResourceKey> wanted, Map<ResourceKey, ResourceUsageLevel> found) {
 		List<SettingAssignmentSnapshot> active = assignmentRepository.findBySupersededAtIsNull();
 		if (active.isEmpty()) return;
 
-		Set<UUID> inFlight = inFlightGuestServerIds(active);
+		Map<UUID, ProvisioningProgress> progressByGuest = progressOfConsumed(active);
 		Map<Object, ProcessReferenceInspector> byType = inspectorsByType();
 
 		for (SettingAssignmentSnapshot assignment : active) {
-			boolean running = assignment.getConsumedAt() != null
-					&& inFlight.contains(assignment.getGuestServer().getId());
-			ResourceUsageLevel level = running ? ResourceUsageLevel.RUNNING : ResourceUsageLevel.ASSIGNED;
+			Optional<ResourceUsageLevel> level =
+					levelOf(assignment, progressByGuest.get(assignment.getGuestServer().getId()));
+			if (level.isEmpty()) continue;
 			for (AssignedProcessSnapshot process : assignment.getProcesses()) {
 				ProcessReferenceInspector inspector = byType.get(process.getProcessType());
 				if (inspector == null) continue;
 				for (ResourceKey key : inspector.referencedResources(process.getPayload().request())) {
-					raise(wanted, found, key, level);
+					raise(wanted, found, key, level.get());
 				}
 			}
 		}
 	}
 
 	/**
-	 * 소비된 할당들 중 프로비저닝이 아직 진행 중인 서버. 완료됐거나 실패한 것은 제외한다 —
-	 * 끝난 프로비저닝은 그 자원을 지금 쓰고 있지 않다.
+	 * 할당 하나가 자원을 쓰는 깊이. 다시 쓰이지 않는 할당은 비어 있다(HF65).
+	 *
+	 * <p>회수된 서버는 개시와 할당이 막히고 다시 등록하면 새 서버가 된다. 완료된 진행은 다시 개시되지 않는다
+	 * ({@code ProvisioningProgress.isStartableWith}). 실패한 진행은 재시도가 같은 할당으로 이어 가므로 할당으로 센다.</p>
 	 */
-	private Set<UUID> inFlightGuestServerIds(List<SettingAssignmentSnapshot> active) {
+	private static Optional<ResourceUsageLevel> levelOf(SettingAssignmentSnapshot assignment, ProvisioningProgress progress) {
+		if (assignment.getGuestServer().isDecommissioned()) return Optional.empty();
+		if (progress == null) return Optional.of(ResourceUsageLevel.ASSIGNED);
+		if (progress.isCompleted()) return Optional.empty();
+		if (progress.isFailed()) return Optional.of(ResourceUsageLevel.ASSIGNED);
+		return Optional.of(ResourceUsageLevel.RUNNING);
+	}
+
+	/** 소비된 할당이 걸린 서버의 진행. 소비 전 할당은 진행이 있어도 아직 그 할당을 쓰지 않았으므로 읽지 않는다. */
+	private Map<UUID, ProvisioningProgress> progressOfConsumed(List<SettingAssignmentSnapshot> active) {
 		List<UUID> consumed = active.stream()
 				.filter(assignment -> assignment.getConsumedAt() != null)
 				.map(assignment -> assignment.getGuestServer().getId())
 				.distinct()
 				.toList();
-		if (consumed.isEmpty()) return Set.of();
+		if (consumed.isEmpty()) return Map.of();
 		return progressRepository.findAllByGuestServer_IdIn(consumed).stream()
-				.filter(progress -> !progress.isCompleted() && !progress.isFailed())
-				.map(progress -> progress.getGuestServer().getId())
-				.collect(Collectors.toSet());
+				.collect(Collectors.toMap(progress -> progress.getGuestServer().getId(), Function.identity()));
 	}
 
 	/** 관심 있는 자원만, 더 깊은 사용으로만 올린다. */

@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HF65 Plan : 승인 취소 창의 할당 수</title>
+<style>
+  :root {
+    --bg:#f6f8fa; --card:#fff; --text:#1f2328; --text-muted:#57606a;
+    --border:#d0d7de; --border-soft:#eaecef;
+    --blue:#0075de; --blue-bg:#e6f0ff; --orange:#dd5b00; --orange-bg:rgba(221,91,0,0.10);
+    --yellow:#C29343; --yellow-bg:#FAF3DD; --green:#1aae39; --green-bg:rgba(26,174,57,0.10);
+    --red:#bf2626; --red-bg:rgba(191,38,38,0.10); --purple:#6f4cdd; --purple-bg:rgba(111,76,221,0.10);
+    --code-kw:#cf222e; --code-str:#0a3069; --code-com:#6e7781; --code-ann:#8250df; --code-type:#953800; --code-key:#0550ae;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  }
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif;
+    margin:0; background:var(--bg); color:var(--text); line-height:1.65; font-size:14px; }
+
+  header.page-header { background:linear-gradient(180deg,#fff 0%,#fbfcfd 100%);
+    border-bottom:1px solid var(--border); padding:18px 24px; position:sticky; top:0; z-index:100; }
+  header h1 { margin:0 0 6px; font-size:20px; font-weight:700; letter-spacing:-0.2px; }
+  .meta { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--text-muted); }
+  .meta strong { color:var(--text); font-weight:600; }
+  .meta a { color:var(--blue); }
+  .v2-badge { background:var(--blue-bg); color:var(--blue); font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; }
+
+  .layout { display:grid; grid-template-columns:220px 1fr; gap:24px; max-width:1680px; margin:0 auto; padding:24px; }
+  main { min-width:0; }
+  nav.toc { position:sticky; top:108px; align-self:start; background:var(--card); border:1px solid var(--border); border-radius:8px; padding:14px 16px; font-size:12px; max-height:calc(100vh - 130px); overflow-y:auto; }
+  nav.toc strong { display:block; margin-bottom:6px; font-size:11px; text-transform:uppercase; color:var(--text-muted); letter-spacing:0.5px; }
+  nav.toc ol { list-style:none; padding:0; margin:0 0 12px; }
+  nav.toc li { padding:3px 0; }
+  nav.toc a { color:var(--text-muted); text-decoration:none; display:block; padding:3px 6px; border-radius:4px; }
+  nav.toc a:hover { background:var(--bg); color:var(--blue); }
+  nav.toc .toc-actions { display:flex; gap:6px; flex-wrap:wrap; }
+  nav.toc button { border:1px solid var(--border); background:var(--card); padding:4px 8px; font-size:11px; border-radius:4px; cursor:pointer; flex:1; }
+
+  .filter-box { width:100%; padding:9px 12px; font-size:13px; border:1px solid var(--border); border-radius:6px; margin-bottom:14px; background:var(--card); }
+  .filter-box:focus { outline:2px solid var(--blue); outline-offset:-1px; border-color:var(--blue); }
+
+  details.section { background:var(--card); border:1px solid var(--border); border-radius:8px; margin-bottom:14px; overflow:hidden; }
+  details.section > summary { cursor:pointer; padding:14px 18px; font-size:15px; font-weight:600; list-style:none; user-select:none; display:flex; align-items:center; gap:10px; }
+  details.section > summary::-webkit-details-marker { display:none; }
+  details.section > summary::before { content:'›'; color:var(--text-muted); font-size:18px; transition:transform 0.15s; display:inline-block; width:14px; }
+  details.section[open] > summary::before { transform:rotate(90deg); color:var(--blue); }
+  details.section .body { padding:0 18px 18px; border-top:1px solid var(--border-soft); padding-top:14px; }
+
+  h4 { margin:16px 0 6px; font-size:13.5px; color:var(--blue); }
+  h4:first-child { margin-top:0; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; font-size:13px; }
+  .table-scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  th,td { border-bottom:1px solid var(--border-soft); padding:7px 9px; text-align:left; vertical-align:middle; word-break:keep-all; overflow-wrap:break-word; min-width:10em; }
+  th:first-child, td:first-child { min-width:7em; }
+  th { background:var(--bg); font-weight:600; font-size:12px; color:var(--text-muted); }
+  tr:last-child td { border-bottom:none; }
+  code { background:var(--bg); padding:1px 5px; border-radius:3px; font-size:0.92em; font-family:var(--mono); }
+  pre { background:var(--bg); padding:12px 14px; border-radius:6px; overflow-x:auto; font-size:12px; font-family:var(--mono); line-height:1.5; }
+  pre code { background:none; padding:0; }
+  ul,ol { padding-left:22px; } li { padding:2px 0; }
+
+  .chip { display:inline-block; white-space:nowrap; padding:1px 7px; border-radius:9px; font-size:11px; font-weight:600; letter-spacing:0.3px; }
+  .chip.cp1{background:var(--blue-bg);color:var(--blue);}  .chip.cp2{background:var(--green-bg);color:var(--green);}
+  .chip.cp3{background:var(--yellow-bg);color:var(--yellow);} .chip.cp4{background:var(--orange-bg);color:var(--orange);}
+  .chip.cp5{background:var(--red-bg);color:var(--red);} .chip.cp6{background:var(--purple-bg);color:var(--purple);}
+  .chip.cp7{background:var(--bg);color:var(--text-muted);}
+  .chip.new,.chip.add{background:var(--green-bg);color:var(--green);} .chip.mod{background:var(--yellow-bg);color:var(--yellow);} .chip.fact{background:var(--green-bg);color:var(--green);} .chip.guess{background:var(--yellow-bg);color:var(--yellow);}
+  .chip.move{background:var(--blue-bg);color:var(--blue);} .chip.del{background:var(--red-bg);color:var(--red);}
+  .chip.keep{background:var(--bg);color:var(--text-muted);} .chip.force{background:var(--red-bg);color:var(--red);}
+  .chip.opt{background:var(--blue-bg);color:var(--blue);}
+
+  .callout { border-left:3px solid var(--blue); background:var(--blue-bg); padding:10px 14px; border-radius:0 6px 6px 0; margin:10px 0; font-size:13px; }
+  .callout.warn { border-color:var(--yellow); background:var(--yellow-bg); }
+  .callout.success { border-color:var(--green); background:var(--green-bg); }
+  .callout.danger { border-color:var(--red); background:var(--red-bg); }
+
+  ul.check-list { list-style:none; padding:0; }
+  ul.check-list li { padding:4px 0; }
+  ul.check-list label { cursor:pointer; display:inline-flex; align-items:flex-start; gap:8px; }
+  ul.check-list input[type="checkbox"] { margin-top:4px; cursor:pointer; }
+  ul.check-list label.done span { color:var(--text-muted); text-decoration:line-through; }
+  .hidden { display:none !important; }
+
+  html { -webkit-text-size-adjust:100%; -moz-text-size-adjust:100%; text-size-adjust:100%; }
+  @media (max-width:1024px){
+    .layout { grid-template-columns:1fr; gap:16px; padding:16px; }
+    header.page-header { position:static; }
+    nav.toc { position:static; max-height:none; top:auto; }
+    code { overflow-wrap:break-word; }
+  }
+  @media (max-width:600px){
+    body { font-size:13.5px; line-height:1.6; }
+    header.page-header { padding:14px 16px; }
+    header h1 { font-size:17px; line-height:1.35; }
+    .meta { gap:6px 12px; font-size:11px; }
+    .layout { padding:12px; gap:12px; }
+    details.section > summary { padding:12px 14px; font-size:14px; }
+    pre { font-size:11.5px; }
+    table { display:block; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    th, td { padding:9px 13px; }
+    th:first-child, td:first-child { white-space:nowrap; }
+    th:not(:first-child), td:not(:first-child) { min-width:15em; }
+    table code { font-size:11px; padding:1px 4px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="page-header">
+  <h1>HF65 : 승인 취소 창의 할당 수 <span class="v2-badge">hotfix</span></h1>
+  <div class="meta">
+    <span><strong>브랜치</strong> <code>fix/HF65_assignment-usage-count</code> (origin/dev 75525175 기준)</span>
+    <span><strong>진행</strong> 무중단 진행(수정 창 2, 2026-12-24 원장)</span>
+    <span><strong>담당</strong> SPV_M</span>
+    <span><strong>생성</strong> 2026-12-24 KST</span>
+    <span><strong>상태</strong> <span class="chip cp1">CP1</span> 결정은 권장안 채택(무중단 진행), 사용자 검수는 뒤로 미룸</span>
+    <span><strong>Notion</strong> <a href="https://app.notion.com/p/440ef0e868f981f8b5ddf6ff898f094a">단계 페이지</a> · <a href="https://app.notion.com/p/433ef0e868f981a99eaeec293a739a8c">실행 원장</a>('무중단 실행 원장(2026-12-24)' 절)</span>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc">
+    <strong>목차</strong>
+    <ol id="toc-list">
+      <li><a href="#s1">§1 문제와 원인</a></li>
+      <li><a href="#s2">§2 범위</a></li>
+      <li><a href="#s3">§3 결정</a></li>
+      <li><a href="#s4">§4 바뀌는 코드</a></li>
+      <li><a href="#s5">§5 CP5 계획</a></li>
+      <li><a href="#s6">§6 위험</a></li>
+    </ol>
+    <div class="toc-actions">
+      <button id="btn-expand">전부 펴기</button>
+      <button id="btn-collapse">전부 접기</button>
+    </div>
+  </nav>
+
+  <main>
+    <input type="text" class="filter-box" placeholder="섹션 / 단어 검색 …" id="filter">
+
+    <!-- ===== §1 문제와 원인 ===== -->
+    <details class="section" id="s1" open>
+      <summary>§1. 문제와 원인</summary>
+      <div class="body">
+        <div class="callout danger"><b>증상</b> (2026-12-22 회차 7 실기, 장비 MS04-CE0) : BIOS 펌웨어 승인 취소 창에 "이 펌웨어를 지정한 할당이 있는 서버가 있습니다. 그 서버는 BIOS 를 굽지 않고, 'BIOS 설정' 단계가 있으면 개시가 막힙니다." 가 나왔다. 그런데 살아 있는 서버에는 그 펌웨어를 쓰는 할당이 없었다.</div>
+
+        <h4>원인 (코드 확인)</h4>
+        <ul>
+          <li><code>ResourceUsageQueryImpl.collectFromAssignments</code> 는 대체되지 않은 할당(<code>supersededAt</code> 이 비어 있는 것)을 모두 읽는다. 소비됐고 프로비저닝이 진행 중이면 <code>RUNNING</code>, 그 밖에는 모두 <code>ASSIGNED</code> 로 올린다.</li>
+          <li>그래서 프로비저닝이 완료된 서버와 회수된 서버의 할당도 앞으로 쓰일 할당처럼 센다.</li>
+          <li>할당은 서버가 완료되거나 회수돼도 대체되지 않는다. 대체는 같은 서버에 새 할당을 붙일 때(<code>AssignmentCommandService</code>)와 오래된 미개시 할당을 거둘 때(<code>AssignmentReapService</code>)만 일어난다.</li>
+          <li>이 판정은 MK4-2 에서 '완료와 실패는 <code>ASSIGNED</code> 로 남긴다' 로 정했고, 테스트(<code>ResourceUsageQueryImplTest.finishedProvisioningIsNotRunning</code>)도 그렇게 고정돼 있다. 이번에 그 판정을 바꾼다.</li>
+        </ul>
+
+        <h4>서버 상태별로 그 할당이 다시 쓰이는가 (코드 확인)</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>서버 상태</th><th>다시 쓰이는가</th><th>근거</th><th>지금</th><th>고친 뒤</th></tr></thead>
+          <tbody>
+            <tr><td>개시 전, 할당 있음</td><td>쓰인다</td><td>개시하면 그 할당을 소비</td><td><code>ASSIGNED</code></td><td><code>ASSIGNED</code></td></tr>
+            <tr><td>진행 중</td><td>쓰는 중</td><td>소비됐고 끝나지 않음</td><td><code>RUNNING</code></td><td><code>RUNNING</code></td></tr>
+            <tr><td>실패</td><td>쓰인다</td><td>재시도가 같은 할당으로 이어 감</td><td><code>ASSIGNED</code></td><td><code>ASSIGNED</code></td></tr>
+            <tr><td>완료</td><td>안 쓰인다</td><td>개시된 진행을 다시 열지 않음<br><code>ProvisioningProgress.isStartableWith</code></td><td><code>ASSIGNED</code></td><td><span class="chip del">세지 않음</span></td></tr>
+            <tr><td>회수</td><td>안 쓰인다</td><td>개시 · 수동 실패 전환 · 할당 모두 막힘<br><code>GuestServer.assignBlockReason</code><br>다시 등록하면 새 서버 행</td><td><code>ASSIGNED</code></td><td><span class="chip del">세지 않음</span></td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- ===== §2 범위 ===== -->
+    <details class="section" id="s2" open>
+      <summary>§2. 범위</summary>
+      <div class="body">
+        <ul>
+          <li><b>고치는 것</b> : <code>ResourceUsageQueryImpl</code> 의 할당 판정 한 자리.</li>
+          <li><b>출처</b> : 수정 창 2 '12-22 회차 7 실기에서 나온 것' &gt; '승인과 펌웨어 파일' 첫 항목.</li>
+        </ul>
+        <div class="callout warn"><b>비 목표</b> :
+          <ul>
+            <li>사용 깊이 등급 체계(<code>ResourceUsageLevel</code> 네 값)는 바꾸지 않는다.</li>
+            <li>승인 취소 창의 문구와 배치는 바꾸지 않는다. 마지막 문장의 줄바꿈은 HF69 몫이다.</li>
+          </ul>
+        </div>
+        <div class="callout"><b>건드리지 않을 자리 (원장)</b> : 서버 상세 템플릿, 내용 변경 수용(<code>HashAcceptService</code>), 개시 차단(<code>ProvisioningStartBlocks</code>).</div>
+      </div>
+    </details>
+
+    <!-- ===== §3 결정 ===== -->
+    <details class="section" id="s3" open>
+      <summary>§3. 결정. 모두 '권장안 채택(무중단 진행)'</summary>
+      <div class="body">
+        <h4>D1. 끝난 할당을 어디서 거르는가</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>안</th><th>내용</th><th>판정</th></tr></thead>
+          <tbody>
+            <tr><td>A</td><td>조회 때 거른다. <code>collectFromAssignments</code> 가 회수된 서버와 완료된 진행의 할당을 세지 않는다</td><td><span class="chip new">채택</span></td></tr>
+            <tr><td>B</td><td>완료와 회수 때 할당을 대체(<code>supersede</code>)한다</td><td><span class="chip del">탈락</span></td></tr>
+            <tr><td>C</td><td>저장소 질의에서 진행, 서버와 조인해 거른다</td><td><span class="chip del">탈락</span></td></tr>
+          </tbody>
+        </table></div>
+        <ul>
+          <li><b>A 채택 사유</b> : 한 자리, 스키마와 데이터 변경 없음, 배포 할 일 없음.</li>
+          <li><b>B 탈락 사유</b> : 완료 보고, 회수 두 흐름과 옛 행의 DML 이 필요하다. 대체 행을 읽는 다른 자리(<code>RaidCardObservationProviderImpl</code>, 할당 화면)의 뜻도 바뀐다. 마지막 실기 직전 배포에 무겁다.</li>
+          <li><b>C 탈락 사유</b> : 지금도 할당 전체를 읽어 메모리에서 판정하므로 이득이 없고, 판정이 JPQL 과 자바 두 곳으로 갈린다.</li>
+        </ul>
+
+        <h4>D2. 실패한 서버의 할당</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>안</th><th>판정</th></tr></thead>
+          <tbody>
+            <tr><td><code>ASSIGNED</code> 로 남긴다</td><td><span class="chip new">채택</span></td></tr>
+            <tr><td>세지 않는다</td><td><span class="chip del">탈락</span></td></tr>
+            <tr><td><code>RUNNING</code> 으로 올린다</td><td><span class="chip del">탈락</span></td></tr>
+          </tbody>
+        </table></div>
+        <ul>
+          <li><b>채택 사유</b> : 재시도가 같은 할당으로 이어 가므로 앞으로 구울 수 있다. 사용자 결정(단계 페이지 ①: '실패한 서버는 재시도할 수 있으므로 남긴다')과 같다.</li>
+          <li><b>'세지 않는다' 탈락 사유</b> : 재시도할 서버의 펌웨어 승인을 취소해도 경고가 없게 된다.</li>
+          <li><b>'<code>RUNNING</code> 으로 올린다' 탈락 사유</b> : 멈춰 있는 서버를 진행 중이라고 알리게 된다.</li>
+        </ul>
+
+        <h4>D3. 같은 판정을 쓰는 다른 자리 : 함께 바뀌는 것을 받아들인다</h4>
+        <p><code>ResourceUsageQuery</code> 를 부르는 곳은 둘이다.</p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>자리</th><th>쓰는 곳</th><th>바뀌는 것</th><th>판정</th></tr></thead>
+          <tbody>
+            <tr><td><code>BiosApprovalImpactService.designatedUseOf</code></td><td>승인 취소 창의 직접 지정 경고<br>(<code>BiosFirmwareDesignatedUse</code>)</td><td>끝난 서버만 쓰는 펌웨어는 할당 문장이 사라짐<br>살아 있는 정의서가 지정하면 정의서 문장</td><td>이 단계가 고치려는 것</td></tr>
+            <tr><td><code>PathReconciliationService.usageOf</code></td><td>드리프트 목록과 상세의 사용 표지<br>처리 순서 보정</td><td>끝난 서버만 쓰는 자원의 드리프트가 '서버 할당' 에서 '정의서 지정' 이나 '미사용' 으로 내려감</td><td>받아들인다</td></tr>
+          </tbody>
+        </table></div>
+        <p><code>PathReconciliationService.usageOf</code> 쪽 변화를 받아들이는 근거 : 그 판정의 원래 뜻('끝난 프로비저닝은 그 자원을 지금 쓰고 있지 않다', <code>inFlightGuestServerIds</code> 주석)에 맞는다.</p>
+
+        <h4>범위 밖으로 적어 두는 것</h4>
+        <div class="callout warn"><code>AssignmentUsageInspectorImpl.countReferencing</code> 은 정의서 삭제 확인 창의 '활성 할당 수' 를 센다. 이것도 대체되지 않은 할당을 모두 세므로 완료와 회수된 서버를 포함한다. 자원 사용 판정이 아닌 별도 판정이고 원장의 이 단계 자리(<code>ResourceUsageQueryImpl</code>)가 아니어서 고치지 않는다. 앵커에 후속 후보로 알린다.</div>
+      </div>
+    </details>
+
+    <!-- ===== §4 바뀌는 코드 ===== -->
+    <details class="section" id="s4" open>
+      <summary>§4. 바뀌는 코드</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>분류</th><th>파일</th><th>바뀌는 것</th></tr></thead>
+          <tbody>
+            <tr><td><span class="chip mod">수정</span></td><td><code>provisioning/usage/ResourceUsageQueryImpl.java</code></td><td><code>collectFromAssignments</code> 가 할당마다 깊이를 고름 (아래 순서)</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>provisioning/usage/ResourceUsageLevel.java</code></td><td><code>ASSIGNED</code> 의 Javadoc 에 '앞으로 쓰일 할당(개시 전 또는 실패)'<br>화면 문구는 그대로</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>test/.../ResourceUsageQueryImplTest.java</code></td><td><code>finishedProvisioningIsNotRunning</code> 을 완료는 세지 않음, 실패는 <code>ASSIGNED</code> 로 나눔<br>회수(소비 전, 소비 뒤), 완료와 실패가 함께 있을 때 테스트 추가</td></tr>
+            <tr><td><span class="chip keep">확인</span></td><td><code>test/.../BiosApprovalImpactServiceTest.java</code></td><td>바뀌지 않을 수 있음(판정을 목으로 둠)<br>확인만</td></tr>
+          </tbody>
+        </table></div>
+
+        <h4><code>collectFromAssignments</code> 가 할당 하나의 깊이를 고르는 순서</h4>
+        <ol>
+          <li>회수된 서버(<code>GuestServer.isDecommissioned</code>)의 할당 : 세지 않는다.</li>
+          <li>완료된 진행(<code>ProvisioningProgress.isCompleted</code>)의 할당 : 세지 않는다.</li>
+          <li>실패 : <code>ASSIGNED</code>.</li>
+          <li>소비됐고 끝나지 않았으면 : <code>RUNNING</code>.</li>
+          <li>소비 전이면 : <code>ASSIGNED</code>.</li>
+        </ol>
+        <p>진행은 서버 id 로 한 번에 읽는다(지금과 같은 질의 하나).</p>
+        <div class="callout success"><b>없는 것</b> : DDL, env, 배포 대기 항목, 관리 포인트, 권한 원장.</div>
+      </div>
+    </details>
+
+    <!-- ===== §5 CP5 계획 ===== -->
+    <details class="section" id="s5" open>
+      <summary>§5. CP5 계획 (샌드박스 sbx-ma9, 브라우저)</summary>
+      <div class="body">
+        <p>BIOS 펌웨어 하나를 승인해 두고, 그 펌웨어를 펌웨어 업데이트 단계에서 지정한 정의서로 서버들을 만든다. 서버 상태는 모의 게스트와 샌드박스 DB 의 행 갱신으로 만든다.</p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>식별자</th><th>조건</th><th>기대</th></tr></thead>
+          <tbody>
+            <tr><td>A1</td><td>그 펌웨어를 쓰는 할당이 완료된 서버에만 있음<br>정의서는 휴지통</td><td>승인 취소 창에 할당 문장도 진행 문장도 없음</td></tr>
+            <tr><td>A2</td><td>회수된 서버에만 있음<br>(소비 전 할당 하나, 소비 뒤 할당 하나)</td><td>같은 창에 할당 문장 없음</td></tr>
+            <tr><td>A3</td><td>실패한 서버에 있음</td><td>'이 펌웨어를 지정한 할당이 있는 서버가 있습니다. …'</td></tr>
+            <tr><td>A4</td><td>진행 중인 서버에 있음</td><td>'이 펌웨어를 지정한 할당으로 프로비저닝 중인 서버가 있습니다. …'</td></tr>
+            <tr><td>A5</td><td>개시 전 서버에 할당만 있음</td><td>할당 문장이 나옴</td></tr>
+            <tr><td>A6</td><td>정의서는 살아 있고 할당은 완료된 서버에만 있음</td><td>정의서 문장('이 펌웨어를 지정한 세팅 정의서가 있습니다. …')이 나오고 할당 문장은 없음</td></tr>
+            <tr><td>B1</td><td>완료된 서버와 실패한 서버에 함께 있음</td><td>할당 문장이 나옴(실패한 서버가 남음)</td></tr>
+            <tr><td>C1</td><td>완료된 서버만 쓰는 자원에 드리프트를 만듦</td><td>드리프트 상세의 사용 표지가 '서버 할당' 이 아님</td></tr>
+          </tbody>
+        </table></div>
+        <p>항목 8 개(A1 ~ A6, B1, C1).</p>
+      </div>
+    </details>
+
+    <!-- ===== §6 위험 ===== -->
+    <details class="section" id="s6" open>
+      <summary>§6. 위험</summary>
+      <div class="body">
+        <ul>
+          <li>완료된 서버의 펌웨어 승인을 취소해도 경고가 없다. 그 서버는 다시 굽지 않으므로 맞다. 다만 같은 정의서를 다른 서버에 다시 할당하려는 운영자는 정의서 쪽 경고(정의서가 살아 있으면 정의서 문장)로 안다.</li>
+          <li>다회 프로비저닝(S26, 보류)이 들어오면 완료된 서버도 다시 개시할 수 있게 된다. 그때 이 판정을 다시 본다. 판정이 <code>collectFromAssignments</code> 한 자리에 있다.</li>
+        </ul>
+      </div>
+    </details>
+
+  </main>
+</div>
+
+<script>
+  // ① ToC 클릭: 해당 섹션 펼치고 부드럽게 스크롤
+  document.querySelectorAll('nav.toc a').forEach(a => {
+    a.addEventListener('click', e => {
+      const href = a.getAttribute('href');
+      if (!href || !href.startsWith('#')) return;
+      e.preventDefault();
+      const target = document.querySelector(href);
+      if (!target) return;
+      target.open = true;
+      window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - 108, behavior: 'smooth' });
+    });
+  });
+  // ② 전부 펴기 / 접기
+  document.getElementById('btn-expand').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = true));
+  document.getElementById('btn-collapse').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = false));
+  // ③ filter 입력: 매칭 섹션만 표시 (.hidden 토글 + open)
+  document.getElementById('filter').addEventListener('input', e => {
+    const q = e.target.value.trim().toLowerCase();
+    document.querySelectorAll('details.section').forEach(d => {
+      if (!q) { d.classList.remove('hidden'); return; }
+      if (d.textContent.toLowerCase().includes(q)) { d.classList.remove('hidden'); d.open = true; }
+      else d.classList.add('hidden');
+    });
+  });
+  // ④ check-list localStorage 동기화 (+ .done 토글)
+  document.querySelectorAll('ul.check-list').forEach(ul => {
+    const key = ul.dataset.storage;
+    const stored = JSON.parse(localStorage.getItem(key) || '{}');
+    ul.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      cb.checked = !!stored[cb.dataset.key];
+      cb.closest('label').classList.toggle('done', cb.checked);
+      cb.addEventListener('change', () => {
+        stored[cb.dataset.key] = cb.checked;
+        localStorage.setItem(key, JSON.stringify(stored));
+        cb.closest('label').classList.toggle('done', cb.checked);
+      });
+    });
+  });
+</script>
+</body>
+</html>

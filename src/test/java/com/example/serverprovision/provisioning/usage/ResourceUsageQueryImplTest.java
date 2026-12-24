@@ -35,8 +35,8 @@ import static org.mockito.Mockito.when;
  * MK4-2 — 자원 사용 깊이 판정. 네 수준이 각각 어떤 상태에서 나오는지를 고정한다.
  *
  * <p>참조 추출은 {@link ProcessReferenceInspector} 뒤에 있으므로 여기서는 그 경계를 가짜로 두고
- * <b>깊이를 어떻게 정하는가</b>만 본다 — 대체된 할당을 세지 않는 것, 소비됐어도 프로비저닝이 끝났으면
- * 진행 중으로 치지 않는 것, 한 자원이 여러 곳에 걸리면 가장 깊은 쪽을 대표로 삼는 것이다.</p>
+ * <b>깊이를 어떻게 정하는가</b>만 본다 — 대체된 할당을 세지 않는 것, 완료된 서버와 회수된 서버의 할당을
+ * 세지 않고 실패한 서버의 할당은 할당으로 남기는 것(HF65), 한 자원이 여러 곳에 걸리면 가장 깊은 쪽을 대표로 삼는 것이다.</p>
  */
 class ResourceUsageQueryImplTest {
 
@@ -100,6 +100,13 @@ class ResourceUsageQueryImplTest {
 		when(process.getPayload()).thenReturn(payload);
 		when(payload.request()).thenReturn(null);
 		when(assignment.getProcesses()).thenReturn(List.of(process));
+		return assignment;
+	}
+
+	/** 할당이 걸린 서버를 회수된 것으로 둔다. */
+	private static SettingAssignmentSnapshot decommissioned(SettingAssignmentSnapshot assignment) {
+		GuestServer guest = assignment.getGuestServer();
+		when(guest.isDecommissioned()).thenReturn(true);
 		return assignment;
 	}
 
@@ -169,16 +176,73 @@ class ResourceUsageQueryImplTest {
 	}
 
 	@Test
-	@DisplayName("끝난 프로비저닝은 진행 중이 아니다 — 완료 · 실패는 ASSIGNED 로 남는다")
-	void finishedProvisioningIsNotRunning() {
+	@DisplayName("완료된 서버의 할당은 세지 않는다 — 다시 개시되지 않아 앞으로 쓰이지 않는다(HF65)")
+	void completedServerAssignmentIsNotCounted() {
 		UUID completedGuest = UUID.randomUUID();
 		SettingAssignmentSnapshot active = assignment(completedGuest, LocalDateTime.now());
-		ProvisioningProgress done = progress(completedGuest, true, false);
 		when(assignmentRepository.findBySupersededAtIsNull()).thenReturn(List.of(active));
+		ProvisioningProgress done = progress(completedGuest, true, false);
 		when(progressRepository.findAllByGuestServer_IdIn(anyList())).thenReturn(List.of(done));
 		wire(List.of(ISO));
 
+		assertThat(query.levelsOf(List.of(ISO)).get(ISO)).isEqualTo(ResourceUsageLevel.NONE);
+	}
+
+	@Test
+	@DisplayName("실패한 서버의 할당은 ASSIGNED 로 남는다 — 재시도가 같은 할당으로 이어 간다(HF65)")
+	void failedServerAssignmentStaysAssigned() {
+		UUID failedGuest = UUID.randomUUID();
+		SettingAssignmentSnapshot active = assignment(failedGuest, LocalDateTime.now());
+		when(assignmentRepository.findBySupersededAtIsNull()).thenReturn(List.of(active));
+		ProvisioningProgress failed = progress(failedGuest, false, true);
+		when(progressRepository.findAllByGuestServer_IdIn(anyList())).thenReturn(List.of(failed));
+		wire(List.of(ISO));
+
 		assertThat(query.levelsOf(List.of(ISO)).get(ISO)).isEqualTo(ResourceUsageLevel.ASSIGNED);
+	}
+
+	@Test
+	@DisplayName("회수된 서버의 할당은 소비 전이든 뒤든 세지 않는다(HF65)")
+	void decommissionedServerAssignmentIsNotCounted() {
+		UUID consumedGuest = UUID.randomUUID();
+		SettingAssignmentSnapshot notConsumed = decommissioned(assignment(UUID.randomUUID(), null));
+		SettingAssignmentSnapshot consumed = decommissioned(assignment(consumedGuest, LocalDateTime.now()));
+		when(assignmentRepository.findBySupersededAtIsNull()).thenReturn(List.of(notConsumed, consumed));
+		ProvisioningProgress inFlight = progress(consumedGuest, false, false);
+		when(progressRepository.findAllByGuestServer_IdIn(anyList())).thenReturn(List.of(inFlight));
+		wire(List.of(ISO));
+
+		assertThat(query.levelsOf(List.of(ISO)).get(ISO)).isEqualTo(ResourceUsageLevel.NONE);
+	}
+
+	@Test
+	@DisplayName("완료된 서버와 실패한 서버에 함께 걸리면 실패한 쪽이 남아 ASSIGNED(HF65)")
+	void failedServerKeepsAssignedBesideCompleted() {
+		UUID completedGuest = UUID.randomUUID();
+		UUID failedGuest = UUID.randomUUID();
+		SettingAssignmentSnapshot completed = assignment(completedGuest, LocalDateTime.now());
+		SettingAssignmentSnapshot failed = assignment(failedGuest, LocalDateTime.now());
+		when(assignmentRepository.findBySupersededAtIsNull()).thenReturn(List.of(completed, failed));
+		List<ProvisioningProgress> progresses = List.of(progress(completedGuest, true, false), progress(failedGuest, false, true));
+		when(progressRepository.findAllByGuestServer_IdIn(anyList())).thenReturn(progresses);
+		wire(List.of(ISO));
+
+		assertThat(query.levelsOf(List.of(ISO)).get(ISO)).isEqualTo(ResourceUsageLevel.ASSIGNED);
+	}
+
+	@Test
+	@DisplayName("살아 있는 정의서가 지정하고 할당은 완료된 서버에만 있으면 DEFINED(HF65)")
+	void liveDefinitionWithOnlyCompletedAssignmentIsDefined() {
+		UUID completedGuest = UUID.randomUUID();
+		SettingDefinition definition = definitionWithProcess();
+		SettingAssignmentSnapshot active = assignment(completedGuest, LocalDateTime.now());
+		when(definitionRepository.findAllByIsDeletedFalseOrderByIdAsc()).thenReturn(List.of(definition));
+		when(assignmentRepository.findBySupersededAtIsNull()).thenReturn(List.of(active));
+		ProvisioningProgress done = progress(completedGuest, true, false);
+		when(progressRepository.findAllByGuestServer_IdIn(anyList())).thenReturn(List.of(done));
+		wire(List.of(ISO));
+
+		assertThat(query.levelsOf(List.of(ISO)).get(ISO)).isEqualTo(ResourceUsageLevel.DEFINED);
 	}
 
 	@Test
