@@ -179,6 +179,27 @@ class RhelInstallerTest {
     }
 
     @Test
+    @DisplayName("HF64 렌더가 방어선에 걸리면 트리를 반납하고 INSTALL_CONFIG_RENDER_FAILED 로 실패한다(재시도 스크립트로 숨지 않음)")
+    void renderFailure_failsAndReleases() {
+        // 기준 주소에 공백이 있으면 kickstart 의 설치 원본 URL 이 InstallToken 검사에 걸린다(렌더 방어선의 실제 경로)
+        RhelInstaller broken = new RhelInstaller(resolver, treeManager, ledger,
+                new RhelInstallTimeoutPolicy(Duration.ofMinutes(60), 5, Duration.ofMinutes(30)),
+                new RhelInstallTokenRegistry("http://bad host:8080"), detailRepository);
+        readyToServe("9.5");
+        ProvisioningProgress progress = awaitingBoot();
+
+        String script = broken.bootScript(guest, progress, REENTRY);
+
+        assertThat(script).contains("rhel install FAILED (INSTALL_CONFIG_RENDER_FAILED)");
+        verify(treeManager).release(ISO, guest.getId());
+        assertThat(progress.isFailed()).isTrue();
+        ArgumentCaptor<String> meta = ArgumentCaptor.forClass(String.class);
+        verify(recorder).recordInstant(eq(guest), eq(ProvisioningPhaseStep.OS_INSTALLING), eq(ProvisioningStatus.FAILED), meta.capture(), any());
+        assertThat(meta.getValue()).contains("INSTALL_CONFIG_RENDER_FAILED")
+                .contains("자동 설치 설정을 만들지 못해 OS 설치를 시작하지 못했습니다. 관리자가 시스템 로그를 확인해야 합니다.");
+    }
+
+    @Test
     @DisplayName("서빙 — 토큰을 발급하고 kickstart 를 한 번 렌더해 둔다(설치 원본 = 토큰 트리 URL · 대상 디스크) · 체인은 그 토큰 경로")
     void serve_issuesTokenAndChain() {
         readyToServe("9.5");

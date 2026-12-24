@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HF64 Plan · 부팅 요청의 숨은 오류와 응답 표기</title>
+<style>
+  :root {
+    --bg:#f6f8fa; --card:#fff; --text:#1f2328; --text-muted:#57606a;
+    --border:#d0d7de; --border-soft:#eaecef;
+    --blue:#0075de; --blue-bg:#e6f0ff; --orange:#dd5b00; --orange-bg:rgba(221,91,0,0.10);
+    --yellow:#C29343; --yellow-bg:#FAF3DD; --green:#1aae39; --green-bg:rgba(26,174,57,0.10);
+    --red:#bf2626; --red-bg:rgba(191,38,38,0.10); --purple:#6f4cdd; --purple-bg:rgba(111,76,221,0.10);
+    --code-kw:#cf222e; --code-str:#0a3069; --code-com:#6e7781; --code-ann:#8250df; --code-type:#953800; --code-key:#0550ae;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  }
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif;
+    margin:0; background:var(--bg); color:var(--text); line-height:1.65; font-size:14px; }
+
+  header.page-header { background:linear-gradient(180deg,var(--card) 0%,var(--bg) 100%);
+    border-bottom:1px solid var(--border); padding:18px 24px; position:sticky; top:0; z-index:100; }
+  header h1 { margin:0 0 6px; font-size:20px; font-weight:700; letter-spacing:-0.2px; }
+  .meta { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--text-muted); }
+  .meta strong { color:var(--text); font-weight:600; }
+  .meta a { color:var(--blue); }
+  .v2-badge { background:var(--blue-bg); color:var(--blue); font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; }
+
+  .layout { display:grid; grid-template-columns:220px 1fr; gap:24px; max-width:1680px; margin:0 auto; padding:24px; }
+  main { min-width:0; }
+  nav.toc { position:sticky; top:108px; align-self:start; background:var(--card); border:1px solid var(--border); border-radius:8px; padding:14px 16px; font-size:12px; max-height:calc(100vh - 130px); overflow-y:auto; }
+  nav.toc strong { display:block; margin-bottom:6px; font-size:11px; text-transform:uppercase; color:var(--text-muted); letter-spacing:0.5px; }
+  nav.toc ol { list-style:none; padding:0; margin:0 0 12px; }
+  nav.toc li { padding:3px 0; }
+  nav.toc a { color:var(--text-muted); text-decoration:none; display:block; padding:3px 6px; border-radius:4px; }
+  nav.toc a:hover { background:var(--bg); color:var(--blue); }
+  nav.toc .toc-actions { display:flex; gap:6px; flex-wrap:wrap; }
+  nav.toc button { border:1px solid var(--border); background:var(--card); padding:4px 8px; font-size:11px; border-radius:4px; cursor:pointer; flex:1; }
+
+  .filter-box { width:100%; padding:9px 12px; font-size:13px; border:1px solid var(--border); border-radius:6px; margin-bottom:14px; background:var(--card); }
+  .filter-box:focus { outline:2px solid var(--blue); outline-offset:-1px; border-color:var(--blue); }
+
+  details.section { background:var(--card); border:1px solid var(--border); border-radius:8px; margin-bottom:14px; overflow:hidden; }
+  details.section > summary { cursor:pointer; padding:14px 18px; font-size:15px; font-weight:600; list-style:none; user-select:none; display:flex; align-items:center; gap:10px; }
+  details.section > summary::-webkit-details-marker { display:none; }
+  details.section > summary::before { content:'›'; color:var(--text-muted); font-size:18px; transition:transform 0.15s; display:inline-block; width:14px; }
+  details.section[open] > summary::before { transform:rotate(90deg); color:var(--blue); }
+  details.section .body { padding:0 18px 18px; border-top:1px solid var(--border-soft); padding-top:14px; }
+
+  h4 { margin:16px 0 6px; font-size:13.5px; color:var(--blue); }
+  h4:first-child { margin-top:0; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; font-size:13px; }
+  .table-scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  th,td { border-bottom:1px solid var(--border-soft); padding:7px 9px; text-align:left; vertical-align:middle; word-break:keep-all; overflow-wrap:break-word; min-width:10em; }
+  th:first-child, td:first-child { min-width:7em; }
+  th { background:var(--bg); font-weight:600; font-size:12px; color:var(--text-muted); }
+  tr:last-child td { border-bottom:none; }
+  code { background:var(--bg); padding:1px 5px; border-radius:3px; font-size:0.92em; font-family:var(--mono); }
+  pre { background:var(--bg); padding:12px 14px; border-radius:6px; overflow-x:auto; font-size:12px; font-family:var(--mono); line-height:1.5; }
+  pre code { background:none; padding:0; }
+  .tok-kw{color:var(--code-kw);font-weight:600;} .tok-str{color:var(--code-str);} .tok-com{color:var(--code-com);font-style:italic;} .tok-ann{color:var(--code-ann);} .tok-type{color:var(--code-type);} .tok-key{color:var(--code-key);}
+  ul,ol { padding-left:22px; } li { padding:2px 0; }
+
+  .chip { display:inline-block; white-space:nowrap; padding:1px 7px; border-radius:9px; font-size:11px; font-weight:600; letter-spacing:0.3px; }
+  .chip.mod{background:var(--yellow-bg);color:var(--yellow);}
+
+  .callout { border-left:3px solid var(--blue); background:var(--blue-bg); padding:10px 14px; border-radius:0 6px 6px 0; margin:10px 0; font-size:13px; }
+  .callout.warn { border-color:var(--yellow); background:var(--yellow-bg); }
+  .callout.success { border-color:var(--green); background:var(--green-bg); }
+  .callout.danger { border-color:var(--red); background:var(--red-bg); }
+
+  ul.check-list { list-style:none; padding:0; }
+  ul.check-list li { padding:4px 0; }
+  ul.check-list label { cursor:pointer; display:inline-flex; align-items:flex-start; gap:8px; }
+  ul.check-list input[type="checkbox"] { margin-top:4px; cursor:pointer; }
+  ul.check-list label.done span { color:var(--text-muted); text-decoration:line-through; }
+  .hidden { display:none !important; }
+
+  /* 반응형 (명세 3장, 데스크톱 무변경) */
+  html { -webkit-text-size-adjust:100%; -moz-text-size-adjust:100%; text-size-adjust:100%; }
+  @media (max-width:1024px){
+    .layout { grid-template-columns:1fr; gap:16px; padding:16px; }
+    header.page-header { position:static; }
+    nav.toc { position:static; max-height:none; top:auto; }
+    .split-grid { grid-template-columns:1fr; }
+    code { overflow-wrap:break-word; }
+    .seq { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  }
+  @media (max-width:600px){
+    body { font-size:13.5px; line-height:1.6; }
+    header.page-header { padding:14px 16px; }
+    header h1 { font-size:17px; line-height:1.35; }
+    .meta { gap:6px 12px; font-size:11px; }
+    .layout { padding:12px; gap:12px; }
+    details.section > summary { padding:12px 14px; font-size:14px; }
+    pre { font-size:11.5px; }
+    .ux-toolbar .group-label { min-width:0; width:100%; margin:0 0 2px; }
+    table { display:block; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    th, td { padding:9px 13px; }
+    th:first-child, td:first-child { white-space:nowrap; }
+    th:not(:first-child), td:not(:first-child) { min-width:15em; }
+    table code { font-size:11px; padding:1px 4px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="page-header">
+  <h1>HF64 부팅 요청의 숨은 오류와 응답 표기 <span class="v2-badge">버그 수정</span></h1>
+  <div class="meta">
+    <span><strong>단계</strong> HF64</span>
+    <span><strong>브랜치</strong> <code>fix/HF64_boot-hidden-errors</code>(origin/dev 75525175)</span>
+    <span><strong>Notion</strong> <a href="https://app.notion.com/p/440ef0e868f98127893be57a017b3999">HF64 단계 페이지</a></span>
+    <span><strong>진행 방식</strong> 무중단 진행(2026-12-24). 결정은 권장안 채택</span>
+    <span><strong>생성</strong> 2026-12-24 KST</span>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc">
+    <strong>목차</strong>
+    <ol id="toc-list">
+      <li><a href="#s1">§1 배경</a></li>
+      <li><a href="#s2">§2 실측(코드)</a></li>
+      <li><a href="#s3">§3 결론</a></li>
+      <li><a href="#s4">§4 수정 방향</a></li>
+      <li><a href="#s5">§5 결정(Q)</a></li>
+      <li><a href="#s6">§6 검증</a></li>
+      <li><a href="#s7">§7 Critical Files</a></li>
+    </ol>
+    <div class="toc-actions">
+      <button id="btn-expand">전부 펴기</button>
+      <button id="btn-collapse">전부 접기</button>
+    </div>
+  </nav>
+
+  <main>
+    <input type="text" class="filter-box" placeholder="섹션 / 단어 검색 …" id="filter">
+
+    <details class="section" id="s1" open>
+      <summary>§1. 배경</summary>
+      <div class="body">
+        <p>출처: 수정 창 2 판단 대기. 본 항목 + 함께 고치는 셋(2026-12-24 사용자 결정 '추가 6건도 진행').</p>
+        <ol>
+          <li>설치 설정을 만드는 중의 프로그램 오류로 부팅 요청이 막혀도 화면과 기록에 드러나지 않는다(HF55 CP5 F-R1, 2026-12-20). 게스트는 30 초마다 'server error. retrying...' 만 받고, 원장에 실패가 없고, 서버 상세는 경보 0 · OS 설치 판 '준비 완료 정상' · '연결 단절'. 운영자는 전원 · 네트워크를 의심하게 된다.</li>
+          <li>장비 UUID 가 비었거나 형식이 틀린 부팅 요청이 500 과 전체 스택으로 남는다(MAC 형식 오류는 400 경고 한 줄).</li>
+          <li>RAID 구성만 있는 정의서(OS 설치 없음)로 완료한 서버가 네트워크로 다시 부팅하면 안내 줄이 'diagnosis complete. awaiting assignment (intake hold)'.</li>
+          <li>완료 서버가 다시 부팅하면 'PXE 부팅 응답' 로그의 단계가 BMC_UPDATING 으로 찍힌다.</li>
+        </ol>
+        <div class="callout warn"><b>비목표</b> :
+          <ul>
+            <li>부팅 요청의 인증(인코딩한 경로 건은 패치 내역).</li>
+            <li>Windows 설치의 렌더(아래 Q2).</li>
+          </ul>
+        </div>
+      </div>
+    </details>
+
+    <details class="section" id="s2" open>
+      <summary>§2. 실측(코드)</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>항목</th><th>자리</th><th>지금</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td><code>ExecutionRestController.<wbr>convertToRetryScript</code></td><td>PXE 채널의 모든 예외를 200 + 재시도 스크립트로(DEC-5). 원 예외는 <code>ExceptionLogPolicy</code> 로그만. <code>BootService.boot</code> 의 트랜잭션은 롤백돼 원장 · 진행 무변화</td></tr>
+            <tr><td>1</td><td><code>LinuxTreeInstaller.serve</code></td><td><code>render(server, token, ready, tree, disk)</code> 를 그대로 부른다. RHEL · Ubuntu 의 render 는 정적 렌더러(<code>KickstartRenderer</code>, <code>UbuntuAutoinstallRenderer</code>)와 토큰 레지스트리의 URL 조립뿐이라 <code>@Transactional</code> 프록시를 지나지 않는다. 렌더 방어선(<code>InstallToken.check</code>, 서비스 이름 검사)이 저장본 값이나 설정 값에서 예외를 낸다</td></tr>
+            <tr><td>1</td><td>같은 메서드의 선례</td><td>트리 버전이 다르면 <code>treeManager.release</code> 뒤 <code>failBeforeServing(ReleaseMismatch)</code> → 단발 실패 행 + 진행 실패 + 실패 안내 스크립트. 화면은 기존 실패 자리(OS 설치 판 원인 줄, 세부 단계 표, 경보 띠)</td></tr>
+            <tr><td>2</td><td><code>BootIPXEInfoRequest</code></td><td>MAC · IP 만 <code>@AssertTrue</code>(→ <code>BindException</code> 400). systemUUID 는 <code>GuestServerRegistrationService.<wbr>initialRegistry</code> 가 빈 값이면 <code>IllegalArgumentException</code>, 형식이 틀리면 <code>UUID.fromString</code> 예외. 둘 다 <code>@ResponseStatus</code> 가 없어 컨트롤러의 <code>statusOf</code> 가 500 으로 분류(스택 로그). 응답은 어느 쪽이든 200 + 재시도 스크립트</td></tr>
+            <tr><td>3</td><td><code>BootScriptDispatcher</code> 4행</td><td>완료이고 커서 phase 가 OS 설치 전이면 <code>IpxeScripts.awaitingIntake</code>. 완료 커서는 '다음 소유 단계가 없을 때 지금 단계'(<code>PhaseCursorAdvancer.<wbr>advanceOrComplete</code>)라 진단만 완주는 DIAGNOSE_LINUX, RAID 만 있는 정의서는 RAID_CONFIGURATION(펌웨어 단계면 FIRMWARE_UPDATING)에 선다. 4행이 둘을 가르지 않는다</td></tr>
+            <tr><td>4</td><td><code>BootService.boot</code></td><td><code>log.info("PXE 부팅 응답 : guest={} step={} script={}", …, progress.getCurrentStep(), …)</code>. 완료 · 실패 커서는 마지막으로 머문 step 이라 상태 없이 step 만 보인다(확인됨)</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <details class="section" id="s3" open>
+      <summary>§3. 결론</summary>
+      <div class="body">
+        <ul>
+          <li>1 은 렌더가 트랜잭션 경계를 넘지 않으므로 <code>serve</code> 안에서 렌더 실패를 잡아 기존 '서빙 전 실패' 와 같은 길로 닫을 수 있다. 화면에 새 자리가 필요 없다(기존 실패 표시로 풀림).</li>
+          <li>2 는 요청 검증에 장비 UUID 를 더하면 400 으로 분류된다(응답은 그대로).</li>
+          <li>3 · 4 는 같은 자리(완료 커서)의 표기 문제다. 커서 phase 가 진단 뒤인지로 안내 줄을 가르고, 로그에 상태를 함께 적는다.</li>
+        </ul>
+      </div>
+    </details>
+
+    <details class="section" id="s4" open>
+      <summary>§4. 수정 방향</summary>
+      <div class="body">
+        <ol>
+          <li><code>TreeInstallFailure.RenderFailed</code>(새 사유): code <code>INSTALL_CONFIG_RENDER_FAILED</code>, 화면 문장(디자인 판정 2026-12-24) '자동 설치 설정을 만들지 못해 OS 설치를 시작하지 못했습니다. 관리자가 시스템 로그를 확인해야 합니다.' 재시도는 막지 않는다.</li>
+          <li><code>LinuxTreeInstaller.serve</code>: render 를 try 로 감싸 <code>RuntimeException</code> 이면 <code>log.error</code>(원인 원문은 로그에) → <code>treeManager.release</code> → <code>failBeforeServing(RenderFailed)</code>.</li>
+          <li><code>BootIPXEInfoRequest.isSystemUuidWellFormed</code>(<code>@AssertTrue</code>): 비었거나 UUID 형식이 아니면 false. 등록의 가드는 안전망으로 둔다.</li>
+          <li><code>ProvisioningPhase.isAfterDiagnosis()</code> 와 <code>IpxeScripts.completedWithoutOs</code>('provisioning complete. no OS install in the definition. awaiting next assignment...'). 4행: OS 설치 이후면 exit, 진단 뒤면 완료 안내, 그 밖(진단만)이면 입고 검수.</li>
+          <li><code>BootService</code> 로그: <code>status={}</code>(<code>GuestServerStatus.derive</code>)를 step 앞에 더한다.</li>
+          <li>배포 대기 항목 없음. 화면 마크업 무변경.</li>
+        </ol>
+      </div>
+    </details>
+
+    <details class="section" id="s5" open>
+      <summary>§5. 결정(Q)</summary>
+      <div class="body">
+        <div class="callout">모두 '권장안 채택(무중단 진행)'.</div>
+        <div class="table-scroll"><table>
+          <thead><tr><th>Q</th><th>권장안</th><th>탈락 대안과 사유</th></tr></thead>
+          <tbody>
+            <tr><td>Q1 렌더 실패를 드러내는 자리</td><td>설치기 <code>serve</code> 에서 '서빙 전 실패' 로 닫음(원장 · 화면 · 실패 안내)</td><td>PXE 예외 경계(컨트롤러)에서 새 트랜잭션으로 기록: 어느 단계 · 어느 사유인지 모르는 일반 예외 경계에 단계 지식이 들어가고, 롤백된 트랜잭션 밖에서 원장을 다시 써야 한다. 게스트 콘솔 문구만 바꾸기: 화면 · 원장에 여전히 아무것도 없다</td></tr>
+            <tr><td>Q2 Windows 설치</td><td>이번에 넣지 않는다</td><td>함께 고치기: Windows 는 실패 원장(<code>WindowsInstallLedger</code>)과 흐름이 따로고, 렌더 입력(제품 키 등)을 준비도에서 먼저 막는다. 병합 마감(12-25 23:00) 안에 검증까지 닫기 어렵다. 리눅스 두 계열만 '서빙 전 실패' 공용 경로가 있다</td></tr>
+            <tr><td>Q3 렌더 실패의 재시도</td><td>막지 않는다</td><td>막음(<code>OS_INSTALL_DEFINITION</code> 류): 원인이 정의서가 아니라 설정 값(PXE 기준 주소 등)일 수도 있어 정의서 탓이 확실하지 않다(HF56 원칙)</td></tr>
+            <tr><td>Q4 장비 UUID 검증</td><td>요청 DTO 의 <code>@AssertTrue</code></td><td>등록 서비스의 예외에 <code>@ResponseStatus(BAD_REQUEST)</code>: 전용 예외 클래스를 새로 만들어야 하고, MAC · IP 와 다른 자리에서 같은 일을 한다</td></tr>
+            <tr><td>Q5 완료 서버 안내</td><td>커서 phase 가 진단 뒤인지로 가름</td><td>원장에서 할당 여부를 읽기: 부팅 응답마다 원장 조회가 늘고, 커서만으로 충분히 갈린다</td></tr>
+            <tr><td>Q6 로그</td><td>상태를 함께 적음</td><td>완료 · 실패면 step 을 빼기: 실패 지점은 step 이 곧 정보라 남겨야 한다</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <details class="section" id="s6" open>
+      <summary>§6. 검증</summary>
+      <div class="body">
+        <h4>단위 · 통합</h4>
+        <ul>
+          <li><code>RhelInstallerTest</code>(렌더 실패 → INSTALL_CONFIG_RENDER_FAILED, 트리 반납, 진행 실패, 원장 meta 에 화면 문장)</li>
+          <li><code>BootScriptDispatcherTest</code>(RAID · 펌웨어 단계 완주는 완료 안내, 진단만은 입고 검수 그대로, OS 이후 exit 그대로)</li>
+          <li><code>ExecutionRestControllerBootFlowTest</code>(UUID 없음 · 형식 틀림 → 등록까지 가지 않고 200 재시도 스크립트)</li>
+        </ul>
+        <h4>CP5 샌드박스(sbx-u9, headless)</h4>
+        <ul>
+          <li>① 할당 스냅숏을 DB 에서 렌더 방어선에 걸리게 바꾼 RHEL 게스트로 /boot → 실패 안내 스크립트, 서버 상세 OS 설치 판 원인 줄 · 세부 단계 표 · 경보 띠에 판정 문장, [재시도] 열림, 앱 로그 ERROR 한 줄(원인 원문). 되돌린 뒤 재시도 → 정상 서빙.</li>
+          <li>② Ubuntu 게스트로 같은 조작(공용 경로).</li>
+          <li>③ UUID 없음 · 형식 틀림 /boot → 앱 로그 400 경고 한 줄(스택 없음).</li>
+          <li>④ RAID 만 있는 정의서로 완주한 게스트 /boot → 완료 안내 줄, 로그 status=PROVISIONED.</li>
+          <li>⑤ 진단만 완주 게스트 /boot → 입고 검수 줄 그대로.</li>
+          <li>⑥ 360 의 OS 설치 판 원인 줄과 경보 띠 넘침(디자인 세션 요청).</li>
+        </ul>
+        <h4>CP7(12-26)</h4>
+        <ul>
+          <li>RAID 만 있는 정의서 서버를 다시 네트워크 부팅하면 완료 안내 줄.</li>
+        </ul>
+      </div>
+    </details>
+
+    <details class="section" id="s7" open>
+      <summary>§7. Critical Files</summary>
+      <div class="body">
+        <h4>main</h4>
+        <ul>
+          <li><code>execution/<wbr>engine/<wbr>osinstall/<wbr>TreeInstallFailure.java</code></li>
+          <li><code>execution/<wbr>engine/<wbr>osinstall/<wbr>LinuxTreeInstaller.java</code></li>
+          <li><code>execution/<wbr>dto/<wbr>BootIPXEInfoRequest.java</code></li>
+          <li><code>execution/<wbr>enums/<wbr>ProvisioningPhase.java</code></li>
+          <li><code>execution/<wbr>engine/<wbr>boot/<wbr>IpxeScripts.java</code></li>
+          <li><code>execution/<wbr>engine/<wbr>boot/<wbr>BootScriptDispatcher.java</code></li>
+          <li><code>execution/<wbr>engine/<wbr>boot/<wbr>BootService.java</code></li>
+        </ul>
+        <h4>test</h4>
+        <ul>
+          <li><code>RhelInstallerTest</code></li>
+          <li><code>BootScriptDispatcherTest</code></li>
+          <li><code>ExecutionRestControllerBootFlowTest</code></li>
+        </ul>
+      </div>
+    </details>
+
+  </main>
+</div>
+
+<script>
+  // ① ToC 클릭 → 해당 섹션 펼치고 부드럽게 스크롤
+  document.querySelectorAll('nav.toc a').forEach(a => {
+    a.addEventListener('click', e => {
+      const href = a.getAttribute('href');
+      if (!href || !href.startsWith('#')) return;
+      e.preventDefault();
+      const target = document.querySelector(href);
+      if (!target) return;
+      target.open = true;
+      window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - 108, behavior: 'smooth' });
+    });
+  });
+  // ② 전부 펴기 / 접기
+  document.getElementById('btn-expand').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = true));
+  document.getElementById('btn-collapse').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = false));
+  // ③ filter 입력 → 매칭 섹션만 표시 (.hidden 토글 + open)
+  document.getElementById('filter').addEventListener('input', e => {
+    const q = e.target.value.trim().toLowerCase();
+    document.querySelectorAll('details.section').forEach(d => {
+      if (!q) { d.classList.remove('hidden'); return; }
+      if (d.textContent.toLowerCase().includes(q)) { d.classList.remove('hidden'); d.open = true; }
+      else d.classList.add('hidden');
+    });
+  });
+  // ④ check-list localStorage 동기화 (+ .done 토글)
+  document.querySelectorAll('ul.check-list').forEach(ul => {
+    const key = ul.dataset.storage;
+    const stored = JSON.parse(localStorage.getItem(key) || '{}');
+    ul.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      cb.checked = !!stored[cb.dataset.key];
+      cb.closest('label').classList.toggle('done', cb.checked);
+      cb.addEventListener('change', () => {
+        stored[cb.dataset.key] = cb.checked;
+        localStorage.setItem(key, JSON.stringify(stored));
+        cb.closest('label').classList.toggle('done', cb.checked);
+      });
+    });
+  });
+</script>
+</body>
+</html>

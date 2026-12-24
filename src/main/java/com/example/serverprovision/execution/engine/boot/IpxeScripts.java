@@ -57,6 +57,14 @@ public final class IpxeScripts {
     }
 
     /**
+     * 정의서의 단계를 모두 끝냈지만 OS 설치가 없는 정의서였다(RAID 구성만 있는 정의서 등, HF64). 설치된 OS 가 없어 로컬 부팅으로 넘기면 부팅 실패
+     * 루프가 되므로 대기 폴링을 둔다. 진단만 완주한 서버의 입고 검수 문장과 가른다.
+     */
+    public static String completedWithoutOs(String reentryUrl) {
+        return waitAndChain("provisioning complete. no OS install in the definition. awaiting next assignment...", reentryUrl);
+    }
+
+    /**
      * 자원 결손 대기(E2-1-b, D1 사다리) — 진입에 필요한 재료가 무너진 게스트. 운영자가 자원을 되살리면
      * 다음 폴링이나 굽기 워커의 주기에서 저절로 풀린다. 시한(TTL)이 지나면 실패로 전환된다.
      */

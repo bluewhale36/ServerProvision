@@ -258,6 +258,18 @@ class ExecutionRestControllerBootFlowTest {
     }
 
     @Test
+    @DisplayName("HF64 장비 UUID 가 비었거나 형식이 틀리면 요청 검증(400 분류)에서 끝나 등록까지 가지 않는다. 응답은 그대로 200 + 재시도 스크립트")
+    void error_missingOrMalformedUuid_rejectedAtValidation() throws Exception {
+        mvc.perform(get("/api/pxe/v1/boot").queryParam("mac", "aa:bb:cc:dd:ee:ff"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("server error. retrying")));
+        mvc.perform(get("/api/pxe/v1/boot").queryParam("systemUUID", "not-a-uuid"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("server error. retrying")));
+        org.mockito.Mockito.verify(registrationService, org.mockito.Mockito.never()).initialRegistry(any());
+    }
+
+    @Test
     @DisplayName("예외 변환 — 낙관적 락 충돌 → 200 + 재시도 스크립트 (재부팅 폴링이 자연 재시도)")
     void error_optimisticLock_becomesRetryScript() throws Exception {
         willThrow(new OptimisticLockingFailureException("동시 갱신"))
