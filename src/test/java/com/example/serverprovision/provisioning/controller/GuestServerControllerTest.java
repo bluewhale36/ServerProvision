@@ -786,6 +786,57 @@ class GuestServerControllerTest {
     }
 
     @Test
+    @DisplayName("상세 — 회수된 서버: 영구 삭제 폼이 '회수와 삭제' 판의 실시간 영역 안에 그려진다(HF68)")
+    void detail_decommissioned_purgeFormInsideLiveArea() throws Exception {
+        UUID id = UUID.randomUUID();
+        given(queryService.findDetail(id)).willReturn(new GuestServerDetailResponse(
+                id, "old-01", "RE2108", "RE2108X", UUID.randomUUID(), "464331aabbcc",
+                "회수된 서버는 전원을 조작할 수 없습니다.", "memo",
+                GuestServerStatus.DECOMMISSIONED, LocalDateTime.now(), LocalDateTime.now(), LocalDateTime.now(),
+                null,
+                new GuestServerDetailResponse.Inventory(Vendor.GIGABYTE, 3L, "MS73-HB1-000", "GB-001",
+                        DiscoveryStage.DIAGNOSTIC_ENRICHED, null, null,
+                        com.example.serverprovision.execution.vo.IpAddressVO.of("10.1.1.3"), null, null, null),
+                List.of(), null, null, null, null, null, null, List.of(), List.of()));
+
+        String html = normalized(mvc.perform(get("/provisioning/server/{id}", id))
+                .andExpect(status().isOk())
+                .andReturn());
+        int area = html.indexOf(DECOMMISSION_LIVE_AREA);
+        int purgeForm = html.indexOf("data-confirm-server-purge");
+        org.assertj.core.api.Assertions.assertThat(area).isNotNegative();
+        org.assertj.core.api.Assertions.assertThat(purgeForm).isGreaterThan(area);
+        // 영역을 여는 태그부터 폼까지 닫히지 않은 div 가 남아 있어야 폼이 영역 안이다
+        String upToForm = html.substring(area, purgeForm);
+        org.assertj.core.api.Assertions.assertThat(occurrences(upToForm, "<div"))
+                .isGreaterThan(occurrences(upToForm, "</div>"));
+        org.assertj.core.api.Assertions.assertThat(html)
+                .contains("이미 회수된 서버입니다.")
+                .doesNotContain("class=\"n-lifecycle-block\" data-live=");
+    }
+
+    @Test
+    @DisplayName("상세 — 회수되지 않은 서버: 실시간 영역은 있고 영구 삭제 폼은 없다(UI 1 차 차단, HF68)")
+    void detail_notDecommissioned_liveAreaWithoutPurgeForm() throws Exception {
+        UUID id = UUID.randomUUID();
+        given(queryService.findDetail(id)).willReturn(detail(id));
+
+        String html = normalized(mvc.perform(get("/provisioning/server/{id}", id))
+                .andExpect(status().isOk())
+                .andReturn());
+        org.assertj.core.api.Assertions.assertThat(html)
+                .contains(DECOMMISSION_LIVE_AREA)
+                .contains("data-confirm-decommission")
+                .doesNotContain("data-confirm-server-purge");
+    }
+
+    private static final String DECOMMISSION_LIVE_AREA = "<div class=\"n-card-body\" data-live=\"decommission\">";
+
+    private static int occurrences(String text, String token) {
+        return text.split(java.util.regex.Pattern.quote(token), -1).length - 1;
+    }
+
+    @Test
     @DisplayName("상세 — BMC 미검출 게스트: 버튼 없이 이유 문구만 (UI 1 차 차단, E1.5)")
     void detail_rendersPowerNoticeWhenBmcMissing() throws Exception {
         UUID id = UUID.randomUUID();

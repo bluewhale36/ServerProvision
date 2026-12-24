@@ -1363,12 +1363,14 @@
             </div>
         </div>
 
-        <!-- 회수와 삭제 — 회수(상태 변경)와 영구 삭제(U6 D-5, 회수된 서버에만)를 한 판에 두 구획으로 -->
+        <!-- 회수와 삭제 — 회수(상태 변경)와 영구 삭제(U6 D-5, 회수된 서버에만)를 한 판에 두 구획으로.
+             실시간 영역은 두 구획을 함께 품는 판 본문이다(HF68). 영구 삭제 구획은 회수 전의 화면에 없어, 회수 구획만
+             영역이면 다른 탭의 회수가 이 화면에 영구 삭제 구획을 만들어 주지 못한다. -->
         <div class="n-detail-section">
             <div class="n-section-title">회수와 삭제</div>
             <div class="n-card">
-                <div class="n-card-body">
-                    <div class="n-lifecycle-block" data-live="decommission">
+                <div class="n-card-body" data-live="decommission">
+                    <div class="n-lifecycle-block">
                         <div class="n-label strong">서버 회수</div>
                         <p th:if="${server.decommissionedAt != null}" class="n-detail-empty">이미 회수된 서버입니다.
                             (<span th:text="${#temporals.format(server.decommissionedAt, 'yyyy-MM-dd HH:mm:ss')}">-</span>)</p>

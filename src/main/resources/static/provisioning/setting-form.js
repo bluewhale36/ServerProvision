@@ -760,9 +760,14 @@
             applyPackageGroupFilter();
         }
 
-        /** OS 가 바뀌면 그 OS 의 ISO 만 보이고 이전 선택 · 상세를 비운다(U2-4). 고를 수 있는 ISO 가 하나면 자동 선택. */
+        /**
+         * OS 가 바뀌면 그 OS 의 ISO 만 보이고 이전 선택 · 상세를 비운다(U2-4). 고를 수 있는 ISO 가 하나면 자동 선택.
+         * 그 하나가 사용 중단 권고면 고르지 않는다(HF68). 사람이 고를 때 받는 확인 창을 스크립트가 건너뛰지 않게,
+         * 운영자가 radio 를 눌러 확인 창을 거치게 둔다.
+         */
         function filterIsoOptions(osId) {
             if (!oiIsoMiller) return;
+            rememberIsoOfLeavingOs();
             oiIsoMiller.querySelectorAll('[data-iso-group]').forEach(group => {
                 group.hidden = !osId || group.dataset.osId !== osId;
             });
@@ -772,7 +777,7 @@
             });
             chosenIsoValue = '';
             const candidates = isoItems().filter(item => isoVisible(item) && item.dataset.blocked !== 'true');
-            if (candidates.length === 1) {
+            if (candidates.length === 1 && candidates[0].dataset.deprecated !== 'true') {
                 setChosenIso(candidates[0].dataset.isoId);
                 showIsoDetail(candidates[0].dataset.isoId);
             } else {
@@ -780,6 +785,29 @@
                 filterEnvironmentOptions();
                 applyPackageGroupFilter();
             }
+        }
+
+        // OS 를 바꾸면 고른 ISO 가 비워진다. 사용 중단 OS 의 확인 창을 취소해 앞의 OS 로 돌아올 때 되살리려고,
+        // 떠나는 OS 에서 고른 ISO 를 비우기 전에 적어 둔다(HF68). 고른 것이 없이 떠났으면 그 OS 의 기록을 지운다.
+        const isoChosenUnderOs = new Map();
+
+        function rememberIsoOfLeavingOs() {
+            const leaving = oiIsoMiller.querySelector('[data-iso-group]:not([hidden])');
+            if (!leaving) return;
+            if (chosenIsoValue) isoChosenUnderOs.set(leaving.dataset.osId, chosenIsoValue);
+            else isoChosenUnderOs.delete(leaving.dataset.osId);
+        }
+
+        /**
+         * 사용 중단 OS 의 확인 창을 취소해 돌아온 OS 에서, 바꾸기 전에 골라 두었던 ISO 를 되살린다(HF68).
+         * 확인 창은 다시 띄우지 않는다. 사용 중단 ISO 였다면 고를 때 이미 확인을 받았다.
+         */
+        function restoreIsoAfterOsRevert() {
+            const isoId = oiOsSelect ? isoChosenUnderOs.get(oiOsSelect.value) : null;
+            const item = isoId ? isoItem(isoId) : null;
+            if (!item || !isoVisible(item) || item.dataset.blocked === 'true') return;
+            setChosenIso(isoId);
+            showIsoDetail(isoId);
         }
 
         if (oiIsoMiller) {
@@ -1095,6 +1123,14 @@
         function osInstallBlockedBy(kind) {
             return OS_INSTALL_BLOCKING_KINDS.indexOf(kind) >= 0;
         }
+        /**
+         * 제출 전 검사가 문장 없이 단 강조를 지운다(HF68). 사유를 안내 줄이 말하는 자리는 강조만 달기 때문에,
+         * 안내 줄을 다시 계산한 자리가 조건이 풀렸을 때 이것을 부른다. 오류 문장이 붙은 강조는 다른 까닭의 것이라 남긴다.
+         */
+        function clearBareErrorMark(container) {
+            if (!container || container.querySelector(':scope > .field-error-message')) return;
+            container.classList.remove('has-error');
+        }
         const oiOsVolumeRequirementHint = document.getElementById('oiOsVolumeRequirementHint');
         const rcWindowsPassthroughHint = document.getElementById('rcWindowsPassthroughHint');
         const rcVolumeLimitHint = document.getElementById('rcVolumeLimitHint');
@@ -1109,6 +1145,7 @@
                 const show = osInstallCardActive() && target.kind === 'NONE';
                 oiOsVolumeRequirementHint.textContent = show ? (OS_VOLUME_TARGET_MESSAGES.NONE || '') : '';
                 oiOsVolumeRequirementHint.hidden = !show;
+                if (!show) clearBareErrorMark(oiOsVolumeRequirementHint);
             }
             const rows = raidCardActive() ? diskGroupRows() : [];
             if (rcWindowsPassthroughHint) {
@@ -1423,9 +1460,14 @@
                 const text = kind === 'NO_CANDIDATE'
                     ? (osInstallCardActive() ? MSG_NO_OS_CANDIDATE_WITH_INSTALL : MSG_NO_OS_CANDIDATE)
                     : (kind === 'NO_RAID_CANDIDATE' && osInstallCardActive() ? (OS_VOLUME_TARGET_MESSAGES.NO_RAID_CANDIDATE || '') : '');
+                // 이 줄이 저장을 막는 사유를 붉게 말하는 동안만 묶음 표의 강조가 뜻이 있다.
+                const blocking = !!text && osInstallCardActive();
                 rcNoOsCandidateHint.textContent = text;
-                rcNoOsCandidateHint.classList.toggle('is-danger', !!text && osInstallCardActive());
+                rcNoOsCandidateHint.classList.toggle('is-danger', blocking);
                 rcNoOsCandidateHint.hidden = !text;
+                // 제출이 막혀 묶음 표에 단 강조는 이 줄과 함께 푼다. 다음 제출까지 남으면 사유는 사라졌는데 표만 붉다.
+                // 묶음이 하나도 남지 않으면 사유가 OS 설치 카드의 안내로 옮겨 가므로 그때도 푼다(HF68 CP5 O-1).
+                if (!blocking) clearBareErrorMark(form.querySelector('[data-error-field="diskGroups"]'));
             }
             applyPriorityConstraints();
 
@@ -2213,6 +2255,7 @@
         // 사용 중단 OS 선택을 되돌리면 change 없이 값이 바뀌므로 OS 설정 잠금도 함께 다시 본다(E4-1-b-7).
         watchDeprecatedSelect(oiOsSelect, 'OS', () => {
             onInstallOsChange();
+            restoreIsoAfterOsRevert();
             syncOsSelectionLock();
         });
         watchDeprecatedSelect(rcRaidCard, 'RAID 카드', applyDiskGroupConstraints); // U4-1-1
@@ -2283,7 +2326,10 @@
             refreshBoardRequiredHint();
             // 펌웨어 업데이트 단계 없이 저장됐던 옛 정의서의 수정 화면. 폼은 둘을 함께 넣고 제거를 잠그므로 새로 만들 때는 생기지 않는다.
             const firmwareStepRequired = document.getElementById('bsFirmwareStepRequired');
-            if (firmwareStepRequired) firmwareStepRequired.hidden = !biosSettingLacksFirmwareStep();
+            if (firmwareStepRequired) {
+                firmwareStepRequired.hidden = !biosSettingLacksFirmwareStep();
+                if (firmwareStepRequired.hidden) clearBareErrorMark(firmwareStepRequired);
+            }
             refreshBiosEmptyHint();
             refreshBsTemplateRules();
         }
