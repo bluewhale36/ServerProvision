@@ -1,5 +1,6 @@
 package com.example.serverprovision.maintenance.reconciliation.service;
 
+import com.example.serverprovision.maintenance.reconciliation.exception.DriftAccessDeniedException;
 import com.example.serverprovision.global.job.service.BackgroundJobService;
 import com.example.serverprovision.global.marker.DriftKind;
 import com.example.serverprovision.global.marker.Markable;
@@ -58,6 +59,12 @@ import static org.mockito.Mockito.verify;
  * happy 케이스 + apply / dismiss / 동시 실행 차단 + soft-delete ORPHAN 제외 (D20).
  */
 class PathReconciliationServiceTest {
+
+    private static final java.util.Set<com.example.serverprovision.global.security.springsecurity.domain.Role> SUPER =
+            java.util.Set.of(com.example.serverprovision.global.security.springsecurity.domain.Role.SUPER_ADMIN);
+    private static final java.util.Set<com.example.serverprovision.global.security.springsecurity.domain.Role> ADMIN =
+            java.util.Set.of(com.example.serverprovision.global.security.springsecurity.domain.Role.ADMIN,
+                    com.example.serverprovision.global.security.springsecurity.domain.Role.USER);
 
 	private com.example.serverprovision.maintenance.reconciliation.service.ReconciliationSettingsService settingsService;
 
@@ -413,7 +420,7 @@ class PathReconciliationServiceTest {
         ReflectionTestUtils.setField(drift, "id", 1L);
         given(driftRepository.findById(1L)).willReturn(Optional.of(drift));
 
-        service.apply(1L);
+        service.applyAs(1L, SUPER);
 
         verify(isoScanner, times(1)).applyDriftedPath(42L, newPath);
         assertThat(drift.getStatus()).isEqualTo(DriftStatus.RESOLVED);
@@ -435,7 +442,7 @@ class PathReconciliationServiceTest {
         ReflectionTestUtils.setField(drift, "id", 1L);
         given(driftRepository.findById(1L)).willReturn(Optional.of(drift));
 
-        service.apply(1L);
+        service.applyAs(1L, SUPER);
 
         var captor = org.mockito.ArgumentCaptor.forClass(DriftHandling.class);
         verify(driftHandlingRepository).save(captor.capture());
@@ -455,7 +462,7 @@ class PathReconciliationServiceTest {
         ReflectionTestUtils.setField(drift, "id", 1L);
         given(driftRepository.findById(1L)).willReturn(Optional.of(drift));
 
-        assertThatThrownBy(() -> service.apply(1L))
+        assertThatThrownBy(() -> service.applyAs(1L, SUPER))
                 .isInstanceOf(DriftResolutionNotAllowedException.class)
                 .hasMessageContaining("마커 서명 불일치");
     }
@@ -470,7 +477,7 @@ class PathReconciliationServiceTest {
         ReflectionTestUtils.setField(drift, "id", 1L);
         given(driftRepository.findById(1L)).willReturn(Optional.of(drift));
 
-        assertThatThrownBy(() -> service.apply(1L))
+        assertThatThrownBy(() -> service.applyAs(1L, SUPER))
                 .isInstanceOf(DriftResolutionNotAllowedException.class)
                 // MK4-3-1 — 사용자 노출 문구에서 설정 키 이름을 걷어냈다. 이제 안내는 설정 화면을 가리킨다.
                 .hasMessageContaining("시스템 해결이 꺼져 있어")
@@ -491,7 +498,7 @@ class PathReconciliationServiceTest {
     @DisplayName("apply : 존재하지 않는 driftId → DriftNotFoundException")
     void apply_notFound() {
         given(driftRepository.findById(999L)).willReturn(Optional.empty());
-        assertThatThrownBy(() -> service.apply(999L))
+        assertThatThrownBy(() -> service.applyAs(999L, SUPER))
                 .isInstanceOf(DriftNotFoundException.class);
     }
 
@@ -545,7 +552,7 @@ class PathReconciliationServiceTest {
 
         // 화면의 tooltip 과 서버의 거절 사유가 같은 문장이어야 한다 — 조건을 두 곳에 복붙하면 갈라진다.
         String viewReason = PathReconciliationService.toDriftResponse(drift).resolveBlockReason();
-        assertThatThrownBy(() -> service.apply(1L))
+        assertThatThrownBy(() -> service.applyAs(1L, SUPER))
                 .isInstanceOf(DriftResolutionNotAllowedException.class)
                 .hasMessage(viewReason);
         verify(isoScanner, never()).applyDriftedPath(org.mockito.ArgumentMatchers.anyLong(), any());
@@ -714,7 +721,7 @@ class PathReconciliationServiceTest {
         ReflectionTestUtils.setField(drift, "id", 1L);
         given(driftRepository.findById(1L)).willReturn(Optional.of(drift));
 
-        assertThatThrownBy(() -> service.apply(1L))
+        assertThatThrownBy(() -> service.applyAs(1L, SUPER))
                 .isInstanceOf(DriftResolutionNotAllowedException.class)
                 .hasMessageContaining("자원 중복 존재");
         assertThat(drift.getStatus()).isEqualTo(DriftStatus.OPEN); // 거절됐으니 문제는 그대로 열려 있다
@@ -776,7 +783,7 @@ class PathReconciliationServiceTest {
         ReflectionTestUtils.setField(drift, "id", 7L);
         given(driftRepository.findById(7L)).willReturn(Optional.of(drift));
 
-        service.apply(7L);
+        service.applyAs(7L, SUPER);
 
         verify(isoScanner, times(1)).applyGhostClear(99L);
         assertThat(drift.getStatus()).isEqualTo(DriftStatus.RESOLVED);
@@ -870,7 +877,7 @@ class PathReconciliationServiceTest {
         ReflectionTestUtils.setField(service, "self", service);
         given(isoScanner.findActiveMarkables()).willReturn(List.of());
 
-        service.triggerReissueAllSignatures();
+        service.triggerReissueAllSignatures(SUPER);
 
         verify(backgroundJobService).register(
                 org.mockito.ArgumentMatchers.eq(com.example.serverprovision.global.job.enums.JobType.MARKER_REISSUE),
@@ -1613,5 +1620,69 @@ class PathReconciliationServiceTest {
                     assertThat(o.getOldPath()).isEqualTo(oldIso.toString());
                     assertThat(o.getNewPath()).isEqualTo(newIso.toString());
                 });
+    }
+
+    // ==== HF67 — 서명 재발급의 지문 출처와 등급 ==============================================
+
+    @Test
+    @DisplayName("HF67 전체 재발급도 DB 의 등록 지문으로 서명한다. 마커에 적힌 지문은 믿지 않는다")
+    void reissueAll_signsTheRegisteredHash(@TempDir Path tmp) throws Exception {
+        Path iso = tmp.resolve("dvd.iso");
+        Files.writeString(iso, "replaced-body");
+        writeMarker(iso, MarkerLayout.SIDECAR, 42L, "hash-tampered");
+        Markable resource = isoAt(42L, iso);
+        given(resource.getManifestHash()).willReturn("hash-registered");
+        given(isoScanner.findActiveMarkables()).willReturn(List.of(resource));
+
+        PathReconciliationService.ReissueResult result = service.performReissue();
+
+        assertThat(result.successCount()).isEqualTo(1);
+        MarkerContent after = markerService.read(iso, MarkerLayout.SIDECAR);
+        assertThat(after.manifestHash()).isEqualTo("hash-registered");
+        assertThat(markerService.verifySignature(after)).isTrue();
+        verify(resource).reissueMarker("hash-registered", after.signature());
+    }
+
+    @Test
+    @DisplayName("HF67 전체 재발급은 최고 관리자만 한다. 관리자 등급이면 403 예외이고 작업을 등록하지 않는다")
+    void reissueAll_forbiddenForAdmin() {
+        assertThatThrownBy(() -> service.triggerReissueAllSignatures(ADMIN))
+                .isInstanceOf(DriftAccessDeniedException.class)
+                .hasMessage("마커 서명 재발급은 최고 관리자만 할 수 있습니다.");
+
+        verify(backgroundJobService, never()).register(any(), anyString(), anyString(), org.mockito.ArgumentMatchers.<List<String>>any());
+    }
+
+    @Test
+    @DisplayName("HF67 마커 서명 불일치의 [해결] 은 최고 관리자만 한다. 관리자 등급이면 403 예외이고 드리프트는 열린 채다. 없는 드리프트는 등급과 무관하게 404 다")
+    void applyAs_signatureReissueForbiddenForAdmin() {
+        Drift drift = Drift.builder()
+                .resourceType(ResourceType.OS_ISO).resourceId(42L).kind(DriftKind.SIGNATURE_INVALID)
+                .oldPath("/iso/dvd.iso").firstDetectedAt(Instant.now()).lastObservedAt(Instant.now()).build();
+        ReflectionTestUtils.setField(drift, "id", 1L);
+        given(driftRepository.findById(1L)).willReturn(Optional.of(drift));
+        given(driftRepository.findById(404L)).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.applyAs(1L, ADMIN))
+                .isInstanceOf(DriftAccessDeniedException.class)
+                .hasMessage("마커 서명 재발급은 최고 관리자만 할 수 있습니다.");
+        assertThat(drift.getStatus()).isEqualTo(DriftStatus.OPEN);
+        verify(isoScanner, never()).findActiveMarkableById(42L);
+        assertThatThrownBy(() -> service.applyAs(404L, ADMIN)).isInstanceOf(DriftNotFoundException.class);
+    }
+
+    @Test
+    @DisplayName("HF67 등급을 보지 않는 종류의 [해결] 은 관리자 등급도 그대로 한다")
+    void applyAs_otherKindsStayOpenToAdmin(@TempDir Path tmp) {
+        Path newPath = tmp.resolve("new.iso");
+        Drift drift = Drift.builder()
+                .resourceType(ResourceType.OS_ISO).resourceId(42L).kind(DriftKind.PATH_DRIFT)
+                .oldPath("/old").newPath(newPath.toString()).firstDetectedAt(Instant.now()).lastObservedAt(Instant.now()).build();
+        ReflectionTestUtils.setField(drift, "id", 1L);
+        given(driftRepository.findById(1L)).willReturn(Optional.of(drift));
+
+        service.applyAs(1L, ADMIN);
+
+        assertThat(drift.getStatus()).isEqualTo(DriftStatus.RESOLVED);
     }
 }

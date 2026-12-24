@@ -179,15 +179,16 @@ class FirmwareResolverTest {
     }
 
     @Test
-    @DisplayName("SPECIFIED : 지정한 펌웨어가 미검증(승인 취소 포함)이면 SKIPPED(NOT_APPROVED)다. 파일과 마커는 보지 않는다")
-    void specified_unapproved_skips() {
+    @DisplayName("SPECIFIED : 지정한 펌웨어가 미검증(승인 취소 포함)이면 BLOCKED(NOT_APPROVED)다. 건너뛰지 않고 기다리며 개시는 막지 않는다. 파일과 마커는 보지 않는다")
+    void specified_unapproved_waits() {
         given(biosRepository.findByIdAndBoardModel_Id(7L, BOARD_ID)).willReturn(Optional.of(unverifiedBios(7L, "F29", 1)));
 
         AxisResolution bios = resolver.resolve(specifiedBios(7L), BOARD_ID).bios();
 
         assertThat(bios.reason()).isEqualTo(FirmwareAxisReason.NOT_APPROVED);
-        assertThat(bios.outcome()).isEqualTo(AxisResolution.AxisOutcome.SKIPPED);
-        assertThat(bios.message("BIOS")).contains("정의서가 지정한 펌웨어가 승인되지 않아 건너뜁니다");
+        assertThat(bios.outcome()).isEqualTo(AxisResolution.AxisOutcome.BLOCKED);
+        assertThat(bios.message("BIOS")).contains("정의서가 지정한 펌웨어가 승인되지 않아 쓸 수 없습니다");
+        assertThat(bios.startBlock("BIOS")).isEmpty();
         org.mockito.Mockito.verifyNoInteractions(provisionMarkerService);
     }
 

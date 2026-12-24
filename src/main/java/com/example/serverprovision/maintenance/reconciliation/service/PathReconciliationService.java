@@ -1,6 +1,7 @@
 package com.example.serverprovision.maintenance.reconciliation.service;
 
 import com.example.serverprovision.global.exception.UserFacingMessage;
+import com.example.serverprovision.global.security.springsecurity.domain.Role;
 import com.example.serverprovision.global.trash.ResourceKey;
 import com.example.serverprovision.provisioning.usage.ResourceUsageLevel;
 import com.example.serverprovision.provisioning.usage.ResourceUsageQuery;
@@ -22,11 +23,13 @@ import com.example.serverprovision.maintenance.reconciliation.entity.Drift;
 import com.example.serverprovision.maintenance.reconciliation.entity.DriftReport;
 import com.example.serverprovision.maintenance.reconciliation.entity.DriftHandling;
 import com.example.serverprovision.maintenance.reconciliation.entity.DriftObservation;
+import com.example.serverprovision.maintenance.reconciliation.enums.DriftAction;
 import com.example.serverprovision.maintenance.reconciliation.enums.DriftHandlingAction;
 import com.example.serverprovision.maintenance.reconciliation.enums.DriftStatus;
 import com.example.serverprovision.maintenance.reconciliation.enums.SnoozeWindow;
 import com.example.serverprovision.maintenance.reconciliation.enums.DriftTimelineKind;
 import com.example.serverprovision.maintenance.reconciliation.enums.ScanDepth;
+import com.example.serverprovision.maintenance.reconciliation.exception.DriftAccessDeniedException;
 import com.example.serverprovision.maintenance.reconciliation.exception.DriftResolutionNotAllowedException;
 import com.example.serverprovision.maintenance.reconciliation.exception.DriftNotFoundException;
 import com.example.serverprovision.maintenance.reconciliation.exception.DriftReportNotFoundException;
@@ -208,12 +211,13 @@ public class PathReconciliationService {
 	// ==== 마커 서명 재발급 (권고1, secret 회전 admin 도구) ====================
 
 	/**
-	 * 모든 활성 자원의 마커 signature 를 현재 secret 으로 재계산. {@code manifestHash} 는 그대로 유지한다 —
-	 * 변조된 자원의 hash 가 굳어지는 것을 막고, 다음 deep scan 에서 그대로 노출되도록 한다.
-	 * <p>secret 회전 시 운영자가 이 endpoint 를 1회 호출 → 모든 마커 파일이 새 secret 으로 재서명되어
-	 * 다음 quick scan 의 SIGNATURE_INVALID 일괄 오탐을 막는다.</p>
+	 * 활성 자원 전부의 마커를 지금의 서명 키로 다시 서명하는 작업을 등록한다. 서명 키를 바꾼 뒤 한 번 돌려 마커 서명 불일치가 한꺼번에 뜨는 것을 막는다.
+	 * 지문은 DB 의 등록 지문을 쓰므로 바뀐 파일이 정본으로 굳지 않고 다음 정밀 점검이 내용 변경으로 잡는다. 최고 관리자만 한다(403).
 	 */
-	public String triggerReissueAllSignatures() {
+	public String triggerReissueAllSignatures(Collection<Role> roles) {
+		DriftAction.REISSUE_SIGNATURE.blockReason(roles).ifPresent(reason -> {
+			throw new DriftAccessDeniedException(DriftAction.REISSUE_SIGNATURE);
+		});
 		if (!running.compareAndSet(false, true)) {
 			throw new ReconciliationAlreadyRunningException();
 		}
@@ -274,14 +278,8 @@ public class PathReconciliationService {
 				try {
 					MarkerContent existing = markerService.read(
 							resource.getResourcePath(), resource.getMarkerLayout());
-					MarkerContent unsigned = existing.withoutSignature();
-					String newSig = markerService.computeSignature(unsigned);
-					markerService.write(
-							resource.getResourcePath(), resource.getMarkerLayout(),
-							unsigned.withSignature(newSig)
-					);
-					// manifestHash 는 그대로 유지 — 변조 가능성을 굳히지 않는다.
-					resource.reissueMarker(existing.manifestHash(), newSig);
+					// 지문은 DB 의 등록 지문으로 서명한다. 마커에 적힌 지문을 믿지 않아 변조 가능성을 굳히지 않는다.
+					markerService.resign(resource, existing);
 					successCount++;
 				} catch (RuntimeException e) {
 					failures.add(label + " : " + e.getMessage());
@@ -1044,8 +1042,17 @@ public class PathReconciliationService {
 
 	// ==== 액션 =========================================================
 
+	/**
+	 * 사용자가 누른 [해결]. 드리프트가 없으면 404, 그 종류를 닫을 등급이 모자라면 403 이고 그다음에 나머지 가드를 본다.
+	 * 등급이 필요한 종류와 문장은 {@link DriftAction} 이 정하고 화면의 비활성 사유도 같은 것을 읽는다.
+	 */
 	@Transactional
-	public void apply(Long driftId) {
+	public void applyAs(Long driftId, Collection<Role> roles) {
+		Drift drift = driftRepository.findById(driftId)
+				.orElseThrow(() -> new DriftNotFoundException(driftId));
+		DriftAction.deniedFor(drift.getKind(), roles).ifPresent(action -> {
+			throw new DriftAccessDeniedException(action);
+		});
 		apply(driftId, false);
 	}
 

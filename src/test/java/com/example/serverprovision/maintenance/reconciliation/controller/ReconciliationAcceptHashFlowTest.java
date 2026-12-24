@@ -180,7 +180,6 @@ class ReconciliationAcceptHashFlowTest {
     @DisplayName("목록: 등급이 모자라면 내용 변경의 [해결] 이 비활성이고 사유가 버튼 곁에 실린다")
     void list_disablesAcceptWithReason() throws Exception {
         givenList();
-        given(hashAcceptService.permissionBlock(Set.of(Role.ADMIN, Role.USER))).willReturn(Optional.of(DENIED));
 
         mvc.perform(get("/maintenance/reconciliation"))
                 .andExpect(status().isOk())
@@ -194,7 +193,6 @@ class ReconciliationAcceptHashFlowTest {
     @DisplayName("목록: 최고 관리자에게는 [해결] 이 열려 있고 등급 사유가 없다")
     void list_enablesAcceptForSuperAdmin() throws Exception {
         givenList();
-        given(hashAcceptService.permissionBlock(any())).willReturn(Optional.empty());
 
         mvc.perform(get("/maintenance/reconciliation"))
                 .andExpect(status().isOk())

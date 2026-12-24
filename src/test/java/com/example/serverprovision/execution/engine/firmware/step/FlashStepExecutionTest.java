@@ -704,7 +704,7 @@ class FlashStepExecutionTest {
 
     private static FirmwareResolution blockedResolution() {
         return new FirmwareResolution(
-                AxisResolution.of(FirmwareAxisReason.NOT_APPROVED, "건너뜁니다."),
+                AxisResolution.of(FirmwareAxisReason.DISABLED, "건너뜁니다."),
                 AxisResolution.of(FirmwareAxisReason.MARKER_MISSING, "표식이 없습니다."));
     }
 

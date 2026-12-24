@@ -96,7 +96,7 @@ public class HashAcceptService {
 		this.self = self;
 	}
 
-	/** 등급이 모자라면 그 사유. 화면의 [해결] 비활성과 서버의 403 이 함께 부른다. */
+	/** 등급이 모자라면 그 사유. 서버의 403 판정이 부른다. 화면의 비활성 사유는 같은 표({@link DriftAction#blockReasons})에서 나온다. */
 	public Optional<String> permissionBlock(Collection<Role> roles) {
 		return DriftAction.ACCEPT_CONTENT.blockReason(roles);
 	}

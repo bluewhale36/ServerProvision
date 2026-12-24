@@ -260,8 +260,9 @@
 <th:block th:fragment="resolveForms(drift, btnClass)">
     <!--/* R21-1 — 사유는 버튼 아래 글자로 늘 보인다. 시스템 해결이 꺼진 것은 화면 위 배너가 한 번 말하므로 행마다
            되풀이하지 않는다(7절 표기 3). 그때 버튼은 막히되 글자는 드리프트 자신의 사유가 있을 때만 선다. */-->
-    <th:block th:with="blocked=${drift.resolveBlockReason != null or !resolutionEnabled},
-                       reason=${drift.resolveBlockReason}">
+    <th:block th:with="permission=${permissionBlocks[drift.kind]},
+                       blocked=${permission != null or drift.resolveBlockReason != null or !resolutionEnabled},
+                       reason=${permission != null ? permission : drift.resolveBlockReason}">
 
         <form th:if="${drift.kind.manuallyResolvable}"
               th:action="@{/maintenance/reconciliation/drifts/{driftId}/apply(driftId=${drift.id})}"
@@ -282,8 +283,6 @@
         <!--/* S6-3-4 — 내용 변경 수용. 자원명 확인을 동반해 전용 endpoint 를 쓰지만 버튼은 같다.
              HF67 — 최고 관리자만 한다. 등급 사유가 드리프트 자신의 사유보다 먼저다(서버의 검사 순서와 같다). */-->
         <form th:if="${drift.kind.name() == 'HASH_MISMATCH'}"
-              th:with="acceptBlocked=${blocked or acceptBlockReason != null},
-                       acceptReason=${acceptBlockReason != null ? acceptBlockReason : reason}"
               method="post"
               th:action="@{/maintenance/reconciliation/drifts/{driftId}/accept-hash(driftId=${drift.id})}"
               data-confirm-drift-accept-hash=""
@@ -292,10 +291,10 @@
               th:data-resource-id="${drift.resourceId}"
               th:data-accept-confirm-url="@{/maintenance/reconciliation/drifts/{driftId}/accept-hash/confirm(driftId=${drift.id})}"
               th:attr="data-accept-hash-url=@{/maintenance/reconciliation/drifts/{driftId}/accept-hash(driftId=${drift.id})}">
-            <span class="n-btn-tooltip-wrap" th:data-tooltip="${acceptBlocked} ? ${acceptReason} : null"
-                  th:attr="data-tooltip-active=${acceptReason != null} ? 'true' : 'false'"
+            <span class="n-btn-tooltip-wrap" th:data-tooltip="${blocked} ? ${reason} : null"
+                  th:attr="data-tooltip-active=${reason != null} ? 'true' : 'false'"
                   data-tooltip-align="right">
-                <button type="submit" th:class="${btnClass}" th:disabled="${acceptBlocked}">해결</button>
+                <button type="submit" th:class="${btnClass}" th:disabled="${blocked}">해결</button>
             </span>
         </form>
 
@@ -364,7 +363,10 @@
                 <label class="n-label strong">마커 서명 재발급</label>
                 <p class="n-hint">모든 자원의 마커 서명을 현재 서명 키로 다시 계산합니다.</p>
                 <p class="n-form-meta">쓰는 때 <span>서명 키를 교체한 직후 1회</span></p>
+                <!--/* 막힌 사유는 말풍선이 아니라 곁 글자로 둔다. 버튼이 판의 왼쪽 끝에 있어 가운데 맞춘 말풍선이 판 밖으로 잘린다(HF67 CP5 D1). */-->
+                <p class="n-hint n-hint-warn" th:if="${reissueBlockReason != null}" th:text="${reissueBlockReason}">마커 서명 재발급은 최고 관리자만 할 수 있습니다.</p>
                 <button type="button" id="reissueBtn" class="n-btn n-btn-sm n-btn-outline-danger"
+                        th:disabled="${reissueBlockReason != null}"
                         th:data-scan-url="@{/maintenance/reconciliation/reissue-all-markers}">마커 서명 재발급
                 </button>
             </div>

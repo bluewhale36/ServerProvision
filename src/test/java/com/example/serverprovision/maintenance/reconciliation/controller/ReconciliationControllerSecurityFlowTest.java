@@ -50,7 +50,7 @@ class ReconciliationControllerSecurityFlowTest {
     @DisplayName("apply : PathOutsideAllowedRootsException → 403 (auto-propagation 검증)")
     void apply_pathOutside_returns403() throws Exception {
         willThrow(new PathOutsideAllowedRootsException())
-                .given(reconciliationService).apply(1L);
+                .given(reconciliationService).applyAs(org.mockito.ArgumentMatchers.eq(1L), org.mockito.ArgumentMatchers.any());
 
         mvc.perform(post("/maintenance/reconciliation/drifts/1/apply"))
                 .andExpect(status().isForbidden());
@@ -60,7 +60,7 @@ class ReconciliationControllerSecurityFlowTest {
     @DisplayName("apply : DriftNotFoundException → 404 (NotFoundException 매핑)")
     void apply_driftNotFound_returns404() throws Exception {
         willThrow(new DriftNotFoundException(99L))
-                .given(reconciliationService).apply(99L);
+                .given(reconciliationService).applyAs(org.mockito.ArgumentMatchers.eq(99L), org.mockito.ArgumentMatchers.any());
 
         mvc.perform(post("/maintenance/reconciliation/drifts/99/apply"))
                 .andExpect(status().isNotFound());

@@ -13,7 +13,7 @@ import java.util.Optional;
 
 /**
  * BIOS 펌웨어 승인과 승인 취소의 판정. 셋째 칸 버튼의 비활성 사유와 서버의 403, 409 가 이 메서드들을 함께 부른다.
- * 승인 순서는 이미 승인, 휴지통, 비활성, 자료 두 가지, 그 자료를 읽을 수 있는지다.
+ * 승인 순서는 이미 승인, 휴지통, 비활성, 자료 두 가지, 그 자료가 지금 내용의 것인지, 읽을 수 있는지다.
  * 읽을 수 없는 자료로 승인하면 템플릿의 기준으로 고를 수 없고, 자료를 다시 올리려면 승인부터 취소해야 한다.
  */
 @Component
@@ -40,6 +40,9 @@ public class BiosFirmwareApprovalPolicy {
         }
         if (!materials.hasBoth(bios.getId())) {
             return Optional.of(BiosFirmwareApprovalBlock.MATERIALS_MISSING);
+        }
+        if (materials.predateAcceptedContent(bios.getId())) {
+            return Optional.of(BiosFirmwareApprovalBlock.MATERIALS_STALE);
         }
         if (materials.areUnreadable(bios)) {
             return Optional.of(BiosFirmwareApprovalBlock.MATERIALS_UNREADABLE);

@@ -24,6 +24,7 @@ import java.nio.file.Path;
 import java.security.InvalidKeyException;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import java.util.Objects;
 
 /**
  * `.provision.json` 마커 파일의 도메인 무관 인프라 (MK1 에서 BIOS 측 ProvisionMarkerService 를 일반화 이전).
@@ -174,6 +175,26 @@ public class ProvisionMarkerService {
 	public boolean verifySignature(MarkerContent content) {
 		String expected = computeSignature(content);
 		return constantTimeEquals(expected, content.signature());
+	}
+
+	/**
+	 * 마커를 지금의 서명 키로 다시 서명해 쓰고 자원의 서명 기록을 맞춘다. 서명 재발급의 두 길(한 자원, 전체)이 함께 쓴다.
+	 * 지문은 마커에 적힌 값이 아니라 DB 의 등록 지문을 쓴다(HF67). 마커는 파일을 바꿀 수 있는 사람이 함께 고칠 수 있어,
+	 * 적힌 값에 서명하면 바뀐 내용이 수용을 거치지 않고 정본이 된다. 등록 지문이 없는 옛 자원만 마커의 값을 쓴다.
+	 *
+	 * @param existing 방금 읽은 마커. 읽지 못했을 때의 처리가 부르는 쪽마다 달라 여기서 읽지 않는다
+	 */
+	public void resign(Markable resource, MarkerContent existing) {
+		String registered = resource.getManifestHash() != null ? resource.getManifestHash() : existing.manifestHash();
+		if (!Objects.equals(registered, existing.manifestHash())) {
+			log.warn("[AUDIT] 마커의 지문이 등록 지문과 달라 등록 지문으로 되돌림 : {}#{}",
+					resource.getResourceType(), resource.getResourceId());
+		}
+		MarkerContent unsigned = new MarkerContent(existing.resourceType(), existing.resourceId(),
+				existing.attributes(), existing.createdAt(), registered, null);
+		String signature = computeSignature(unsigned);
+		write(resource.getResourcePath(), resource.getMarkerLayout(), unsigned.withSignature(signature));
+		resource.reissueMarker(registered, signature);
 	}
 
 	/**

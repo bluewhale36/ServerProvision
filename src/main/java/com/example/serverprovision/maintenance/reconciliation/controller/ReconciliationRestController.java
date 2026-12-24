@@ -78,12 +78,12 @@ public class ReconciliationRestController {
 
 	/**
 	 * (권고1) 마커 서명 일괄 재발급 — secret 회전 후 1회 호출.
-	 * 모든 활성 자원의 marker signature 만 새 secret 으로 재계산하고 manifestHash 는 그대로 둔다.
-	 * 변조 의심 자원의 hash 가 굳어지지 않으므로 이후 deep scan 에서 그대로 감지된다.
+	 * 모든 활성 자원의 marker signature 만 새 secret 으로 재계산하고 지문은 DB 의 등록 지문으로 서명한다.
+	 * 변조 의심 자원의 hash 가 굳어지지 않으므로 이후 deep scan 에서 그대로 감지된다. 최고 관리자만 한다(403).
 	 */
 	@PostMapping("/reissue-all-markers")
 	public ResponseEntity<JobStartResponse> reissueAllMarkers() {
-		String jobId = reconciliationService.triggerReissueAllSignatures();
+		String jobId = reconciliationService.triggerReissueAllSignatures(CurrentActor.roles());
 		return ResponseEntity.ok(new JobStartResponse(jobId));
 	}
 
@@ -92,7 +92,7 @@ public class ReconciliationRestController {
 	 */
 	@PostMapping("/drifts/{driftId}/apply")
 	public RedirectView apply(@PathVariable Long driftId, RedirectAttributes redirectAttributes) {
-		reconciliationService.apply(driftId);
+		reconciliationService.applyAs(driftId, CurrentActor.roles());
 		// R9-3 — JS 경로는 async 제출(토스트+reload)이라 flash 미소비. 이 flash 는 JS 불능 native submit fallback 용.
 		redirectAttributes.addFlashAttribute("flashMessage", "드리프트를 해결했습니다.");
 		return new RedirectView("/maintenance/reconciliation");
@@ -107,7 +107,7 @@ public class ReconciliationRestController {
 	 */
 	@PostMapping("/reports/{reportId}/apply-all")
 	public BulkApplyResponse applyAllInReport(@PathVariable Long reportId) {
-		return bulkApplyService.applyAll(bulkApplyService.targetsInReport(reportId));
+		return bulkApplyService.applyAll(bulkApplyService.targetsInReport(reportId, CurrentActor.roles()), CurrentActor.roles());
 	}
 
 	/**
@@ -118,7 +118,7 @@ public class ReconciliationRestController {
 	 */
 	@PostMapping("/drifts/apply-all")
 	public BulkApplyResponse applyAllOpen() {
-		return bulkApplyService.applyAll(bulkApplyService.openTargets());
+		return bulkApplyService.applyAll(bulkApplyService.openTargets(CurrentActor.roles()), CurrentActor.roles());
 	}
 
 	/**
