@@ -6,4 +6,15 @@ package com.example.serverprovision.execution.vo;
  * 확장될 자리다.
  */
 public record SoftwareSpec(String biosVersion, String bmcVersion) {
+
+    /** 저장 값이 없거나 읽을 수 없을 때의 시작점. */
+    public static final SoftwareSpec EMPTY = new SoftwareSpec(null, null);
+
+    public SoftwareSpec withBiosVersion(String version) {
+        return new SoftwareSpec(version, bmcVersion);
+    }
+
+    public SoftwareSpec withBmcVersion(String version) {
+        return new SoftwareSpec(biosVersion, version);
+    }
 }

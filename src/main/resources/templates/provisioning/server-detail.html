@@ -355,8 +355,8 @@
                             이 서버의 메인보드는 아직 지원으로 승인되지 않았습니다. 최고 관리자는 검증 개시로 진행할 수 있습니다.</p>
                         <!-- E2-4 Q3 — 펌웨어 단계 재시도의 전원 사이클은 의도다. 미리 알린다. -->
                         <!-- S22-3 — 막힘과, 재시도가 전원을 움직인다는 사실만 남긴다(동작 설명은 문서 몫). -->
-                        <p class="n-next-hint" th:if="${server.progress != null and server.progress.failedAt != null and !server.progress.retryBlocked
-                                                      and server.progress.failedStepCode != null and server.progress.failedStepCode.phaseType.name() == 'FIRMWARE_UPDATING'}">
+                        <!--/* HF66 — 재시도는 커서에서 다시 시작한다. 수동 실패 전환은 실패 지점 표시값이 비므로 그 값으로 고르지 않는다. */-->
+                        <p class="n-next-hint" th:if="${server.progress != null and server.progress.retryCyclesPower()}">
                             재시도하면 서버 전원을 껐다 켭니다.</p>
                         <p class="n-next-hint" th:if="${biosCollection.running}">
                             BIOS 자료를 수집하는 중입니다. 끝날 때까지 할당, 개시, 전원, 회수가 잠깁니다.</p>

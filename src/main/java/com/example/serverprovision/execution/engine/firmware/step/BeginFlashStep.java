@@ -42,11 +42,11 @@ public class BeginFlashStep implements FlashStep {
 
     @Override
     public void execute(FlashContext context) {
-        FirmwareAxis first = FirmwareAxis.values()[0];
-        if (!identityGuard.confirm(context, first)) {
+        FirmwareAxis start = context.startAxis();
+        if (!identityGuard.confirm(context, start)) {
             return;
         }
-        context.progress().positionAt(first.getStep(), context.now());
+        context.progress().positionAt(start.getStep(), context.now());
         // 착수 전에는 운영자가 수동 실패 전환이나 회수로 그만둘 수 있다. 그쪽이 먼저 커밋했으면 여기서 버전 충돌로 멈춰
         // 전원 차단이 나가지 않는다. 전원 차단은 되돌릴 수 없어 커밋까지 미루지 않고 지금 확인한다.
         progressRepository.flush();
@@ -54,7 +54,7 @@ public class BeginFlashStep implements FlashStep {
         if (off.kind() == PowerControlResult.Kind.SENT) {
             // 되돌릴 수 없는 일회 사건의 감사 기록(E2-4 Q4). 화면 경로의 "[상태 조회] …" 안내가 원장에 남으면
             // 운영자가 누른 것처럼 읽히므로 이 자리의 문장을 따로 둔다(CP5 F-7).
-            ledger.instantPower(context.server(), first.getStep(), FlashLedger.POWER_OFF,
+            ledger.instantPower(context.server(), start.getStep(), FlashLedger.POWER_OFF,
                     powerOffDetail(context), context.now());
         }
         log.info("[flash] {} — 집행 착수, 전원 차단", context.server().getId());

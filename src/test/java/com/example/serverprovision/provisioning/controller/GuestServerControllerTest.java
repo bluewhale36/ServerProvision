@@ -514,6 +514,44 @@ class GuestServerControllerTest {
     }
 
     @Test
+    @DisplayName("HF66 · 상세 — 펌웨어 업데이트를 수동 실패 전환으로 닫았어도(실패 지점 표시값 없음) 재시도의 전원 안내가 보인다")
+    void detail_manualFirmwareFailure_showsRetryPowerHint() throws Exception {
+        UUID id = UUID.randomUUID();
+        given(queryService.findDetail(id)).willReturn(failedDetail(id, ProvisioningPhase.FIRMWARE_UPDATING, true));
+
+        mvc.perform(get("/provisioning/server/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("재시도하면 서버 전원을 껐다 켭니다.")));
+    }
+
+    @Test
+    @DisplayName("HF66 · 상세 — 펌웨어가 아닌 단계의 실패에는 재시도의 전원 안내가 없다")
+    void detail_nonFirmwareFailure_hasNoRetryPowerHint() throws Exception {
+        UUID id = UUID.randomUUID();
+        given(queryService.findDetail(id)).willReturn(failedDetail(id, ProvisioningPhase.OS_INSTALLING, false));
+
+        mvc.perform(get("/provisioning/server/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(content().string(not(containsString("재시도하면 서버 전원을 껐다 켭니다."))));
+    }
+
+    /** 운영자가 수동 실패 전환으로 닫은 실패. 실패 지점 표시값은 비어 있고, 재시도가 다시 시작할 자리가 펌웨어 업데이트인지만 다르다. */
+    private static GuestServerDetailResponse failedDetail(UUID id, ProvisioningPhase phase, boolean firmwarePhaseFailure) {
+        LocalDateTime failedAt = LocalDateTime.of(2026, 12, 22, 15, 0, 0);
+        return new GuestServerDetailResponse(
+                id, "web-01", "RE2108", "RE2108X", UUID.randomUUID(), "464331aabbcc", null, "memo",
+                GuestServerStatus.FAILED, null, LocalDateTime.now(), LocalDateTime.now(),
+                null,
+                new GuestServerDetailResponse.Inventory(Vendor.GIGABYTE, 3L, "MS73-HB1-000", "GB-001",
+                        DiscoveryStage.DIAGNOSTIC_ENRICHED, null, null, null, null, null, null),
+                List.of(),
+                new GuestServerDetailResponse.Progress(phase, failedAt, failedAt.minusHours(1), failedAt, null, null,
+                        false, false, true, null, false, firmwarePhaseFailure,
+                        com.example.serverprovision.execution.enums.GuestSilence.NOT_EXPECTED),
+                null, null, null, null, null, List.of(), List.of());
+    }
+
+    @Test
     @DisplayName("상세: 시스템이 이 서버의 처리를 연달아 끝내지 못하면 경보 띠가 단계 이름, 처음 멈춘 때, 다음 행동을 알린다")
     void detail_stalled_showsTheStallAlert() throws Exception {
         UUID id = UUID.randomUUID();

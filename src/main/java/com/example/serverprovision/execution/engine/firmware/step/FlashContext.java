@@ -159,6 +159,16 @@ public record FlashContext(
     }
 
     /**
+     * 집행을 시작할 축. 아직 손대지 않은 첫 축이고, 없으면 재시도가 남겨 둔 커서의 축, 그것도 아니면 첫 축이다.
+     * 착수의 신원 확인, 커서, 전원 차단 줄이 이 축의 자리에 놓인다. 앞 시도가 모두 구운 재시도가 첫 축(BIOS)에 적히지 않게 한다(HF66).
+     */
+    public FirmwareAxis startAxis() {
+        return nextUntouchedAxis()
+                .or(() -> Optional.ofNullable(FirmwareAxis.of(progress.getCurrentStep())))
+                .orElse(FirmwareAxis.values()[0]);
+    }
+
+    /**
      * 다음에 실제로 구울 펌웨어. 손대지 않았고 굽기로 정해진 첫 펌웨어다. 굽기 행이 건너뛸 것은 지나친다.
      * 없으면 남은 것을 모두 건너뛰고 전원 투입으로 간다. 화면이 다음 할 일을 말할 때 쓴다.
      */

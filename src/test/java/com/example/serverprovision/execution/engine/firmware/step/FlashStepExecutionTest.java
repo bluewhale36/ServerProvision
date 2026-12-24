@@ -75,6 +75,7 @@ class FlashStepExecutionTest {
     @Mock PhaseCursorAdvancer cursorAdvancer;
     @Mock org.springframework.context.ApplicationEventPublisher events;
     @Mock com.example.serverprovision.execution.repository.ProvisioningProgressRepository progressRepository;
+    @Mock com.example.serverprovision.execution.engine.firmware.InstalledFirmwareRecorder installedFirmware;
 
     private FlashLedger ledger;
     private FlashTimeoutPolicy timeoutPolicy;
@@ -142,6 +143,37 @@ class FlashStepExecutionTest {
         assertThat(powerOffMetas()).singleElement().asString()
                 .contains(FlashLedger.POWER_OFF).contains(BeginFlashStep.POWER_OFF_FOR_RETURN)
                 .doesNotContain("굽는 동안");
+    }
+
+    @Test
+    @DisplayName("HF66 · 착수 — 재시도에서 BMC 가 남았으면 커서와 전원 차단 줄이 BMC 자리다(첫 축으로 되돌아가지 않는다)")
+    void begin_retryWithBmcLeftStartsAtBmc() {
+        ProvisioningProgress progress = flashing(FirmwareAxis.BMC);
+
+        new BeginFlashStep(guard, progressRepository, powerService, ledger)
+                .execute(context(progress, List.of(closed(FirmwareAxis.BIOS, "F29")), ready()));
+
+        assertThat(progress.getCurrentStep()).isEqualTo(ProvisioningPhaseStep.BMC_UPDATING);
+        assertThat(powerOffSteps()).containsExactly(ProvisioningPhaseStep.BMC_UPDATING);
+    }
+
+    @Test
+    @DisplayName("HF66 · 착수 — 앞 시도가 모두 구운 재시도는 재시도가 남긴 커서의 축에 전원 차단 줄을 적는다")
+    void begin_noFlashRetryStaysAtCursorAxis() {
+        ProvisioningProgress progress = flashing(FirmwareAxis.BMC);
+
+        new BeginFlashStep(guard, progressRepository, powerService, ledger).execute(context(progress, closedBoth(), ready()));
+
+        assertThat(progress.getCurrentStep()).isEqualTo(ProvisioningPhaseStep.BMC_UPDATING);
+        assertThat(powerOffSteps()).containsExactly(ProvisioningPhaseStep.BMC_UPDATING);
+    }
+
+    @Test
+    @DisplayName("HF66 · 착수 — 처음 집행은 지금처럼 첫 축(BIOS) 자리에서 전원을 끈다")
+    void begin_firstRunStartsAtFirstAxis() {
+        new BeginFlashStep(guard, progressRepository, powerService, ledger).execute(context(started(), List.of(), ready()));
+
+        assertThat(powerOffSteps()).containsExactly(ProvisioningPhaseStep.BIOS_UPDATING);
     }
 
     @Test
@@ -787,7 +819,7 @@ class FlashStepExecutionTest {
                 new BeginFlashStep(guard, progressRepository, powerService, ledger),
                 new FlashAxisStep(guard, ledger, events),
                 new PowerOnStep(guard, powerService, timeoutPolicy, ledger),
-                new VerifyFlashStep(guard, cursorAdvancer, ledger))).firstMatching(ctx);
+                new VerifyFlashStep(guard, cursorAdvancer, ledger, installedFirmware))).firstMatching(ctx);
         matched.ifPresent(found -> found.execute(ctx));
         return matched.orElse(null);
     }
@@ -839,10 +871,44 @@ class FlashStepExecutionTest {
         given(provider.readVersion(any(), eq(FirmwareAxis.BMC))).willReturn(Optional.of("13.06.27"));
         ProvisioningProgress progress = flashing(FirmwareAxis.BMC);
 
-        new VerifyFlashStep(guard, cursorAdvancer, ledger)
+        new VerifyFlashStep(guard, cursorAdvancer, ledger, installedFirmware)
                 .execute(context(progress, closedWithTargets(), ready()));
 
         verify(cursorAdvancer).advanceOrComplete(eq(progress), any(), any());
+    }
+
+    @Test
+    @DisplayName("HF66 · 확인 — 전부 맞으면 장비에서 읽은 버전을 그대로 서버 정보에 적는다")
+    void verify_allMatchRecordsReadVersions() {
+        given(provider.readVersion(any(), eq(FirmwareAxis.BIOS))).willReturn(Optional.of("f29"));
+        given(provider.readVersion(any(), eq(FirmwareAxis.BMC))).willReturn(Optional.of("13.06.27"));
+
+        new VerifyFlashStep(guard, cursorAdvancer, ledger, installedFirmware)
+                .execute(context(flashing(FirmwareAxis.BMC), closedWithTargets(), ready()));
+
+        verify(installedFirmware).record(any(), eq(java.util.Map.of(FirmwareAxis.BIOS, "f29", FirmwareAxis.BMC, "13.06.27")));
+    }
+
+    @Test
+    @DisplayName("HF66 · 확인 — 구운 축만 적는다(BMC 를 건너뛰었으면 BIOS 하나)")
+    void verify_recordsOnlyFlashedAxes() {
+        given(provider.readVersion(any(), eq(FirmwareAxis.BIOS))).willReturn(Optional.of("F29"));
+
+        new VerifyFlashStep(guard, cursorAdvancer, ledger, installedFirmware)
+                .execute(context(flashing(FirmwareAxis.BMC), List.of(closed(FirmwareAxis.BIOS, "F29"), skipped(FirmwareAxis.BMC)), ready()));
+
+        verify(installedFirmware).record(any(), eq(java.util.Map.of(FirmwareAxis.BIOS, "F29")));
+    }
+
+    @Test
+    @DisplayName("HF66 · 확인 — 반영이 어긋나면 서버 정보를 바꾸지 않는다")
+    void verify_mismatchRecordsNothing() {
+        given(provider.readVersion(any(), eq(FirmwareAxis.BIOS))).willReturn(Optional.of("F27"));
+
+        new VerifyFlashStep(guard, cursorAdvancer, ledger, installedFirmware)
+                .execute(context(flashing(FirmwareAxis.BMC), closedWithTargets(), ready()));
+
+        verify(installedFirmware, never()).record(any(), any());
     }
 
     @Test
@@ -851,7 +917,7 @@ class FlashStepExecutionTest {
         given(provider.readVersion(any(), eq(FirmwareAxis.BIOS))).willReturn(Optional.of("F27"));
         ProvisioningProgress progress = flashing(FirmwareAxis.BMC);
 
-        new VerifyFlashStep(guard, cursorAdvancer, ledger)
+        new VerifyFlashStep(guard, cursorAdvancer, ledger, installedFirmware)
                 .execute(context(progress, closedWithTargets(), ready()));
 
         verify(cursorAdvancer, never()).advanceOrComplete(any(), any(), any());
@@ -864,7 +930,7 @@ class FlashStepExecutionTest {
     void verify_identityMismatchReadsNothing() {
         given(provider.verifyIdentity(any(), any())).willReturn(BmcIdentity.MISMATCHED);
 
-        new VerifyFlashStep(guard, cursorAdvancer, ledger)
+        new VerifyFlashStep(guard, cursorAdvancer, ledger, installedFirmware)
                 .execute(context(flashing(FirmwareAxis.BMC), closedWithTargets(), ready()));
 
         verify(provider, never()).readVersion(any(), any());
@@ -931,7 +997,7 @@ class FlashStepExecutionTest {
                 new BeginFlashStep(guard, progressRepository, powerService, ledger),
                 new FlashAxisStep(guard, ledger, events),
                 new PowerOnStep(guard, powerService, timeoutPolicy, ledger),
-                new VerifyFlashStep(guard, cursorAdvancer, ledger)))
+                new VerifyFlashStep(guard, cursorAdvancer, ledger, installedFirmware)))
                 .firstMatching(ctx).ifPresent(step -> step.execute(ctx));
     }
 
@@ -949,6 +1015,21 @@ class FlashStepExecutionTest {
         verify(recorder, org.mockito.Mockito.atLeastOnce())
                 .recordInstant(any(), any(), eq(ProvisioningStatus.SUCCEEDED), meta.capture(), any());
         return meta.getAllValues().stream().filter(m -> m.contains(FlashLedger.POWER_OFF)).toList();
+    }
+
+    /** 원장에 남은 전원 차단 줄의 세부 단계 자리들. */
+    private List<ProvisioningPhaseStep> powerOffSteps() {
+        ArgumentCaptor<ProvisioningPhaseStep> step = ArgumentCaptor.forClass(ProvisioningPhaseStep.class);
+        ArgumentCaptor<String> meta = ArgumentCaptor.forClass(String.class);
+        verify(recorder, org.mockito.Mockito.atLeastOnce())
+                .recordInstant(any(), step.capture(), eq(ProvisioningStatus.SUCCEEDED), meta.capture(), any());
+        List<ProvisioningPhaseStep> steps = new java.util.ArrayList<>();
+        for (int i = 0; i < meta.getAllValues().size(); i++) {
+            if (meta.getAllValues().get(i).contains(FlashLedger.POWER_OFF)) {
+                steps.add(step.getAllValues().get(i));
+            }
+        }
+        return steps;
     }
 
     private FlashContext context(ProvisioningProgress progress, List<ProvisioningHistory> history,
@@ -1186,7 +1267,7 @@ class FlashStepExecutionTest {
         given(provider.readVersion(any(), eq(FirmwareAxis.BMC))).willReturn(Optional.of("13.06.27"));
         ProvisioningProgress progress = flashing(FirmwareAxis.BMC);
 
-        new VerifyFlashStep(guard, cursorAdvancer, ledger).execute(context(progress, closedWithTargets(), ready()));
+        new VerifyFlashStep(guard, cursorAdvancer, ledger, installedFirmware).execute(context(progress, closedWithTargets(), ready()));
 
         ArgumentCaptor<String> meta = ArgumentCaptor.forClass(String.class);
         org.mockito.InOrder order = org.mockito.Mockito.inOrder(recorder, cursorAdvancer);
@@ -1203,7 +1284,7 @@ class FlashStepExecutionTest {
         ProvisioningProgress progress = flashing(FirmwareAxis.BMC);
         List<ProvisioningHistory> skippedBoth = List.of(skipped(FirmwareAxis.BIOS), skipped(FirmwareAxis.BMC));
 
-        new VerifyFlashStep(guard, cursorAdvancer, ledger).execute(context(progress, skippedBoth, ready()));
+        new VerifyFlashStep(guard, cursorAdvancer, ledger, installedFirmware).execute(context(progress, skippedBoth, ready()));
 
         assertThat(metaOf(ProvisioningStatus.SUCCEEDED)).contains("\"origin\":\"verify-completed\"")
                 .contains("구운 펌웨어가 없어 확인할 것이 없습니다.");
@@ -1216,7 +1297,7 @@ class FlashStepExecutionTest {
         given(provider.readVersion(any(), eq(FirmwareAxis.BIOS))).willReturn(Optional.of("F28"));
         ProvisioningProgress progress = flashing(FirmwareAxis.BMC);
 
-        new VerifyFlashStep(guard, cursorAdvancer, ledger).execute(context(progress, closedWithTargets(), ready()));
+        new VerifyFlashStep(guard, cursorAdvancer, ledger, installedFirmware).execute(context(progress, closedWithTargets(), ready()));
 
         verify(recorder, never()).recordInstant(any(), any(), eq(ProvisioningStatus.SUCCEEDED), any(), any());
     }
