@@ -9,11 +9,11 @@ import java.util.Optional;
 public enum BiosFirmwareDesignatedUse {
 
     NONE(null),
-    DEFINED("이 펌웨어를 지정한 세팅 정의서가 있습니다. 그 정의서는 BIOS 를 굽지 않고, 'BIOS 설정' 단계가 있으면 개시가 막힙니다. "
+    DEFINED("이 펌웨어를 지정한 세팅 정의서가 있습니다. 그 정의서는 BIOS 를 굽지 않고, BIOS 설정 단계가 있으면 개시가 막힙니다. "
             + "펌웨어를 바꿔야 다시 저장할 수 있습니다."),
-    ASSIGNED("이 펌웨어를 지정한 할당이 있는 서버가 있습니다. 그 서버는 BIOS 를 굽지 않고, 'BIOS 설정' 단계가 있으면 개시가 막힙니다."),
+    ASSIGNED("이 펌웨어를 지정한 할당이 있는 서버가 있습니다. 그 서버는 BIOS 를 굽지 않고, BIOS 설정 단계가 있으면 개시가 막힙니다."),
     RUNNING("이 펌웨어를 지정한 할당으로 프로비저닝 중인 서버가 있습니다. 아직 BIOS 를 굽지 않은 서버는 BIOS 굽기를 건너뛰고, "
-            + "'BIOS 설정' 단계가 있으면 대기하거나 실패합니다.");
+            + "BIOS 설정 단계가 있으면 대기하거나 실패합니다.");
 
     private final String revokeWarning;
 

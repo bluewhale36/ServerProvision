@@ -293,6 +293,35 @@ class GuestServerQueryServiceExecutionViewTest {
     }
 
     @Test
+    @DisplayName("설정 축의 복귀 대기는 굽기 구간처럼 남은 시간에 시한 시각을 붙이고, 시한이 지나면 남은 시간을 싣지 않는다(HF69)")
+    void settingAxisReturnWaitCarriesDeadlineClock() {
+        java.time.Duration limit = new FlashTimeoutPolicy(new org.springframework.mock.env.MockEnvironment()).returnLimit();
+        ProvisioningHistory waiting = settingLedger.open(server, new BiosSettingTarget(Map.of("A", "B")), now.minusMinutes(3));
+        settingLedger.markRebooted(waiting, now.minusMinutes(2));
+
+        GuestServerDetailResponse.AxisSetting bios = biosAxisOf(detailWith(
+                progressAt(ProvisioningPhaseStep.BIOS_SETTING, now.minusMinutes(4)), List.of(waiting)));
+
+        assertThat(bios.stageText()).isEqualTo("재부팅 뒤 서버 복귀를 기다리는 중");
+        assertThat(bios.stageRemainingText())
+                .isEqualTo(com.example.serverprovision.global.util.RemainingTimeText.until(now.minusMinutes(2).plus(limit), now));
+
+        ProvisioningHistory expired = settingLedger.open(server, new BiosSettingTarget(Map.of("A", "B")),
+                now.minus(limit).minusMinutes(3));
+        settingLedger.markRebooted(expired, now.minus(limit).minusMinutes(1));
+
+        GuestServerDetailResponse.AxisSetting over = biosAxisOf(detailWith(
+                progressAt(ProvisioningPhaseStep.BIOS_SETTING, now.minus(limit).minusMinutes(4)), List.of(expired)));
+
+        assertThat(over.stageText()).isEqualTo("재부팅 뒤 서버 복귀를 기다리는 중");
+        assertThat(over.stageRemainingText()).isNull();
+    }
+
+    private static GuestServerDetailResponse.AxisSetting biosAxisOf(GuestServerDetailResponse detail) {
+        return detail.firmwareSetting().axes().stream().filter(axis -> axis.label().equals("BIOS")).findFirst().orElseThrow();
+    }
+
+    @Test
     @DisplayName("대기 사유(R6) — 커서가 설정 축인데 열린 행이 없으면 침묵 사유 + 시리얼 부재 힌트")
     void settingWaitingReasonWithSerialHint() {
         GuestServerDetailResponse detail = detailWith(

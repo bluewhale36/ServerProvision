@@ -1004,11 +1004,9 @@
                                         <span class="n-firmware-state"
                                               th:text="${axis.state.name() == 'RUNNING'} ? '적용 중' : ${axis.state.label}">적용 중</span>
                                         <span th:if="${axis.itemsProgress != null}" th:text="${axis.itemsProgress}">2/4 적용</span>
-                                        <span th:if="${axis.stageText != null}" class="n-firmware-detail">
-                                            <span th:text="${axis.stageText}">재부팅 뒤 복귀를 기다리는 중</span>
-                                            <span th:if="${axis.stageRemainingText() != null}"
-                                                  th:text="|, ${axis.stageRemainingText()}|">, 남은 시간 12분</span>
-                                        </span>
+                                        <!-- HF69: 두 span 을 붙여 쓴다. 사이에 줄을 바꾸면 쉼표 앞에 빈칸이 그려졌다('중 , 남은 시간'). -->
+                                        <span th:if="${axis.stageText != null}" class="n-firmware-detail"><span th:text="${axis.stageText}">재부팅 뒤 복귀를 기다리는 중</span><span th:if="${axis.stageRemainingText() != null}"
+                                                  th:text="|, ${axis.stageRemainingText()}|">, 남은 시간 12분(14:07 까지)</span></span>
                                         <span th:if="${axis.note != null}" class="n-firmware-detail" th:text="${axis.note}"></span>
                                     </li>
                                 </ul>

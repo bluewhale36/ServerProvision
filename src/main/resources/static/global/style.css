@@ -487,9 +487,11 @@ kbd {
 }
 
 /* 값 칸의 배지와 버튼은 칸이 좁으면 다음 줄로 내린다. 360 폭 ISO 항목에서 '정상' 배지와 [사용 중단 권고] 가
-   한 줄을 고집해 항목 밖으로 3px 넘쳤다(R21-1, MA9 CP5 관찰). 넓은 폭에서는 한 줄에 들어가 달라지는 것이 없다. */
+   한 줄을 고집해 항목 밖으로 3px 넘쳤다(R21-1, MA9 CP5 관찰). 넓은 폭에서는 한 줄에 들어가 달라지는 것이 없다.
+   편집 표의 동작 칸도 같다(HF69, 디스크 묶음 규칙의 [VD 설정] 과 [삭제]). */
 .n-detail-table .n-actions,
-.n-accordion-field .n-actions {
+.n-accordion-field .n-actions,
+.n-tbl-list .n-actions {
     flex-wrap: wrap;
 }
 

@@ -443,17 +443,13 @@ public record GuestServerDetailResponse(
             AxisFlashState state,
             /** 세부 국면(PATCH 중 · 재부팅 — 복귀 대기 · readback 대기 · Bond 재접속 대기 …). null 이면 생략. */
             String stageText,
-            Long stageRemainingMinutes,
+            /** 세부 국면의 남은 시간 표기("남은 시간 9분(14:07 까지)", {@link RemainingTimeText#until}). 시한을 재지 않거나 지났으면 null. */
+            String stageRemainingText,
             /** BMC 축의 항목 진행("2/4 적용") — BIOS 축은 null. */
             String itemsProgress,
             /** 사유 · 요약(원장 detail 우선) — 정상 진행이면 null. */
             String note
     ) {
-        /** 세부 국면의 남은 시간 표기. 시한을 재지 않거나 다 지났으면 null. */
-        public String stageRemainingText() {
-            return stageRemainingMinutes != null && stageRemainingMinutes > 0
-                    ? RemainingTimeText.ofMinutes(stageRemainingMinutes) : null;
-        }
     }
 
     /**
