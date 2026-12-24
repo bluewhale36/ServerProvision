@@ -253,7 +253,10 @@
 
      비활성 사유는 n-btn-tooltip-wrap 이 알린다. 브라우저의 native title 은 disabled 버튼에서
      뜨지 않아, 종전 화면은 왜 못 누르는지 말해 주지 못했다(S5-3-2 가 이 자산을 만들어 두었는데
-     이 화면만 쓰지 않고 있었다). */-->
+     이 화면만 쓰지 않고 있었다).
+
+     사유 말풍선은 오른쪽 끝에 맞춘다(data-tooltip-align). 두 자리(목록의 마지막 칸, 상세의 오른쪽으로 모인 동작 줄) 모두
+     판의 오른쪽 가장자리 가까이라, 가운데로 뜨면 말풍선 오른쪽이 판에 잘린다(HF67 CP5 D1, R3). */-->
 <th:block th:fragment="resolveForms(drift, btnClass)">
     <!--/* R21-1 — 사유는 버튼 아래 글자로 늘 보인다. 시스템 해결이 꺼진 것은 화면 위 배너가 한 번 말하므로 행마다
            되풀이하지 않는다(7절 표기 3). 그때 버튼은 막히되 글자는 드리프트 자신의 사유가 있을 때만 선다. */-->
@@ -270,23 +273,29 @@
               th:data-resolve-title="${drift.kind.resolveTitle}"
               th:data-resource-extra="${drift.kind.resolveAction}">
             <span class="n-btn-tooltip-wrap" th:data-tooltip="${blocked} ? ${reason} : null"
-                  th:attr="data-tooltip-active=${reason != null} ? 'true' : 'false'">
+                  th:attr="data-tooltip-active=${reason != null} ? 'true' : 'false'"
+                  data-tooltip-align="right">
                 <button type="submit" th:class="${btnClass}" th:disabled="${blocked}">해결</button>
             </span>
         </form>
 
-        <!--/* S6-3-4 — 내용 변경 수용. 자원명 확인을 동반해 전용 endpoint 를 쓰지만 버튼은 같다. */-->
+        <!--/* S6-3-4 — 내용 변경 수용. 자원명 확인을 동반해 전용 endpoint 를 쓰지만 버튼은 같다.
+             HF67 — 최고 관리자만 한다. 등급 사유가 드리프트 자신의 사유보다 먼저다(서버의 검사 순서와 같다). */-->
         <form th:if="${drift.kind.name() == 'HASH_MISMATCH'}"
+              th:with="acceptBlocked=${blocked or acceptBlockReason != null},
+                       acceptReason=${acceptBlockReason != null ? acceptBlockReason : reason}"
               method="post"
               th:action="@{/maintenance/reconciliation/drifts/{driftId}/accept-hash(driftId=${drift.id})}"
               data-confirm-drift-accept-hash=""
               th:data-resolve-title="${drift.kind.resolveTitle}"
               th:data-resource-type="${drift.resourceType}"
               th:data-resource-id="${drift.resourceId}"
+              th:data-accept-confirm-url="@{/maintenance/reconciliation/drifts/{driftId}/accept-hash/confirm(driftId=${drift.id})}"
               th:attr="data-accept-hash-url=@{/maintenance/reconciliation/drifts/{driftId}/accept-hash(driftId=${drift.id})}">
-            <span class="n-btn-tooltip-wrap" th:data-tooltip="${blocked} ? ${reason} : null"
-                  th:attr="data-tooltip-active=${reason != null} ? 'true' : 'false'">
-                <button type="submit" th:class="${btnClass}" th:disabled="${blocked}">해결</button>
+            <span class="n-btn-tooltip-wrap" th:data-tooltip="${acceptBlocked} ? ${acceptReason} : null"
+                  th:attr="data-tooltip-active=${acceptReason != null} ? 'true' : 'false'"
+                  data-tooltip-align="right">
+                <button type="submit" th:class="${btnClass}" th:disabled="${acceptBlocked}">해결</button>
             </span>
         </form>
 
@@ -302,7 +311,8 @@
               th:data-resource-label="${drift.displayName != null ? drift.displayName : drift.resourceType + ' #' + drift.resourceId}">
             <input type="hidden" name="survivor" value="ORIGINAL">
             <span class="n-btn-tooltip-wrap" th:data-tooltip="${blocked} ? ${reason} : null"
-                  th:attr="data-tooltip-active=${reason != null} ? 'true' : 'false'">
+                  th:attr="data-tooltip-active=${reason != null} ? 'true' : 'false'"
+                  data-tooltip-align="right">
                 <button type="submit" th:class="${btnClass}" th:disabled="${blocked}">해결</button>
             </span>
         </form>

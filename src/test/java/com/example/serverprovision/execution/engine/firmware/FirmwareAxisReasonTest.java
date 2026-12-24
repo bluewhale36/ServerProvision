@@ -24,16 +24,17 @@ class FirmwareAxisReasonTest {
         Map<FirmwareAxisReason, String> causes = Arrays.stream(FirmwareAxisReason.values())
                 .collect(Collectors.toMap(Function.identity(), FirmwareAxisReason::getCause));
 
-        assertThat(causes).containsExactlyInAnyOrderEntriesOf(Map.of(
-                FirmwareAxisReason.NO_CANDIDATE, "이 메인보드에 승인되고 활성인 펌웨어가 없습니다.",
-                FirmwareAxisReason.REFERENCE_GONE, "정의서가 지정한 펌웨어가 삭제되었습니다.",
-                FirmwareAxisReason.DISABLED, "정의서가 지정한 펌웨어가 비활성 상태입니다.",
-                FirmwareAxisReason.NOT_APPROVED, "정의서가 지정한 펌웨어가 승인되지 않았습니다.",
-                FirmwareAxisReason.FILE_MISSING, "펌웨어 파일을 찾을 수 없습니다.",
-                FirmwareAxisReason.MARKER_MISSING, "펌웨어 파일의 무결성 표식이 없습니다.",
-                FirmwareAxisReason.SIGNATURE_INVALID, "펌웨어 파일이 변조됐거나 손상됐습니다.",
-                FirmwareAxisReason.BOARD_MISMATCH, "정의서가 지정한 메인보드가 이 서버의 메인보드와 다릅니다.",
-                FirmwareAxisReason.BIOS_SETTING_BLOCKED, "BIOS 설정을 적용할 BIOS 펌웨어를 구울 수 없습니다."));
+        assertThat(causes).containsExactlyInAnyOrderEntriesOf(Map.ofEntries(Map.entry(
+                FirmwareAxisReason.CONTENT_CHANGED, "펌웨어 파일의 내용이 등록한 때와 달라 자원 무결성 점검에서 내용 변경을 해결해야 합니다."),
+                Map.entry(FirmwareAxisReason.NO_CANDIDATE, "이 메인보드에 승인되고 활성인 펌웨어가 없습니다."),
+                Map.entry(FirmwareAxisReason.REFERENCE_GONE, "정의서가 지정한 펌웨어가 삭제되었습니다."),
+                Map.entry(FirmwareAxisReason.DISABLED, "정의서가 지정한 펌웨어가 비활성 상태입니다."),
+                Map.entry(FirmwareAxisReason.NOT_APPROVED, "정의서가 지정한 펌웨어가 승인되지 않았습니다."),
+                Map.entry(FirmwareAxisReason.FILE_MISSING, "펌웨어 파일을 찾을 수 없습니다."),
+                Map.entry(FirmwareAxisReason.MARKER_MISSING, "펌웨어 파일의 무결성 표식이 없습니다."),
+                Map.entry(FirmwareAxisReason.SIGNATURE_INVALID, "펌웨어 파일이 변조됐거나 손상됐습니다."),
+                Map.entry(FirmwareAxisReason.BOARD_MISMATCH, "정의서가 지정한 메인보드가 이 서버의 메인보드와 다릅니다."),
+                Map.entry(FirmwareAxisReason.BIOS_SETTING_BLOCKED, "BIOS 설정을 적용할 BIOS 펌웨어를 구울 수 없습니다.")));
     }
 
     @Test
@@ -42,6 +43,17 @@ class FirmwareAxisReasonTest {
         assertThat(Arrays.stream(FirmwareAxisReason.values()).filter(reason -> !reason.skippableAfterStart()))
                 .containsExactly(FirmwareAxisReason.BIOS_SETTING_BLOCKED);
         assertThat(FirmwareAxisReason.BIOS_SETTING_BLOCKED.getOutcome()).isEqualTo(AxisResolution.AxisOutcome.BLOCKED);
+    }
+
+    @Test
+    @DisplayName("개시를 막는 사유는 내용 변경 하나뿐이고, 그 문장은 어느 펌웨어인지와 원인 문장을 이은 것이다(HF67)")
+    void onlyContentChangedBlocksStart() {
+        assertThat(Arrays.stream(FirmwareAxisReason.values()).filter(reason -> reason.startBlock("BIOS").isPresent()))
+                .containsExactly(FirmwareAxisReason.CONTENT_CHANGED);
+        assertThat(FirmwareAxisReason.CONTENT_CHANGED.startBlock("BMC"))
+                .contains("BMC " + FirmwareAxisReason.CONTENT_CHANGED.getCause());
+        assertThat(FirmwareAxisReason.CONTENT_CHANGED.getOutcome()).isEqualTo(AxisResolution.AxisOutcome.BLOCKED);
+        assertThat(FirmwareAxisReason.CONTENT_CHANGED.getUserMessage()).endsWith("(내용 변경)");
     }
 
     @ParameterizedTest

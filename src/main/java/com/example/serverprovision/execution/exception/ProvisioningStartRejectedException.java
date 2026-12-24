@@ -62,6 +62,11 @@ public class ProvisioningStartRejectedException extends ConflictException {
         return new ProvisioningStartRejectedException(message);
     }
 
+    /** 굽기 목표인 펌웨어에 내용 변경 표시가 열려 있어 개시를 막을 때(HF67). 메시지는 화면 사유 문구를 공백으로 이은 것이다. */
+    public static ProvisioningStartRejectedException firmwareBlocked(List<String> reasons) {
+        return new ProvisioningStartRejectedException(String.join(" ", reasons));
+    }
+
     /** BMC 와 LAN 주소가 프로비저닝 허용 대역 밖이거나 판정할 수 없을 때(U7). 메시지는 화면 사유 문구를 공백으로 이은 것이다. */
     public static ProvisioningStartRejectedException outsideAllowedRange(UUID id, List<StartNetworkBlock> blocks) {
         return new ProvisioningStartRejectedException(

@@ -1,6 +1,7 @@
 package com.example.serverprovision.execution.engine.firmware;
 
 import com.example.serverprovision.global.exception.UserFacingMessage;
+import java.util.Optional;
 
 /**
  * 한 축(BIOS · BMC)의 해석 결과(E2-1-b). 선택됐으면 무엇이 선택됐는지를, 아니면 왜 그런지를 든다.
@@ -80,6 +81,11 @@ public record AxisResolution(AxisOutcome outcome, Long firmwareId, String resour
      */
     public String failureSentence(String axisLabel) {
         return UserFacingMessage.sentence(explanation != null ? explanation : axisLabel + ": " + reason.getUserMessage());
+    }
+
+    /** 이 결과가 프로비저닝 개시를 막으면 그 사유 문장. 막는지는 사유가 스스로 답한다. */
+    public Optional<String> startBlock(String axisLabel) {
+        return reason == null ? Optional.empty() : reason.startBlock(axisLabel);
     }
 
     /** 화면 · 스크립트가 쓰는 한 줄 — 선택이면 "이름 (버전)" 표기(E2-4 R7). */

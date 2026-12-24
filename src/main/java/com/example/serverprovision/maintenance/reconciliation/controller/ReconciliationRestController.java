@@ -1,5 +1,6 @@
 package com.example.serverprovision.maintenance.reconciliation.controller;
 
+import com.example.serverprovision.global.security.springsecurity.session.CurrentActor;
 import com.example.serverprovision.global.job.dto.response.JobStartResponse;
 import com.example.serverprovision.maintenance.reconciliation.dto.request.DriftSnoozeRequest;
 import com.example.serverprovision.maintenance.reconciliation.dto.response.BulkApplyResponse;
@@ -134,7 +135,7 @@ public class ReconciliationRestController {
 	}
 
 	/**
-	 * S6-3-4 — [현재 내용을 정본으로 수용] : 자원명 확인 통과 시 백그라운드 수용 작업 시작.
+	 * S6-3-4 — [현재 내용을 정본으로 수용] : 자원명 확인 통과 시 백그라운드 수용 작업 시작. 최고 관리자만 한다(403).
 	 * 완료는 bgjob 이벤트가 카드 제거를 화면에 반영 (표준 apply 와 다른 비동기 계약이라 전용 엔드포인트).
 	 */
 	@PostMapping("/drifts/{driftId}/accept-hash")
@@ -142,7 +143,9 @@ public class ReconciliationRestController {
 	public java.util.Map<String, String> acceptHash(
 			@PathVariable Long driftId,
 			@org.springframework.web.bind.annotation.RequestParam String typedName) {
-		return java.util.Map.of("jobId", hashAcceptService.triggerAccept(driftId, typedName));
+		return java.util.Map.of("jobId", hashAcceptService.triggerAccept(driftId, typedName,
+				CurrentActor.roles(),
+				CurrentActor.name()));
 	}
 
 	/**

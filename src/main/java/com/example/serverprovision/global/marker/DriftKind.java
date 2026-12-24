@@ -376,11 +376,12 @@ public enum DriftKind {
 	}
 
 	/**
-	 * MK4-1 — 이번 점검이 이 종류를 관측 범위에 담았는가. 자동 해소 판정의 전제이기도 하다 —
-	 * 커버하지 않은 종류를 "이번에 안 보였다" 는 이유로 닫으면 안 된다.
+	 * 이번 점검에서 보이지 않았다는 이유로 닫아도 되는가. 정밀 점검만 보는 종류는 그 자원의 내용을 이번에 실제로 견줘 같았을 때만 닫는다.
+	 *
+	 * @param contentSettled 이번 점검이 그 자원의 지문을 견줘 같다고 확인했거나, 자원이 영구 삭제되어 없다
 	 */
-	public boolean coveredBy(boolean deep) {
-		return deep || !deepOnly;
+	public boolean closesUnobserved(boolean deep, boolean contentSettled) {
+		return !deepOnly || (deep && contentSettled);
 	}
 
 	/**

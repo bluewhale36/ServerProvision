@@ -281,13 +281,15 @@
         document.addEventListener('keydown', onKey);
 
         // S25-8 — 검색칸이 있는 창은 열자마자 친 글자가 그 칸에 들어가야 한다. initialFocus 는 창 안의 선택자다.
+        // HF67 — 초점은 창을 밀지 않는다. 높이 제한이 있는 창(cm-card-md)은 내용이 길면 안에서 스크롤되는데, 초점이 아래의
+        // 입력 칸이나 확인 버튼으로 창을 밀면 위쪽의 경고를 읽지 않은 채 조작하게 된다(CP5 재검증 2 의 D1).
         const initial = opts.initialFocus ? modal.querySelector(opts.initialFocus) : null;
         if (typedInput) {
-            setTimeout(() => typedInput.focus(), 0);
+            setTimeout(() => typedInput.focus({preventScroll: true}), 0);
         } else if (initial) {
             initial.focus({preventScroll: true});
         } else {
-            confirmBtn.focus();
+            confirmBtn.focus({preventScroll: true});
         }
     }
 

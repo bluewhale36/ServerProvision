@@ -358,7 +358,7 @@ class ReconciliationRestControllerTest {
     @Test
     @DisplayName("S6-3-4 POST /drifts/{id}/accept-hash : 자원명 확인 통과 → 200 + jobId")
     void acceptHash_startsJob() throws Exception {
-        given(hashAcceptService.triggerAccept(1L, "Rocky Linux 9.6 dvd.iso")).willReturn("job-77");
+        given(hashAcceptService.triggerAccept(eq(1L), eq("Rocky Linux 9.6 dvd.iso"), any(), any())).willReturn("job-77");
 
         mvc.perform(post("/maintenance/reconciliation/drifts/1/accept-hash")
                         .param("typedName", "Rocky Linux 9.6 dvd.iso"))
@@ -371,7 +371,7 @@ class ReconciliationRestControllerTest {
     @DisplayName("S6-3-4 POST /drifts/{id}/accept-hash : 스냅샷 부재·상태 변화 → 409")
     void acceptHash_rejectsStale() throws Exception {
         doThrow(DriftResolutionNotAllowedException.staleState())
-                .when(hashAcceptService).triggerAccept(2L, "x");
+                .when(hashAcceptService).triggerAccept(eq(2L), eq("x"), any(), any());
 
         mvc.perform(post("/maintenance/reconciliation/drifts/2/accept-hash").param("typedName", "x"))
                 .andExpect(status().isConflict());

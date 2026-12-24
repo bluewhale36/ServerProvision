@@ -93,7 +93,6 @@ J1	com/example/serverprovision/maintenance/reconciliation/repository/DriftReposi
 J1	com/example/serverprovision/maintenance/reconciliation/repository/DriftRepository.java	DriftRepository#findFirstByResourceTypeAndResourceIdAndKindAndStatusNot(ResourceType,Long,DriftKind,DriftStatus)
 J1	com/example/serverprovision/maintenance/reconciliation/service/PathReconciliationService.java	PathReconciliationService#autoApplyKinds()
 J1	com/example/serverprovision/maintenance/reconciliation/service/PathReconciliationService.java	PathReconciliationService#classifyEscape(Markable,MarkerHit,Instant)
-J1	com/example/serverprovision/maintenance/reconciliation/service/PathReconciliationService.java	PathReconciliationService#closeUnobserved(List,Instant,boolean)
 J1	com/example/serverprovision/maintenance/reconciliation/service/PathReconciliationService.java	PathReconciliationService#contentCheckBasisOf(Long)
 J1	com/example/serverprovision/maintenance/reconciliation/service/PathReconciliationService.java	PathReconciliationService#openDriftIdsOf(DriftKind)
 J1	com/example/serverprovision/maintenance/reconciliation/service/PathReconciliationService.java	PathReconciliationService#scanForResource(ResourceType,Long)
@@ -326,7 +325,6 @@ J3	com/example/serverprovision/global/lifecycle/LifecycleManageable.java	Lifecyc
 J3	com/example/serverprovision/global/lifecycle/LifecycleStage.java	LifecycleStage
 J3	com/example/serverprovision/global/lifecycle/exception/IllegalDeprecationStateException.java	IllegalDeprecationStateException
 J3	com/example/serverprovision/global/lifecycle/exception/IllegalLifecycleTransitionException.java	IllegalLifecycleTransitionException
-J3	com/example/serverprovision/global/marker/DriftKind.java	DriftKind#coveredBy(boolean)
 J3	com/example/serverprovision/global/marker/DriftKind.java	DriftKind#deepOnly
 J3	com/example/serverprovision/global/marker/DriftKind.java	DriftKind#mode
 J3	com/example/serverprovision/global/marker/DriftKind.java	DriftKind#recheckable
@@ -493,7 +491,6 @@ J3	com/example/serverprovision/maintenance/reconciliation/service/HashAcceptStag
 J3	com/example/serverprovision/maintenance/reconciliation/service/PathReconciliationService.java	PathReconciliationService#KST_MINUTE
 J3	com/example/serverprovision/maintenance/reconciliation/service/PathReconciliationService.java	PathReconciliationService#addDuplicateDrifts(Markable,Path,List,List,Instant)
 J3	com/example/serverprovision/maintenance/reconciliation/service/PathReconciliationService.java	PathReconciliationService#autoApplyKinds()
-J3	com/example/serverprovision/maintenance/reconciliation/service/PathReconciliationService.java	PathReconciliationService#closeUnobserved(List,Instant,boolean)
 J3	com/example/serverprovision/maintenance/reconciliation/service/PathReconciliationService.java	PathReconciliationService#computeScanRootsForResource(Markable)
 J3	com/example/serverprovision/maintenance/reconciliation/service/PathReconciliationService.java	PathReconciliationService#contentCheckBasisOf(Long)
 J3	com/example/serverprovision/maintenance/reconciliation/service/PathReconciliationService.java	PathReconciliationService#drift(Long)

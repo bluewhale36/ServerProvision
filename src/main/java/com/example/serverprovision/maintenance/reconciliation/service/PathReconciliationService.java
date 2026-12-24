@@ -305,6 +305,27 @@ public class PathReconciliationService {
 	// ==== 스캔 알고리즘 =================================================
 
 	/**
+	 * 이번 점검이 자원의 내용을 견준 결과. 내용 변경 드리프트를 관측되지 않았다는 이유로 닫아도 되는지를 답한다.
+	 *
+	 * @param matched 지문을 다시 계산해 표지와 DB 의 등록 지문 모두와 같았던 자원
+	 * @param tracked 활성이거나 휴지통에 있는 자원. 여기에 없으면 영구 삭제되어 견줄 대상이 없다
+	 */
+	private record ContentCheck(Set<MarkerKey> matched, Set<MarkerKey> tracked) {
+
+		boolean settled(MarkerKey key) {
+			return matched.contains(key) || !tracked.contains(key);
+		}
+	}
+
+	/**
+	 * 다시 계산한 지문이 DB 의 등록 지문과도 같은가. 표지만 새 지문으로 쓰이고 DB 가 되돌려진 수용 실패를
+	 * 내용이 같아진 것으로 읽지 않기 위해서다. 등록 지문이 없는 옛 자원은 표지와의 대조만으로 본다.
+	 */
+	private static boolean matchesRegistered(Markable resource, String recomputedHash) {
+		return resource.getManifestHash() == null || resource.getManifestHash().equals(recomputedHash);
+	}
+
+	/**
 	 * 트랜잭션 경계는 메서드 호출 단위 — 스캔 1회의 보고서 영속화는 한 트랜잭션.
 	 */
 	@Transactional
@@ -344,6 +365,7 @@ public class PathReconciliationService {
 		backgroundJobService.startStage(jobId, ReconciliationStage.CLASSIFYING);
 		List<Drift> drifts = new ArrayList<>();
 		Set<MarkerKey> matchedMarkers = new HashSet<>();
+		Set<MarkerKey> contentMatched = new HashSet<>();
 		Instant now = Instant.now();
 
 		for (Markable resource : activeInventory) {
@@ -415,6 +437,8 @@ public class PathReconciliationService {
 										+ " · 등록 지문 " + content.manifestHash()
 										+ " · 현재 지문 " + recomputed.get())
 								.build());
+					} else if (matchesRegistered(resource, recomputed.get())) {
+						contentMatched.add(key);
 					}
 				}
 				continue;
@@ -603,10 +627,12 @@ public class PathReconciliationService {
 		List<Drift> observed = linkObservations(drifts, saved, now, deep);
 
 		// MK4-1 — 이번 점검이 커버한 종류인데 더 이상 보이지 않는 문제는 해소로 닫는다.
-		// 운영자가 파일을 직접 되돌려 놓은 경우가 대표적이다. 커버 범위를 종류가 스스로 알기 때문에
-		// (DriftKind.coveredBy) 여기에 종류별 분기가 생기지 않는다 — 일반 점검이 내용 변경 문제를
+		// 운영자가 파일을 직접 되돌려 놓은 경우가 대표적이다. 닫아도 되는지를 종류가 스스로 알기 때문에
+		// (DriftKind.closesUnobserved) 여기에 종류별 분기가 생기지 않는다 — 일반 점검이 내용 변경 문제를
 		// 닫아 버리면 정밀 점검마다 되살아나기를 반복하게 된다.
-		closeUnobserved(observed, now, deep);
+		Set<MarkerKey> tracked = new HashSet<>(deletedByKey.keySet());
+		activeInventory.forEach(r -> tracked.add(new MarkerKey(r.getResourceType(), r.getResourceId())));
+		closeUnobserved(observed, now, deep, new ContentCheck(contentMatched, tracked));
 
 		// MK4-1 — 두고 보기 만료분 복귀.
 		reopenExpiredSnoozes(now);
@@ -896,19 +922,11 @@ public class PathReconciliationService {
 	}
 
 	/**
-	 * MK4-1 — 이번 점검이 커버한 종류인데 관측되지 않은 문제를 해소로 닫는다.
-	 *
-	 * <p>커버 판정을 종류가 스스로 하므로({@code DriftKind.coveredBy}) 여기에 종류별 분기가 없다.
-	 * 이 규칙이 없으면 일반 점검이 내용 변경 문제를 "안 보였다" 는 이유로 닫고, 정밀 점검이 다시
-	 * 열기를 반복한다.</p>
-	 *
-	 * <p>S11-2 — 재분류 승계. 같은 자원의 문제가 닫히는 회차에 새 종류의 문제가 함께 열렸다면 이는
-	 * 같은 사건이 다른 이름으로 이어진 것이다 — 후임이 전임을 {@code Drift.predecessor} 로 가리키고,
-	 * 전임은 {@code SCAN_UNOBSERVED} 대신 {@code SUPERSEDED}(재분류로 이어짐)로 닫아 이력이 사실을
-	 * 말하게 한다. 같은 신원의 열린 문제는 {@code linkObservations} 가 재사용하므로 신규 문제의 종류는
-	 * 닫히는 전임들과 구조적으로 다르다("다른 종류" 조건이 별도 검사 없이 성립).</p>
+	 * 이번 점검에서 보이지 않은 문제를 해소로 닫는다. 닫아도 되는지는 종류가 답한다({@code DriftKind.closesUnobserved}).
+	 * 내용 변경은 정밀 점검이 그 자원의 지문을 실제로 견줘 같았을 때만 닫는다. 이 표시가 굽기 차단의 근거라서 견주지 못한 채 닫히면 바뀐 파일이 구워진다.
+	 * 같은 자원에 새 종류의 문제가 함께 열렸으면 재분류로 보고, 후임이 전임을 가리키며 전임은 {@code SUPERSEDED} 로 닫는다.
 	 */
-	private void closeUnobserved(List<Drift> observed, Instant now, boolean deep) {
+	private void closeUnobserved(List<Drift> observed, Instant now, boolean deep, ContentCheck contentCheck) {
 		Set<Long> observedIds = observed.stream().map(Drift::getId).collect(Collectors.toSet());
 		// S11-2 — 이번 회차 신규 문제(잠재 후임)를 자원 신원별로 묶는다.
 		Map<MarkerKey, List<Drift>> successorsByResource = observed.stream()
@@ -918,11 +936,9 @@ public class PathReconciliationService {
 		Map<MarkerKey, List<Drift>> closingByResource = new LinkedHashMap<>();
 		for (Drift open : driftRepository.findByStatusNot(DriftStatus.RESOLVED)) {
 			if (observedIds.contains(open.getId())) continue;
-			if (!open.getKind().coveredBy(deep)) continue;
-			closingByResource
-					.computeIfAbsent(new MarkerKey(open.getResourceType(), open.getResourceId()),
-							k -> new ArrayList<>())
-					.add(open);
+			MarkerKey key = new MarkerKey(open.getResourceType(), open.getResourceId());
+			if (!open.getKind().closesUnobserved(deep, contentCheck.settled(key))) continue;
+			closingByResource.computeIfAbsent(key, k -> new ArrayList<>()).add(open);
 		}
 		for (Map.Entry<MarkerKey, List<Drift>> e : closingByResource.entrySet()) {
 			List<Drift> closing = e.getValue();

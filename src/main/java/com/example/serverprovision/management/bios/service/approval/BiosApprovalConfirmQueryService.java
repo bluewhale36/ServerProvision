@@ -89,13 +89,18 @@ public class BiosApprovalConfirmQueryService {
         if (block.isPresent()) {
             return BiosRevokeConfirmResponse.blocked(boardName, bios.getVersion(), block.get());
         }
-        List<BoardBIOS> rankOrdered = rankOrdered(boardId);
+        return new BiosRevokeConfirmResponse(boardName, bios.getVersion(), null, revokeWarnings(bios));
+    }
+
+    /** 이 펌웨어의 승인이 풀리면 거기에 기대는 것에 생기는 일. 승인 취소 창과 내용 변경 수용 창이 같은 문장을 보인다. */
+    @Transactional(readOnly = true)
+    public List<String> revokeWarnings(BoardBIOS bios) {
+        List<BoardBIOS> rankOrdered = rankOrdered(bios.getBoardModel().getId());
         boolean isTarget = BoardBiosCatalog.latestUsable(rankOrdered)
                 .filter(target -> target.getId().equals(bios.getId()))
                 .isPresent();
         Optional<BoardBIOS> next = isTarget ? BoardBiosCatalog.latestUsableWithout(rankOrdered, bios) : Optional.empty();
-        return new BiosRevokeConfirmResponse(boardName, bios.getVersion(), null,
-                warningsOf(isTarget, next, impactProvider.dependentsOf(bios, next)));
+        return warningsOf(isTarget, next, impactProvider.dependentsOf(bios, next));
     }
 
     /** 표의 순서대로 해당하는 문장만 모은다. 굽기 목표, 새로 막히는 템플릿, 기준, 호환, 직접 지정한 쓰임 순이다. */

@@ -1,5 +1,9 @@
 package com.example.serverprovision.provisioning.assignment.service;
 
+import com.example.serverprovision.execution.engine.firmware.AxisResolution;
+import com.example.serverprovision.execution.engine.firmware.FirmwareAxisReason;
+import com.example.serverprovision.execution.engine.firmware.FirmwareResolution;
+import com.example.serverprovision.execution.engine.firmware.FirmwareResolutionProvider;
 import com.example.serverprovision.execution.entity.GuestServerDetail;
 import com.example.serverprovision.execution.exception.ProvisioningStartRejectedException;
 import com.example.serverprovision.execution.repository.GuestServerDetailRepository;
@@ -26,7 +30,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 
-/** 개시 사유를 미할당, 메인보드, BIOS 설정, 네트워크 순으로 모으고, 최고 관리자는 미검증만 검증 개시로 넘긴다. */
+/** 개시 사유를 미할당, 메인보드, BIOS 설정, 굽기 목표의 내용 변경, 네트워크 순으로 모으고, 최고 관리자는 미검증만 검증 개시로 넘긴다. */
 class ProvisioningStartBlocksTest {
 
     private static final UUID GUEST = UUID.randomUUID();
@@ -40,7 +44,8 @@ class ProvisioningStartBlocksTest {
     private final StartNetworkPolicy network = mock(StartNetworkPolicy.class);
     private final BiosSettingApplicability biosSetting = mock(BiosSettingApplicability.class);
     private final com.example.serverprovision.execution.collection.service.BiosCollectionGuard collectionGuard = mock(com.example.serverprovision.execution.collection.service.BiosCollectionGuard.class);
-    private final ProvisioningStartBlocks blocks = new ProvisioningStartBlocks(assignments, details, network, biosSetting, collectionGuard);
+    private final FirmwareResolutionProvider firmware = mock(FirmwareResolutionProvider.class);
+    private final ProvisioningStartBlocks blocks = new ProvisioningStartBlocks(assignments, details, network, biosSetting, collectionGuard, firmware);
     private final GuestServerDetail detail = mock(GuestServerDetail.class);
 
     @BeforeEach
@@ -48,6 +53,13 @@ class ProvisioningStartBlocksTest {
         given(details.findByGuestServer_Id(GUEST)).willReturn(Optional.of(detail));
         given(network.blocksOf(GUEST)).willReturn(List.of());
         given(biosSetting.startBlockReason(GUEST)).willReturn(Optional.empty());
+        given(firmware.resolveFor(GUEST)).willReturn(Optional.empty());
+    }
+
+    private static final AxisResolution SELECTED = AxisResolution.selected(1L, "F31", "/fw/f.nsh");
+
+    private void firmware(AxisResolution bios, AxisResolution bmc) {
+        given(firmware.resolveFor(GUEST)).willReturn(Optional.of(new FirmwareResolution(bios, bmc)));
     }
 
     private void board(Vendor vendor, boolean supported) {
@@ -73,7 +85,7 @@ class ProvisioningStartBlocksTest {
     }
 
     @Test
-    @DisplayName("사유 순서: 미할당, 메인보드, BIOS 설정, 네트워크")
+    @DisplayName("사유 순서: 미할당, 메인보드, BIOS 설정, 굽기 목표의 내용 변경, 네트워크")
     void order() {
         assigned(false);
         board(Vendor.GIGABYTE, false);
@@ -82,8 +94,11 @@ class ProvisioningStartBlocksTest {
         given(outside.message()).willReturn("BMC 주소가 프로비저닝 허용 대역 밖에 있습니다.");
         given(network.blocksOf(GUEST)).willReturn(List.of(outside));
 
+        firmware(SELECTED, AxisResolution.of(FirmwareAxisReason.CONTENT_CHANGED));
+
         assertThat(blocks.of(GUEST, USER).reasons()).containsExactly(ProvisioningStartBlocks.UNASSIGNED, UNVERIFIED,
-                BIOS_BLOCKED, "BMC 주소가 프로비저닝 허용 대역 밖에 있습니다.");
+                BIOS_BLOCKED, "BMC 펌웨어 파일의 내용이 등록한 때와 달라 자원 무결성 점검에서 내용 변경을 해결해야 합니다.",
+                "BMC 주소가 프로비저닝 허용 대역 밖에 있습니다.");
     }
 
     @Test
@@ -96,6 +111,33 @@ class ProvisioningStartBlocksTest {
         assertThat(blocks.of(GUEST, USER)).isEqualTo(new StartBlockVerdict(List.of(BIOS_BLOCKED), false));
         assertThatThrownBy(() -> blocks.assertStartable(GUEST, USER)).isInstanceOf(ProvisioningStartRejectedException.class)
                 .hasMessage(BIOS_BLOCKED);
+    }
+
+    @Test
+    @DisplayName("굽기 목표의 내용 변경(HF67): 사유 목록에 실리고, 개시 요청은 같은 문장의 409 로 거절된다")
+    void firmwareContentChanged() {
+        assigned(true);
+        board(Vendor.GIGABYTE, true);
+        firmware(AxisResolution.of(FirmwareAxisReason.CONTENT_CHANGED), AxisResolution.of(FirmwareAxisReason.CONTENT_CHANGED));
+        String bios = "BIOS 펌웨어 파일의 내용이 등록한 때와 달라 자원 무결성 점검에서 내용 변경을 해결해야 합니다.";
+        String bmc = "BMC 펌웨어 파일의 내용이 등록한 때와 달라 자원 무결성 점검에서 내용 변경을 해결해야 합니다.";
+
+        assertThat(blocks.of(GUEST, SUPER)).isEqualTo(new StartBlockVerdict(List.of(bios, bmc), false));
+        assertThatThrownBy(() -> blocks.assertStartable(GUEST, SUPER)).isInstanceOf(ProvisioningStartRejectedException.class)
+                .hasMessage(bios + " " + bmc);
+    }
+
+    @Test
+    @DisplayName("다른 차단 사유(서명 불일치, 표식 없음)와 건너뜀은 개시를 막지 않는다. 굽기 단계 앞에서 기다린다")
+    void otherFirmwareReasonsDoNotBlockStart() {
+        assigned(true);
+        board(Vendor.GIGABYTE, true);
+        firmware(AxisResolution.of(FirmwareAxisReason.SIGNATURE_INVALID), AxisResolution.of(FirmwareAxisReason.NO_CANDIDATE));
+        assertThat(blocks.of(GUEST, USER).reasons()).isEmpty();
+        assertThatCode(() -> blocks.assertStartable(GUEST, USER)).doesNotThrowAnyException();
+
+        firmware(AxisResolution.of(FirmwareAxisReason.MARKER_MISSING), SELECTED);
+        assertThat(blocks.of(GUEST, USER).reasons()).isEmpty();
     }
 
     @Test
