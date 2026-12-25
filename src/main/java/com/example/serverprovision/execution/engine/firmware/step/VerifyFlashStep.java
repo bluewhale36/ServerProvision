@@ -4,6 +4,7 @@ import com.example.serverprovision.execution.engine.firmware.BmcIdentityGuard;
 import com.example.serverprovision.execution.engine.firmware.FirmwareAxis;
 import com.example.serverprovision.execution.engine.firmware.FlashEvent;
 import com.example.serverprovision.execution.engine.firmware.FlashLedger;
+import com.example.serverprovision.execution.engine.firmware.InstalledFirmwareRecorder;
 import com.example.serverprovision.execution.engine.phase.PhaseCursorAdvancer;
 import com.example.serverprovision.execution.entity.ProvisioningHistory;
 import lombok.RequiredArgsConstructor;
@@ -11,7 +12,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -35,6 +38,7 @@ public class VerifyFlashStep implements FlashStep {
     private final BmcIdentityGuard identityGuard;
     private final PhaseCursorAdvancer phaseCursorAdvancer;
     private final FlashLedger ledger;
+    private final InstalledFirmwareRecorder installedFirmware;
 
     static final String NOTHING_TO_VERIFY = "구운 펌웨어가 없어 확인할 것이 없습니다.";
 
@@ -54,6 +58,7 @@ public class VerifyFlashStep implements FlashStep {
             return;
         }
         List<String> confirmed = new ArrayList<>();
+        Map<FirmwareAxis, String> readVersions = new EnumMap<>(FirmwareAxis.class);
         for (FirmwareAxis axis : FirmwareAxis.values()) {
             String expected = expectedVersionOf(context, axis);
             if (expected == null) {
@@ -67,7 +72,10 @@ public class VerifyFlashStep implements FlashStep {
                 return;
             }
             confirmed.add(axis.label() + " " + expected);
+            readVersions.put(axis, actual.get());
         }
+        // 모든 축이 맞았을 때만 적는다. 어긋나 실패로 닫힌 시도는 서버 정보를 바꾸지 않는다(HF66).
+        installedFirmware.record(context.server(), readVersions);
         log.info("[flash] {} — 반영 확인 완료", context.server().getId());
         // 이 줄이 단계의 끝 시각이 된다. 커서를 다음 단계로 옮기기 전에 이 단계의 자리에 적는다.
         ledger.event(context.server(), context.progress(), FlashEvent.VERIFIED, verifiedDetail(confirmed), context.now());

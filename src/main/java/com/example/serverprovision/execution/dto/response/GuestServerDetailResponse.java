@@ -531,6 +531,14 @@ public record GuestServerDetailResponse(
             return retryBlock != null;
         }
 
+        /**
+         * 재시도가 서버 전원을 껐다 켜는가. 재시도는 커서에서 다시 시작하므로 실패 지점 표시값이 아니라 커서로 본다.
+         * 수동 실패 전환이면 실패 지점 표시값이 비어 안내가 사라졌다(HF66). [재시도 후 전원 켜기] 를 막는 판정과 같은 원천이다.
+         */
+        public boolean retryCyclesPower() {
+            return retryBootBlocked && !retryBlocked();
+        }
+
         /** 굽는 중이라 회수를 막을 때의 사유. 막지 않으면 null. */
         public String disruptionBlockReason() {
             return disruptionBlocked
