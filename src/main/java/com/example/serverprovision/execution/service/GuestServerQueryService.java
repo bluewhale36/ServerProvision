@@ -66,6 +66,7 @@ import com.example.serverprovision.execution.engine.firmware.step.FlashContext;
 import com.example.serverprovision.execution.engine.setting.SettingAxis;
 import com.example.serverprovision.execution.engine.setting.SettingLedger;
 import com.example.serverprovision.execution.engine.setting.BmcSettingItem;
+import com.example.serverprovision.global.util.RemainingTimeText;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -444,6 +445,7 @@ public class GuestServerQueryService {
                 progress.guestSilence(server.getDecommissionedAt()));
 
         List<GuestServerDetailResponse.Step> stepResponses = steps.stream()
+                .filter(s -> !s.isOperatorMarkOverlapping(steps))   // HF63 — 같은 사건의 두 번째 줄을 접는다(원장 · 실패 지점 판독은 그대로)
                 .map(s -> new GuestServerDetailResponse.Step(
                         s.phase(),                                 // 도출 (stepCode.getPhaseType())
                         s.getStepCode(),
@@ -988,7 +990,7 @@ public class GuestServerQueryService {
         }
         AxisFlashState state = AxisFlashState.of(last.getStatus());
         String stage = null;
-        Long remain = null;
+        String remain = null;
         String itemsProgress = null;
         if (state == AxisFlashState.RUNNING) {
             if (axis == SettingAxis.BIOS) {
@@ -999,13 +1001,13 @@ public class GuestServerQueryService {
                     stage = "재부팅 뒤 설정 값을 확인하는 중";
                 } else {
                     stage = "재부팅 뒤 서버 복귀를 기다리는 중";
-                    remain = flashTimeoutPolicy.remainingMinutes(rebootAt, flashTimeoutPolicy.returnLimit(), now);
+                    remain = settingRemainingText(rebootAt, now);
                 }
             } else {
                 LocalDateTime bondAt = settingLedger.bondAtOf(last);
                 if (bondAt != null) {
                     stage = "Bond 재구성 뒤 BMC 재접속을 기다리는 중";
-                    remain = flashTimeoutPolicy.remainingMinutes(bondAt, flashTimeoutPolicy.returnLimit(), now);
+                    remain = settingRemainingText(bondAt, now);
                 } else {
                     long applied = settingLedger.itemsOf(last).values().stream()
                             .filter(v -> v.startsWith(SettingLedger.APPLIED)).count();
@@ -1016,6 +1018,15 @@ public class GuestServerQueryService {
         }
         return new GuestServerDetailResponse.AxisSetting(axis.name(), state, stage, remain,
                 itemsProgress, ScreenNote.of(last.displayNote()));
+    }
+
+    /**
+     * 설정 축의 복귀 대기 남은 시간. 굽기 구간과 같은 꼴로 시한 시각을 함께 적는다(HF69, DESIGN.md 7절 시한이 있는 대기).
+     * 시한이 지났으면 적지 않는다.
+     */
+    private String settingRemainingText(LocalDateTime since, LocalDateTime now) {
+        LocalDateTime deadline = since.plus(flashTimeoutPolicy.returnLimit());
+        return RemainingTimeText.isOver(deadline, now) ? null : RemainingTimeText.until(deadline, now);
     }
 
     /**

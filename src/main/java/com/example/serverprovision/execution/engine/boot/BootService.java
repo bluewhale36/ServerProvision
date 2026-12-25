@@ -4,6 +4,7 @@ import com.example.serverprovision.execution.engine.phase.PhaseReadiness;
 import com.example.serverprovision.execution.dto.BootIPXEInfoRequest;
 import com.example.serverprovision.execution.entity.GuestServer;
 import com.example.serverprovision.execution.entity.ProvisioningProgress;
+import com.example.serverprovision.execution.enums.GuestServerStatus;
 import com.example.serverprovision.execution.event.GuestServerChangedEvent;
 import com.example.serverprovision.execution.repository.ProvisioningProgressRepository;
 import com.example.serverprovision.execution.service.GuestServerRegistrationService;
@@ -50,7 +51,9 @@ public class BootService {
         eventPublisher.publishEvent(new GuestServerChangedEvent(server.getId()));
         BootDispatch dispatch = bootScriptDispatcher.dispatch(server, progress, readiness, reentryUrl);
         // 무엇으로 답했는지를 게스트 콘솔에 찍히는 첫 안내 줄로 남긴다. 스크립트 본문은 적지 않는다(커널 인자에 게스트 토큰이 있다).
-        log.info("PXE 부팅 응답 : guest={} step={} script={}", server.getId(), progress.getCurrentStep(),
+        // 완료 · 실패 커서는 마지막으로 머문 step 이라 상태를 함께 적는다(HF64, 완료 서버가 BMC_UPDATING 으로만 찍혔다).
+        log.info("PXE 부팅 응답 : guest={} status={} step={} script={}", server.getId(),
+                GuestServerStatus.derive(progress, server.getDecommissionedAt()), progress.getCurrentStep(),
                 IpxeScripts.headline(dispatch.script()));
         // 착수 훅(E4-1-a-3 D-1) — 위임된 실행기만 받는다. 게스트가 보고할 수 없는 phase 는 "내준 사실" 이 착수 신호다.
         dispatch.delegated().ifPresent(executor -> executor.onBootScriptServed(server, progress, now));

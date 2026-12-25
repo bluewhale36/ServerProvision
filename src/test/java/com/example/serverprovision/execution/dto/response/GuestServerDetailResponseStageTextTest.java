@@ -66,11 +66,11 @@ class GuestServerDetailResponseStageTextTest {
                 new GuestServerDetailResponse.AxisFlash("BIOS", AxisFlashState.SUCCEEDED, "F29", null)), null, null, null, false, null, false);
         var setting = new GuestServerDetailResponse.FirmwareSetting(List.of(
                 new GuestServerDetailResponse.AxisSetting("BIOS", AxisFlashState.SUCCEEDED, null, null, null, null),
-                new GuestServerDetailResponse.AxisSetting("BMC", AxisFlashState.RUNNING, "재부팅: 게스트 복귀 대기", 3L, "2/4 적용", null)),
+                new GuestServerDetailResponse.AxisSetting("BMC", AxisFlashState.RUNNING, "재부팅: 게스트 복귀 대기", "남은 시간 3분(14:07 까지)", "2/4 적용", null)),
                 null);
 
         assertThat(detail(flash, setting, null, List.of()).currentStageText())
-                .isEqualTo("BMC 재부팅: 게스트 복귀 대기, 2/4 적용, 남은 시간 3분");
+                .isEqualTo("BMC 재부팅: 게스트 복귀 대기, 2/4 적용, 남은 시간 3분(14:07 까지)");
     }
 
     @Test

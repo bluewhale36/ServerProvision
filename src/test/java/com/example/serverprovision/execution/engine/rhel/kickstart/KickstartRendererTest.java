@@ -157,7 +157,7 @@ class KickstartRendererTest {
     void installerErrorSection() {
         String ks = render(KickstartFixtures.rocky9());
         String call = "sh /tmp/spv-install-failed.sh http://pxe.example/api/pxe/v1/agent/rhel/install-failed "
-                + KickstartFixtures.GUEST_TOKEN + " anaconda /tmp/anaconda.log /tmp/packaging.log /tmp/storage.log /tmp/program.log\n%end\n";
+                + KickstartFixtures.GUEST_TOKEN + " anaconda /tmp/packaging.log /tmp/storage.log /tmp/program.log /tmp/anaconda.log\n%end\n";
         String body = ks.substring(ks.indexOf("%onerror\n"));
         assertThat(body).startsWith("%onerror\ncat > /tmp/spv-install-failed.sh <<'SPV_EOF'\n#!/bin/sh\n");
         assertThat(body.substring(0, body.indexOf("%end\n") + 5)).endsWith("SPV_EOF\n" + call);

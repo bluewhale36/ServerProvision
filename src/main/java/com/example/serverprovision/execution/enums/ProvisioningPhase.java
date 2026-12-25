@@ -38,4 +38,9 @@ public enum ProvisioningPhase {
     public boolean isAfterOsInstall() {
         return ordinal() > OS_INSTALLING.ordinal();
     }
+
+    /** 진단 리눅스 뒤의 phase 다. 여기서 완주했다면 할당된 정의서의 단계까지 끝낸 것이다(진단만 완주한 입고 검수와 가른다, HF64). */
+    public boolean isAfterDiagnosis() {
+        return ordinal() > DIAGNOSE_LINUX.ordinal();
+    }
 }

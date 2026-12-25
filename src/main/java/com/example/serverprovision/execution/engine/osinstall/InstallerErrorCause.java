@@ -8,7 +8,7 @@ import java.util.Optional;
 import java.util.regex.Pattern;
 
 /**
- * 설치 프로그램 오류 보고의 로그 끝에서 알아낸 원인(HF56). 원장 사유 코드는 늘 {@code INSTALLER_ERROR} 이고, 이 원인은 화면 문장과
+ * 설치 프로그램 오류 보고의 로그 끝에서 알아낸 원인(HF56, 필수 항목 미완은 HF62). 원장 사유 코드는 늘 {@code INSTALLER_ERROR} 이고, 이 원인은 화면 문장과
  * 재시도 막음을 정한다. 위 상수부터 차례로 보고 처음 맞는 것을 쓴다. 어느 것도 맞지 않으면 {@link #UNKNOWN}(지금 일반 문장, 재시도 열림).
  * 재시도는 정의서 탓이 확실할 때만 막는다. 잘못 막으면 운영자가 서버를 회수했다가 다시 투입해야 하기 때문이다.
  */
@@ -17,11 +17,11 @@ public enum InstallerErrorCause {
     /** apt 가 정의서의 추가 패키지 이름을 찾지 못했다고 말했다. 같은 할당으로 다시 해도 같은 자리에서 실패하므로 재시도를 막는다. */
     MISSING_PACKAGE(Optional.of(RetryBlock.OS_INSTALL_DEFINITION)) {
         @Override
-        List<String> namesIn(String log, List<String> definitionPackages) {
-            return definitionPackages.stream()
+        Optional<List<String>> namesIn(String log, List<String> definitionPackages) {
+            return nonEmpty(definitionPackages.stream()
                     .filter(name -> Pattern.compile("Unable to locate package " + Pattern.quote(name) + BOUNDARY_AFTER
                             + "|Package '" + Pattern.quote(name) + "' has no installation candidate").matcher(log).find())
-                    .toList();
+                    .toList());
         }
 
         @Override
@@ -35,13 +35,13 @@ public enum InstallerErrorCause {
      */
     PACKAGE_INSTALL_FAILED(Optional.empty()) {
         @Override
-        List<String> namesIn(String log, List<String> definitionPackages) {
+        Optional<List<String>> namesIn(String log, List<String> definitionPackages) {
             if (!INSTALL_PACKAGE_FRAME.matcher(log).find()) {
-                return List.of();
+                return Optional.empty();
             }
-            return definitionPackages.stream()
+            return nonEmpty(definitionPackages.stream()
                     .filter(name -> Pattern.compile(BOUNDARY_BEFORE + Pattern.quote(name) + BOUNDARY_AFTER).matcher(log).find())
-                    .toList();
+                    .toList());
         }
 
         @Override
@@ -55,10 +55,48 @@ public enum InstallerErrorCause {
             return Optional.of("정의서의 패키지 이름이 맞으면 다시 시도하고, 틀리면 정의서를 고친 뒤 서버를 회수하고 다시 투입해야 합니다.");
         }
     },
+    /**
+     * 무입력 설치(HF62)에서 설치 원본 항목이 채워지지 않아 설치 프로그램이 멈췄다. 설치 서버의 트리가 잠시 응답하지 않아도 이렇게 되므로 재시도는
+     * 열어 둔다. 원본과 다른 항목이 함께 비면 원본이 먼저다(원본을 못 읽으면 패키지 선택도 비기 때문이다).
+     */
+    INSTALL_SOURCE_INCOMPLETE(Optional.empty()) {
+        @Override
+        Optional<List<String>> namesIn(String log, List<String> definitionPackages) {
+            return MandatorySpoke.incompleteIn(log).filter(spokes -> spokes.contains(MandatorySpoke.SOURCE)).map(spokes -> List.of());
+        }
+
+        @Override
+        String messageOf(String names) {
+            return "설치 원본을 읽지 못해 설치가 멈췄습니다.";
+        }
+
+        @Override
+        public Optional<String> guidance() {
+            return Optional.of("OS 버전 화면에서 그 ISO 의 상태를 확인한 뒤 다시 시도해야 합니다.");
+        }
+    },
+    /**
+     * 무입력 설치(HF62)에서 정의서로 채우는 필수 항목이 비어 설치 프로그램이 멈췄다(12-22 회차 7: 고정 파티션이 디스크보다 커서 디스크 항목이 빔).
+     * 같은 할당으로 다시 해도 같은 자리에서 멈추므로 재시도를 막는다. 로그에 항목 이름이 없거나 모르는 이름이면 괄호 없이 쓴다.
+     */
+    SETTINGS_INCOMPLETE(Optional.of(RetryBlock.OS_INSTALL_DEFINITION)) {
+        @Override
+        Optional<List<String>> namesIn(String log, List<String> definitionPackages) {
+            return MandatorySpoke.incompleteIn(log)
+                    .map(spokes -> spokes.stream().map(MandatorySpoke::screenLabel).flatMap(Optional::stream).toList());
+        }
+
+        @Override
+        String messageOf(String names) {
+            return names.isEmpty()
+                    ? "정의서의 설치 설정 가운데 이 서버에 적용할 수 없는 항목이 있어 설치가 멈췄습니다."
+                    : "정의서의 설치 설정 가운데 이 서버에 적용할 수 없는 항목(" + names + ")이 있어 설치가 멈췄습니다.";
+        }
+    },
     UNKNOWN(Optional.empty()) {
         @Override
-        List<String> namesIn(String log, List<String> definitionPackages) {
-            return List.of();
+        Optional<List<String>> namesIn(String log, List<String> definitionPackages) {
+            return Optional.of(List.of());
         }
 
         @Override
@@ -80,8 +118,12 @@ public enum InstallerErrorCause {
         this.retryBlock = retryBlock;
     }
 
-    /** 이 원인이 로그에서 가리키는 정의서의 추가 패키지 이름들. 맞지 않으면 빈 목록. */
-    abstract List<String> namesIn(String log, List<String> definitionPackages);
+    /** 이 원인이 로그에 맞으면 원인 문장에 넣을 이름들(정의서의 추가 패키지 이름이나 설치 항목 이름, 없을 수 있다). 맞지 않으면 empty. */
+    abstract Optional<List<String>> namesIn(String log, List<String> definitionPackages);
+
+    private static Optional<List<String>> nonEmpty(List<String> names) {
+        return names.isEmpty() ? Optional.empty() : Optional.of(names);
+    }
 
     /** 원인 문장. 세부 단계 표, 경보 띠, OS 설치 판이 함께 쓴다. names 는 쉼표로 이은 이름들이다. */
     abstract String messageOf(String names);
@@ -112,9 +154,9 @@ public enum InstallerErrorCause {
     public static Diagnosis diagnose(String logTail, List<String> definitionPackages) {
         String log = logTail == null ? "" : logTail;
         for (InstallerErrorCause cause : values()) {
-            List<String> names = cause.namesIn(log, definitionPackages);
-            if (!names.isEmpty() || cause == UNKNOWN) {
-                return new Diagnosis(cause, cause.messageOf(String.join(", ", names)), cause.guidance());
+            Optional<List<String>> names = cause.namesIn(log, definitionPackages);
+            if (names.isPresent()) {
+                return new Diagnosis(cause, cause.messageOf(String.join(", ", names.get())), cause.guidance());
             }
         }
         throw new IllegalStateException("UNKNOWN 은 늘 맞는다");

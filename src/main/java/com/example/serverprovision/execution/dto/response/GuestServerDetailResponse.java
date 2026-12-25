@@ -443,17 +443,13 @@ public record GuestServerDetailResponse(
             AxisFlashState state,
             /** 세부 국면(PATCH 중 · 재부팅 — 복귀 대기 · readback 대기 · Bond 재접속 대기 …). null 이면 생략. */
             String stageText,
-            Long stageRemainingMinutes,
+            /** 세부 국면의 남은 시간 표기("남은 시간 9분(14:07 까지)", {@link RemainingTimeText#until}). 시한을 재지 않거나 지났으면 null. */
+            String stageRemainingText,
             /** BMC 축의 항목 진행("2/4 적용") — BIOS 축은 null. */
             String itemsProgress,
             /** 사유 · 요약(원장 detail 우선) — 정상 진행이면 null. */
             String note
     ) {
-        /** 세부 국면의 남은 시간 표기. 시한을 재지 않거나 다 지났으면 null. */
-        public String stageRemainingText() {
-            return stageRemainingMinutes != null && stageRemainingMinutes > 0
-                    ? RemainingTimeText.ofMinutes(stageRemainingMinutes) : null;
-        }
     }
 
     /**
@@ -529,6 +525,14 @@ public record GuestServerDetailResponse(
 
         public boolean retryBlocked() {
             return retryBlock != null;
+        }
+
+        /**
+         * 재시도가 서버 전원을 껐다 켜는가. 재시도는 커서에서 다시 시작하므로 실패 지점 표시값이 아니라 커서로 본다.
+         * 수동 실패 전환이면 실패 지점 표시값이 비어 안내가 사라졌다(HF66). [재시도 후 전원 켜기] 를 막는 판정과 같은 원천이다.
+         */
+        public boolean retryCyclesPower() {
+            return retryBootBlocked && !retryBlocked();
         }
 
         /** 굽는 중이라 회수를 막을 때의 사유. 막지 않으면 null. */

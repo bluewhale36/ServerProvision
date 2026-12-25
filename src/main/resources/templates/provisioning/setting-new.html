@@ -439,14 +439,14 @@
                                         <table class="n-tbl-list" id="rcDiskGroupTable">
                                             <colgroup>
                                                 <col class="n-col-4"><!-- 순서 핸들(드래그) -->
-                                                <col class="n-col-8"><!-- 순위(E3.5-7-a) — 행 순서 = 적용 순서. 우선순위 표와 같은 배지, JS 가 다시 매긴다 -->
+                                                <col class="n-col-6"><!-- 순위(E3.5-7-a) — 행 순서 = 적용 순서. 우선순위 표와 같은 배지, JS 가 다시 매긴다. HF69: 8% 에서 줄여 동작 칸에 넘겼다(배지 숫자 한두 자리) -->
                                                 <col class="n-col-12"><!-- RAID 레벨 -->
                                                 <col class="n-col-10"><!-- 종류 -->
                                                 <col class="n-col-10"><!-- 전송 -->
                                                 <col class="n-col-18"><!-- 용량: 방식 / (지정 시 아래 줄) 값 + 단위 -->
                                                 <col class="n-col-18"><!-- 개수: 값 + 방식(개 · 개씩 · 개 이상) -->
                                                 <col class="n-col-12"><!-- 역할(U4-1-2) -->
-                                                <col class="n-col-8"><!-- 삭제 -->
+                                                <col class="n-col-10"><!-- [VD 설정], [삭제]. HF69: 글자 버튼이 되어 넓혔다. 배지가 서면 칸 안에서 두 줄로 접힌다 -->
                                             </colgroup>
                                             <thead>
                                             <tr>
@@ -642,9 +642,16 @@
                                                                 <th>설치 환경</th>
                                                                 <td th:text="${#lists.isEmpty(iso.environments)} ? '-' : ${#strings.listJoin(iso.environments.![name], ', ')}">-</td>
                                                             </tr>
+                                                            <!-- HF69: 패키지 그룹은 수십 개라(Rocky 는 71개) 값 칸 안의 길어질 수 있는 목록이다. 요약 줄에 개수를 두고 펼쳐 본다(DESIGN.md 5절 고르기). -->
                                                             <tr th:if="${os.osFamily.compsSelectable}">
                                                                 <th>패키지 그룹</th>
-                                                                <td th:text="${#lists.isEmpty(iso.packageGroups)} ? '-' : ${#strings.listJoin(iso.packageGroups.![name], ', ')}">-</td>
+                                                                <td>
+                                                                    <span th:if="${#lists.isEmpty(iso.packageGroups)}">-</span>
+                                                                    <details class="n-disclosure" th:unless="${#lists.isEmpty(iso.packageGroups)}">
+                                                                        <summary><span th:text="|${#lists.size(iso.packageGroups)}개|">71개</span></summary>
+                                                                        <div class="n-disclosure-body"><span th:each="packageGroup : ${iso.packageGroups}" th:text="${packageGroup.name}">Server</span></div>
+                                                                    </details>
+                                                                </td>
                                                             </tr>
                                                             <tr>
                                                                 <th>상태</th>
@@ -1006,8 +1013,11 @@
                 <td class="n-td-center">
                     <!-- VD 파라미터 서브 행 토글(E3.5-6) — 기본값과 다른 축 수 배지는 JS 가 채운다. MegaRAID 카드에서만 활성 -->
                     <!-- 잠금 사유는 래퍼 span 의 data-tooltip 으로 — 비활성 버튼은 hover 를 받지 못한다(n-tooltip 관례 · 맨 오른쪽 열이라 right 정렬) -->
-                    <span class="n-tooltip dgVdToggleWrap" data-tooltip-align="right"><button type="button" class="n-btn n-btn-outline n-btn-sm dgVdToggle" aria-label="VD 파라미터">⚙<span class="dgVdBadge" hidden></span></button></span>
-                    <button type="button" class="n-btn n-btn-outline-danger n-btn-sm" data-row-remove>삭제</button>
+                    <!-- HF69: 버튼 글자는 톱니 기호가 아니라 'VD 설정' 이다. 기호는 iPhone 에서 그림 문자로 그려졌고 7절 표기 4(아이콘 금지)에 걸렸다 -->
+                    <div class="n-actions">
+                        <span class="n-tooltip dgVdToggleWrap" data-tooltip-align="right"><button type="button" class="n-btn n-btn-outline n-btn-sm dgVdToggle">VD 설정<span class="dgVdBadge" hidden></span></button></span>
+                        <button type="button" class="n-btn n-btn-outline-danger n-btn-sm" data-row-remove>삭제</button>
+                    </div>
                 </td>
             </tr>
         </template>

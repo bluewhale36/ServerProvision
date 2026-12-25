@@ -163,6 +163,17 @@ class RetryPolicyTest {
     }
 
     @Test
+    @DisplayName("HF62 정의서 항목 미완(SETTINGS_INCOMPLETE) → 차단, 설치 원본 미완(INSTALL_SOURCE_INCOMPLETE) → 열림")
+    void incompleteSpokes_blockOnlyDefinitionItems() {
+        ProvisioningProgress progress = failedAt(ProvisioningPhaseStep.OS_INSTALLING);
+        assertThat(retryPolicy.blockOf(progress, List.of(failureRow(ProvisioningPhaseStep.OS_INSTALLING,
+                "{\"reason\":\"INSTALLER_ERROR\",\"installerCause\":\"SETTINGS_INCOMPLETE\"}"))))
+                .contains(com.example.serverprovision.execution.enums.RetryBlock.OS_INSTALL_DEFINITION);
+        assertThat(retryPolicy.blockOf(progress, List.of(failureRow(ProvisioningPhaseStep.OS_INSTALLING,
+                "{\"reason\":\"INSTALLER_ERROR\",\"installerCause\":\"INSTALL_SOURCE_INCOMPLETE\"}")))).isEmpty();
+    }
+
+    @Test
     @DisplayName("HF56 예전 회차의 정의서 탓 실패 행(실패 시각이 다름)은 이번 설치 실패를 막지 않는다")
     void osInstallDefinitionFailure_olderRoundIgnored() {
         ProvisioningProgress progress = failedAt(ProvisioningPhaseStep.OS_INSTALLING);

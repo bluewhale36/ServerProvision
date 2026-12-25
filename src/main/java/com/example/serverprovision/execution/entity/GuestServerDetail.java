@@ -116,6 +116,11 @@ public class GuestServerDetail extends BaseTimeEntity {
         this.discoveryStage = DiscoveryStage.DIAGNOSTIC_ENRICHED;
     }
 
+    /** 펌웨어 버전 저장 값을 바꾼다. 반영 확인이 구운 뒤 다시 읽은 버전을 적을 때 쓴다(HF66). 진단 보고가 다시 오면 그 값이 덮는다. */
+    public void replaceSoftwareSpec(String softwareSpec) {
+        this.softwareSpec = softwareSpec;
+    }
+
     /**
      * 하드웨어 스펙을 이미 수집해 두었는가 (U3-3 DEC-A).
      *

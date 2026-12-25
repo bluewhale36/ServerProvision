@@ -54,8 +54,9 @@
     margin-left: 0;
 }
 
-/* n-td-center 안의 flex 컨테이너(.n-actions)도 가운데 정렬 */
-.n-table tbody td.n-td-center .n-actions {
+/* n-td-center 안의 flex 컨테이너(.n-actions)도 가운데 정렬. 편집 표(.n-tbl-list)도 같다(HF69) */
+.n-table tbody td.n-td-center .n-actions,
+.n-tbl-list tbody td.n-td-center .n-actions {
     justify-content: center;
 }
 

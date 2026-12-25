@@ -52,7 +52,7 @@ elif command -v wget > /dev/null 2>&1; then
 fi
 exit 0
 SPV_EOF
-sh /tmp/spv-install-failed.sh http://pxe.example/api/pxe/v1/agent/rhel/install-failed 0123456789abcdef0123456789abcdef anaconda /tmp/anaconda.log /tmp/packaging.log /tmp/storage.log /tmp/program.log
+sh /tmp/spv-install-failed.sh http://pxe.example/api/pxe/v1/agent/rhel/install-failed 0123456789abcdef0123456789abcdef anaconda /tmp/packaging.log /tmp/storage.log /tmp/program.log /tmp/anaconda.log
 %end
 
 %post --log=/root/spv-post.log --erroronfail

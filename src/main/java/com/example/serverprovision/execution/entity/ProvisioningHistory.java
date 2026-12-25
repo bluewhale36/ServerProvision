@@ -11,6 +11,7 @@ import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -320,6 +321,15 @@ public class ProvisioningHistory extends BaseTimeEntity {
     /** 이 행이 운영자 액션의 기록인가(ES-2 D-5) — 화면의 '운영자 전환' 구분이 이 판정을 파생한다. */
     public boolean isOperatorOrigin() {
         return statusMeta != null && statusMeta.contains("\"origin\":\"" + OPERATOR_ORIGIN + "\"");
+    }
+
+    /**
+     * 수동 실패 전환의 표식 행이 같은 단계에서 같은 시각에 닫힌 다른 행과 겹치는가(HF63). OS 설치처럼 실행기가 열린 행을 같은 시각에 닫는 단계에서
+     * 같은 사건이 두 줄로 보이므로 세부 단계 표에서만 접는다. 원장과 실패 지점 판독은 표식 행을 그대로 쓴다.
+     */
+    public boolean isOperatorMarkOverlapping(List<ProvisioningHistory> history) {
+        return isOperatorOrigin() && status == ProvisioningStatus.FAILED && finishedAt != null && finishedAt.equals(startedAt)
+                && history.stream().anyMatch(other -> other != this && other.phase() == phase() && finishedAt.equals(other.getFinishedAt()));
     }
 
     /**
