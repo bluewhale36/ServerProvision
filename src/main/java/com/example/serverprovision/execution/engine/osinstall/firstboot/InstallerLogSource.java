@@ -15,8 +15,11 @@ public enum InstallerLogSource {
      * 원인(설치 뒤 단계 traceback)은 subiquity 서버 로그에 있었다(HF56 CP5 O-R1).
      */
     SUBIQUITY("autoinstall", List.of("/var/log/installer/curtin-install.log", "/var/log/installer/subiquity-server-debug.log")),
-    /** RHEL 계열 kickstart(anaconda) 의 {@code %onerror}. */
-    ANACONDA("anaconda", List.of("/tmp/anaconda.log", "/tmp/packaging.log", "/tmp/storage.log", "/tmp/program.log"));
+    /**
+     * RHEL 계열 kickstart(anaconda) 의 {@code %onerror}. 멈춘 까닭(필수 항목 미완 문장, 예외)은 anaconda.log 끝에 남으므로 맨 뒤에 둔다. 앞에 두면
+     * 뒤 로그가 3,900 자를 채워 잘린다(HF62 실제 설치에서 확인).
+     */
+    ANACONDA("anaconda", List.of("/tmp/packaging.log", "/tmp/storage.log", "/tmp/program.log", "/tmp/anaconda.log"));
 
     public static final String SCRIPT_PATH = "/tmp/spv-install-failed.sh";
 

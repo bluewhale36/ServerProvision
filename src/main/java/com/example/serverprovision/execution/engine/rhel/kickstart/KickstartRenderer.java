@@ -170,7 +170,7 @@ public final class KickstartRenderer {
 
     /**
      * 설치 프로그램이 오류로 멈추면 로그 끝을 서버에 한 번 보낸다(HF56). 시한을 기다리지 않고 실패로 닫히게 하려는 것이다. 스크립트는 늘 0 으로
-     * 끝난다. {@code %onerror} 는 내부 예외(traceback) 때도 돈다. {@code %traceback} 은 RHEL 9 이상의 kickstart 검사기가 사용 중단으로
+     * 끝난다. {@code %onerror} 는 내부 예외(traceback) 때도 돌고, 무입력 부팅 줄(HF62)에서는 필수 항목이 비었을 때도 돈다. {@code %traceback} 은 RHEL 9 이상의 kickstart 검사기가 사용 중단으로
      * 거절해 싣지 않는다(HF56 CP5 D-1).
      */
     private static void installerErrorReport(List<String> lines, KickstartRuntime runtime) {
