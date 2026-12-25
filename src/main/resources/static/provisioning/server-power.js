@@ -4,7 +4,7 @@
  * 화면 경로는 폴링하지 않는다(D4) — 발행 후 [상태 조회] 로 잇는다. 파괴적 액션(RedfishResetType.destructive:
  * ON 외 전부)은 confirm 모달을 거친다.
  * 섹션은 실시간 갱신 영역(data-live="power" · HF15-7)이라 SSE 신호마다 통째로 교체된다 — 리스너는 문서에 위임하고
- * 요소는 쓸 때마다 다시 찾는다. 정상 종료 감시(세대 · 타이머)는 클로저에 남아 교체 뒤에도 이어진다.
+ * 요소는 쓸 때마다 다시 찾는다. 정상 종료 감시(세대 · 타이머)와 응답 대기 여부는 클로저에 남아 교체 뒤에도 이어진다.
  */
 (function () {
     'use strict';
@@ -43,7 +43,12 @@
         lastShown = result.message ? {message: result.message, danger: alarming(result), at: Date.now()} : null;
     }
 
+    // 전원 명령이나 상태 조회의 응답을 기다리는 중인가. 요소가 아니라 여기에 둔다. 응답을 기다리는 동안 영역이 교체되면
+    // 새 조각은 서버가 아는 차단 사유로만 비활성이라, 요소에 칠해 둔 비활성과 문장이 사라지고 버튼이 다시 눌렸다(HF68).
+    let awaiting = false;
+
     function busy(on) {
+        awaiting = on;
         const s = section(), m = message();
         if (!s) return;
         // 서버가 사유와 함께 막아 둔 버튼은 요청이 끝나도 풀지 않는다. 전원 버튼과 [상태 조회] 는 막히는 조건이 다르다:
@@ -217,12 +222,17 @@
         m.classList.toggle('is-danger', lastShown.danger);
     }
 
-    document.addEventListener('live:replaced', restoreLastShown);
+    // 교체된 영역은 서버가 그린 처음 상태다. 응답을 기다리는 중이면 비활성과 기다리는 문장을, 아니면 마지막 결과 문장을 되살린다.
+    document.addEventListener('live:replaced', function () {
+        if (awaiting) busy(true);
+        else restoreLastShown();
+    });
 
     // 문서 위임 — 섹션이 교체돼도 살아 있다. 버튼은 BMC 가 검출된 렌더에만 있으므로 검출 여부를 따로 보지 않는다.
     document.addEventListener('click', function (event) {
         const target = event.target instanceof Element ? event.target : null;
         if (!target || !section()) return;
+        if (awaiting) return;   // 버튼 비활성이 1차 차단이다. 교체된 조각을 다시 칠하기 전의 틈에 들어온 클릭만 여기서 걸린다
         if (target.closest('#powerRefreshBtn')) { call('GET', base()); return; }
         const btn = target.closest('[data-power-reset]');
         if (!btn || !section().contains(btn)) return;

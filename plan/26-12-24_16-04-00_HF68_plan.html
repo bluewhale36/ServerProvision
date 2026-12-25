@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HF68 : 서버 상세와 정의서 폼의 작은 결함</title>
+<style>
+  :root {
+    --bg:#f6f8fa; --card:#fff; --text:#1f2328; --text-muted:#57606a;
+    --border:#d0d7de; --border-soft:#eaecef;
+    --blue:#0075de; --blue-bg:#e6f0ff; --orange:#dd5b00; --orange-bg:rgba(221,91,0,0.10);
+    --yellow:#C29343; --yellow-bg:#FAF3DD; --green:#1aae39; --green-bg:rgba(26,174,57,0.10);
+    --red:#bf2626; --red-bg:rgba(191,38,38,0.10); --purple:#6f4cdd; --purple-bg:rgba(111,76,221,0.10);
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  }
+  * { box-sizing:border-box; }
+  html { -webkit-text-size-adjust:100%; -moz-text-size-adjust:100%; text-size-adjust:100%; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif;
+    margin:0; background:var(--bg); color:var(--text); line-height:1.65; font-size:14px; }
+
+  header.page-header { background:var(--card); border-bottom:1px solid var(--border); padding:18px 24px; position:sticky; top:0; z-index:100; }
+  header h1 { margin:0 0 6px; font-size:20px; font-weight:700; letter-spacing:-0.2px; }
+  .meta { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--text-muted); }
+  .meta strong { color:var(--text); font-weight:600; }
+  .meta a { color:var(--blue); }
+
+  .layout { display:grid; grid-template-columns:220px 1fr; gap:24px; max-width:1680px; margin:0 auto; padding:24px; }
+  main { min-width:0; }
+  nav.toc { position:sticky; top:108px; align-self:start; background:var(--card); border:1px solid var(--border); border-radius:8px; padding:14px 16px; font-size:12px; max-height:calc(100vh - 130px); overflow-y:auto; }
+  nav.toc strong { display:block; margin-bottom:6px; font-size:11px; color:var(--text-muted); letter-spacing:0.5px; }
+  nav.toc ol { list-style:none; padding:0; margin:0 0 12px; }
+  nav.toc li { padding:3px 0; }
+  nav.toc a { color:var(--text-muted); text-decoration:none; display:block; padding:3px 6px; border-radius:4px; }
+  nav.toc a:hover { background:var(--bg); color:var(--blue); }
+  nav.toc .toc-actions { display:flex; gap:6px; flex-wrap:wrap; }
+  nav.toc button { border:1px solid var(--border); background:var(--card); color:var(--text); padding:4px 8px; font-size:11px; border-radius:4px; cursor:pointer; flex:1; }
+
+  .filter-box { width:100%; padding:9px 12px; font-size:13px; border:1px solid var(--border); border-radius:6px; margin-bottom:14px; background:var(--card); color:var(--text); }
+  .filter-box:focus { outline:2px solid var(--blue); outline-offset:-1px; border-color:var(--blue); }
+
+  details.section { background:var(--card); border:1px solid var(--border); border-radius:8px; margin-bottom:14px; overflow:hidden; }
+  details.section > summary { cursor:pointer; padding:14px 18px; font-size:15px; font-weight:600; list-style:none; user-select:none; display:flex; align-items:center; gap:10px; }
+  details.section > summary::-webkit-details-marker { display:none; }
+  details.section > summary::before { content:'›'; color:var(--text-muted); font-size:18px; transition:transform 0.15s; display:inline-block; width:14px; }
+  details.section[open] > summary::before { transform:rotate(90deg); color:var(--blue); }
+  details.section .body { padding:14px 18px 18px; border-top:1px solid var(--border-soft); }
+
+  h4 { margin:20px 0 6px; font-size:13.5px; color:var(--blue); }
+  h4:first-child { margin-top:0; }
+  p { margin:8px 0; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; font-size:13px; }
+  .table-scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  th,td { border-bottom:1px solid var(--border-soft); padding:7px 9px; text-align:left; vertical-align:middle; word-break:keep-all; overflow-wrap:break-word; min-width:10em; }
+  th:first-child, td:first-child { min-width:7em; }
+  th { background:var(--bg); font-weight:600; font-size:12px; color:var(--text-muted); }
+  tr:last-child td { border-bottom:none; }
+  code { background:var(--bg); padding:1px 5px; border-radius:3px; font-size:0.92em; font-family:var(--mono); }
+  ul,ol { padding-left:22px; } li { padding:2px 0; }
+
+  .chip { display:inline-block; white-space:nowrap; padding:1px 7px; border-radius:9px; font-size:11px; font-weight:600; letter-spacing:0.3px; }
+  .chip.mod { background:var(--yellow-bg); color:var(--yellow); }
+  .chip.opt { background:var(--blue-bg); color:var(--blue); }
+
+  .callout { border-left:3px solid var(--blue); background:var(--blue-bg); padding:10px 14px; border-radius:0 6px 6px 0; margin:10px 0; font-size:13px; }
+  .callout.warn { border-color:var(--yellow); background:var(--yellow-bg); }
+  .callout.danger { border-color:var(--red); background:var(--red-bg); }
+
+  ul.check-list { list-style:none; padding:0; }
+  ul.check-list li { padding:4px 0; }
+  ul.check-list label { cursor:pointer; display:inline-flex; align-items:flex-start; gap:8px; }
+  ul.check-list label span { min-width:0; }
+  ul.check-list input[type="checkbox"] { margin-top:4px; cursor:pointer; }
+  ul.check-list label.done span { color:var(--text-muted); text-decoration:line-through; }
+  .hidden { display:none !important; }
+
+  @media (max-width:1024px){
+    .layout { grid-template-columns:minmax(0,1fr); gap:16px; padding:16px; }
+    header.page-header { position:static; }
+    nav.toc { position:static; max-height:none; top:auto; }
+    code { overflow-wrap:break-word; }
+  }
+  @media (max-width:600px){
+    body { font-size:13.5px; line-height:1.6; }
+    header.page-header { padding:14px 16px; }
+    header h1 { font-size:17px; line-height:1.35; }
+    .meta { gap:6px 12px; font-size:11px; }
+    .layout { padding:12px; gap:12px; }
+    details.section > summary { padding:12px 14px; font-size:14px; }
+    table { display:block; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    th, td { padding:9px 13px; }
+    th:first-child, td:first-child { white-space:nowrap; }
+    th:not(:first-child), td:not(:first-child) { min-width:15em; }
+    table code { font-size:11px; padding:1px 4px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="page-header">
+  <h1>HF68 : 서버 상세와 정의서 폼의 작은 결함</h1>
+  <div class="meta">
+    <span><strong>종류</strong> 버그 수정 plan</span>
+    <span><strong>브랜치</strong> <code>fix/HF68_server-detail-form-small-fixes</code> (origin/dev 75525175 에서)</span>
+    <span><strong>생성</strong> 2026-12-24 16:04 KST</span>
+    <span><strong>진행</strong> 무중단 진행(2026-12-24 사용자 <code>/nonstop-run</code>)</span>
+    <span><a href="https://app.notion.com/p/440ef0e868f981edb432d51535f83023">Notion 단계 페이지</a></span>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc">
+    <strong>목차</strong>
+    <ol id="toc-list">
+      <li><a href="#s1">1. 배경</a></li>
+      <li><a href="#s2">2. 실측</a></li>
+      <li><a href="#s3">3. 결론</a></li>
+      <li><a href="#s4">4. 수정 방향 (Q1 ~ Q4)</a></li>
+      <li><a href="#s5">5. 검증과 Critical Files</a></li>
+    </ol>
+    <div class="toc-actions">
+      <button type="button" id="btn-expand">전부 펴기</button>
+      <button type="button" id="btn-collapse">전부 접기</button>
+    </div>
+  </nav>
+
+  <main>
+    <input type="text" class="filter-box" placeholder="섹션, 단어 검색" id="filter" aria-label="섹션 검색">
+
+    <details class="section" id="s1" open>
+      <summary>1. 배경</summary>
+      <div class="body">
+        <p>수정 창 2 의 '12-20 에 나온 것' 가운데 단계 하나로 세우기에는 작은 네 항목을 묶었다(선례: HF60). P1 과 P2 는 처음부터 범위이고, P3 과 P4 는 2026-12-24 사용자 결정("추가 6건도 진행")으로 범위에 들어왔다.</p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>번호</th><th>화면</th><th>증상</th><th>처음 본 때</th></tr></thead>
+          <tbody>
+            <tr><td>P1</td><td>서버 상세, 전원 제어</td><td>응답 대기 중 화면이 갱신되면 대기 문장이 사라지고 버튼이 다시 눌림</td><td>HF58 의 CP5, 2026-12-20</td></tr>
+            <tr><td>P2</td><td>정의서 폼, OS 설치</td><td>하나뿐인 ISO 는 사용 중단 권고여도 확인 창 없이 골라짐</td><td>HF60 의 넷째 재검증, 2026-12-21</td></tr>
+            <tr><td>P3</td><td>정의서 폼, RAID 구성</td><td>제출이 막힌 뒤 RAID 레벨을 고쳐도 묶음 표의 붉은 강조가 남음</td><td>실기 회차 7, 2026-12-22 (트래커 5-002)</td></tr>
+            <tr><td>P4</td><td>서버 상세, 회수와 삭제</td><td>다른 탭에서 회수해도 영구 삭제 구획이 나타나지 않음</td><td>HF58 재검증, 2026-12-20</td></tr>
+          </tbody>
+        </table></div>
+        <p>P3 에서 붉은 안내 줄은 값을 고치면 사라지고, 표의 강조만 다음 제출까지 남는다. P4 에서 회수 구획은 바뀌고, 영구 삭제 구획만 새로 고칠 때까지 나타나지 않는다.</p>
+        <div class="callout danger"><b>네 결함의 원인은 한 갈래다.</b> 화면의 일부를 서버가 다시 그린 조각으로 바꿔 끼우거나 스크립트가 값을 스스로 바꿀 때, 스크립트만 알고 있던 상태가 함께 넘어가지 않는다.</div>
+      </div>
+    </details>
+
+    <details class="section" id="s2" open>
+      <summary>2. 실측 (코드에서 확인한 원인)</summary>
+      <div class="body">
+        <h4>P1. 응답 대기 표시가 교체된 조각에 남지 않는다</h4>
+        <p>응답 대기의 비활성과 문장은 <code>busy(true)</code> 가 버튼과 문장 요소에 직접 칠한다. 전원 구획은 실시간 영역(<code>data-live="power"</code>)이라 신호가 오면 서버가 그린 새 조각으로 통째로 바뀐다. 새 조각의 버튼은 서버가 아는 차단 사유로만 비활성이고, 응답 대기는 서버가 모른다. 교체 뒤에 되살리는 것은 마지막 결과 문장(<code>restoreLastShown</code>)뿐인데, 요청을 보낼 때 그 값을 비우므로 되살릴 것이 없다.</p>
+        <p>자리: <code>static/provisioning/server-power.js</code> 의 <code>busy</code>, <code>call</code>, <code>restoreLastShown</code></p>
+
+        <h4>P2. 스크립트가 고른 값에는 change 사건이 나지 않는다</h4>
+        <p>OS 를 고르면 <code>filterIsoOptions</code> 가 보이는 ISO 가운데 막히지 않은 것이 하나면 <code>setChosenIso</code> 로 바로 고른다. 사용 중단 확인 창은 라디오의 change 사건에서만 뜬다. 그래서 스크립트가 고른 값은 확인 창을 거치지 않는다.</p>
+        <p>자리: <code>static/provisioning/setting-form.js</code> 의 <code>filterIsoOptions</code></p>
+
+        <h4>P3. 문장 없는 강조는 지우는 코드가 없다</h4>
+        <p>제출 전 검사는 OS 영역 후보가 없을 때 묶음 표의 칸(<code>data-error-field="diskGroups"</code>)에 문장 없이 강조만 단다. 사유는 표 아래 안내 줄이 이미 말하기 때문이다(HF32). 값을 고치면 도는 지우기(<code>FormError.clearField</code>, HF60)는 문장이 붙지 않은 강조를 실시간 검사의 것으로 보고 건드리지 않는다. 그래서 안내 줄은 조건이 풀리면 사라지고 강조만 남는다.</p>
+        <p>자리: <code>setting-form.js</code> 의 제출 전 검사와 <code>applyDiskGroupConstraints</code>, <code>static/global/form-error.js</code> 의 <code>clearField</code></p>
+
+        <h4>P4. 회수 전 화면에는 바꿀 대상이 없다</h4>
+        <p>실시간 갱신은 지금 화면에 있는 영역(<code>[data-live]</code>)만 새 조각으로 바꾼다. 영구 삭제 구획은 회수된 서버에서만 그려지고, 회수 구획의 영역(<code>data-live="decommission"</code>) 밖에 있다. 회수 전의 화면에는 그 구획이 없으므로 바꿀 대상이 없다.</p>
+        <p>자리: <code>templates/provisioning/server-detail.html</code> 의 '회수와 삭제' 판, <code>static/provisioning/server-stream.js</code> 의 <code>refetch</code></p>
+
+        <h4>같은 꼴이 더 있는지 본 것</h4>
+        <ul>
+          <li><b>P3 과 같은 꼴.</b> '문장 없는 강조' 는 정의서 폼에 두 군데 더 있다(<code>osVolumeRequirement</code>, <code>biosSettingWithFirmwareUpdate</code>). 둘은 조건이 풀리면 안내 줄 자체가 숨겨져 강조가 보이지 않는다. 다만 조건이 다시 생겨 줄이 다시 보일 때, 제출하지 않았는데도 강조가 붙어 나온다.</li>
+          <li><b>P1 과 같은 꼴.</b> 실시간 영역 안의 폼 제출에도 있다. 공용 제출 스크립트(<code>static/global/form-submit.js</code> 의 <code>sendAsync</code>)는 보내는 중인 폼을 폼 객체로 기억하고 그 폼의 버튼을 잠근다. 영역이 교체되면 새 폼은 다른 객체라 버튼이 눌린다. 이 단계에서는 고치지 않는다.</li>
+        </ul>
+        <p>폼 제출을 고치지 않는 까닭은 이렇다. 그 요청들(개시, 재시도, 회수)은 서버 안에서 끝나 응답이 짧고, 서버에 상태 가드(이미 회수됨, 이미 착수함 등)가 있다. 요청마다 두 번 보낸 결과를 이 단계에서 확인하지는 않았다. BMC 를 기다리는 것은 전원 구획의 요청과 [재시도 후 전원 켜기] 다. 뒤의 것은 5 절의 '남는 것' 에 적는다.</p>
+      </div>
+    </details>
+
+    <details class="section" id="s3" open>
+      <summary>3. 결론</summary>
+      <div class="body">
+        <ul>
+          <li><b>P1</b>: 응답 대기 여부를 요소가 아니라 스크립트의 변수가 기억한다. 영역이 교체될 때마다 그 변수로 비활성과 문장을 다시 칠한다.</li>
+          <li><b>P2</b>: 하나뿐인 ISO 가 사용 중단 권고 상태면 스스로 고르지 않는다. 운영자가 라디오를 누르면 지금의 확인 창이 그대로 뜬다.</li>
+          <li><b>P3</b>: 안내 줄을 다시 계산하는 자리가, 조건이 풀렸으면 표의 강조도 함께 푼다.</li>
+          <li><b>P4</b>: '회수와 삭제' 판의 본문 전체를 하나의 실시간 영역으로 삼는다. 회수 구획과 영구 삭제 구획이 함께 바뀐다.</li>
+        </ul>
+      </div>
+    </details>
+
+    <details class="section" id="s4" open>
+      <summary>4. 수정 방향 (Q1 ~ Q4)</summary>
+      <div class="body">
+        <h4>Q1. 응답 대기를 어디에 기억하는가 (P1)</h4>
+        <p><span class="chip opt">권장안 채택(무중단 진행)</span></p>
+        <p><b>채택</b>: <code>server-power.js</code> 의 클로저 변수 하나(응답 대기 중인가)에 기억한다. <code>busy</code> 가 그 변수를 쓰고 읽는다. 영역 교체 신호(<code>live:replaced</code>)를 받으면, 응답 대기 중일 때는 <code>busy(true)</code> 로 다시 칠하고 아니면 지금처럼 마지막 결과 문장을 되살린다. 같은 파일의 정상 종료 감시와 마지막 결과 문장이 이미 같은 방식(클로저에 두고 교체 뒤 되살림)이다.</p>
+        <p><b>안전망</b>: 클릭 처리 첫머리에서 응답 대기 중이면 돌아 나온다. 버튼 비활성이 1차 차단이고, 이 줄은 비활성이 풀린 틈의 클릭을 막는다.</p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>탈락 대안</th><th>탈락 사유</th></tr></thead>
+          <tbody>
+            <tr><td>대기 동안 전원 구획의 실시간 갱신을 멈춤</td><td>서버가 바꾼 차단 사유(굽기 시작 등)가 늦게 보임. 갱신 스크립트가 화면별 사정을 알게 됨</td></tr>
+            <tr><td>서버가 '전원 명령 처리 중' 을 기억해 조각에 그림</td><td>요청 하나의 수명을 서버 상태로 올림. 응답을 잃으면 풀 계기가 따로 필요. 이 결함의 크기를 넘음</td></tr>
+          </tbody>
+        </table></div>
+        <p>뒤집으면 고칠 자리: <code>server-power.js</code></p>
+
+        <h4>Q2. 하나뿐인 사용 중단 ISO 를 어떻게 다루는가 (P2)</h4>
+        <p><span class="chip opt">권장안 채택(무중단 진행)</span></p>
+        <p><b>채택</b>: 스스로 고르기는 사용 중단 권고가 아닌 ISO 에만 한다. 하나뿐인 ISO 가 사용 중단 권고 상태면 고르지 않은 채로 둔다. 운영자가 라디오를 누르면 지금의 확인 창이 뜬다. 고르지 않고 제출하면 지금의 ISO 필수 검사가 막는다.</p>
+        <p>저장된 정의서를 여는 길은 달라지지 않는다. 그 길은 저장된 ISO 를 확인 창 없이 다시 고른다(이미 쓰고 있는 자원이다).</p>
+        <p>사용 중단 권고 OS 의 확인 창을 취소해 앞의 OS 로 돌아올 때는 바꾸기 전에 골라 두었던 ISO 를 되살린다. OS 를 바꾸면 고른 ISO 가 비워지고, 돌아온 OS 의 ISO 가 사용 중단 권고 하나뿐이면 지금까지는 그 ISO 가 스스로 다시 골라졌다. 스스로 고르기를 멈추면 이미 확인받고 고른 ISO 가 취소 한 번에 풀리므로, 떠나는 OS 에서 고른 ISO 를 적어 두었다가 취소 때 되살린다. 확인 창은 다시 띄우지 않는다. ISO 가 여럿인 OS 에서도 취소 뒤 고른 ISO 가 남는다(지금까지는 비워졌다).</p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>탈락 대안</th><th>탈락 사유</th></tr></thead>
+          <tbody>
+            <tr><td>스스로 고르면서 확인 창을 띄움</td><td>확인 창 둘이 한꺼번에 열릴 수 있음. 저장본을 여는 길을 따로 갈라야 함</td></tr>
+            <tr><td>그대로 두고 ISO 곁에 사용 중단 배지만 보임</td><td>사람이 고를 때만 확인을 받는 차이가 남음</td></tr>
+          </tbody>
+        </table></div>
+        <div class="callout warn"><b>단계 페이지의 처음 문장에서 방향을 바꿨다.</b> 처음 문장은 '스스로 고를 때도 확인 창을 띄운다' 였다. 코드를 읽어 보니 OS 셀렉트에는 change 처리가 셋 달려 있다. 하나는 ISO 를 거르고 스스로 고르며, 하나는 사용 중단 권고 OS 의 확인 창을 열고, 하나는 OS 설정의 잠금을 다시 본다. 사용 중단 권고 OS 에 하나뿐인 사용 중단 권고 ISO 가 딸려 있으면 같은 틀의 확인 창 둘이 한꺼번에 열린다. 저장된 정의서를 여는 길도 같은 함수를 지나므로, 그 길에서는 띄우지 않도록 갈라야 한다.</div>
+        <p>뒤집으면 고칠 자리: <code>setting-form.js</code> 의 <code>filterIsoOptions</code>, <code>restoreIsoAfterOsRevert</code></p>
+
+        <h4>Q3. 문장 없는 강조를 누가 푸는가 (P3)</h4>
+        <p><span class="chip opt">권장안 채택(무중단 진행)</span></p>
+        <p><b>채택</b>: 안내 줄을 다시 계산하는 자리가 푼다. <code>applyDiskGroupConstraints</code> 가 OS 영역 후보 안내 줄(<code>rcNoOsCandidateHint</code>)을 다시 계산한 뒤, 그 줄이 막는 상태가 아니면 묶음 표 칸의 문장 없는 강조를 지운다. 칸에 오류 문장이 붙어 있으면(다른 까닭의 제출 오류) 건드리지 않는다.</p>
+        <p>같은 꼴 두 군데(<code>osVolumeRequirement</code>, <code>biosSettingWithFirmwareUpdate</code>)도 줄을 숨기는 자리에서 강조를 함께 지운다. 지우는 일은 작은 함수 하나로 모은다.</p>
+        <p><b>근거</b>: HF60 에서 정한 원칙이다. 값이 바뀐 것은 바꾼 코드가 알리고, 클릭이나 입력 사건으로 넘겨짚지 않는다. 묶음 표의 조건은 레벨, 역할, 줄 삭제, OS 설치 단계 제거로 바뀌는데 이 모두가 이미 <code>applyDiskGroupConstraints</code> 를 부른다.</p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>탈락 대안</th><th>탈락 사유</th></tr></thead>
+          <tbody>
+            <tr><td><code>FormError.clearField</code> 가 문장 없는 강조도 지움</td><td>HF60 의 결정과 어긋남. 입력 칸의 실시간 검사 표시가 사건마다 지워졌다 다시 칠해짐</td></tr>
+            <tr><td>제출 전 검사가 강조와 함께 문장도 붙임</td><td>같은 사실이 안내 줄과 오류 문장 두 군데에 보임. HF32 의 CP5 에서 한 번만 말하기로 정함</td></tr>
+            <tr><td>표 안의 입력 사건을 듣고 강조를 지움</td><td>상관없는 칸을 고쳐도 지워짐. 줄 삭제처럼 입력 사건이 없는 변경은 놓침</td></tr>
+          </tbody>
+        </table></div>
+        <p>뒤집으면 고칠 자리: <code>setting-form.js</code> 의 <code>applyDiskGroupConstraints</code>, <code>refreshOsInstallPrerequisiteHints</code>, <code>syncBsBoardLock</code></p>
+
+        <h4>Q4. 영구 삭제 구획을 어떻게 실시간 영역에 넣는가 (P4)</h4>
+        <p><span class="chip opt">권장안 채택(무중단 진행)</span></p>
+        <p><b>채택</b>: <code>data-live="decommission"</code> 을 회수 구획에서 '회수와 삭제' 판의 본문(<code>n-card-body</code>)으로 올린다. 영역 하나가 두 구획을 함께 품는다. 클래스와 구조는 바꾸지 않는다.</p>
+        <p><b>교체 뒤의 확인 창</b>: 갱신 스크립트는 새 영역에 <code>ConfirmModal.bindWithin</code> 을 부른다(HF58). 영구 삭제 폼의 확인 창은 <code>ConfirmModal.bindFormSubmit('data-confirm-server-purge', …)</code> 로 등록돼 있어 새 영역의 폼에도 달린다. 되돌릴 수 없는 동작이므로 CP5 에서 교체 뒤의 확인 창과 입력 대조를 반드시 본다.</p>
+        <p><b>서버 가드</b>는 그대로다. 회수되지 않은 서버의 영구 삭제 요청은 409, 입력이 다르면 400 이다.</p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>탈락 대안</th><th>탈락 사유</th></tr></thead>
+          <tbody>
+            <tr><td>늘 그려지는 빈 감싸개를 따로 영역으로 삼음</td><td>영역이 둘이 됨. 회수되지 않은 서버의 화면에 뜻 없는 빈 요소가 남음</td></tr>
+            <tr><td>회수 신호를 받으면 화면 전체를 새로 고침</td><td>보던 탭, 펼친 패널, 입력 중인 메모가 사라짐. 실시간 갱신의 구조를 바꾸지 않는다는 비 목표와 어긋남</td></tr>
+          </tbody>
+        </table></div>
+        <p>뒤집으면 고칠 자리: <code>server-detail.html</code> 의 '회수와 삭제' 판</p>
+      </div>
+    </details>
+
+    <details class="section" id="s5" open>
+      <summary>5. 검증과 Critical Files</summary>
+      <div class="body">
+        <h4>테스트</h4>
+        <p>스크립트 파일은 이 저장소에 스크립트 테스트 틀이 없어 CP5 의 브라우저 검증으로 본다.</p>
+        <ul class="check-list" data-storage="HF68-verify">
+          <li><label><input type="checkbox" data-key="render"> <span>서버 상세를 그리는 컨트롤러 테스트에 '회수와 삭제 판의 본문이 실시간 영역이고, 회수된 서버에서는 영구 삭제 폼이 그려진다' 를 더한다</span></label></li>
+          <li><label><input type="checkbox" data-key="full"> <span>전체 테스트와 규약 검사(코딩, 구조, 디자인)가 green 이다</span></label></li>
+        </ul>
+
+        <h4>CP5 에서 볼 것</h4>
+        <p>샌드박스 sbx-s23-2-1 에서 본다. 모의 BMC 로 전원 응답을 늦춘다.</p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>항목</th><th>조작</th><th>기대 결과</th></tr></thead>
+          <tbody>
+            <tr><td>A1</td><td>전원 응답 대기 중, 다른 탭에서 그 서버에 변화를 일으켜 영역 교체</td><td>버튼 비활성과 'BMC 응답을 기다리는 중입니다.' 문장 유지</td></tr>
+            <tr><td>A2</td><td>전원 응답 도착</td><td>버튼이 풀리고 결과 문장이 보임</td></tr>
+            <tr><td>A3</td><td>하나뿐인 ISO 가 사용 중단 권고인 OS 선택</td><td>고르지 않은 채. 라디오를 누르면 확인 창</td></tr>
+            <tr><td>A4</td><td>하나뿐인 ISO 가 사용 중단 권고가 아닌 OS 선택</td><td>지금처럼 스스로 골라짐</td></tr>
+            <tr><td>A5</td><td>사용 중단 권고 ISO 로 저장된 정의서 열기</td><td>확인 창 없이 그 ISO 가 골라져 있음</td></tr>
+            <tr><td>A6</td><td>묶음 표가 강조된 뒤 레벨 고치기</td><td>안내 줄과 강조가 함께 사라짐</td></tr>
+            <tr><td>A7</td><td>다른 탭에서 회수</td><td>보던 화면에 영구 삭제 구획이 나타남</td></tr>
+            <tr><td>B1</td><td>A7 뒤 [이 서버 영구 삭제] 누르기</td><td>확인 창이 뜸. 입력이 맞기 전에는 확인 버튼이 눌리지 않음</td></tr>
+            <tr><td>B2</td><td>사용 중단 권고 OS 를 골라 확인 창에서 취소</td><td>OS 와 ISO 목록이 앞의 것으로 돌아가고 바꾸기 전에 고른 ISO 가 그대로 골라져 있음. 확인 창이 겹쳐 뜨지 않음</td></tr>
+            <tr><td>B3</td><td>묶음 표의 조건이 풀리지 않는 칸 고치기</td><td>강조가 남음</td></tr>
+            <tr><td>B4</td><td>묶음 줄을 지워 조건 풀기</td><td>강조가 사라짐</td></tr>
+            <tr><td>C1</td><td>전원 응답 대기</td><td>전원 버튼 넷과 상태 조회가 모두 비활성</td></tr>
+            <tr><td>C2</td><td>사용 중단 권고 ISO 를 고르지 않고 제출</td><td>ISO 필수 검사가 칸에 사유를 보임</td></tr>
+          </tbody>
+        </table></div>
+
+        <h4>Critical Files</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>분류</th><th>파일</th><th>바꾸는 것</th></tr></thead>
+          <tbody>
+            <tr><td><span class="chip mod">수정</span></td><td><code>src/main/resources/static/provisioning/server-power.js</code></td><td>응답 대기 변수, 교체 뒤 다시 칠하기, 클릭 안전망</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>src/main/resources/static/provisioning/setting-form.js</code></td><td><code>filterIsoOptions</code> 의 스스로 고르기 조건, 문장 없는 강조 풀기</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>src/main/resources/templates/provisioning/server-detail.html</code></td><td>'회수와 삭제' 판의 실시간 영역 자리</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>src/test/java/.../provisioning/controller/GuestServerControllerTest.java</code></td><td>영역 자리와 영구 삭제 폼의 렌더 단언</td></tr>
+          </tbody>
+        </table></div>
+        <p><b>건드리지 않는 것</b></p>
+        <ul>
+          <li>실시간 갱신 스크립트(<code>server-stream.js</code>)와 폼 오류 공용 스크립트(<code>form-error.js</code>)</li>
+          <li>정의서 폼의 템플릿과 CSS(HF69 몫)</li>
+          <li>서버 상세의 OS 설치 판(HF62), 펌웨어 실패 구획(HF66), 펌웨어 설정 판의 BIOS 줄(HF69)</li>
+        </ul>
+
+        <h4>남는 것</h4>
+        <div class="callout warn">실시간 영역 안의 폼은 응답을 기다리는 동안 영역이 교체되면 버튼이 다시 눌린다(2 절 '같은 꼴이 더 있는지 본 것'). 두 번째 요청이 갔을 때의 결과는 확인하지 않았다. 공용 제출 스크립트를 고치는 일이라 이 단계의 범위 밖이다. 단계 페이지 ③ 에 적는다.</div>
+        <p>배포 대기 항목은 없다(DDL, env, 서버 준비 없음). 지원 대상 관리 포인트도 없고, 권한 원장은 바뀌지 않는다.</p>
+      </div>
+    </details>
+  </main>
+</div>
+
+<script>
+  // 1) 목차를 누르면 그 섹션을 펴고 스크롤한다
+  document.querySelectorAll('nav.toc a[href^="#"]').forEach(a => {
+    a.addEventListener('click', e => {
+      e.preventDefault();
+      const target = document.querySelector(a.getAttribute('href'));
+      if (!target) return;
+      target.open = true;
+      const offset = window.matchMedia('(max-width:1024px)').matches ? 12 : 108;
+      window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - offset, behavior: 'smooth' });
+    });
+  });
+  // 2) 전부 펴기, 접기
+  document.getElementById('btn-expand').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => { d.open = true; }));
+  document.getElementById('btn-collapse').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => { d.open = false; }));
+  // 3) 검색어가 있는 섹션만 보인다
+  document.getElementById('filter').addEventListener('input', e => {
+    const q = e.target.value.trim().toLowerCase();
+    document.querySelectorAll('details.section').forEach(d => {
+      const hit = !q || d.textContent.toLowerCase().includes(q);
+      d.classList.toggle('hidden', !hit);
+      if (q && hit) d.open = true;
+    });
+  });
+  // 4) 체크 상태를 localStorage 에 보존한다. 저장소를 못 쓰는 임베드에서는 보존만 건너뛴다
+  document.querySelectorAll('ul.check-list[data-storage]').forEach(ul => {
+    const key = ul.dataset.storage;
+    let stored = {};
+    try { stored = JSON.parse(localStorage.getItem(key) || '{}'); } catch (e) { stored = {}; }
+    ul.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      cb.checked = !!stored[cb.dataset.key];
+      cb.closest('label').classList.toggle('done', cb.checked);
+      cb.addEventListener('change', () => {
+        stored[cb.dataset.key] = cb.checked;
+        try { localStorage.setItem(key, JSON.stringify(stored)); } catch (e) { /* 보존하지 못해도 표시는 바뀐다 */ }
+        cb.closest('label').classList.toggle('done', cb.checked);
+      });
+    });
+  });
+</script>
+</body>
+</html>
