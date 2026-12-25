@@ -520,7 +520,9 @@ a.bios-board-card:hover {
 
 @media (max-width: 1024px) {
     /* 도움말 패널은 항목 아래로 내린다 — 796px 안에서 두 열은 항목 라벨을 밀어낸다 */
-    .bios-main { grid-template-columns: 1fr; min-height: auto; }
+    /* 열의 최소는 0 이다. 1fr 의 최소는 내용의 최소 폭이라, 줄바꿈 없는 라벨과 선택 칸이 열을 화면보다 넓게 벌렸다
+       (HF69, 360 폭에서 484px, 트래커 4-028) */
+    .bios-main { grid-template-columns: minmax(0, 1fr); min-height: auto; }
     .bios-help { border-left: 0; border-top: 1px solid var(--n-border); }
     /* 세로는 뷰포트에 가두지 않는다 — 도움 패널이 두 번째 행이 되면 항목 영역이 182px 로 눌려
        마지막 행이 잘렸다(S17-3 CP5 F-2: 768 중 메타 272 + 머리 126 + 도움 105 + 발 83 이 먼저 쓴다).
@@ -530,4 +532,43 @@ a.bios-board-card:hover {
     .bios-footer { position: sticky; bottom: 0; z-index: 2; }
     /* 메타 두 필드는 796px 에서도 나란히 선다 — 세로로 쌓으면 흰 띠가 272px 로 커져 콘솔보다 폼이 먼저 보인다 */
     .bios-setting-meta-fields { grid-template-columns: minmax(220px, 1fr) 2fr; }
+}
+
+/* 휴대폰 폭(HF69, 트래커 4-028). 줄은 라벨이 남는 폭을 쓰며 줄을 바꾸고 값 칸은 오른쪽에서 줄의 절반 남짓만 쓴다.
+   라벨을 말줄임으로 자르면 한두 낱말만 남아 어느 설정인지 알 수 없다. 좌우 여백은 앱의 휴대폰 여백(16px)에 맞춘다. */
+@media (max-width: 640px) {
+    .bios-console > .n-alert { margin: 16px; }
+    .bios-setting-meta { padding: 16px 16px 2px; }
+    .bios-setting-compat { padding: 16px 16px 0; }
+    .bios-setting-meta-fields { grid-template-columns: minmax(0, 1fr); }
+    .bios-brand { padding: 14px 16px 8px; flex-wrap: wrap; }
+    .bios-tabs { padding: 0 16px; }
+    .bios-breadcrumb { padding: 6px 16px; }
+    .bios-items { padding: 16px 16px 24px; }
+    .bios-footer { padding: 10px 16px; }
+
+    .bios-label {
+        flex: 1 1 0;
+        min-width: 0;
+        max-width: none;
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+
+    .bios-leader { display: none; }
+
+    .bios-value {
+        flex: 0 1 auto;
+        min-width: 0;
+        max-width: 55%;
+    }
+
+    .bios-input { max-width: 100%; }
+}
+
+/* 키보드가 없는 기기에서는 키 안내를 쓸 수 없다. 아래에 붙는 판이 버튼 한 줄이 되어 항목을 덜 가린다(HF69).
+   폭이 아니라 입력 장치로 가른다. 좁은 창의 키보드 사용자에게서는 안내를 빼지 않는다(DESIGN.md 4절 버튼과 같은 결). */
+@media (hover: none), (pointer: coarse) {
+    .bios-keys { display: none; }
+    .bios-footer { justify-content: flex-end; }
 }
