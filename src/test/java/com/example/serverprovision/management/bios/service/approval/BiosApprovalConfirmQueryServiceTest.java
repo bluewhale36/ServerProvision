@@ -177,6 +177,20 @@ class BiosApprovalConfirmQueryServiceTest {
     }
 
     @Test
+    @DisplayName("승인이 풀릴 때의 영향 문장: 내용 변경 수용 창이 받는 것이 승인 취소 창의 문장과 같다")
+    void revokeWarnings_sameAsRevokeConfirm() {
+        ranked(f47, f46, f44);
+        given(impactProvider.dependentsOf(eq(f46), eq(Optional.of(f44))))
+                .willReturn(new BiosRevokeDependentsResponse(0, 0, 0, 0, BiosFirmwareDesignatedUse.RUNNING));
+
+        assertThat(service.revokeWarnings(f46))
+                .isEqualTo(service.revokeConfirm(5L, 2L, SUPER).warnings())
+                .containsExactly(
+                        "'최신 버전' 을 고른 세팅 정의서가 굽는 BIOS 펌웨어가 이 펌웨어에서 F44 버전으로 바뀝니다.",
+                        BiosFirmwareDesignatedUse.RUNNING.revokeWarning().orElseThrow());
+    }
+
+    @Test
     @DisplayName("승인 취소 창: 굽을 수 있는 펌웨어가 없어지는 경우. 다음 목표를 창구에 넘기지 않는다")
     void revoke_targetVanishes() {
         BoardBIOS disabled = BoardBIOS.builder().id(8L).boardModel(board).name("BIOS F40").version("F40")

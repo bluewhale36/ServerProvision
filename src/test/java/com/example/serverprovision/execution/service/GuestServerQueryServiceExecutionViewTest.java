@@ -1120,7 +1120,7 @@ class GuestServerQueryServiceExecutionViewTest {
 
     private static com.example.serverprovision.execution.engine.firmware.FirmwareResolution markerMissing() {
         return new com.example.serverprovision.execution.engine.firmware.FirmwareResolution(
-                AxisResolution.of(com.example.serverprovision.execution.engine.firmware.FirmwareAxisReason.NOT_APPROVED, "건너뜁니다."),
+                AxisResolution.of(com.example.serverprovision.execution.engine.firmware.FirmwareAxisReason.DISABLED, "건너뜁니다."),
                 AxisResolution.of(com.example.serverprovision.execution.engine.firmware.FirmwareAxisReason.MARKER_MISSING, "표식이 없습니다."));
     }
 

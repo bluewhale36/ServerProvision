@@ -3,7 +3,9 @@ package com.example.serverprovision.execution.engine.firmware;
 import com.example.serverprovision.execution.engine.phase.PhaseReadiness;
 import com.example.serverprovision.execution.engine.phase.ReadinessGrade;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * 펌웨어 갱신 phase 의 해석 결과(E2-1-b) — 축 둘의 결과를 묶고, phase 등급을 그로부터 파생한다.
@@ -41,6 +43,14 @@ public record FirmwareResolution(AxisResolution bios, AxisResolution bmc) {
                 .filter(axis -> axis.resolutionOf(this).isBlocked())
                 .map(axis -> axis.resolutionOf(this).labeledCause(axis.label()))
                 .collect(java.util.stream.Collectors.joining(" "));
+    }
+
+    /** 프로비저닝 개시를 막는 사유의 문장들. 없으면 빈 목록이다. 개시 버튼과 개시 요청 가드가 함께 읽는다. */
+    public List<String> startBlocks() {
+        return Arrays.stream(FirmwareAxis.values())
+                .map(axis -> axis.resolutionOf(this).startBlock(axis.label()))
+                .flatMap(Optional::stream)
+                .toList();
     }
 
     public PhaseReadiness toReadiness() {

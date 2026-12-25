@@ -176,6 +176,11 @@ class BiosCollectionEligibilityTest {
         given(imagePort.resolve(47L, board.getId())).willReturn(AxisResolution.of(FirmwareAxisReason.FILE_MISSING));
         assertThat(eligibility.firmwareBlock(server, bios, BiosCollectionEntry.SERVER_OVERVIEW))
                 .contains("펌웨어 파일을 사용할 수 없습니다. BIOS 파일 관리에서 파일과 무결성 표식을 확인해야 합니다.");
+
+        // 내용 변경 표시가 열린 펌웨어는 갈 곳이 다르다. 개시를 막는 문장과 같은 문장으로 말한다.
+        given(imagePort.resolve(47L, board.getId())).willReturn(AxisResolution.of(FirmwareAxisReason.CONTENT_CHANGED));
+        assertThat(eligibility.firmwareBlock(server, bios, BiosCollectionEntry.SERVER_OVERVIEW))
+                .contains("BIOS 펌웨어 파일의 내용이 등록한 때와 달라 자원 무결성 점검에서 내용 변경을 해결해야 합니다.");
     }
 
     @Test

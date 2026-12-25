@@ -51,6 +51,10 @@ class ReconciliationCoverageRenderTest {
 	@MockitoBean
 	private com.example.serverprovision.maintenance.reconciliation.service.DriftBulkApplyService bulkApplyService;
 
+	// HF67 — 화면이 내용 변경 수용의 등급 사유를 모델로 받는다. 스텁하지 않으면 사유가 없어 버튼이 열린 채로 그려진다.
+	@MockitoBean
+	private com.example.serverprovision.maintenance.reconciliation.service.HashAcceptService hashAcceptService;
+
 	@MockitoBean
 	private org.springframework.data.jpa.mapping.JpaMetamodelMappingContext jpaMetamodelMappingContext;
 

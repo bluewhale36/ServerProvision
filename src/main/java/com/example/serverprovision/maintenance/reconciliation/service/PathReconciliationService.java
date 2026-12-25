@@ -1,6 +1,7 @@
 package com.example.serverprovision.maintenance.reconciliation.service;
 
 import com.example.serverprovision.global.exception.UserFacingMessage;
+import com.example.serverprovision.global.security.springsecurity.domain.Role;
 import com.example.serverprovision.global.trash.ResourceKey;
 import com.example.serverprovision.provisioning.usage.ResourceUsageLevel;
 import com.example.serverprovision.provisioning.usage.ResourceUsageQuery;
@@ -22,11 +23,13 @@ import com.example.serverprovision.maintenance.reconciliation.entity.Drift;
 import com.example.serverprovision.maintenance.reconciliation.entity.DriftReport;
 import com.example.serverprovision.maintenance.reconciliation.entity.DriftHandling;
 import com.example.serverprovision.maintenance.reconciliation.entity.DriftObservation;
+import com.example.serverprovision.maintenance.reconciliation.enums.DriftAction;
 import com.example.serverprovision.maintenance.reconciliation.enums.DriftHandlingAction;
 import com.example.serverprovision.maintenance.reconciliation.enums.DriftStatus;
 import com.example.serverprovision.maintenance.reconciliation.enums.SnoozeWindow;
 import com.example.serverprovision.maintenance.reconciliation.enums.DriftTimelineKind;
 import com.example.serverprovision.maintenance.reconciliation.enums.ScanDepth;
+import com.example.serverprovision.maintenance.reconciliation.exception.DriftAccessDeniedException;
 import com.example.serverprovision.maintenance.reconciliation.exception.DriftResolutionNotAllowedException;
 import com.example.serverprovision.maintenance.reconciliation.exception.DriftNotFoundException;
 import com.example.serverprovision.maintenance.reconciliation.exception.DriftReportNotFoundException;
@@ -208,12 +211,13 @@ public class PathReconciliationService {
 	// ==== 마커 서명 재발급 (권고1, secret 회전 admin 도구) ====================
 
 	/**
-	 * 모든 활성 자원의 마커 signature 를 현재 secret 으로 재계산. {@code manifestHash} 는 그대로 유지한다 —
-	 * 변조된 자원의 hash 가 굳어지는 것을 막고, 다음 deep scan 에서 그대로 노출되도록 한다.
-	 * <p>secret 회전 시 운영자가 이 endpoint 를 1회 호출 → 모든 마커 파일이 새 secret 으로 재서명되어
-	 * 다음 quick scan 의 SIGNATURE_INVALID 일괄 오탐을 막는다.</p>
+	 * 활성 자원 전부의 마커를 지금의 서명 키로 다시 서명하는 작업을 등록한다. 서명 키를 바꾼 뒤 한 번 돌려 마커 서명 불일치가 한꺼번에 뜨는 것을 막는다.
+	 * 지문은 DB 의 등록 지문을 쓰므로 바뀐 파일이 정본으로 굳지 않고 다음 정밀 점검이 내용 변경으로 잡는다. 최고 관리자만 한다(403).
 	 */
-	public String triggerReissueAllSignatures() {
+	public String triggerReissueAllSignatures(Collection<Role> roles) {
+		DriftAction.REISSUE_SIGNATURE.blockReason(roles).ifPresent(reason -> {
+			throw new DriftAccessDeniedException(DriftAction.REISSUE_SIGNATURE);
+		});
 		if (!running.compareAndSet(false, true)) {
 			throw new ReconciliationAlreadyRunningException();
 		}
@@ -274,14 +278,8 @@ public class PathReconciliationService {
 				try {
 					MarkerContent existing = markerService.read(
 							resource.getResourcePath(), resource.getMarkerLayout());
-					MarkerContent unsigned = existing.withoutSignature();
-					String newSig = markerService.computeSignature(unsigned);
-					markerService.write(
-							resource.getResourcePath(), resource.getMarkerLayout(),
-							unsigned.withSignature(newSig)
-					);
-					// manifestHash 는 그대로 유지 — 변조 가능성을 굳히지 않는다.
-					resource.reissueMarker(existing.manifestHash(), newSig);
+					// 지문은 DB 의 등록 지문으로 서명한다. 마커에 적힌 지문을 믿지 않아 변조 가능성을 굳히지 않는다.
+					markerService.resign(resource, existing);
 					successCount++;
 				} catch (RuntimeException e) {
 					failures.add(label + " : " + e.getMessage());
@@ -303,6 +301,27 @@ public class PathReconciliationService {
 	}
 
 	// ==== 스캔 알고리즘 =================================================
+
+	/**
+	 * 이번 점검이 자원의 내용을 견준 결과. 내용 변경 드리프트를 관측되지 않았다는 이유로 닫아도 되는지를 답한다.
+	 *
+	 * @param matched 지문을 다시 계산해 표지와 DB 의 등록 지문 모두와 같았던 자원
+	 * @param tracked 활성이거나 휴지통에 있는 자원. 여기에 없으면 영구 삭제되어 견줄 대상이 없다
+	 */
+	private record ContentCheck(Set<MarkerKey> matched, Set<MarkerKey> tracked) {
+
+		boolean settled(MarkerKey key) {
+			return matched.contains(key) || !tracked.contains(key);
+		}
+	}
+
+	/**
+	 * 다시 계산한 지문이 DB 의 등록 지문과도 같은가. 표지만 새 지문으로 쓰이고 DB 가 되돌려진 수용 실패를
+	 * 내용이 같아진 것으로 읽지 않기 위해서다. 등록 지문이 없는 옛 자원은 표지와의 대조만으로 본다.
+	 */
+	private static boolean matchesRegistered(Markable resource, String recomputedHash) {
+		return resource.getManifestHash() == null || resource.getManifestHash().equals(recomputedHash);
+	}
 
 	/**
 	 * 트랜잭션 경계는 메서드 호출 단위 — 스캔 1회의 보고서 영속화는 한 트랜잭션.
@@ -344,6 +363,7 @@ public class PathReconciliationService {
 		backgroundJobService.startStage(jobId, ReconciliationStage.CLASSIFYING);
 		List<Drift> drifts = new ArrayList<>();
 		Set<MarkerKey> matchedMarkers = new HashSet<>();
+		Set<MarkerKey> contentMatched = new HashSet<>();
 		Instant now = Instant.now();
 
 		for (Markable resource : activeInventory) {
@@ -415,6 +435,8 @@ public class PathReconciliationService {
 										+ " · 등록 지문 " + content.manifestHash()
 										+ " · 현재 지문 " + recomputed.get())
 								.build());
+					} else if (matchesRegistered(resource, recomputed.get())) {
+						contentMatched.add(key);
 					}
 				}
 				continue;
@@ -603,10 +625,12 @@ public class PathReconciliationService {
 		List<Drift> observed = linkObservations(drifts, saved, now, deep);
 
 		// MK4-1 — 이번 점검이 커버한 종류인데 더 이상 보이지 않는 문제는 해소로 닫는다.
-		// 운영자가 파일을 직접 되돌려 놓은 경우가 대표적이다. 커버 범위를 종류가 스스로 알기 때문에
-		// (DriftKind.coveredBy) 여기에 종류별 분기가 생기지 않는다 — 일반 점검이 내용 변경 문제를
+		// 운영자가 파일을 직접 되돌려 놓은 경우가 대표적이다. 닫아도 되는지를 종류가 스스로 알기 때문에
+		// (DriftKind.closesUnobserved) 여기에 종류별 분기가 생기지 않는다 — 일반 점검이 내용 변경 문제를
 		// 닫아 버리면 정밀 점검마다 되살아나기를 반복하게 된다.
-		closeUnobserved(observed, now, deep);
+		Set<MarkerKey> tracked = new HashSet<>(deletedByKey.keySet());
+		activeInventory.forEach(r -> tracked.add(new MarkerKey(r.getResourceType(), r.getResourceId())));
+		closeUnobserved(observed, now, deep, new ContentCheck(contentMatched, tracked));
 
 		// MK4-1 — 두고 보기 만료분 복귀.
 		reopenExpiredSnoozes(now);
@@ -896,19 +920,11 @@ public class PathReconciliationService {
 	}
 
 	/**
-	 * MK4-1 — 이번 점검이 커버한 종류인데 관측되지 않은 문제를 해소로 닫는다.
-	 *
-	 * <p>커버 판정을 종류가 스스로 하므로({@code DriftKind.coveredBy}) 여기에 종류별 분기가 없다.
-	 * 이 규칙이 없으면 일반 점검이 내용 변경 문제를 "안 보였다" 는 이유로 닫고, 정밀 점검이 다시
-	 * 열기를 반복한다.</p>
-	 *
-	 * <p>S11-2 — 재분류 승계. 같은 자원의 문제가 닫히는 회차에 새 종류의 문제가 함께 열렸다면 이는
-	 * 같은 사건이 다른 이름으로 이어진 것이다 — 후임이 전임을 {@code Drift.predecessor} 로 가리키고,
-	 * 전임은 {@code SCAN_UNOBSERVED} 대신 {@code SUPERSEDED}(재분류로 이어짐)로 닫아 이력이 사실을
-	 * 말하게 한다. 같은 신원의 열린 문제는 {@code linkObservations} 가 재사용하므로 신규 문제의 종류는
-	 * 닫히는 전임들과 구조적으로 다르다("다른 종류" 조건이 별도 검사 없이 성립).</p>
+	 * 이번 점검에서 보이지 않은 문제를 해소로 닫는다. 닫아도 되는지는 종류가 답한다({@code DriftKind.closesUnobserved}).
+	 * 내용 변경은 정밀 점검이 그 자원의 지문을 실제로 견줘 같았을 때만 닫는다. 이 표시가 굽기 차단의 근거라서 견주지 못한 채 닫히면 바뀐 파일이 구워진다.
+	 * 같은 자원에 새 종류의 문제가 함께 열렸으면 재분류로 보고, 후임이 전임을 가리키며 전임은 {@code SUPERSEDED} 로 닫는다.
 	 */
-	private void closeUnobserved(List<Drift> observed, Instant now, boolean deep) {
+	private void closeUnobserved(List<Drift> observed, Instant now, boolean deep, ContentCheck contentCheck) {
 		Set<Long> observedIds = observed.stream().map(Drift::getId).collect(Collectors.toSet());
 		// S11-2 — 이번 회차 신규 문제(잠재 후임)를 자원 신원별로 묶는다.
 		Map<MarkerKey, List<Drift>> successorsByResource = observed.stream()
@@ -918,11 +934,9 @@ public class PathReconciliationService {
 		Map<MarkerKey, List<Drift>> closingByResource = new LinkedHashMap<>();
 		for (Drift open : driftRepository.findByStatusNot(DriftStatus.RESOLVED)) {
 			if (observedIds.contains(open.getId())) continue;
-			if (!open.getKind().coveredBy(deep)) continue;
-			closingByResource
-					.computeIfAbsent(new MarkerKey(open.getResourceType(), open.getResourceId()),
-							k -> new ArrayList<>())
-					.add(open);
+			MarkerKey key = new MarkerKey(open.getResourceType(), open.getResourceId());
+			if (!open.getKind().closesUnobserved(deep, contentCheck.settled(key))) continue;
+			closingByResource.computeIfAbsent(key, k -> new ArrayList<>()).add(open);
 		}
 		for (Map.Entry<MarkerKey, List<Drift>> e : closingByResource.entrySet()) {
 			List<Drift> closing = e.getValue();
@@ -1028,8 +1042,17 @@ public class PathReconciliationService {
 
 	// ==== 액션 =========================================================
 
+	/**
+	 * 사용자가 누른 [해결]. 드리프트가 없으면 404, 그 종류를 닫을 등급이 모자라면 403 이고 그다음에 나머지 가드를 본다.
+	 * 등급이 필요한 종류와 문장은 {@link DriftAction} 이 정하고 화면의 비활성 사유도 같은 것을 읽는다.
+	 */
 	@Transactional
-	public void apply(Long driftId) {
+	public void applyAs(Long driftId, Collection<Role> roles) {
+		Drift drift = driftRepository.findById(driftId)
+				.orElseThrow(() -> new DriftNotFoundException(driftId));
+		DriftAction.deniedFor(drift.getKind(), roles).ifPresent(action -> {
+			throw new DriftAccessDeniedException(action);
+		});
 		apply(driftId, false);
 	}
 

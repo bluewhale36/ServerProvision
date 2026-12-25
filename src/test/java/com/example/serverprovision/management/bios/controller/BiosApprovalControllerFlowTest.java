@@ -116,7 +116,7 @@ class BiosApprovalControllerFlowTest {
     void conflicts() throws Exception {
         for (BiosFirmwareApprovalBlock block : new BiosFirmwareApprovalBlock[]{BiosFirmwareApprovalBlock.ALREADY_APPROVED,
                 BiosFirmwareApprovalBlock.TRASHED, BiosFirmwareApprovalBlock.DISABLED, BiosFirmwareApprovalBlock.MATERIALS_MISSING,
-                BiosFirmwareApprovalBlock.MATERIALS_UNREADABLE}) {
+                BiosFirmwareApprovalBlock.MATERIALS_STALE, BiosFirmwareApprovalBlock.MATERIALS_UNREADABLE}) {
             willThrow(new BiosFirmwareApprovalRejectedException(block)).given(approvalService).approve(eq(5L), eq(7L), any(), any(), any());
             mvc.perform(post(APPROVE).accept(MediaType.APPLICATION_JSON))
                     .andExpect(status().isConflict())

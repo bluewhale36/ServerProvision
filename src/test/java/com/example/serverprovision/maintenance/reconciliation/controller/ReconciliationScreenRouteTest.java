@@ -155,7 +155,7 @@ class ReconciliationScreenRouteTest {
 		@DisplayName("A4 회차 상세가 점검 범위와 세 모집단을 보여 준다")
 		void 회차_상세() throws Exception {
 			given(reconciliationService.report(10L)).willReturn(report(10L));
-			given(bulkApplyService.targetsInReport(10L)).willReturn(List.of(1L));
+			given(bulkApplyService.targetsInReport(org.mockito.ArgumentMatchers.eq(10L), org.mockito.ArgumentMatchers.any())).willReturn(List.of(1L));
 
 			mvc.perform(get("/maintenance/reconciliation/reports/10"))
 					.andExpect(status().isOk())
@@ -431,8 +431,8 @@ class ReconciliationScreenRouteTest {
 		@Test
 		@DisplayName("A7 회차 단위 — 집은 수와 해결한 수를 함께 답한다")
 		void 회차_전체_해결() throws Exception {
-			given(bulkApplyService.targetsInReport(10L)).willReturn(List.of(1L, 2L));
-			given(bulkApplyService.applyAll(List.of(1L, 2L)))
+			given(bulkApplyService.targetsInReport(org.mockito.ArgumentMatchers.eq(10L), org.mockito.ArgumentMatchers.any())).willReturn(List.of(1L, 2L));
+			given(bulkApplyService.applyAll(org.mockito.ArgumentMatchers.eq(List.of(1L, 2L)), org.mockito.ArgumentMatchers.any()))
 					.willReturn(new BulkApplyResponse(2, 2, List.of()));
 
 			mvc.perform(post("/maintenance/reconciliation/reports/10/apply-all"))
@@ -444,8 +444,8 @@ class ReconciliationScreenRouteTest {
 		@Test
 		@DisplayName("A8 열린 것 전체 — 부분 성공을 부분 성공으로 답한다")
 		void 열린_것_전체_해결() throws Exception {
-			given(bulkApplyService.openTargets()).willReturn(List.of(1L, 2L, 3L));
-			given(bulkApplyService.applyAll(List.of(1L, 2L, 3L)))
+			given(bulkApplyService.openTargets(org.mockito.ArgumentMatchers.any())).willReturn(List.of(1L, 2L, 3L));
+			given(bulkApplyService.applyAll(org.mockito.ArgumentMatchers.eq(List.of(1L, 2L, 3L)), org.mockito.ArgumentMatchers.any()))
 					.willReturn(new BulkApplyResponse(3, 2, List.of("#2 — 이미 해결된 드리프트입니다.")));
 
 			mvc.perform(post("/maintenance/reconciliation/drifts/apply-all"))
@@ -457,7 +457,7 @@ class ReconciliationScreenRouteTest {
 		@Test
 		@DisplayName("B4 없는 회차에 전체 해결 → 404")
 		void 없는_회차_전체_해결_404() throws Exception {
-			given(bulkApplyService.targetsInReport(anyLong()))
+			given(bulkApplyService.targetsInReport(anyLong(), org.mockito.ArgumentMatchers.any()))
 					.willThrow(new DriftReportNotFoundException(999L));
 
 			mvc.perform(post("/maintenance/reconciliation/reports/999/apply-all"))

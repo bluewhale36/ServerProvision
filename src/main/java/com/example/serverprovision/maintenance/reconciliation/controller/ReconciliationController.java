@@ -1,9 +1,13 @@
 package com.example.serverprovision.maintenance.reconciliation.controller;
 
 import com.example.serverprovision.global.orphan.service.OrphanQuarantineService;
+import com.example.serverprovision.global.security.springsecurity.session.CurrentActor;
+import com.example.serverprovision.maintenance.reconciliation.dto.response.AcceptConfirmResponse;
 import com.example.serverprovision.maintenance.reconciliation.dto.response.DriftReportResponse;
+import com.example.serverprovision.maintenance.reconciliation.enums.DriftAction;
 import com.example.serverprovision.maintenance.reconciliation.enums.ScanDepth;
 import com.example.serverprovision.maintenance.reconciliation.service.DriftBulkApplyService;
+import com.example.serverprovision.maintenance.reconciliation.service.HashAcceptService;
 import com.example.serverprovision.maintenance.reconciliation.service.PathReconciliationService;
 import com.example.serverprovision.maintenance.reconciliation.service.ReconciliationScheduler;
 import lombok.RequiredArgsConstructor;
@@ -44,6 +48,7 @@ public class ReconciliationController {
 	private final DriftBulkApplyService bulkApplyService;
 	private final OrphanQuarantineService orphanQuarantineService;
 	private final ReconciliationScheduler scheduler;
+	private final HashAcceptService hashAcceptService;
 
 	/**
 	 * 첫 화면 — 현재 감지된 드리프트가 급한 순으로 놓인다.
@@ -61,7 +66,7 @@ public class ReconciliationController {
 		// 그 회차의 사실이 그대로 남고, 이 목록만 "지금 남은 것" 을 말한다.
 		model.addAttribute("openDrifts", reconciliationService.openDrifts());
 		// MK4-4-2 — [전체 해결] 대상 수. 버튼에 몇 건이 걸리는지 미리 밝힌다.
-		model.addAttribute("openBulkTargetCount", bulkApplyService.openTargets().size());
+		model.addAttribute("openBulkTargetCount", bulkApplyService.openTargets(CurrentActor.roles()).size());
 		addCommonModel(model);
 		return "maintenance/reconciliation/list";
 	}
@@ -119,7 +124,7 @@ public class ReconciliationController {
 	) {
 		model.addAttribute("report", reconciliationService.report(reportId));
 		// 이 회차에서 지금 해결할 수 있는 것이 몇 건인가. 0 이면 [전체 해결] 을 누를 이유가 없다.
-		model.addAttribute("bulkTargetCount", bulkApplyService.targetsInReport(reportId).size());
+		model.addAttribute("bulkTargetCount", bulkApplyService.targetsInReport(reportId, CurrentActor.roles()).size());
 
 		addCommonModel(model);
 		// 회차는 이력 화면에서 들어오므로 그리로 돌아간다. 실제 되돌아갈 곳은 화면 이력 스택이
@@ -157,6 +162,19 @@ public class ReconciliationController {
 		return "maintenance/reconciliation/drift-detail";
 	}
 
+	/**
+	 * 내용 변경 수용의 확인 창 조각. 입력할 자원명과, 수용하면 함께 바뀌는 것과 그 영향을 창을 여는 시점의 상태로 담는다.
+	 * 수용과 같은 등급 판정을 본다(403).
+	 */
+	@GetMapping("/drifts/{driftId}/accept-hash/confirm")
+	public String acceptHashConfirm(@PathVariable Long driftId, Model model) {
+		AcceptConfirmResponse confirm = hashAcceptService.confirmOf(driftId, CurrentActor.roles());
+		model.addAttribute("expectedName", confirm.expectedName());
+		model.addAttribute("acceptNotice", confirm.notice());
+		model.addAttribute("acceptImpacts", confirm.impacts());
+		return "fragments/maintenance/reconciliation-modals :: acceptHashModalCard";
+	}
+
 	// ==== 공통 조립 ====================================================
 
 	private static Pageable pageable(int page, int size) {
@@ -173,6 +191,9 @@ public class ReconciliationController {
 		// R9-2 — 전역 자동 적용 OFF 시 UI 가 버튼을 disabled+tooltip 으로 1차 차단.
 		// 서버 가드(apply)와 같은 isResolutionEnabled() 를 공유 — SSOT.
 		model.addAttribute("resolutionEnabled", reconciliationService.isResolutionEnabled());
+		// 내용 변경 수용과 마커 서명 재발급은 최고 관리자만 한다. 서버 가드와 같은 표(DriftAction)의 사유를 종류별로 넘겨 버튼을 비활성과 사유로 막는다.
+		model.addAttribute("permissionBlocks", DriftAction.blockReasons(CurrentActor.roles()));
+		model.addAttribute("reissueBlockReason", DriftAction.REISSUE_SIGNATURE.blockReason(CurrentActor.roles()).orElse(null));
 		model.addAttribute("openDriftCount", reconciliationService.openDriftCount());
 		// MK4-2 — 이번 점검이 파일 내용을 보았는지와 마지막으로 본 시각. 일반 점검은 내용을 보지 않아
 		// 내용에 관한 문제가 목록에서 빠지는데, 화면이 이를 알리지 않으면 해결된 것으로 읽힌다.

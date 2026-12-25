@@ -62,7 +62,9 @@ class AxisResolutionTest {
     @DisplayName("HF48-3 막힌 펌웨어의 원인을 잇는다. 건너뛰는 펌웨어와 굽기로 정해진 펌웨어는 들지 않는다")
     void blockedCauses() {
         FirmwareResolution bmcBlocked = new FirmwareResolution(
-                AxisResolution.of(FirmwareAxisReason.NOT_APPROVED), AxisResolution.of(FirmwareAxisReason.MARKER_MISSING));
+                AxisResolution.of(FirmwareAxisReason.DISABLED), AxisResolution.of(FirmwareAxisReason.MARKER_MISSING));
+        FirmwareResolution biosUnapproved = new FirmwareResolution(
+                AxisResolution.of(FirmwareAxisReason.NOT_APPROVED), AxisResolution.selected(2L, "13.06.27", "/fw/bmc"));
         FirmwareResolution bothBlocked = new FirmwareResolution(
                 AxisResolution.of(FirmwareAxisReason.SIGNATURE_INVALID), AxisResolution.of(FirmwareAxisReason.MARKER_MISSING));
         FirmwareResolution ready = new FirmwareResolution(
@@ -72,6 +74,10 @@ class AxisResolutionTest {
         assertThat(bothBlocked.blockedCauses())
                 .isEqualTo("BIOS: 펌웨어 파일이 변조됐거나 손상됐습니다. BMC: 펌웨어 파일의 무결성 표식이 없습니다.");
         assertThat(ready.blockedCauses()).isEmpty();
+        // HF67 지정한 펌웨어의 승인이 없으면 건너뛰지 않고 자원 대기에 든다. 개시는 막지 않는다.
+        assertThat(biosUnapproved.grade()).isEqualTo(com.example.serverprovision.execution.engine.phase.ReadinessGrade.BLOCKED);
+        assertThat(biosUnapproved.blockedCauses()).isEqualTo("BIOS: 정의서가 지정한 펌웨어가 승인되지 않았습니다.");
+        assertThat(biosUnapproved.startBlocks()).isEmpty();
     }
 
     @Test

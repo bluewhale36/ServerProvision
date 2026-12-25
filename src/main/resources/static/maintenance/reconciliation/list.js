@@ -218,7 +218,8 @@
     function bindAcceptHashForms() {
         ConfirmModal.bindFormSubmit('data-confirm-drift-accept-hash', form => {
             let readTyped = null;
-            ConfirmModal.openLazy(driftModalUrl('DRIFT_ACCEPT_HASH', form), {
+            // HF67 — 확인 창은 점검 영역의 전용 조각이 그린다(자원명과, 수용하면 함께 바뀌는 것의 안내).
+            ConfirmModal.openLazy(form.dataset.acceptConfirmUrl, {
                 title: form.getAttribute('data-resolve-title'),
                 startDisabled: true,
                 afterInject: ({expectedEl, typedInput, confirmBtn}) => {

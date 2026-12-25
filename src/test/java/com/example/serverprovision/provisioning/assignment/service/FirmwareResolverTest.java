@@ -4,7 +4,9 @@ import com.example.serverprovision.execution.engine.firmware.AxisResolution;
 import com.example.serverprovision.execution.engine.firmware.FirmwareAxisReason;
 import com.example.serverprovision.execution.engine.firmware.FirmwareResolution;
 import com.example.serverprovision.execution.engine.phase.ReadinessGrade;
+import com.example.serverprovision.global.marker.ContentChangeProbe;
 import com.example.serverprovision.global.marker.MarkerContent;
+import com.example.serverprovision.global.marker.ResourceType;
 import com.example.serverprovision.global.marker.MarkerLayout;
 import com.example.serverprovision.global.marker.exception.MarkerMissingException;
 import com.example.serverprovision.global.marker.service.ProvisionMarkerService;
@@ -56,6 +58,7 @@ class FirmwareResolverTest {
     @Mock BiosRepository biosRepository;
     @Mock BmcRepository bmcRepository;
     @Mock ProvisionMarkerService provisionMarkerService;
+    @Mock ContentChangeProbe contentChangeProbe;
 
     private FirmwareResolver resolver;
 
@@ -64,7 +67,7 @@ class FirmwareResolverTest {
 
     @BeforeEach
     void setUp() throws IOException {
-        resolver = new FirmwareResolver(biosRepository, bmcRepository, provisionMarkerService);
+        resolver = new FirmwareResolver(biosRepository, bmcRepository, provisionMarkerService, contentChangeProbe);
         liveTree = Files.createDirectories(tmp.resolve("bundle"));
         Files.writeString(liveTree.resolve("f.nsh"), "flash");
         // 기본값 — 마커는 있고 서명도 유효하다. 각 시험이 필요한 것만 뒤집는다.
@@ -176,15 +179,16 @@ class FirmwareResolverTest {
     }
 
     @Test
-    @DisplayName("SPECIFIED : 지정한 펌웨어가 미검증(승인 취소 포함)이면 SKIPPED(NOT_APPROVED)다. 파일과 마커는 보지 않는다")
-    void specified_unapproved_skips() {
+    @DisplayName("SPECIFIED : 지정한 펌웨어가 미검증(승인 취소 포함)이면 BLOCKED(NOT_APPROVED)다. 건너뛰지 않고 기다리며 개시는 막지 않는다. 파일과 마커는 보지 않는다")
+    void specified_unapproved_waits() {
         given(biosRepository.findByIdAndBoardModel_Id(7L, BOARD_ID)).willReturn(Optional.of(unverifiedBios(7L, "F29", 1)));
 
         AxisResolution bios = resolver.resolve(specifiedBios(7L), BOARD_ID).bios();
 
         assertThat(bios.reason()).isEqualTo(FirmwareAxisReason.NOT_APPROVED);
-        assertThat(bios.outcome()).isEqualTo(AxisResolution.AxisOutcome.SKIPPED);
-        assertThat(bios.message("BIOS")).contains("정의서가 지정한 펌웨어가 승인되지 않아 건너뜁니다");
+        assertThat(bios.outcome()).isEqualTo(AxisResolution.AxisOutcome.BLOCKED);
+        assertThat(bios.message("BIOS")).contains("정의서가 지정한 펌웨어가 승인되지 않아 쓸 수 없습니다");
+        assertThat(bios.startBlock("BIOS")).isEmpty();
         org.mockito.Mockito.verifyNoInteractions(provisionMarkerService);
     }
 
@@ -254,6 +258,53 @@ class FirmwareResolverTest {
 
         assertThat(resolver.resolve(autoBoard(), BOARD_ID).bios().reason())
                 .isEqualTo(FirmwareAxisReason.SIGNATURE_INVALID);
+    }
+
+    @Test
+    @DisplayName("내용 변경 표시가 닫히지 않은 펌웨어(HF67) → BIOS 와 BMC 모두 BLOCKED(CONTENT_CHANGED), 개시도 막는다")
+    void contentChanged_blocksBothKinds() {
+        given(biosRepository.findAllByBoardModel_IdAndIsDeletedFalseOrderByVersionRankAsc(BOARD_ID))
+                .willReturn(List.of(bios(1L, "F27", 1, true)));
+        given(bmcRepository.findAllByBoardModel_IdAndIsDeletedFalseOrderByVersionRankAsc(BOARD_ID))
+                .willReturn(List.of(bmc(3L, "13.06.27")));
+        given(contentChangeProbe.isContentChanged(ResourceType.BIOS_BUNDLE, 1L)).willReturn(true);
+        given(contentChangeProbe.isContentChanged(ResourceType.BMC_FIRMWARE, 3L)).willReturn(true);
+
+        FirmwareResolution resolution = resolver.resolve(autoBoard(), BOARD_ID);
+
+        assertThat(resolution.bios().reason()).isEqualTo(FirmwareAxisReason.CONTENT_CHANGED);
+        assertThat(resolution.bmc().reason()).isEqualTo(FirmwareAxisReason.CONTENT_CHANGED);
+        assertThat(resolution.grade()).isEqualTo(ReadinessGrade.BLOCKED);
+        assertThat(resolution.startBlocks()).containsExactly(
+                "BIOS 펌웨어 파일의 내용이 등록한 때와 달라 자원 무결성 점검에서 내용 변경을 해결해야 합니다.",
+                "BMC 펌웨어 파일의 내용이 등록한 때와 달라 자원 무결성 점검에서 내용 변경을 해결해야 합니다.");
+    }
+
+    @Test
+    @DisplayName("내용 변경 표시는 자원 종류와 번호가 같은 것만 본다. 표시가 없으면 고르고 개시도 막지 않는다")
+    void contentChanged_onlyForThatResource() {
+        given(biosRepository.findAllByBoardModel_IdAndIsDeletedFalseOrderByVersionRankAsc(BOARD_ID))
+                .willReturn(List.of(bios(1L, "F27", 1, true)));
+        given(contentChangeProbe.isContentChanged(ResourceType.BMC_FIRMWARE, 1L)).willReturn(true);   // 번호만 같은 다른 종류
+
+        FirmwareResolution resolution = resolver.resolve(autoBoard(), BOARD_ID);
+
+        assertThat(resolution.bios().isSelected()).isTrue();
+        assertThat(resolution.startBlocks()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("내용 변경이 서명 불일치보다 먼저다. 개시를 막는 사유가 다른 무결성 사유에 가려지지 않는다")
+    void contentChanged_precedesSignatureInvalid() {
+        given(biosRepository.findAllByBoardModel_IdAndIsDeletedFalseOrderByVersionRankAsc(BOARD_ID))
+                .willReturn(List.of(bios(1L, "F27", 1, true)));
+        given(provisionMarkerService.verifySignature(any())).willReturn(false);
+        given(contentChangeProbe.isContentChanged(ResourceType.BIOS_BUNDLE, 1L)).willReturn(true);
+
+        FirmwareResolution resolution = resolver.resolve(autoBoard(), BOARD_ID);
+
+        assertThat(resolution.bios().reason()).isEqualTo(FirmwareAxisReason.CONTENT_CHANGED);
+        assertThat(resolution.startBlocks()).hasSize(1);   // 서명 불일치만 있으면 개시를 받지만, 표시가 함께 열려 있으면 막는다
     }
 
     @Test
@@ -390,6 +441,12 @@ class FirmwareResolverTest {
         given(biosRepository.findByIdAndBoardModel_Id(10L, BOARD_ID)).willReturn(Optional.empty());
         assertThat(resolver.resolveBiosIgnoringApproval(10L, BOARD_ID).reason())
                 .isEqualTo(FirmwareAxisReason.REFERENCE_GONE);
+
+        // HF67 — BIOS 자료 수집의 굽기도 내용 변경 표시가 열린 펌웨어는 굽지 않는다.
+        given(provisionMarkerService.verifySignature(any())).willReturn(true);
+        given(contentChangeProbe.isContentChanged(ResourceType.BIOS_BUNDLE, 9L)).willReturn(true);
+        assertThat(resolver.resolveBiosIgnoringApproval(9L, BOARD_ID).reason())
+                .isEqualTo(FirmwareAxisReason.CONTENT_CHANGED);
     }
 
 }

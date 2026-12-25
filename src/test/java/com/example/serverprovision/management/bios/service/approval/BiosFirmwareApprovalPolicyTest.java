@@ -71,12 +71,33 @@ class BiosFirmwareApprovalPolicyTest {
     }
 
     @Test
+    @DisplayName("내용 변경을 수용하기 전에 받은 자료: 자료가 둘 다 있어도 승인을 막고, 읽을 수 있는지는 보지 않는다. 다시 받으면 풀린다")
+    void approveBlock_staleMaterials() {
+        BoardBIOS accepted = firmware(7L, board, "F29");
+        given(materials.hasBoth(7L)).willReturn(true);
+        given(materials.predateAcceptedContent(7L)).willReturn(true);
+
+        assertThat(policy.approveBlock(accepted)).contains(BiosFirmwareApprovalBlock.MATERIALS_STALE);
+        assertThat(policy.actionBlock(accepted, SUPER)).contains(BiosFirmwareApprovalBlock.MATERIALS_STALE.message());
+        verify(materials, never()).areUnreadable(accepted);
+
+        given(materials.predateAcceptedContent(7L)).willReturn(false);   // 다시 수집하거나 올린 뒤
+        assertThat(policy.approveBlock(accepted)).isEmpty();
+
+        BoardBIOS missing = firmware(5L, board, "F28");
+        assertThat(policy.approveBlock(missing)).contains(BiosFirmwareApprovalBlock.MATERIALS_MISSING);
+        verify(materials, never()).predateAcceptedContent(5L);   // 자료가 모자라면 받은 때를 묻지 않는다
+    }
+
+    @Test
     @DisplayName("사유 문구는 화면에 그대로 나간다")
     void blockMessages() {
         assertThat(BiosFirmwareApprovalBlock.TRASHED.message()).isEqualTo("휴지통에 있는 펌웨어는 승인할 수 없습니다.");
         assertThat(BiosFirmwareApprovalBlock.DISABLED.message()).isEqualTo("비활성 펌웨어는 승인할 수 없습니다.");
         assertThat(BiosFirmwareApprovalBlock.MATERIALS_MISSING.message())
                 .isEqualTo("속성 JSON 과 메뉴 XML 이 모두 있어야 승인할 수 있습니다.");
+        assertThat(BiosFirmwareApprovalBlock.MATERIALS_STALE.message())
+                .isEqualTo("내용이 바뀌기 전에 받은 BIOS 자료입니다. 자료를 다시 받은 뒤에 승인할 수 있습니다.");
         assertThat(BiosFirmwareApprovalBlock.MATERIALS_UNREADABLE.message())
                 .isEqualTo("BIOS 자료를 읽을 수 없는 펌웨어는 승인할 수 없습니다.");
         assertThat(BiosFirmwareApprovalBlock.ALREADY_APPROVED.message()).isEqualTo("이미 승인된 펌웨어입니다.");

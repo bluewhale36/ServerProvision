@@ -4,6 +4,8 @@ import com.example.serverprovision.execution.engine.firmware.AxisResolution.Axis
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 
+import java.util.Optional;
+
 /**
  * 펌웨어 축 판정 사유(E2-1-b 진리표) — 사유마다 <b>결과 등급과 사용자 문구를 자기가 든다</b>.
  * 소비처(화면 카드 · 대기 스크립트 · 로그)가 사유를 보고 다시 분기하지 않게 하기 위함이며,
@@ -11,7 +13,8 @@ import lombok.RequiredArgsConstructor;
  *
  * <p>건너뜀(SKIPPED)과 차단(BLOCKED)의 경계는 "그 축을 포기하면 나머지를 진행할 수 있는가" 다.
  * 후보가 없거나 지정한 자원이 사라진 것은 그 축만 포기하면 되지만, 무결성이 깨진 재료는 계보를
- * 확인할 수 없어 굽는 행위 자체를 시작하면 안 된다.</p>
+ * 확인할 수 없어 굽는 행위 자체를 시작하면 안 된다. 지정한 펌웨어의 승인이 없는 것도 차단이다.
+ * 승인은 다시 받으면 돌아오는 상태라, 포기하고 지나가면 기다리면 구웠을 펌웨어를 굽지 않고 끝난다.</p>
  */
 @RequiredArgsConstructor
 @Getter
@@ -24,9 +27,6 @@ public enum FirmwareAxisReason {
             "정의서가 지정한 펌웨어가 삭제되었습니다."),
     DISABLED(AxisOutcome.SKIPPED, "정의서가 지정한 펌웨어가 비활성이라 건너뜁니다",
             "정의서가 지정한 펌웨어가 비활성 상태입니다."),
-    /** 정의서가 지정한 BIOS 펌웨어의 승인이 취소됐거나 아직 승인 전이다. 최신을 고른 정의서에서는 후보에서 빠질 뿐이다. */
-    NOT_APPROVED(AxisOutcome.SKIPPED, "정의서가 지정한 펌웨어가 승인되지 않아 건너뜁니다",
-            "정의서가 지정한 펌웨어가 승인되지 않았습니다."),
     FILE_MISSING(AxisOutcome.SKIPPED, "펌웨어 파일을 찾을 수 없어 건너뜁니다",
             "펌웨어 파일을 찾을 수 없습니다."),
 
@@ -34,6 +34,24 @@ public enum FirmwareAxisReason {
             "펌웨어 파일의 무결성 표식이 없습니다."),
     SIGNATURE_INVALID(AxisOutcome.BLOCKED, "펌웨어 파일이 변조됐거나 손상돼 쓸 수 없습니다(무결성 표식 불일치)",
             "펌웨어 파일이 변조됐거나 손상됐습니다."),
+    /**
+     * 정밀 점검이 이 펌웨어의 내용이 등록한 때와 다르다고 표시했고 그 표시가 아직 닫히지 않았다(HF67).
+     * 차단 사유 가운데 이것만 개시도 막는다. 내용이 확인되지 않은 파일은 기다려도 저절로 풀리지 않고 운영자의 판단이 있어야 한다.
+     */
+    CONTENT_CHANGED(AxisOutcome.BLOCKED, "펌웨어 파일의 내용이 등록한 때와 달라 쓸 수 없습니다(내용 변경)",
+            "펌웨어 파일의 내용이 등록한 때와 달라 자원 무결성 점검에서 내용 변경을 해결해야 합니다.") {
+        @Override
+        public Optional<String> startBlock(String axisLabel) {
+            return Optional.of(axisLabel + " " + getCause());
+        }
+    },
+    /**
+     * 정의서가 지정한 BIOS 펌웨어의 승인이 취소됐거나 아직 승인 전이다. 최신을 고른 정의서에서는 후보에서 빠질 뿐이다.
+     * 건너뛰지 않고 기다린다(HF67). 건너뛰면 그 서버는 BIOS 를 굽지 않은 채 끝나 회수하고 다시 프로비저닝해야 한다.
+     * 다시 승인하면 운영자 조작 없이 이어 간다. 내용 변경을 수용한 펌웨어가 자료를 다시 받아 승인될 때까지가 이 대기다.
+     */
+    NOT_APPROVED(AxisOutcome.BLOCKED, "정의서가 지정한 펌웨어가 승인되지 않아 쓸 수 없습니다",
+            "정의서가 지정한 펌웨어가 승인되지 않았습니다."),
     BOARD_MISMATCH(AxisOutcome.BLOCKED, "정의서가 지정한 메인보드가 이 서버의 보드와 다릅니다",
             "정의서가 지정한 메인보드가 이 서버의 메인보드와 다릅니다."),
 
@@ -64,5 +82,15 @@ public enum FirmwareAxisReason {
      */
     public boolean skippableAfterStart() {
         return true;
+    }
+
+    /**
+     * 이 사유가 프로비저닝 개시를 막으면 그 사유 문장. 기본은 막지 않는다. 다른 차단 사유는 개시를 받고 굽기 단계 앞에서 기다린다.
+     * 화면의 개시 버튼과 개시 요청 가드가 이 문장을 함께 쓴다.
+     *
+     * @param axisLabel 어느 펌웨어인지(BIOS, BMC)
+     */
+    public Optional<String> startBlock(String axisLabel) {
+        return Optional.empty();
     }
 }
