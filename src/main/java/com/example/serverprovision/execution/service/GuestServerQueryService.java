@@ -444,6 +444,7 @@ public class GuestServerQueryService {
                 progress.guestSilence(server.getDecommissionedAt()));
 
         List<GuestServerDetailResponse.Step> stepResponses = steps.stream()
+                .filter(s -> !s.isOperatorMarkOverlapping(steps))   // HF63 — 같은 사건의 두 번째 줄을 접는다(원장 · 실패 지점 판독은 그대로)
                 .map(s -> new GuestServerDetailResponse.Step(
                         s.phase(),                                 // 도출 (stepCode.getPhaseType())
                         s.getStepCode(),

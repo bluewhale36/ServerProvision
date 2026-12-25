@@ -254,6 +254,37 @@ class GuestServerQueryServiceTest {
         GuestServerDetailResponse res = service.findDetail(id);
 
         assertThat(res.progress().failedStepCode()).isNull();   // '운영자 전환' 배지 경로
+        assertThat(res.steps()).hasSize(1);   // 열린 행이 없는 단계의 표식 행은 표에 남는다(HF63)
+    }
+
+    @Test
+    @DisplayName("HF63 OS 설치 중 수동 전환: 실행기가 같은 시각에 닫은 설치 행 하나만 표에 보이고, '운영자 전환' 판독은 표식 행으로 그대로")
+    void findDetail_manualFailureDuringOsInstall_foldsMarkRow() {
+        UUID id = UUID.randomUUID();
+        GuestServer s = server(id, "web-04", null);
+        LocalDateTime failedAt = LocalDateTime.now();
+        ProvisioningProgress failed = ProvisioningProgress.builder().id(UUID.randomUUID()).guestServer(s)
+                .currentStep(ProvisioningPhaseStep.OS_INSTALLING)
+                .lastTransitionAt(failedAt).startedAt(failedAt.minusHours(1)).failedAt(failedAt).build();
+        ProvisioningHistory serving = ProvisioningHistory.openRunning(s, ProvisioningPhaseStep.OS_INSTALLING, failedAt.minusMinutes(30));
+        serving.close(ProvisioningStatus.FAILED, "{\"origin\":\"rhel-install\",\"detail\":\"운영자 수동 실패 전환\"}", failedAt);
+        ProvisioningHistory operatorRow = ProvisioningHistory.instant(s, ProvisioningPhaseStep.OS_INSTALLING,
+                ProvisioningStatus.FAILED, ProvisioningHistory.OPERATOR_ORIGIN_META, failedAt);
+
+        given(guestServerRepository.findById(id)).willReturn(Optional.of(s));
+        given(detailRepository.findByServerIdWithBoardModel(id)).willReturn(Optional.of(detail(s)));
+        given(nicRepository.findAllByServerIdOrderByPrimary(id)).willReturn(List.of());
+        given(progressRepository.findByGuestServer_Id(id)).willReturn(Optional.of(failed));
+        given(provisioningHistoryRepository.findAllByServerIdOrderByStartedAt(id)).willReturn(List.of(serving, operatorRow));
+        given(firmwareResolutionProvider.resolveFor(org.mockito.ArgumentMatchers.any()))
+                .willReturn(java.util.Optional.empty());
+
+        GuestServerDetailResponse res = service.findDetail(id);
+
+        assertThat(res.progress().failedStepCode()).isNull();
+        assertThat(res.steps()).hasSize(1);
+        assertThat(res.steps().get(0).startedAt()).isEqualTo(failedAt.minusMinutes(30));
+        assertThat(res.steps().get(0).note()).isEqualTo("운영자 수동 실패 전환");
     }
 
     private GuestServerDetail detailWithBmc(GuestServer s, String boardSerial) {
