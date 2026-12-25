@@ -46,9 +46,12 @@ public class BootScriptDispatcher {
             // OS 미설치 베어메탈에 exit(로컬 부팅 폴스루)는 부팅 실패 루프다. 완주 커서는 "마지막
             // 보유 phase"(DEC-25)이므로, OS 설치까지 갔던 서버만 exit — 그 전(진단만 완주 = 입고 검수)은
             // 대기 폴링을 유지한다(U3 할당이 생기면 이 폴링이 재개 트리거).
-            boolean osInstalled = progress.currentPhase() != null
-                    && progress.currentPhase().ordinal() >= ProvisioningPhase.OS_INSTALLING.ordinal();
-            return BootDispatch.plain(osInstalled ? IpxeScripts.completedExit() : IpxeScripts.awaitingIntake(reentryUrl));
+            // 진단 뒤 단계에서 완주했으면 OS 설치가 없는 정의서를 끝낸 것이다(HF64). 입고 검수 문장을 주지 않는다.
+            ProvisioningPhase phase = progress.currentPhase();
+            boolean osInstalled = phase != null && phase.ordinal() >= ProvisioningPhase.OS_INSTALLING.ordinal();
+            boolean assignmentDone = phase != null && phase.isAfterDiagnosis();
+            return BootDispatch.plain(osInstalled ? IpxeScripts.completedExit()
+                    : assignmentDone ? IpxeScripts.completedWithoutOs(reentryUrl) : IpxeScripts.awaitingIntake(reentryUrl));
         }
         // 옛 5행(미개시 → 개시 대기 스크립트)은 R13 으로 소멸 — 진단 phase 는 개시 없이 자동 진행하고,
         // 미개시 커서는 도메인 가드(positionAt · advanceToEntry)에 의해 진단 phase 를 벗어날 수 없으므로

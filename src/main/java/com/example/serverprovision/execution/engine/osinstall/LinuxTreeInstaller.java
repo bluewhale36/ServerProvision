@@ -150,7 +150,16 @@ public abstract class LinuxTreeInstaller<T, S extends TreeServing> implements Os
                     new TreeInstallFailure.ReleaseMismatch(tree.release().label(), media.osLabel()), reentryUrl, now);
         }
         UUID token = UUID.randomUUID();
-        S serving = render(server, token, ready, tree, disk);
+        S serving;
+        try {
+            serving = render(server, token, ready, tree, disk);
+        } catch (RuntimeException renderError) {
+            // HF64 — 렌더는 정적 렌더러와 URL 조립뿐이라 트랜잭션 경계를 넘지 않는다. 여기서 닫지 않으면 PXE 예외 경계가 재시도 스크립트로 바꿔
+            // 원장 · 화면에 아무것도 남지 않는다(HF55 CP5 F-R1).
+            log.error("[{}] {} — 설치 설정 렌더 실패", ledger.origin().logTag(), server.getId(), renderError);
+            treeManager.release(media.isoId(), server.getId());
+            return failBeforeServing(server, progress, new TreeInstallFailure.RenderFailed(), reentryUrl, now);
+        }
         tokenRegistry.issue(server.getId(), token, serving);
         return chainScript(token, serving, reentryUrl);
     }

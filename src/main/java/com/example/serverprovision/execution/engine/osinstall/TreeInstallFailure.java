@@ -43,4 +43,20 @@ public sealed interface TreeInstallFailure extends OsInstallFailureReason {
                     + "ISO 를 실제 OS 버전 아래에 다시 등록하거나 정의서에서 다른 ISO 를 골라야 합니다.");
         }
     }
+
+    /**
+     * 설치 설정(kickstart · autoinstall)을 만들지 못했다(HF64). 저장본 값이 렌더 방어선에 걸렸거나 설정 값이 틀린 경우다. 원인 원문은 서버 로그에
+     * 남기고 화면에는 로그를 보라는 문장만 낸다. 같은 저장본이면 같은 결과지만 설정을 고치면 풀리므로 재시도는 막지 않는다.
+     */
+    record RenderFailed() implements TreeInstallFailure {
+        @Override
+        public String code() {
+            return "INSTALL_CONFIG_RENDER_FAILED";
+        }
+
+        @Override
+        public Optional<String> screenMessage() {
+            return Optional.of("자동 설치 설정을 만들지 못해 OS 설치를 시작하지 못했습니다. 관리자가 시스템 로그를 확인해야 합니다.");
+        }
+    }
 }
