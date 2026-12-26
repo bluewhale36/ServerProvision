@@ -1,5 +1,6 @@
 package com.example.serverprovision.management.raidcard.service;
 
+import com.example.serverprovision.global.exception.UniqueViolations;
 import com.example.serverprovision.global.lifecycle.dto.ResourceListQuery;
 import com.example.serverprovision.management.raidcard.enums.RaidChipFamily;
 import com.example.serverprovision.global.lifecycle.LifecycleStage;
@@ -119,6 +120,7 @@ public class RaidCardMetadataService {
 			// flush 로 UNIQUE 위반을 이 자리에서 드러낸다 — 커밋 시점까지 미루면 번역할 곳 없이 500 으로 샌다(HF30-1 CP5 B12).
 			raidCardRepository.flush();
 		} catch (DataIntegrityViolationException e) {
+			UniqueViolations.rethrowUnlessDuplicate(e);
 			// 두 카드를 동시에 같은 새 이름으로 바꾼 경합 — 위 검사를 함께 통과한 뒤 DB UNIQUE 가 뒤늦은 쪽을 거절했다.
 			// 경합 상대는 방금 그 이름이 된 활성 카드라 활성 문구가 맞다.
 			log.info("[raidCard] 동시 이름 수정 경합 — DB 유일성 인덱스가 거절. id={}, modelName={}", id, request.modelName());
@@ -184,6 +186,7 @@ public class RaidCardMetadataService {
 																	 .build());
 			return saved.getId();
 		} catch (DataIntegrityViolationException e) {
+			UniqueViolations.rethrowUnlessDuplicate(e);
 			log.info(
 					"[raidCard] 동시 등록 경합 — DB 유일성 인덱스가 거절. vendor={}, modelName={}",
 					vendor, modelName

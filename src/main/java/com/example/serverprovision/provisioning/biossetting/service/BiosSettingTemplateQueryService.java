@@ -49,6 +49,7 @@ public class BiosSettingTemplateQueryService {
 
     private final BiosSettingTemplateRepository repository;
     private final BiosSettingTemplateUsageChecker usageChecker;
+    private final BiosSettingTemplateDeletePolicy deletePolicy;
     private final BiosRepository biosRepository;
     private final BiosRegistryResolver registryResolver;
     private final BiosTemplateFirmwarePolicy policy;
@@ -104,7 +105,7 @@ public class BiosSettingTemplateQueryService {
                 template.getBoardModel().getId(), template.getBoardModel().getModelName(),
                 labeler.label(base), resolved == null ? null : resolved.registryOriginBadge(),
                 rankOrdered(template).stream().map(firmware -> compatibleOf(template, firmware, labeler)).toList(),
-                usageChecker.isInUse(template.getId()),
+                deletePolicy.blockReason(template.getId()).orElse(null),
                 template.getCreatedAt(), template.getUpdatedAt(),
                 baseBlock.map(BiosTemplateFirmwareBlock::baseMessage).orElse(null),
                 rendered.groups(), rendered.stale(),

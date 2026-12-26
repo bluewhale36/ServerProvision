@@ -458,8 +458,7 @@ class BoardModelMetadataControllerTest {
                 2L, Vendor.GIGABYTE, "MS03-CE0", "", true, false, false, LifecycleStage.ACTIVE, null);
         given(boardModelService.findAllGrouped(ResourceListQuery.unfiltered(false))).willReturn(List.of(
                 VendorGroupResponse.of(Vendor.GIGABYTE, List.of(busy, idle))));
-        given(lifecycleService.softDeleteBlockReason(1L)).willReturn(java.util.Optional.of(reason));
-        given(lifecycleService.softDeleteBlockReason(2L)).willReturn(java.util.Optional.empty());
+        given(lifecycleService.softDeleteBlockReasons(List.of(1L, 2L))).willReturn(Map.of(1L, reason));
 
         mvc.perform(get("/management/board"))
                 .andExpect(status().isOk())

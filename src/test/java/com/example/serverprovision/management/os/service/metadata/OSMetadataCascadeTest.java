@@ -13,6 +13,7 @@ import com.example.serverprovision.global.trash.TrashLifecycleService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -25,6 +26,8 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 /**
  * S5-2-3-1 — OS 부모 lifecycle cascade + 자식 단독 부모 가드 단위 테스트.
@@ -39,6 +42,7 @@ class OSMetadataCascadeTest {
     @Mock TrashLifecycleService trashLifecycleService;
     com.example.serverprovision.management.os.service.iso.IsoLifecycleService isoLifecycleService;
     @Mock SoftDeleteIntentService softDeleteIntentService;
+    @Mock com.example.serverprovision.global.lifecycle.LifecycleVersionLock versionLock;
     @Mock com.example.serverprovision.global.marker.service.ProvisionMarkerService markerService;
 
     @InjectMocks OSMetadataService osMetadataService;
@@ -50,9 +54,11 @@ class OSMetadataCascadeTest {
     @BeforeEach
     void initLifecycleService() {
         isoLifecycleService = new com.example.serverprovision.management.os.service.iso.IsoLifecycleService(
-                isoRepository, osMetadataRepository, trashLifecycleService, softDeleteIntentService, markerService);
+                isoRepository, osMetadataRepository, trashLifecycleService, softDeleteIntentService, markerService,
+                () -> new com.example.serverprovision.global.lifecycle.RunningResources(java.util.Set.of()));
         osMetadataLifecycleService = new OSMetadataLifecycleService(
-                osMetadataRepository, trashLifecycleService, isoLifecycleService);
+                osMetadataRepository, trashLifecycleService, versionLock, isoLifecycleService, isoRepository,
+                () -> new com.example.serverprovision.global.lifecycle.RunningResources(java.util.Set.of()));
     }
 
     // ==== helper ===================================================
@@ -196,4 +202,19 @@ class OSMetadataCascadeTest {
 
     // R1-4-1 — 자식 ISO lifecycle 단위 시나리오 (toggleIsoEnabled / undeprecateIso / restoreISO)
     // 는 IsoLifecycleServiceTest 로 이동.
+
+    @Test
+    @DisplayName("HF79 softDelete : 부모 행 차지하기가 겹친 수정으로 충돌하면 하위 ISO 를 휴지통으로 옮기지 않는다")
+    void softDelete_parentClaimConflict_movesNoIso() {
+        OSMetadata parent = buildParent(true, false, false);
+        buildChild(11L, parent, true, false, false);
+        given(osMetadataRepository.findByIdAndIsDeletedFalse(1L)).willReturn(Optional.of(parent));
+        willThrow(new OptimisticLockingFailureException("stale")).given(versionLock).claimBeforeFileChange(parent);
+
+        assertThatThrownBy(() -> osMetadataLifecycleService.softDelete(1L))
+                .isInstanceOf(OptimisticLockingFailureException.class);
+
+        verifyNoInteractions(trashLifecycleService);
+        assertThat(parent.isDeleted()).isFalse();
+    }
 }

@@ -55,6 +55,7 @@ class GuestServerCommandServiceTest {
     @Mock com.example.serverprovision.execution.engine.WorkerObservations workerObservations;   // E2-4 O-3 — 회수 직전 파괴
     @Mock com.example.serverprovision.execution.engine.firmware.BmcContactBoard bmcContactBoard;   // HF48-1 — 회수 때 접촉 기록을 지운다
     @Mock com.example.serverprovision.execution.engine.phase.PhaseExecutorRegistry phaseExecutorRegistry;   // E4-1-a-3 — 수동 실패 뒷정리 훅
+    @Mock com.example.serverprovision.execution.engine.phase.PhaseHalter phaseHalter;   // 회수 · 수동 실패의 뒷정리(HF71)
     @InjectMocks GuestServerCommandService service;
 
     private GuestServer server(UUID id) {
@@ -111,7 +112,7 @@ class GuestServerCommandServiceTest {
     }
 
     @Test
-    @DisplayName("decommission — 커서 phase 의 실행기에 회수 사유로 뒷정리를 맡긴다(회수 시각과 같은 now) · 진행 신호는 그대로")
+    @DisplayName("decommission — 회수 사유로 뒷정리를 맡기고(회수 시각과 같은 now) 운동 표시를 비운다. 나머지 진행 신호는 그대로")
     void decommission_notifiesHalted() {
         UUID id = UUID.randomUUID();
         GuestServer s = server(id);
@@ -122,9 +123,13 @@ class GuestServerCommandServiceTest {
 
         service.decommission(id);
 
-        verify(phaseExecutorRegistry).notifyHalted(s, progress,
+        verify(phaseHalter).halt(s, progress,
                 com.example.serverprovision.execution.engine.phase.PhaseHaltCause.DECOMMISSIONED, s.getDecommissionedAt());
         assertThat(progress.isFailed()).isFalse();
+        // HF71 — 운동 표시만 비운다. 어디까지 갔는지는 기록으로 남는다.
+        assertThat(progress.getMotion()).isNull();
+        assertThat(progress.getCurrentStep()).isNotNull();
+        assertThat(progress.isStarted()).isTrue();
     }
 
     @Test
@@ -468,7 +473,7 @@ class GuestServerCommandServiceTest {
         service.markFailedManually(id);
 
         assertThat(progress.isFailed()).isTrue();
-        verify(phaseExecutorRegistry).notifyHalted(server, progress,
+        verify(phaseHalter).halt(server, progress,
                 com.example.serverprovision.execution.engine.phase.PhaseHaltCause.OPERATOR_FAILED, progress.getFailedAt());
     }
     @Test

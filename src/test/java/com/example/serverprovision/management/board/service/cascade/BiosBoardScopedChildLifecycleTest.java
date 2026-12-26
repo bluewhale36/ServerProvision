@@ -216,4 +216,18 @@ class BiosBoardScopedChildLifecycleTest {
 
         assertThat(adapter.deletedLabels(BOARD_ID)).isEmpty();
     }
+
+    // ==== boardIdsUsedBy (HF74) =======================================
+
+    @Test
+    @DisplayName("boardIdsUsedBy : 진행 중인 프로비저닝이 쓰는 살아 있는 자식의 메인보드만 답한다. 휴지통의 자식은 세지 않는다")
+    void boardIdsUsedBy_onlyLiveChildren() {
+        com.example.serverprovision.global.lifecycle.RunningResources running = new com.example.serverprovision.global.lifecycle.RunningResources(java.util.Set.of(
+                new com.example.serverprovision.global.trash.ResourceKey(com.example.serverprovision.global.marker.ResourceType.BIOS_BUNDLE, 1L)));
+        BoardModel parent = parent(true, false);
+        given(biosRepository.findAllById(java.util.Set.of(1L))).willReturn(List.of(bios(1L, parent, false)), List.of(bios(1L, parent, true)));
+
+        assertThat(adapter.boardIdsUsedBy(running)).containsExactly(BOARD_ID);
+        assertThat(adapter.boardIdsUsedBy(running)).isEmpty();
+    }
 }

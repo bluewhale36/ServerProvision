@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HF70 구운 뒤 재시도의 BIOS 승인 대기</title>
+<style>
+  :root {
+    --bg:#f6f8fa; --card:#fff; --text:#1f2328; --text-muted:#57606a;
+    --border:#d0d7de; --border-soft:#eaecef;
+    --blue:#0075de; --blue-bg:#e6f0ff; --orange:#dd5b00; --orange-bg:rgba(221,91,0,0.10);
+    --yellow:#C29343; --yellow-bg:#FAF3DD; --green:#1aae39; --green-bg:rgba(26,174,57,0.10);
+    --red:#bf2626; --red-bg:rgba(191,38,38,0.10); --purple:#6f4cdd; --purple-bg:rgba(111,76,221,0.10);
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  }
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif;
+    margin:0; background:var(--bg); color:var(--text); line-height:1.65; font-size:14px; }
+
+  header.page-header { background:var(--card); border-bottom:1px solid var(--border); padding:18px 24px; position:sticky; top:0; z-index:100; }
+  header h1 { margin:0 0 6px; font-size:20px; font-weight:700; letter-spacing:-0.2px; }
+  .meta { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--text-muted); }
+  .meta strong { color:var(--text); font-weight:600; }
+  .meta a { color:var(--blue); }
+
+  .layout { display:grid; grid-template-columns:220px 1fr; gap:24px; max-width:1680px; margin:0 auto; padding:24px; }
+  main { min-width:0; }
+  nav.toc { position:sticky; top:108px; align-self:start; background:var(--card); border:1px solid var(--border); border-radius:8px; padding:14px 16px; font-size:12px; max-height:calc(100vh - 130px); overflow-y:auto; }
+  nav.toc strong { display:block; margin-bottom:6px; font-size:11px; color:var(--text-muted); letter-spacing:0.5px; }
+  nav.toc ol { list-style:none; padding:0; margin:0 0 12px; }
+  nav.toc li { padding:3px 0; }
+  nav.toc a { color:var(--text-muted); text-decoration:none; display:block; padding:3px 6px; border-radius:4px; }
+  nav.toc a:hover { background:var(--bg); color:var(--blue); }
+  nav.toc .toc-actions { display:flex; gap:6px; flex-wrap:wrap; }
+  nav.toc button { border:1px solid var(--border); background:var(--card); padding:4px 8px; font-size:11px; border-radius:4px; cursor:pointer; flex:1; }
+
+  .filter-box { width:100%; padding:9px 12px; font-size:13px; border:1px solid var(--border); border-radius:6px; margin-bottom:14px; background:var(--card); }
+  .filter-box:focus { outline:2px solid var(--blue); outline-offset:-1px; border-color:var(--blue); }
+
+  details.section { background:var(--card); border:1px solid var(--border); border-radius:8px; margin-bottom:14px; overflow:hidden; }
+  details.section > summary { cursor:pointer; padding:14px 18px; font-size:15px; font-weight:600; list-style:none; user-select:none; display:flex; align-items:center; gap:10px; }
+  details.section > summary::-webkit-details-marker { display:none; }
+  details.section > summary::before { content:'›'; color:var(--text-muted); font-size:18px; transition:transform 0.15s; display:inline-block; width:14px; }
+  details.section[open] > summary::before { transform:rotate(90deg); color:var(--blue); }
+  details.section .body { padding:14px 18px 18px; border-top:1px solid var(--border-soft); }
+
+  h4 { margin:16px 0 6px; font-size:13.5px; color:var(--blue); }
+  h4:first-child { margin-top:0; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; font-size:13px; }
+  .table-scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  th,td { border-bottom:1px solid var(--border-soft); padding:7px 9px; text-align:left; vertical-align:middle; word-break:keep-all; overflow-wrap:break-word; min-width:10em; }
+  th:first-child, td:first-child { min-width:7em; }
+  th { background:var(--bg); font-weight:600; font-size:12px; color:var(--text-muted); }
+  tr:last-child td { border-bottom:none; }
+  code { background:var(--bg); padding:1px 5px; border-radius:3px; font-size:0.92em; font-family:var(--mono); }
+  ul,ol { padding-left:22px; } li { padding:2px 0; }
+
+  .chip { display:inline-block; white-space:nowrap; padding:1px 7px; border-radius:9px; font-size:11px; font-weight:600; letter-spacing:0.3px; }
+  .chip.new { background:var(--green-bg); color:var(--green); } .chip.mod { background:var(--yellow-bg); color:var(--yellow); }
+
+  .callout { border-left:3px solid var(--blue); background:var(--blue-bg); padding:10px 14px; border-radius:0 6px 6px 0; margin:10px 0; font-size:13px; }
+  .callout.warn { border-color:var(--yellow); background:var(--yellow-bg); }
+  .callout ul { margin:4px 0 0; }
+
+  ul.check-list { list-style:none; padding:0; }
+  ul.check-list li { padding:4px 0; }
+  ul.check-list label { cursor:pointer; display:inline-flex; align-items:flex-start; gap:8px; }
+  ul.check-list input[type="checkbox"] { margin-top:4px; cursor:pointer; }
+  ul.check-list label span { min-width:0; }
+  ul.check-list label.done span { color:var(--text-muted); text-decoration:line-through; }
+  .hidden { display:none !important; }
+
+  html { -webkit-text-size-adjust:100%; -moz-text-size-adjust:100%; text-size-adjust:100%; }
+  @media (max-width:1024px){
+    .layout { grid-template-columns:minmax(0,1fr); gap:16px; padding:16px; }
+    header.page-header { position:static; }
+    nav.toc { position:static; max-height:none; top:auto; }
+    code { overflow-wrap:break-word; }
+  }
+  @media (max-width:600px){
+    body { font-size:13.5px; line-height:1.6; }
+    header.page-header { padding:14px 16px; }
+    header h1 { font-size:17px; line-height:1.35; }
+    .meta { gap:6px 12px; font-size:11px; }
+    .layout { padding:12px; gap:12px; }
+    details.section > summary { padding:12px 14px; font-size:14px; }
+    table { display:block; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    th, td { padding:9px 13px; }
+    th:first-child, td:first-child { white-space:nowrap; }
+    th:not(:first-child), td:not(:first-child) { min-width:15em; }
+    table code { font-size:11px; padding:1px 4px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="page-header">
+  <h1>HF70 구운 뒤 재시도의 BIOS 승인 대기</h1>
+  <div class="meta">
+    <span><strong>단계</strong> HF70</span>
+    <span><strong>브랜치</strong> <code>fix/HF70_retry-flashed-bios-approval</code> (origin/dev 635bbebb)</span>
+    <span><strong>Notion</strong> <a href="https://app.notion.com/p/441ef0e868f981119a8cc784579ea76f" target="_blank" rel="noopener">단계 페이지</a></span>
+    <span><strong>진행 방식</strong> 무중단 진행(2026-12-26). 결정은 권장안 채택</span>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc">
+    <strong>목차</strong>
+    <ol id="toc-list">
+      <li><a href="#s1">§1 배경</a></li>
+      <li><a href="#s2">§2 실측(코드)</a></li>
+      <li><a href="#s3">§3 결론</a></li>
+      <li><a href="#s4">§4 수정 방향</a></li>
+      <li><a href="#s5">§5 결정</a></li>
+      <li><a href="#s6">§6 검증</a></li>
+      <li><a href="#s7">§7 Critical Files</a></li>
+    </ol>
+    <div class="toc-actions">
+      <button id="btn-expand">전부 펴기</button>
+      <button id="btn-collapse">전부 접기</button>
+    </div>
+  </nav>
+
+  <main>
+    <input type="text" class="filter-box" placeholder="섹션 / 단어 검색" id="filter">
+
+    <details class="section" id="s1" open>
+      <summary>§1. 배경</summary>
+      <div class="body">
+        <p>HF67 이 '정의서가 지정한 BIOS 펌웨어가 미검증이면 펌웨어 업데이트 단계 앞에서 자원 대기' 를 넣었다. 이 판정이 앞 시도에서 이미 구운 펌웨어를 가리지 않는다.</p>
+        <h4>겪는 순서</h4>
+        <ol>
+          <li>지정 BIOS 굽기가 완료된다.</li>
+          <li>BMC 를 굽기 전 또는 다 구운 뒤, 이어 갈 수 있는 실패가 난다(BMC 연결 불가, 복귀 시한 등).</li>
+          <li>그 사이 BIOS 승인이 취소된다(또는 내용 변경을 수용한다).</li>
+          <li>운영자가 재시도한다.</li>
+          <li>구울 BIOS 가 없는데 승인을 기다리다 대기 시한(기본 48 시간) 뒤 실패한다.</li>
+        </ol>
+        <div class="callout"><b>근거</b> : 재현 전이며 코드로 읽었다. 출처는 HF67 단계 토론의 Q5 다(CP4 코드 검토의 발견, 2026-12-25 사용자 답 '권장안, 후속 단계로 넘김').</div>
+        <div class="callout warn"><b>비목표</b>
+          <ul>
+            <li>지정 펌웨어가 휴지통이나 비활성일 때의 동작(수정 창 2 의 Q7, 현행 유지)</li>
+            <li>단계에 들어간 뒤 굽기 직전의 승인 취소(HF67 의 Q6, 현행 건너뜀)</li>
+            <li>개시 차단</li>
+          </ul>
+        </div>
+      </div>
+    </details>
+
+    <details class="section" id="s2" open>
+      <summary>§2. 실측(코드)</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>자리</th><th>지금</th></tr></thead>
+          <tbody>
+            <tr><td><code>FirmwareResolution.grade()</code></td><td>BIOS 와 BMC 가운데 하나라도 차단이면 BLOCKED. 원장을 보지 않는다</td></tr>
+            <tr><td><code>FirmwareUpdatingExecutor.readiness</code> → <code>PhaseEntryGate.evaluate</code></td><td>그 등급으로 자원 대기 진입 · 해제 · 시한 실패</td></tr>
+            <tr><td><code>FlashContext.blockedBeforeStart</code> · <code>awaitingResources</code></td><td>워커(<code>SkipUnreadyStep</code>)와 화면이 같은 등급을 읽음</td></tr>
+            <tr><td><code>FlashContext.closedRowOf</code></td><td>원장에 종결 행이 있는 펌웨어는 '처리됨'. 굽기 행(<code>FlashAxisStep</code>)은 처리된 펌웨어를 다시 굽지 않음</td></tr>
+            <tr><td><code>RetryPolicy</code></td><td>재시도가 열리는 펌웨어 실패는 굽기 전이나 다 구운 뒤의 것뿐</td></tr>
+            <tr><td>서버 상세 '펌웨어 갱신 계획'</td><td>이미 구운 펌웨어에도 지금 자원의 판정 문장을 보임</td></tr>
+          </tbody>
+        </table></div>
+        <ul>
+          <li>종결 행은 성공 · 건너뜀 · 실패이고, 단계 수준 사건은 제외한다.</li>
+          <li>굽는 중 실패와 굽지 못한 실패는 재시도가 막힌다.</li>
+          <li>서버 상세가 보이는 문장은 '정의서가 지정한 펌웨어가 승인되지 않아 쓸 수 없습니다' 다.</li>
+        </ul>
+      </div>
+    </details>
+
+    <details class="section" id="s3" open>
+      <summary>§3. 결론</summary>
+      <div class="body">
+        <p>엔진은 처리된 펌웨어를 다시 굽지 않는데 착수 전 등급은 그것까지 따진다. <b>두 판정이 같은 '처리됨' 을 보게 하면 닫힌다.</b></p>
+        <p>미승인만의 일이 아니다. 무결성 표식 없음, 서명 불일치, 내용 변경, BIOS 설정 차단도 같은 자리를 지나 같은 대기를 만든다.</p>
+      </div>
+    </details>
+
+    <details class="section" id="s4" open>
+      <summary>§4. 수정 방향</summary>
+      <div class="body">
+        <ol>
+          <li><b>원장 판독</b> : <code>FlashLedger</code> 에 둘을 둔다. 그 펌웨어의 종결 행(<code>FlashContext.closedRowOf</code> 의 본문을 옮김)과 처리된 펌웨어의 집합이다. <code>FlashContext</code> 는 이것을 부른다.</li>
+          <li><b>등급</b> : <code>FirmwareResolution</code> 이 처리된 펌웨어 집합(<code>settled</code>)을 함께 든다. 등급 · 근거 문장 · 대기 사유는 남은 펌웨어만 본다. 남은 것이 없으면 준비됨이다. 게스트 콘솔 요약은 처리된 것을 <code>DONE</code> 으로 적는다.</li>
+          <li><b>채우는 자리</b> : <code>FirmwareResolutionProviderImpl</code> 이 원장을 읽어 그 집합을 채운다. 게이트 · 워커 · 화면이 모두 이 결과를 받으므로 소비처는 바뀌지 않는다.</li>
+          <li><b>서버 상세의 계획 줄</b> : 앞 시도에서 구운 펌웨어는 원장의 이름과 버전으로 'BIOS &lt;이름(버전)&gt; 굽기 완료' 라고 말한다. 템플릿은 그대로이고 응답 조립만 바뀐다. 문구는 디자인 세션이 판정한다.</li>
+          <li><b>배포</b> : 배포 대기 항목은 없다(jar 만). 이미 이 까닭으로 대기 중인 서버는 새 jar 의 다음 주기에 스스로 풀린다.</li>
+        </ol>
+      </div>
+    </details>
+
+    <details class="section" id="s5" open>
+      <summary>§5. 결정</summary>
+      <div class="body">
+        <p>모두 권장안 채택(무중단 진행)이다.</p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>#</th><th>질문</th><th>권장안(채택)</th><th>탈락 대안과 사유</th></tr></thead>
+          <tbody>
+            <tr><td>Q1</td><td>가려내는 자리</td><td>해석 결과가 처리된 펌웨어를 함께 든다</td><td><b>소비처마다 거름</b> : 게이트 · 워커 · 화면에 같은 판정이 셋<br><b>미승인 사유만 예외</b> : 표식 없음 같은 다른 차단 사유의 같은 대기가 남음</td></tr>
+            <tr><td>Q2</td><td>'처리됨' 의 기준</td><td>엔진의 종결 행 기준 그대로(성공 · 건너뜀 · 실패)</td><td><b>성공만</b> : 앞 시도에서 건너뛴 BIOS 는 엔진이 다시 굽지 않으므로 기다려도 구울 일이 없음</td></tr>
+            <tr><td>Q3</td><td>개시 차단 판정</td><td>바꾸지 않음</td><td><b>함께 거름</b> : 개시 전에는 굽기 기록이 없어 차이가 없음</td></tr>
+            <tr><td>Q4</td><td>계획 줄</td><td>구운 사실로 바꿈</td><td><b>그대로 둠</b> : 진행하는 서버에 '쓸 수 없습니다' 가 남아 화면과 동작이 어긋남</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <details class="section" id="s6" open>
+      <summary>§6. 검증</summary>
+      <div class="body">
+        <h4>단위 테스트</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>대상</th><th>확인</th></tr></thead>
+          <tbody>
+            <tr><td><code>FirmwareResolution</code></td><td>처리된 BIOS 가 차단이어도 READY<br>남은 BMC 가 차단이면 BLOCKED<br>둘 다 처리면 READY<br>문장 · 요약</td></tr>
+            <tr><td><code>FlashStepMatchingTest</code></td><td>재시도 뒤 착수 행으로 감</td></tr>
+            <tr><td><code>FirmwareResolutionProviderImplTest</code></td><td>원장에서 채움, 단계 수준 사건은 세지 않음</td></tr>
+            <tr><td>조회</td><td>계획 줄</td></tr>
+          </tbody>
+        </table></div>
+        <h4>전체 테스트와 CP5 샌드박스(u9, 모의 BMC, headless)</h4>
+        <ul class="check-list" data-storage="HF70-verify">
+          <li><label><input type="checkbox" data-key="test"> <span>전체 테스트와 규약 검사</span></label></li>
+          <li><label><input type="checkbox" data-key="cp5-1"> <span>A1 BIOS 굽기 완료 뒤 이어 갈 수 있는 실패 → 승인 취소 → 재시도 → 대기 없이 BMC 굽기까지</span></label></li>
+          <li><label><input type="checkbox" data-key="cp5-2"> <span>A2 둘 다 구운 뒤 복귀 시한 실패 → 승인 취소 → 재시도 → 대기 없이 전원 투입</span></label></li>
+          <li><label><input type="checkbox" data-key="cp5-3"> <span>B1 아직 굽지 않은 BIOS 의 미승인은 종전대로 대기(HF67 회귀)</span></label></li>
+          <li><label><input type="checkbox" data-key="cp5-4"> <span>B2 BIOS 는 구웠고 남은 BMC 가 차단이면 대기, 까닭은 BMC 만</span></label></li>
+          <li><label><input type="checkbox" data-key="cp5-5"> <span>A3 서버 상세 계획 줄</span></label></li>
+          <li><label><input type="checkbox" data-key="cp5-6"> <span>C1 design-audit 세 폭</span></label></li>
+        </ul>
+        <h4>실기(12-27)</h4>
+        <p>같은 순서는 일부러 만들지 않는다. 재시도 뒤 자원 대기로 들어가지 않는지만 본다.</p>
+      </div>
+    </details>
+
+    <details class="section" id="s7" open>
+      <summary>§7. Critical Files</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>분류</th><th>파일</th><th>관련 절</th></tr></thead>
+          <tbody>
+            <tr><td>main <span class="chip mod">수정</span></td><td><code>execution/engine/firmware/FirmwareResolution.java</code></td><td>§4 의 2</td></tr>
+            <tr><td>main <span class="chip mod">수정</span></td><td><code>execution/engine/firmware/FlashLedger.java</code></td><td>§4 의 1</td></tr>
+            <tr><td>main <span class="chip mod">수정</span></td><td><code>execution/engine/firmware/step/FlashContext.java</code></td><td>§4 의 1</td></tr>
+            <tr><td>main <span class="chip mod">수정</span></td><td><code>provisioning/assignment/service/FirmwareResolutionProviderImpl.java</code></td><td>§4 의 3</td></tr>
+            <tr><td>main <span class="chip mod">수정</span></td><td><code>execution/service/GuestServerQueryService.java</code></td><td>§4 의 4</td></tr>
+            <tr><td>test <span class="chip new">신규</span></td><td><code>FirmwareResolutionTest</code></td><td>§6</td></tr>
+            <tr><td>test <span class="chip mod">수정</span></td><td><code>FlashStepMatchingTest</code></td><td>§6</td></tr>
+            <tr><td>test <span class="chip mod">수정</span></td><td><code>FirmwareResolutionProviderImplTest</code></td><td>§6</td></tr>
+            <tr><td>test <span class="chip mod">수정</span></td><td><code>GuestServerQueryServiceExecutionViewTest</code></td><td>§6</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+  </main>
+</div>
+
+<script>
+  // ① ToC 클릭 → 해당 섹션 펼치고 스크롤
+  document.querySelectorAll('nav.toc a[href^="#"]').forEach(a => {
+    a.addEventListener('click', e => {
+      e.preventDefault();
+      const target = document.querySelector(a.getAttribute('href'));
+      if (!target) return;
+      target.open = true;
+      window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - 108, behavior: 'smooth' });
+    });
+  });
+  // ② 전부 펴기 / 접기
+  document.getElementById('btn-expand').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = true));
+  document.getElementById('btn-collapse').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = false));
+  // ③ filter 입력 → 매칭 섹션만 표시
+  document.getElementById('filter').addEventListener('input', e => {
+    const q = e.target.value.trim().toLowerCase();
+    document.querySelectorAll('details.section').forEach(d => {
+      if (!q) { d.classList.remove('hidden'); return; }
+      if (d.textContent.toLowerCase().includes(q)) { d.classList.remove('hidden'); d.open = true; }
+      else d.classList.add('hidden');
+    });
+  });
+  // ④ check-list localStorage 동기화
+  document.querySelectorAll('ul.check-list[data-storage]').forEach(ul => {
+    const key = ul.dataset.storage;
+    let stored = {};
+    try { stored = JSON.parse(localStorage.getItem(key) || '{}'); } catch (err) { stored = {}; }
+    ul.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      cb.checked = !!stored[cb.dataset.key];
+      cb.closest('label').classList.toggle('done', cb.checked);
+      cb.addEventListener('change', () => {
+        stored[cb.dataset.key] = cb.checked;
+        try { localStorage.setItem(key, JSON.stringify(stored)); } catch (err) { /* 저장소가 막힌 임베드에서는 표시만 바꾼다 */ }
+        cb.closest('label').classList.toggle('done', cb.checked);
+      });
+    });
+  });
+</script>
+</body>
+</html>

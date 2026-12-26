@@ -14,16 +14,17 @@ import com.example.serverprovision.execution.entity.GuestServer;
 import com.example.serverprovision.execution.event.GuestServerChangedEvent;
 import com.example.serverprovision.execution.exception.GuestServerNotFoundException;
 import com.example.serverprovision.execution.repository.GuestServerRepository;
+import com.example.serverprovision.global.exception.SaveFailedException;
 import com.example.serverprovision.global.security.springsecurity.domain.Role;
 import com.example.serverprovision.management.bios.entity.BoardBIOS;
 import com.example.serverprovision.management.bios.exception.BiosNotFoundException;
 import com.example.serverprovision.management.bios.repository.BiosRepository;
+import org.hibernate.exception.ConstraintViolationException.ConstraintKind;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.Clock;
@@ -39,6 +40,7 @@ import static com.example.serverprovision.support.BiosCollectionFixtures.board;
 import static com.example.serverprovision.support.BiosCollectionFixtures.firmware;
 import static com.example.serverprovision.support.BiosCollectionFixtures.flashing;
 import static com.example.serverprovision.support.BiosCollectionFixtures.server;
+import static com.example.serverprovision.support.IntegrityViolationFixtures.violation;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -140,11 +142,22 @@ class BiosCollectionCommandServiceTest {
     @DisplayName("시작 거절: 동시에 온 다른 요청이 먼저 저장돼 유일 색인이 거절하면 진행 중의 사유로 409 다")
     void start_concurrentDuplicate() {
         given(collectionRepository.saveAndFlush(any(BiosCollection.class)))
-                .willThrow(new DataIntegrityViolationException("uk_bios_collection_active_server"));
+                .willThrow(violation(ConstraintKind.UNIQUE));
 
         assertThatThrownBy(() -> service.start(server.getId(), 47L, ADMIN, ADMIN_NAME))
                 .isInstanceOf(BiosCollectionNotStartableException.class)
                 .hasMessage("BIOS 자료 수집이 진행 중입니다. 끝난 뒤 다시 시도해야 합니다.");
+        verify(events, never()).publishEvent(any());
+    }
+
+    @Test
+    @DisplayName("시작 실패(HF75): 중복이 아닌 무결성 오류는 진행 중이라고 말하지 않고 시작하지 못했다고 낸다")
+    void start_otherViolation() {
+        given(collectionRepository.saveAndFlush(any(BiosCollection.class))).willThrow(violation(ConstraintKind.FOREIGN_KEY));
+
+        assertThatThrownBy(() -> service.start(server.getId(), 47L, ADMIN, ADMIN_NAME))
+                .isInstanceOf(SaveFailedException.class)
+                .hasMessage("BIOS 자료 수집을 시작하지 못했습니다. 다시 시도해도 같으면 관리자가 시스템 로그를 확인해야 합니다.");
         verify(events, never()).publishEvent(any());
     }
 
@@ -160,6 +173,18 @@ class BiosCollectionCommandServiceTest {
         assertThat(failed.getWaitSince()).isEqualTo(T0);
         verify(collectionRepository).saveAndFlush(failed);
         verify(events).publishEvent(new GuestServerChangedEvent(server.getId()));
+    }
+
+    @Test
+    @DisplayName("재시도 실패: 중복이 아닌 무결성 오류는 재시도하지 못했다고 내고 변경을 알리지 않는다")
+    void retry_otherViolation() {
+        retryableFailure(7L);
+        given(collectionRepository.saveAndFlush(any(BiosCollection.class))).willThrow(violation(ConstraintKind.CHECK));
+
+        assertThatThrownBy(() -> service.retry(server.getId(), 7L, ADMIN))
+                .isInstanceOf(SaveFailedException.class)
+                .hasMessage("BIOS 자료 수집을 재시도하지 못했습니다. 다시 시도해도 같으면 관리자가 시스템 로그를 확인해야 합니다.");
+        verify(events, never()).publishEvent(any());
     }
 
     @Test

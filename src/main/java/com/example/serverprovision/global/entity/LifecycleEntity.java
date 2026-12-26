@@ -7,6 +7,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.EntityListeners;
 import jakarta.persistence.MappedSuperclass;
 import jakarta.persistence.PrePersist;
+import jakarta.persistence.Version;
 import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
@@ -49,6 +50,11 @@ public abstract class LifecycleEntity implements LifecycleManageable {
 	@LastModifiedDate
 	@Column(name = "updated_at", nullable = false)
 	private LocalDateTime updatedAt;
+
+	/** 읽은 뒤 다른 요청이 이 행을 고쳤는지 가린다. 겹치면 나중에 저장하는 쪽이 409 로 끝난다. */
+	@Version
+	@Column(name = "lock_version", nullable = false)
+	private Long lockVersion;
 
 	// ── R4-1 — own(운영자 본래 의도) / effective(부모 제약 반영 현재값) 분리 (report 26-06-01 Option A) ──
 	// is_enabled / is_deprecated = EFFECTIVE 캐시 (= own ⊕ 부모). derived query · 뷰 · R2-2 가드가 읽는 값.

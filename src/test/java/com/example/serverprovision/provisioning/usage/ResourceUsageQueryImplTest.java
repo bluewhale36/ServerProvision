@@ -8,6 +8,7 @@ import com.example.serverprovision.global.trash.ResourceKey;
 import com.example.serverprovision.provisioning.assignment.entity.AssignedProcessSnapshot;
 import com.example.serverprovision.provisioning.assignment.entity.SettingAssignmentSnapshot;
 import com.example.serverprovision.provisioning.assignment.repository.SettingAssignmentSnapshotRepository;
+import com.example.serverprovision.provisioning.assignment.service.LiveAssignmentReader;
 import com.example.serverprovision.provisioning.setting.dto.request.AbstractProcessRequest;
 import com.example.serverprovision.provisioning.setting.entity.SettingDefinition;
 import com.example.serverprovision.provisioning.setting.entity.SettingProcess;
@@ -73,8 +74,8 @@ class ResourceUsageQueryImplTest {
 	}
 
 	private void wire(List<ResourceKey> referenced) {
-		query = new ResourceUsageQueryImpl(definitionRepository, assignmentRepository,
-				progressRepository, List.of(inspectorReturning(referenced)));
+		query = new ResourceUsageQueryImpl(definitionRepository,
+				new LiveAssignmentReader(assignmentRepository, progressRepository), new ReferencedResourceReader(List.of(inspectorReturning(referenced))));
 	}
 
 	private static SettingDefinition definitionWithProcess() {

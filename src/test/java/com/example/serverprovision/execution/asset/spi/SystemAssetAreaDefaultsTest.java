@@ -81,7 +81,7 @@ class SystemAssetAreaDefaultsTest {
         public SealResult seal() {
             // supportsSeal=true 인 fake 는 봉인을 실제로 하지 않고 no-op 결과만 — 봉인 미지원 fake 는 이 메서드를
             // 타지 않고(호출부가 default 를 기대), supportsSeal=false 경로만 default throw 를 검증한다.
-            return supportsSeal ? new SealResult(0, 0) : SystemAssetArea.super.seal();
+            return supportsSeal ? new SealResult(0, 0, java.util.List.of()) : SystemAssetArea.super.seal();
         }
     }
 }

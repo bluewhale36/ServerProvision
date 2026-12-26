@@ -1,6 +1,7 @@
 package com.example.serverprovision.maintenance.reconciliation.enums;
 
 import com.example.serverprovision.global.marker.DriftKind;
+import com.example.serverprovision.global.security.springsecurity.authorization.RoleGatedAction;
 import com.example.serverprovision.global.security.springsecurity.domain.Role;
 
 import java.util.Arrays;
@@ -10,7 +11,7 @@ import java.util.Map;
 import java.util.Optional;
 
 /** 드리프트 해결 가운데 등급이 필요한 동작과 그 동작이 닫는 종류, 최소 등급, 거절 문구. */
-public enum DriftAction {
+public enum DriftAction implements RoleGatedAction {
 
 	/** 내용 변경 수용. 서버에서 바뀐 파일을 정본으로 굳히는 일이라 자원 종류와 무관하게 최고 관리자만 한다. */
 	ACCEPT_CONTENT(DriftKind.HASH_MISMATCH, Role.SUPER_ADMIN, "내용 변경 수용은 최고 관리자만 할 수 있습니다."),
@@ -31,13 +32,14 @@ public enum DriftAction {
 		this.deniedMessage = deniedMessage;
 	}
 
-	public String deniedMessage() {
-		return deniedMessage;
+	@Override
+	public Role minRole() {
+		return minRole;
 	}
 
-	/** 등급이 모자라면 그 사유. 화면의 비활성 사유와 서버의 403 이 이 문장을 함께 쓴다. 권한은 펼쳐 저장하므로 최소 등급이 들어 있는지만 본다. */
-	public Optional<String> blockReason(Collection<Role> roles) {
-		return roles != null && roles.contains(minRole) ? Optional.empty() : Optional.of(deniedMessage);
+	@Override
+	public String deniedMessage() {
+		return deniedMessage;
 	}
 
 	/** 그 종류의 드리프트를 닫는 데 등급이 필요하면 그 동작. 등급을 보지 않는 종류는 비어 있다. */

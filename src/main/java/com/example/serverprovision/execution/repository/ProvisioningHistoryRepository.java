@@ -21,6 +21,10 @@ public interface ProvisioningHistoryRepository extends JpaRepository<Provisionin
     @Query("select s from ProvisioningHistory s where s.guestServer.id = :serverId order by s.startedAt asc nulls last, s.createdAt asc")
     List<ProvisioningHistory> findAllByServerIdOrderByStartedAt(@Param("serverId") UUID serverId);
 
+    /** 한 서버의 특정 상태 기록 전부. 진행이 멈출 때 열린 기록을 단계와 상관없이 닫는 데 쓴다(HF71). */
+    List<ProvisioningHistory> findAllByGuestServer_IdAndStatus(
+            UUID guestServerId, com.example.serverprovision.execution.enums.ProvisioningStatus status);
+
     /** E3.5-3 — step 별 최신 행(동결 계획 조회 · 보류 사유 중복 억제의 판정 입력). */
     Optional<ProvisioningHistory> findFirstByGuestServer_IdAndStepCodeOrderByCreatedAtDesc(
             UUID guestServerId, ProvisioningPhaseStep stepCode);

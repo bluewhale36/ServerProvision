@@ -3,7 +3,7 @@
  * - 삭제: 기존 confirm-modal 자산(ConfirmModal.open + confirm-soft-delete fragment) 재사용.
  *   확인 시 XHR DELETE → 204 → 목록 이동 · 실패 → 상단 배너(n-alert-danger) 표시.
  *   (form submit 흐름이 아니므로 bindFormSubmit/data-confirm-* 마커는 쓰지 않는다.)
- * - 사용 중(inUse) 템플릿: 뷰가 버튼 disabled + tooltip 으로 1차 차단(U2-2-3) — click 핸들러도
+ * - 삭제가 막힌 템플릿: 뷰가 버튼 disabled + tooltip 으로 1차 차단(U2-2-3) — click 핸들러도
  *   disabled 를 재확인해 modal 을 열지 않는다. 서버 409 는 direct DELETE 안전망.
  */
 (function () {
@@ -40,7 +40,7 @@
 	}
 
 	deleteButton.addEventListener('click', () => {
-		if (deleteButton.disabled) return; // 사용 중(inUse)/요청 진행 중 — modal 을 열지 않는다 (1차 차단)
+		if (deleteButton.disabled) return; // 삭제가 막힘/요청 진행 중 — modal 을 열지 않는다 (1차 차단)
 		window.ConfirmModal.open('confirmSoftDelete', {
 			title: '템플릿 삭제',
 			message: "BIOS 세팅 템플릿 '" + resourceLabel + "' 을(를) 삭제하시겠습니까? 되돌릴 수 없습니다.",

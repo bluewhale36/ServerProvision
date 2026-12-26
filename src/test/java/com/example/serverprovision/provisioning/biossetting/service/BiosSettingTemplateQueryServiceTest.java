@@ -76,7 +76,8 @@ class BiosSettingTemplateQueryServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new BiosSettingTemplateQueryService(repository, usageChecker, biosRepository, registryResolver,
+        service = new BiosSettingTemplateQueryService(repository, usageChecker,
+                new BiosSettingTemplateDeletePolicy(usageChecker, templateId -> false), biosRepository, registryResolver,
                 new BiosTemplateFirmwarePolicy(registryResolver), new BiosRedfishPayloadAssembler(), JsonMapper.builder().build());
         given(biosRepository.findAllByBoardModel_IdAndIsDeletedFalseOrderByVersionRankAsc(6L)).willReturn(List.of(f33, f32, f31));
         given(registryResolver.hasMaterials(any())).willReturn(true);

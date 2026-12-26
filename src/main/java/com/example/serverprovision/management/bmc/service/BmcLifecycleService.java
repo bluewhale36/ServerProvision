@@ -3,6 +3,7 @@ package com.example.serverprovision.management.bmc.service;
 import com.example.serverprovision.global.exception.ChildLifecycleBlockedByParentException;
 import com.example.serverprovision.global.lifecycle.DeleteAction;
 import com.example.serverprovision.global.lifecycle.LifecycleService;
+import com.example.serverprovision.global.lifecycle.RunningResourceProbe;
 import com.example.serverprovision.global.lifecycle.SoftDeleteIntentService;
 import com.example.serverprovision.global.marker.ResourceType;
 import com.example.serverprovision.global.trash.TrashLifecycleService;
@@ -22,6 +23,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.file.Path;
+import java.util.Collection;
 import java.util.Map;
 
 /**
@@ -51,11 +53,14 @@ import java.util.Map;
 @Transactional(readOnly = true)
 public class BmcLifecycleService implements LifecycleService {
 
+	private static final String IN_USE_SUBJECT = "이 펌웨어를";
+
 	private final BmcRepository bmcRepository;
 	private final BoardModelRepository boardModelRepository;
 	private final TrashLifecycleService trashLifecycleService;
 	private final SoftDeleteIntentService softDeleteIntentService;
 	private final BundleTreeCleanupService bundleTreeCleanupService;
+	private final RunningResourceProbe runningResources;
 
 	// ==== URL forging 가드 (controller 가 lifecycle 호출 직전에 호출) =========
 
@@ -102,6 +107,11 @@ public class BmcLifecycleService implements LifecycleService {
 
 	// ==== soft delete / restore ========================================
 
+	/** 휴지통 이동이 막힌 펌웨어와 그 사유. 화면의 비활성이 쓰고, 서버의 가드({@link #rejectIfRunning})와 같은 판정이다. */
+	public Map<Long, String> softDeleteBlockReasons(Collection<Long> bmcIds) {
+		return runningResources.current().blockReasons(ResourceType.BMC_FIRMWARE, bmcIds, IN_USE_SUBJECT);
+	}
+
 	/**
 	 * MK3 — soft-delete BMC. 도메인 가드 후 공통 trash 흐름 위임. MK3-2 사전조건 검사 포함.
 	 */
@@ -109,6 +119,7 @@ public class BmcLifecycleService implements LifecycleService {
 	@Transactional
 	public void softDelete(Long bmcId) {
 		BoardBMC bmc = requireLiveBmc(bmcId);
+		rejectIfRunning(bmcId);
 		// MK3-2 (DCM3-2.1) — Files.exists 사전조건. flag false 면 통과.
 		softDeleteIntentService.checkPrecondition(bmc);
 		trashLifecycleService.softDeleteToTrash(bmc);
@@ -120,6 +131,7 @@ public class BmcLifecycleService implements LifecycleService {
 	 */
 	@Transactional
 	public void softDeleteWithIntent(Long bmcId, DeleteAction action) {
+		rejectIfRunning(bmcId);
 		switch (action) {
 			case CORRECT_PATH_THEN_DELETE -> softDeleteIntentService.reconcileThenDelete(
 					ResourceType.BMC_FIRMWARE, bmcId,
@@ -248,6 +260,10 @@ public class BmcLifecycleService implements LifecycleService {
 	}
 
 	// ==== private helpers ==============================================
+
+	private void rejectIfRunning(Long bmcId) {
+		runningResources.current().rejectIfRunning(ResourceType.BMC_FIRMWARE, bmcId, IN_USE_SUBJECT);
+	}
 
 	/**
 	 * 미삭제(live) BMC 단건 조회. soft-deleted 자원에는 거절(409). 부모는 entity 관계로 내부 resolve 하므로

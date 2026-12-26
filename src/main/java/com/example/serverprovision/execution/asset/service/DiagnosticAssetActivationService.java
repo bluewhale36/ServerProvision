@@ -4,6 +4,7 @@ import com.example.serverprovision.execution.asset.enums.DiagnosticAsset;
 import com.example.serverprovision.execution.asset.exception.DiagnosticAssetNotReplaceableException;
 import com.example.serverprovision.execution.asset.exception.DiagnosticAssetReplaceEmptyException;
 import com.example.serverprovision.execution.asset.exception.DiagnosticAssetReplaceFailedException;
+import com.example.serverprovision.execution.asset.exception.SystemAssetSealFailedException;
 import com.example.serverprovision.global.asset.AtomicAssetSwap;
 import com.example.serverprovision.global.history.AssetHistoryService;
 import com.example.serverprovision.global.history.AssetVersionKey;
@@ -41,6 +42,18 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class DiagnosticAssetActivationService {
 
+    /** 활성화의 두 계기. 다시 봉인이 실패했을 때 이미 끝난 일을 말하는 앞 절을 정한다. */
+    private enum Trigger {
+        REPLACE("자산을 교체했지만"),
+        ROLLBACK("자산을 되돌렸지만");
+
+        private final String doneClause;
+
+        Trigger(String doneClause) {
+            this.doneClause = doneClause;
+        }
+    }
+
     /** 버전 이력 category — 진단 자산 계열 1개. enum 의 {@code Category}(대시보드 분류)와는 다른 개념. */
     private static final String HISTORY_CATEGORY = "DIAGNOSTIC";
 
@@ -59,10 +72,11 @@ public class DiagnosticAssetActivationService {
             throw DiagnosticAssetReplaceEmptyException.of(slot);   // 빈 업로드 → 400
         }
         try (InputStream source = file.getInputStream()) {
-            activate(slot, root, source);
+            swapIn(slot, root, source);
         } catch (IOException e) {
             throw new DiagnosticAssetReplaceFailedException("업로드한 파일을 읽지 못했습니다: " + slot.filename(), e);   // 500
         }
+        reseal(slot, root, Trigger.REPLACE);
         log.info("[diagnostic-asset] 교체 완료 — slot={}", slot.name());
     }
 
@@ -78,23 +92,24 @@ public class DiagnosticAssetActivationService {
         AssetVersionKey key = new AssetVersionKey(HISTORY_CATEGORY, slot.filename());
         Path versionPath = historyService.openVersion(key, versionId);   // 없음 / 타 키 → 404
         try (InputStream source = Files.newInputStream(versionPath)) {
-            activate(slot, root, source);
+            swapIn(slot, root, source);
         } catch (IOException e) {
-            throw new DiagnosticAssetReplaceFailedException("보관된 버전 파일을 열지 못했습니다: " + versionPath, e);   // 500
+            throw new DiagnosticAssetReplaceFailedException("보관된 버전 파일을 열지 못했습니다. 파일: " + slot.filename(), e);   // 500
         }
-        historyService.remove(key, versionId);                 // 되살린 버전을 이력에서 제거(승격, 멱등)
+        try {
+            reseal(slot, root, Trigger.ROLLBACK);
+        } finally {
+            // 파일은 이미 그 버전이다. 다시 봉인이 실패해도 이력에서 지워야 '이력 = 현재가 아닌 버전' 이 지켜진다(승격, 멱등).
+            historyService.remove(key, versionId);
+        }
         log.info("[diagnostic-asset] 롤백 완료 — slot={}, versionId={}", slot.name(), versionId);
     }
 
     /**
-     * 공용 활성화 코어 — 주어진 바이트 소스를 슬롯의 활성 파일로 앉힌다. 순서는 클래스 Javadoc 참고.
-     * archive 실패(500)·스왑 IO 실패(500) 시 temp 를 정리하고 활성 파일을 건드리지 않는다(fail-closed).
-     *
-     * <p>중간 3단(② 현재본 archive → ③ 원자적 스왑 → ④ 권한)은 도메인 무관 부품 {@link AtomicAssetSwap#swap}
-     * 으로 위임한다 — 이 부품이 archive 를 스왑 전에 수행하고(실패 시 스왑 전 중단·temp 정리) 권한까지 적용하므로,
-     * 여기서는 ① 실체화와 ⑤ 재봉인만 남는다. 진단 자산은 봉인 개념이 있어 swap 뒤에 재봉인을 별도로 한다.</p>
+     * 주어진 바이트를 슬롯의 활성 파일로 앉힌다. 순서는 클래스 설명에 있다. 보관과 스왑, 권한은 {@link AtomicAssetSwap#swap} 이 맡는다.
+     * 보관이나 스왑이 실패하면 임시 파일을 지우고 활성 파일은 그대로 둔다.
      */
-    private void activate(DiagnosticAsset slot, Path root, InputStream source) {
+    private void swapIn(DiagnosticAsset slot, Path root, InputStream source) {
         Path target = slot.resolve(root);
         // 임시 파일은 반드시 자산 루트 하위(= target 과 같은 파일시스템)여야 ATOMIC_MOVE 가 성립한다.
         Path temp = root.resolve(slot.filename() + ".activate-" + UUID.randomUUID() + ".tmp");
@@ -104,12 +119,20 @@ public class DiagnosticAssetActivationService {
             atomicAssetSwap.swap(target, temp, key);           // ②③④ archive → 원자적 스왑 → 권한(부품 위임)
         } catch (IOException e) {
             deleteQuietly(temp);
-            throw new DiagnosticAssetReplaceFailedException("자산 파일을 교체하지 못했습니다: " + target, e);   // 500
+            throw new DiagnosticAssetReplaceFailedException("자산 파일을 교체하지 못했습니다. 파일: " + slot.filename(), e);   // 500
         } catch (RuntimeException e) {
             deleteQuietly(temp);                               // 아카이브 실패(500) 등 — temp 정리 후 전파
             throw e;
         }
-        integrityService.sealOne(slot, root);                  // ⑤ 새 파일이 신뢰 기준 — 자동 재봉인
+    }
+
+    /** 새 파일을 신뢰 기준으로 다시 봉인한다. 실패하면 파일은 이미 바뀐 뒤라, 끝난 일과 다음 행동을 말하는 예외로 바꾼다. */
+    private void reseal(DiagnosticAsset slot, Path root, Trigger trigger) {
+        try {
+            integrityService.sealOne(slot, root);
+        } catch (SystemAssetSealFailedException e) {
+            throw SystemAssetSealFailedException.afterActivation(trigger.doneClause, e);
+        }
     }
 
     private static void requireReplaceable(DiagnosticAsset slot) {

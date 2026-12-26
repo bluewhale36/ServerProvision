@@ -1,5 +1,6 @@
 package com.example.serverprovision.execution.asset.area;
 
+import com.example.serverprovision.execution.asset.vo.SealTarget;
 import com.example.serverprovision.execution.asset.vo.SealedFileLocation;
 import com.example.serverprovision.execution.asset.dto.SealResult;
 import com.example.serverprovision.execution.asset.enums.TftpAsset;
@@ -98,19 +99,11 @@ public class TftpAssetArea implements SystemAssetArea {
             // 필요해지면 후속 슬라이스에서 팩토리를 분화한다.
             throw SystemAssetServingDisabledException.servingDisabled();
         }
-        int sealed = 0;
-        int skipped = 0;
-        for (TftpAsset asset : TftpAsset.values()) {
-            boolean recorded = inspector.seal(
-                    locationOf(asset, props), asset.layout(), RESOURCE_TYPE, asset.ordinal(), asset.filename());
-            if (recorded) {
-                sealed++;
-            } else {
-                skipped++;
-            }
-        }
-        log.info("[tftp-asset] 무결성 봉인 — 기록 {}건, 건너뜀(부재) {}건", sealed, skipped);
-        return new SealResult(sealed, skipped);
+        SealResult result = inspector.sealAll(Arrays.stream(TftpAsset.values())
+                .map(asset -> new SealTarget(locationOf(asset, props), asset.layout(), RESOURCE_TYPE, asset.ordinal(), asset.filename()))
+                .toList());
+        log.info("[tftp-asset] 무결성 봉인 — 기록 {}건, 건너뜀(부재) {}건, 실패 {}건", result.sealed(), result.skipped(), result.failed().size());
+        return result;
     }
 
     /**

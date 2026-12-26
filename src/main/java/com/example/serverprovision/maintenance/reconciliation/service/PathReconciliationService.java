@@ -202,7 +202,7 @@ public class PathReconciliationService {
 			));
 		} catch (RuntimeException e) {
 			log.error("[reconciliation] 스캔 실패", e);
-			backgroundJobService.fail(jobId, "점검 실패: " + e.getMessage());
+			backgroundJobService.fail(jobId, UserFacingMessage.jobFailure("점검 실패: ", e));
 		} finally {
 			running.set(false);
 		}
@@ -250,7 +250,7 @@ public class PathReconciliationService {
 			));
 		} catch (RuntimeException e) {
 			log.error("[reconciliation] 마커 재발급 실패", e);
-			backgroundJobService.fail(jobId, "마커 서명 재발급 실패: " + e.getMessage());
+			backgroundJobService.fail(jobId, UserFacingMessage.jobFailure("마커 서명 재발급 실패: ", e));
 		} finally {
 			running.set(false);
 		}

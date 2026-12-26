@@ -30,6 +30,7 @@ import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.flash;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -75,11 +76,12 @@ class GuestServerControllerPurgeFlowTest {
     private static final UUID ID = UUID.randomUUID();
 
     @Test
-    @DisplayName("성공 — 삭제 후 목록으로 PRG (302 /provisioning/server)")
+    @DisplayName("성공 — 삭제 후 목록으로 PRG (302 /provisioning/server), 목록이 그릴 결과 안내를 싣는다")
     void purge_success_redirectsToList() throws Exception {
         mvc.perform(post("/provisioning/server/{id}/purge", ID).param("typedSuffix", "b7c04f464331"))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(header().string("Location", "/provisioning/server"));
+                .andExpect(header().string("Location", "/provisioning/server"))
+                .andExpect(flash().attribute("flashMessage", "서버를 영구 삭제했습니다."));
 
         verify(commandService).purge(ID, "b7c04f464331");
     }

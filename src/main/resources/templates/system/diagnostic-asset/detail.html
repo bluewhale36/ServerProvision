@@ -9,7 +9,7 @@
     slot         : SystemAssetSlotResponse (단일 슬롯 — key / label / filename / category / layoutLabel /
                     sizeDisplay / modifiedAt / statusLabel / badgeClass / replaceCadence / replaceable)
     versions     : List<AssetVersionView> (교체 가능 슬롯의 버전 이력, 최신순 — 비교체는 빈 목록)
-    servingActive: boolean (교체·롤백 버튼 게이트 — requireServingRoot 서버 가드와 동일 SSOT)
+    gate         : DiagnosticAssetGateResponse (교체와 되돌리기를 막는 사유. 등급은 경로 가드, 서빙은 requireServingRoot 와 같은 판정)
     flashMessage : String (교체·롤백 후 PRG flash — optional)
 
   액션 (교체 가능 슬롯만):
@@ -35,6 +35,9 @@
 
     <!--/* PRG flash */-->
     <div th:if="${flashMessage}" class="n-alert n-alert-success" th:text="${flashMessage}"></div>
+
+    <!--/* HF77 — 등급이 모자라 못 하는 일은 화면 맨 위에서 한 번 말한다. 버튼은 비활성으로 두고 말풍선이 같은 문장을 보인다. */-->
+    <div th:if="${gate.deniedReason != null}" class="n-alert n-alert-info n-alert-arrive" role="status" th:text="${gate.deniedReason}"></div>
 
     <!--/* 자산 정보 */-->
     <div class="n-card">
@@ -85,8 +88,8 @@
                     <input type="file" name="file" required class="n-input">
                     <div class="n-form-actions">
                         <span class="n-btn-tooltip-wrap"
-                              th:attr="data-tooltip=${!servingActive} ? '서빙이 비활성이라 교체할 수 없습니다.' : null">
-                        <button type="submit" class="n-btn n-btn-primary" th:disabled="${!servingActive}">교체</button>
+                              th:attr="data-tooltip=${gate.replaceBlockReason}, data-tooltip-touch=${gate.deniedReason != null} ? 'off' : null">
+                        <button type="submit" class="n-btn n-btn-primary" th:disabled="${gate.replaceBlockReason != null}">교체</button>
                         </span>
                     </div>
                 </form>
@@ -97,8 +100,8 @@
             <div class="n-card-body">
                 <h2 class="n-card-title">버전 이력 <span th:text="'(' + ${#lists.size(versions)} + ')'">(0)</span></h2>
                 <p th:if="${#lists.isEmpty(versions)}" class="n-empty">보존된 이전 버전이 없습니다.</p>
-                <!--/* R21-1 — 되돌리기를 막는 사유는 모든 행에 같으므로 표 위에 한 번만 말한다(7절 표기 3). */-->
-                <p th:if="${!servingActive and !#lists.isEmpty(versions)}" class="n-hint">서빙이 비활성이라 되돌릴 수 없습니다.</p>
+                <!--/* R21-1 — 되돌리기를 막는 사유는 모든 행에 같으므로 표 위에 한 번만 말한다(7절 표기 3). 등급 사유는 화면 맨 위 판이 말한다. */-->
+                <p th:if="${gate.rollbackHint != null and !#lists.isEmpty(versions)}" class="n-hint" th:text="${gate.rollbackHint}">서빙이 비활성이라 되돌릴 수 없습니다.</p>
                 <div class="n-table-scroll" th:unless="${#lists.isEmpty(versions)}">
                     <table class="n-table">
                             <thead>
@@ -117,8 +120,11 @@
                                 <td>
                                     <form method="post"
                                           th:action="@{/system/diagnostic-asset/{k}/versions/{id}/rollback(k=${slot.key}, id=${v.versionId})}">
+                                        <span class="n-btn-tooltip-wrap" data-tooltip-align="right" data-tooltip-touch="off"
+                                              th:attr="data-tooltip=${gate.deniedReason}">
                                         <button type="submit" class="n-btn n-btn-sm n-btn-outline-warning"
-                                                th:disabled="${!servingActive}">되돌리기</button>
+                                                th:disabled="${gate.rollbackBlocked}">되돌리기</button>
+                                        </span>
                                     </form>
                                 </td>
                             </tr>
@@ -132,7 +138,7 @@
     <!--/* 비교체 슬롯(apkovl · repo): 읽기전용 안내 */-->
     <div th:unless="${slot.replaceable}" class="n-alert n-alert-info n-block-gap">
         빌드 스크립트로 관리하는 자산이라 이 화면에서 교체하거나 되돌릴 수 없습니다.
-        무결성 기준을 다시 잡으려면 <a th:href="@{/system/asset/settings}">운영 설정</a>에서 봉인해야 합니다.
+        무결성 기준을 다시 잡으려면 최고 관리자가 <a th:href="@{/system/asset/settings}">운영 설정</a>에서 봉인해야 합니다.
     </div>
 </div>
 </body>

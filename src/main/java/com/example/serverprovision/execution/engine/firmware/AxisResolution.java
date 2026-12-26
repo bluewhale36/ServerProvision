@@ -48,7 +48,12 @@ public record AxisResolution(AxisOutcome outcome, Long firmwareId, String resour
 
     /** 표시 라벨(E2-4 R7) — "이름 (버전)". 이름이 없으면 버전만(구 데이터 호환). */
     public String displayLabel() {
-        return resourceName == null ? display : resourceName + " (" + display + ")";
+        return labelOf(resourceName, display);
+    }
+
+    /** 펌웨어의 이름과 버전을 화면에 적는 꼴. 구울 것과 이미 구운 것(원장)이 같은 꼴로 보이게 함께 쓴다. */
+    public static String labelOf(String resourceName, String version) {
+        return resourceName == null || version == null ? version : resourceName + " (" + version + ")";
     }
 
     public boolean isSelected() {

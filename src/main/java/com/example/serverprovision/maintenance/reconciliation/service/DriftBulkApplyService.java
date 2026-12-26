@@ -1,5 +1,6 @@
 package com.example.serverprovision.maintenance.reconciliation.service;
 
+import com.example.serverprovision.global.exception.UserFacingMessage;
 import com.example.serverprovision.global.security.springsecurity.domain.Role;
 import com.example.serverprovision.maintenance.reconciliation.dto.response.BulkApplyResponse;
 import com.example.serverprovision.maintenance.reconciliation.entity.Drift;
@@ -96,7 +97,7 @@ public class DriftBulkApplyService {
 				applied++;
 			} catch (RuntimeException e) {
 				log.warn("[reconciliation] 일괄 해결 중 1 건 실패 — driftId={}", driftId, e);
-				failures.add("#" + driftId + ": " + e.getMessage());
+				failures.add("#" + driftId + ": " + UserFacingMessage.reasonOf(e));
 			}
 		}
 		return new BulkApplyResponse(driftIds.size(), applied, List.copyOf(failures));

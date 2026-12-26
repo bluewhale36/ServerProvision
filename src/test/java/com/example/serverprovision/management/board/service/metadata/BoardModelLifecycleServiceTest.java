@@ -16,6 +16,7 @@ import com.example.serverprovision.management.common.dto.response.RestoreRespons
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -26,6 +27,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
@@ -51,6 +53,10 @@ class BoardModelLifecycleServiceTest {
     @Mock BoardScopedChildLifecycle bmcChild;
     @Mock BoardScopedChildLifecycle subprogramChild;
     @Mock com.example.serverprovision.management.bios.spi.BiosFirmwareUseProbe firmwareUseProbe;
+    @Mock com.example.serverprovision.global.lifecycle.LifecycleVersionLock versionLock;
+
+    /** 진행 중인 프로비저닝이 쓰는 자원. 기본은 없음. */
+    private com.example.serverprovision.global.lifecycle.RunningResources running = new com.example.serverprovision.global.lifecycle.RunningResources(java.util.Set.of());
 
     BoardModelLifecycleService boardModelService;
 
@@ -62,8 +68,8 @@ class BoardModelLifecycleServiceTest {
         // HF26 — 영구 삭제 판정은 BoardModelPurgeGuard(자식 + 참조 SPI). 여기서는 참조 SPI 없이 자식 순회만 재현한다.
         List<BoardScopedChildLifecycle> children = List.of(biosChild, bmcChild, subprogramChild);
         boardModelService = new BoardModelLifecycleService(
-                boardModelRepository, children, new BoardModelPurgeGuard(children, new PurgeBlockers(List.of())),
-                firmwareUseProbe);
+                boardModelRepository, children, () -> running, new BoardModelPurgeGuard(children, new PurgeBlockers(List.of())),
+                firmwareUseProbe, versionLock);
     }
 
     // ==== helper =====================================================
@@ -171,10 +177,25 @@ class BoardModelLifecycleServiceTest {
         given(boardModelRepository.findByIdAndIsDeletedFalse(7L)).willReturn(Optional.of(board));
         given(firmwareUseProbe.boardInUseReason(7L)).willReturn(Optional.of("수집이 진행 중입니다."));
 
-        assertThat(boardModelService.softDeleteBlockReason(7L)).contains("수집이 진행 중입니다.");
+        assertThat(boardModelService.softDeleteBlockReasons(List.of(7L, 8L))).containsExactly(java.util.Map.entry(7L, "수집이 진행 중입니다."));
         assertThatThrownBy(() -> boardModelService.softDelete(7L))
-                .isInstanceOf(com.example.serverprovision.management.bios.exception.BiosFirmwareInUseException.class)
+                .isInstanceOf(com.example.serverprovision.global.lifecycle.exception.ResourceInUseException.class)
                 .hasMessage("수집이 진행 중입니다.");
+        verify(biosChild, never()).softDeleteActive(7L);
+        assertThat(board.isDeleted()).isFalse();
+    }
+
+    @Test
+    @DisplayName("HF74 softDelete : 진행 중인 프로비저닝이 하위 펌웨어를 쓰면 자식을 건드리기 전에 거절한다. 그 메인보드만 막는다")
+    void softDelete_blockedWhileProvisioningUsesChild() {
+        running = new com.example.serverprovision.global.lifecycle.RunningResources(java.util.Set.of(new com.example.serverprovision.global.trash.ResourceKey(com.example.serverprovision.global.marker.ResourceType.BMC_FIRMWARE, 5L)));
+        given(bmcChild.boardIdsUsedBy(running)).willReturn(java.util.Set.of(7L));
+        BoardModel board = activeParent();
+        given(boardModelRepository.findByIdAndIsDeletedFalse(7L)).willReturn(Optional.of(board));
+        String reason = "이 메인보드의 펌웨어를 쓰는 프로비저닝이 진행 중입니다. 끝난 뒤 다시 시도해야 합니다.";
+
+        assertThat(boardModelService.softDeleteBlockReasons(List.of(7L, 8L))).containsExactly(java.util.Map.entry(7L, reason));
+        assertThatThrownBy(() -> boardModelService.softDelete(7L)).hasMessage(reason);
         verify(biosChild, never()).softDeleteActive(7L);
         assertThat(board.isDeleted()).isFalse();
     }
@@ -352,9 +373,9 @@ class BoardModelLifecycleServiceTest {
                 .modelName("MS74-HB0").isEnabled(false).isDeprecated(false).isDeleted(true).build();
         org.mockito.BDDMockito.given(boardModelRepository.findByIdAndIsDeletedTrue(7L)).willReturn(java.util.Optional.of(deleted));
         List<BoardScopedChildLifecycle> children = List.of(biosChild, bmcChild, subprogramChild);
-        BoardModelLifecycleService service = new BoardModelLifecycleService(boardModelRepository, children,
+        BoardModelLifecycleService service = new BoardModelLifecycleService(boardModelRepository, children, () -> running,
                 new BoardModelPurgeGuard(children, new PurgeBlockers(List.of(serverRecords("등록된 서버 3 대")))),
-                firmwareUseProbe);
+                firmwareUseProbe, versionLock);
 
         assertThatThrownBy(() -> service.purge(7L))
                 .isInstanceOf(IllegalBoardModelStateException.class)
@@ -374,5 +395,21 @@ class BoardModelLifecycleServiceTest {
                 return phrase;
             }
         };
+    }
+
+    @Test
+    @DisplayName("HF79 softDelete : 부모 행 차지하기가 겹친 수정으로 충돌하면 자식 파일을 하나도 옮기지 않는다")
+    void softDelete_parentClaimConflict_touchesNoChild() {
+        BoardModel board = activeParent();
+        given(boardModelRepository.findByIdAndIsDeletedFalse(7L)).willReturn(Optional.of(board));
+        willThrow(new OptimisticLockingFailureException("stale")).given(versionLock).claimBeforeFileChange(board);
+
+        assertThatThrownBy(() -> boardModelService.softDelete(7L))
+                .isInstanceOf(OptimisticLockingFailureException.class);
+
+        verify(biosChild, never()).softDeleteActive(7L);
+        verify(bmcChild, never()).softDeleteActive(7L);
+        verify(subprogramChild, never()).softDeleteActive(7L);
+        assertThat(board.isDeleted()).isFalse();
     }
 }

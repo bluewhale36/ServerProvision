@@ -50,7 +50,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @WebMvcTest(controllers = ExecutionRestController.class)
 @Import({ BootService.class, BootScriptDispatcher.class, PhaseExecutorRegistry.class,
-        com.example.serverprovision.execution.engine.boot.PhaseEntryGate.class,
+        com.example.serverprovision.execution.engine.boot.PhaseEntryGate.class, com.example.serverprovision.execution.engine.phase.PhaseHalter.class,
         com.example.serverprovision.execution.engine.phase.HoldTtlPolicy.class,
         ExecutionRestControllerBootFlowTest.FakeDiagnoseExecutor.class,
         com.example.serverprovision.execution.config.PxeBootProperties.class, com.example.serverprovision.execution.engine.boot.PxeBootUrls.class })   // S19-2 — base-url 없음 = 상대 재진입
@@ -76,6 +76,7 @@ class ExecutionRestControllerBootFlowTest {
     // E2-1-b — 진입 게이트가 쓰는 협력자. 진단 흐름은 판정 대상이 아니라 기본 mock 으로 충분하다.
     @MockitoBean com.example.serverprovision.execution.engine.ProvisioningHistoryRecorder provisioningHistoryRecorder;
     @MockitoBean ProvisioningProgressRepository progressRepository;
+    @MockitoBean com.example.serverprovision.execution.repository.ProvisioningHistoryRepository historyRepository;   // HF71 — 멈춤의 뒷정리
     @MockitoBean JpaMetamodelMappingContext jpaMetamodelMappingContext;
 
     private static final LocalDateTime T = LocalDateTime.of(2026, 7, 18, 12, 0);

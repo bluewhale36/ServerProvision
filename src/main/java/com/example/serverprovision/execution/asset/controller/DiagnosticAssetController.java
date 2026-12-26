@@ -5,6 +5,7 @@ import com.example.serverprovision.execution.asset.exception.DiagnosticAssetSlot
 import com.example.serverprovision.execution.asset.service.DiagnosticAssetActivationService;
 import com.example.serverprovision.execution.asset.service.DiagnosticAssetIntegrityService;
 import com.example.serverprovision.execution.asset.service.DiagnosticAssetVersionService;
+import com.example.serverprovision.global.security.springsecurity.session.CurrentActor;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -52,7 +53,7 @@ public class DiagnosticAssetController {
         DiagnosticAsset slot = parseSlot(slotKey);   // 없는 슬롯 이름(forging) → 404
         model.addAttribute("slot", integrityService.loadSlot(slot));         // 이 슬롯 하나만 해시(6종 전량 재해시 회피)
         model.addAttribute("versions", versionService.listVersions(slot));   // 이 슬롯 이력만 조회
-        model.addAttribute("servingActive", integrityService.isServing());
+        model.addAttribute("gate", integrityService.loadGate(slot, CurrentActor.roles()));
         return "system/diagnostic-asset/detail";
     }
 

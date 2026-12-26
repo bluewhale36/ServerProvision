@@ -31,9 +31,11 @@ public interface SettingDefinitionRepository extends JpaRepository<SettingDefini
     /** 활성(삭제 안 된) 정의서를 주어진 정렬로 — 할당 선택지(U9 CP7, 최근 생성 순). */
     List<SettingDefinition> findAllByIsDeletedFalse(org.springframework.data.domain.Sort sort);
 
-    /** BIOS 세팅 템플릿 사용중 판정(U2-2-3) — @ElementCollection 은 JPQL join 으로 질의한다. */
-    @Query("select count(p) from SettingProcess p join p.templateRefs ref where ref = :templateId")
-    long countProcessesReferencingTemplate(@Param("templateId") Long templateId);
+    /** 그 BIOS 세팅 템플릿을 고른 정의서(휴지통 포함). 살아 있는 것이 먼저이고 그 안에서는 만든 순서다. */
+    @Query("select d from SettingDefinition d where d.id in "
+            + "(select owner.id from SettingDefinition owner join owner.processes p join p.templateRefs ref where ref = :templateId) "
+            + "order by d.isDeleted asc, d.id asc")
+    List<SettingDefinition> findAllReferencingTemplate(@Param("templateId") Long templateId);
 
     /** 템플릿마다 그것을 고른 세팅 정의서 수(휴지통 제외). 결과의 한 행은 [템플릿 id, 정의서 수] 다. 쓰는 정의서가 없는 템플릿은 행이 없다. */
     @Query("select ref, count(distinct d.id) from SettingDefinition d join d.processes p join p.templateRefs ref "

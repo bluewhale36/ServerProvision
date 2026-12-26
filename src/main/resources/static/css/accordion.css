@@ -175,6 +175,14 @@
     border-top: 1px dashed var(--n-border);
 }
 
+/* 터치 기기에서 막힌 사유가 버튼 아래 글자로 서면 줄이 높아진다. 옆 버튼이 그 높이로 늘어나지 않게 위로 맞춘다(HF74).
+   까닭은 style.css 의 n-form-actions 규칙과 같다. */
+@media (hover: none), (pointer: coarse) {
+    .n-accordion-actions:has(.n-btn-tooltip-wrap[data-tooltip]:not([data-tooltip-active="false"]):not([data-tooltip-touch="off"])) {
+        align-items: flex-start;
+    }
+}
+
 .n-accordion-empty {
     padding: 20px;
     text-align: center;

@@ -11,6 +11,7 @@ import com.example.serverprovision.execution.entity.GuestServer;
 import com.example.serverprovision.execution.event.GuestServerChangedEvent;
 import com.example.serverprovision.execution.exception.GuestServerNotFoundException;
 import com.example.serverprovision.execution.repository.GuestServerRepository;
+import com.example.serverprovision.global.exception.UniqueViolations;
 import com.example.serverprovision.global.security.springsecurity.domain.Role;
 import com.example.serverprovision.management.bios.entity.BoardBIOS;
 import com.example.serverprovision.management.bios.enums.BiosAction;
@@ -68,7 +69,8 @@ public class BiosCollectionCommandService {
         UUID guestServerId = server.getId();
         eligibility.firstServerBlock(server).ifPresent(BiosCollectionCommandService::rejectStart);
         eligibility.firmwareBlock(server, bios, entry).ifPresent(BiosCollectionCommandService::rejectStart);
-        BiosCollection opened = saveOrReject(BiosCollection.request(server, bios, requestedBy, LocalDateTime.now(clock)));
+        BiosCollection opened = saveOrReject(BiosCollection.request(server, bios, requestedBy, LocalDateTime.now(clock)),
+                "BIOS 자료 수집을 시작하지 못했습니다.");
         log.info("[collection] {} 수집 시작 : {} {} by {}", guestServerId, bios.getName(), bios.getVersion(), requestedBy);
         eventPublisher.publishEvent(new GuestServerChangedEvent(guestServerId));
         return opened.getId();
@@ -92,16 +94,21 @@ public class BiosCollectionCommandService {
             throw new BiosCollectionNotRetryableException(SUPERSEDED);
         }
         collection.reopenForRetry(LocalDateTime.now(clock));
-        saveOrReject(collection);
+        saveOrReject(collection, "BIOS 자료 수집을 재시도하지 못했습니다.");
         log.info("[collection] {} 수집 재시도 : {}", guestServerId, collectionId);
         eventPublisher.publishEvent(new GuestServerChangedEvent(guestServerId));
     }
 
-    /** 같은 서버나 같은 펌웨어에 진행 중인 수집이 이미 있으면 유일 색인이 저장을 거절한다. */
-    private BiosCollection saveOrReject(BiosCollection collection) {
+    /**
+     * 같은 서버나 같은 펌웨어에 진행 중인 수집이 이미 있으면 유일 색인이 저장을 거절한다.
+     *
+     * @param failed 그 밖의 까닭으로 저장하지 못했을 때의 문장
+     */
+    private BiosCollection saveOrReject(BiosCollection collection, String failed) {
         try {
             return collectionRepository.saveAndFlush(collection);
         } catch (DataIntegrityViolationException e) {
+            UniqueViolations.rethrowUnlessDuplicate(e, failed);
             throw new BiosCollectionNotStartableException(ServerCollectionBlock.IN_PROGRESS.getMessage());
         }
     }

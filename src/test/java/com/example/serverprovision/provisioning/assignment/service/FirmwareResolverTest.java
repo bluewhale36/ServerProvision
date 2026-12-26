@@ -131,6 +131,19 @@ class FirmwareResolverTest {
     }
 
     @Test
+    @DisplayName("latestPicksOf(HF74) : 최신을 고른 쪽의 펌웨어를 파일과 표지를 읽지 않고 답한다. 후보가 없는 쪽과 지정한 쪽은 빠진다")
+    void latestPicks_doNotReadFiles() {
+        given(biosRepository.findAllByBoardModel_IdAndIsDeletedFalseOrderByVersionRankAsc(BOARD_ID))
+                .willReturn(List.of(bios(1L, "A40", 1, true), bios(2L, "2101", 2, true)));
+        org.mockito.Mockito.clearInvocations(provisionMarkerService);
+
+        assertThat(resolver.latestPicksOf(autoBoard(), BOARD_ID)).containsExactly(
+                new com.example.serverprovision.global.trash.ResourceKey(com.example.serverprovision.global.marker.ResourceType.BIOS_BUNDLE, 1L));
+        org.mockito.Mockito.verifyNoInteractions(contentChangeProbe);
+        org.mockito.Mockito.verify(provisionMarkerService, org.mockito.Mockito.never()).read(any(), any());
+    }
+
+    @Test
     @DisplayName("LATEST : 1위가 비활성이면 다음 활성 후보로 — 운영자가 내려 둔 자원은 건너뛴다")
     void latest_skipsDisabledTop() {
         given(biosRepository.findAllByBoardModel_IdAndIsDeletedFalseOrderByVersionRankAsc(BOARD_ID))

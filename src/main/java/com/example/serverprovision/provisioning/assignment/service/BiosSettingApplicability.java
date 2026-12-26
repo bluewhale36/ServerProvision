@@ -5,7 +5,6 @@ import com.example.serverprovision.execution.engine.firmware.FirmwareAxisReason;
 import com.example.serverprovision.execution.repository.GuestServerDetailRepository;
 import com.example.serverprovision.management.bios.entity.BoardBIOS;
 import com.example.serverprovision.management.bios.repository.BiosRepository;
-import com.example.serverprovision.provisioning.assignment.entity.AssignedProcessSnapshot;
 import com.example.serverprovision.provisioning.assignment.entity.SettingAssignmentSnapshot;
 import com.example.serverprovision.provisioning.assignment.repository.SettingAssignmentSnapshotRepository;
 import com.example.serverprovision.provisioning.biossetting.entity.BiosSettingTemplate;
@@ -175,11 +174,7 @@ public class BiosSettingApplicability {
 
     /** 할당할 때 복사해 둔 값 가운데 그 메인보드 것. */
     private static List<AppliedValues> frozenValuesOf(SettingAssignmentSnapshot assignment, Long boardModelId) {
-        return assignment.getProcesses().stream()
-                .map(AssignedProcessSnapshot::getFrozenBiosSettings)
-                .filter(Objects::nonNull)
-                .flatMap(frozen -> frozen.templates().stream())
-                .filter(template -> boardModelId.equals(template.boardModelId()))
+        return assignment.frozenTemplatesFor(boardModelId).stream()
                 .map(template -> new AppliedValues(template.templateId(), template.values()))
                 .toList();
     }

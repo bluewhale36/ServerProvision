@@ -53,7 +53,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @WebMvcTest(controllers = ExecutionRestController.class)
 @Import({
-        com.example.serverprovision.execution.engine.boot.PhaseEntryGate.class,
+        com.example.serverprovision.execution.engine.boot.PhaseEntryGate.class, com.example.serverprovision.execution.engine.phase.PhaseHalter.class,
         com.example.serverprovision.execution.engine.phase.HoldTtlPolicy.class,
         com.example.serverprovision.execution.engine.firmware.FirmwareUpdatingExecutor.class,
         com.example.serverprovision.execution.engine.firmware.FlashLedger.class, BootService.class, BootScriptDispatcher.class, PhaseExecutorRegistry.class,
@@ -89,6 +89,7 @@ class DiagnoseLinuxChainloadFlowTest {
 
     @MockitoBean GuestServerRegistrationService registrationService;
     @MockitoBean ProvisioningProgressRepository progressRepository;
+    @MockitoBean com.example.serverprovision.execution.repository.ProvisioningHistoryRepository historyRepository;   // HF71 — 멈춤의 뒷정리
     @MockitoBean com.example.serverprovision.execution.repository.GuestServerDetailRepository detailRepository;   // E1-2 소비 협력자
     @MockitoBean com.example.serverprovision.execution.engine.ProvisioningHistoryRecorder provisioningHistoryRecorder;               // E1-2 소비 협력자
     @MockitoBean com.example.serverprovision.execution.engine.raid.RaidInventoryParser raidInventoryParser;                          // E3.5-5-a — 진단 시점 RAID 봉투 소비 협력자

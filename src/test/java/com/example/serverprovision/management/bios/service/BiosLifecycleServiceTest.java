@@ -50,6 +50,13 @@ class BiosLifecycleServiceTest {
     @Mock BiosPurgeGuard purgeGuard;
     @Mock com.example.serverprovision.management.bios.spi.BiosFirmwareUseProbe firmwareUseProbe;
 
+    @Mock com.example.serverprovision.global.lifecycle.RunningResourceProbe runningResources;
+
+    @org.junit.jupiter.api.BeforeEach
+    void nothingIsRunning() {
+        org.mockito.Mockito.lenient().when(runningResources.current()).thenReturn(new com.example.serverprovision.global.lifecycle.RunningResources(java.util.Set.of()));
+    }
+
     @InjectMocks BiosLifecycleService biosLifecycleService;
 
     // ==== assertBelongsToBoard — URL forging 가드 ========================
@@ -272,4 +279,24 @@ class BiosLifecycleServiceTest {
         verify(trashLifecycleService, never()).softDeleteToTrash(org.mockito.ArgumentMatchers.any());
     }
 
+    // ==== 진행 중인 프로비저닝이 쓰는 자원 (HF74) ========================
+
+    @Test
+    @DisplayName("softDelete, softDeleteWithIntent(409) : 진행 중인 프로비저닝이 쓰는 자원은 옮기지 않는다. 화면의 사유와 같은 문장이고 다른 자원은 막지 않는다")
+    void softDelete_whileRunning_rejected() {
+        given(runningResources.current()).willReturn(new com.example.serverprovision.global.lifecycle.RunningResources(java.util.Set.of(new com.example.serverprovision.global.trash.ResourceKey(com.example.serverprovision.global.marker.ResourceType.BIOS_BUNDLE, 5L))));
+        given(biosRepository.findById(5L)).willReturn(Optional.of(bios(5L, parent(2L, true, false, false), true, false, false)));
+        String reason = "이 펌웨어를 쓰는 프로비저닝이 진행 중입니다. 끝난 뒤 다시 시도해야 합니다.";
+
+        org.assertj.core.api.Assertions.assertThat(biosLifecycleService.softDeleteBlockReasons(java.util.List.of(5L, 6L)))
+                .containsExactly(java.util.Map.entry(5L, reason));
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> biosLifecycleService.softDelete(5L))
+                .isInstanceOf(com.example.serverprovision.management.bios.exception.BiosFirmwareInUseException.class).hasMessage(reason);
+        for (com.example.serverprovision.global.lifecycle.DeleteAction action : com.example.serverprovision.global.lifecycle.DeleteAction.values()) {
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> biosLifecycleService.softDeleteWithIntent(5L, action))
+                    .isInstanceOf(com.example.serverprovision.management.bios.exception.BiosFirmwareInUseException.class);
+        }
+        verify(trashLifecycleService, never()).softDeleteToTrash(org.mockito.ArgumentMatchers.any());
+        org.mockito.Mockito.verifyNoInteractions(softDeleteIntentService);
+    }
 }

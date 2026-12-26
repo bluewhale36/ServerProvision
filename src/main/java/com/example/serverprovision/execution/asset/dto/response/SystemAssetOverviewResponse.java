@@ -10,10 +10,12 @@ import java.util.List;
  * @param areas      영역 묶음 목록(영역 라우팅 키 선언 순서)
  * @param totalOk    전 영역 healthy 슬롯 합계
  * @param totalCount 전 영역 슬롯 합계
+ * @param sealDeniedReason 등급이 모자라 봉인을 못 하는 사유. 화면 맨 위 판이 한 번 말한다. 할 수 있으면 null
  */
 public record SystemAssetOverviewResponse(
         List<SystemAssetAreaGroupResponse> areas,
         int totalOk,
-        int totalCount
+        int totalCount,
+        String sealDeniedReason
 ) {
 }

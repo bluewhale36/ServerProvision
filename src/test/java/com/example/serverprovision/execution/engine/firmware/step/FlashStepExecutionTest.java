@@ -724,7 +724,8 @@ class FlashStepExecutionTest {
         var executor = org.mockito.Mockito.mock(com.example.serverprovision.execution.engine.phase.ProvisioningPhaseExecutor.class);
         given(executor.phase()).willReturn(com.example.serverprovision.execution.enums.ProvisioningPhase.FIRMWARE_UPDATING);
         given(executor.readiness(any(), any())).willReturn(verdict);
-        return new com.example.serverprovision.execution.engine.boot.PhaseEntryGate(new com.example.serverprovision.execution.engine.phase.PhaseExecutorRegistry(List.of(executor)), recorder,
+        return new com.example.serverprovision.execution.engine.boot.PhaseEntryGate(new com.example.serverprovision.execution.engine.phase.PhaseExecutorRegistry(List.of(executor)),
+                org.mockito.Mockito.mock(com.example.serverprovision.execution.engine.phase.PhaseHalter.class), recorder,
                 new com.example.serverprovision.execution.engine.phase.HoldTtlPolicy(java.time.Duration.ofHours(48)));
     }
 
@@ -1346,7 +1347,8 @@ class FlashStepExecutionTest {
         given(executor.phase()).willReturn(com.example.serverprovision.execution.enums.ProvisioningPhase.FIRMWARE_UPDATING);
         given(executor.readiness(any(), any())).willReturn(shortage());
         var gate = new com.example.serverprovision.execution.engine.boot.PhaseEntryGate(
-                new com.example.serverprovision.execution.engine.phase.PhaseExecutorRegistry(List.of(executor)), recorder,
+                new com.example.serverprovision.execution.engine.phase.PhaseExecutorRegistry(List.of(executor)),
+                org.mockito.Mockito.mock(com.example.serverprovision.execution.engine.phase.PhaseHalter.class), recorder,
                 new com.example.serverprovision.execution.engine.phase.HoldTtlPolicy(java.time.Duration.ofHours(48)));
         ProvisioningProgress progress = started();
         com.example.serverprovision.execution.entity.GuestServer server = server();

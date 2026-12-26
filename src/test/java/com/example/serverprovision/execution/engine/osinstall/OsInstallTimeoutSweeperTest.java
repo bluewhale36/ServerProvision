@@ -63,7 +63,7 @@ class OsInstallTimeoutSweeperTest {
     void installerFails_countsAndPublishes() {
         ProvisioningProgress p = running();
         ProvisioningHistory row = openRow();
-        given(progressRepository.findAllByCurrentStepInAndFailedAtIsNullAndCompletedAtIsNull(Set.of(ProvisioningPhaseStep.OS_INSTALLING)))
+        given(progressRepository.findAllRunningAt(Set.of(ProvisioningPhaseStep.OS_INSTALLING)))
                 .willReturn(List.of(p));
         given(openRows.latestOpen(guest.getId())).willReturn(Optional.of(row));
         given(executor.sweep(eq(guest), eq(p), eq(row), any())).willReturn(true);
@@ -77,7 +77,7 @@ class OsInstallTimeoutSweeperTest {
     void installerKeeps_noop() {
         ProvisioningProgress p = running();
         ProvisioningHistory row = openRow();
-        given(progressRepository.findAllByCurrentStepInAndFailedAtIsNullAndCompletedAtIsNull(any())).willReturn(List.of(p));
+        given(progressRepository.findAllRunningAt(any())).willReturn(List.of(p));
         given(openRows.latestOpen(guest.getId())).willReturn(Optional.of(row));
         given(executor.sweep(eq(guest), eq(p), eq(row), any())).willReturn(false);
 
@@ -91,7 +91,7 @@ class OsInstallTimeoutSweeperTest {
         ProvisioningProgress p = ProvisioningProgress.builder().id(UUID.randomUUID()).guestServer(guest)
                 .currentStep(ProvisioningPhaseStep.OS_INSTALLING).lastTransitionAt(SERVED).build();
         p.start(SERVED);   // motion = AWAITING_BOOT
-        given(progressRepository.findAllByCurrentStepInAndFailedAtIsNullAndCompletedAtIsNull(any())).willReturn(List.of(p));
+        given(progressRepository.findAllRunningAt(any())).willReturn(List.of(p));
 
         assertThat(sweeper().sweep()).isZero();
         verify(openRows, never()).latestOpen(any());
@@ -101,7 +101,7 @@ class OsInstallTimeoutSweeperTest {
     @DisplayName("STEP_RUNNING 인데 열린 행이 없으면 건너뛴다 — 스윕은 원장 사실 위에서만 판정한다")
     void noOpenRow_skipped() {
         ProvisioningProgress p = running();
-        given(progressRepository.findAllByCurrentStepInAndFailedAtIsNullAndCompletedAtIsNull(any())).willReturn(List.of(p));
+        given(progressRepository.findAllRunningAt(any())).willReturn(List.of(p));
         given(openRows.latestOpen(guest.getId())).willReturn(Optional.empty());
 
         assertThat(sweeper().sweep()).isZero();

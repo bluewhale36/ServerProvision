@@ -37,8 +37,8 @@ public class PhaseExecutorRegistry {
     }
 
     /**
-     * 게스트 보고 없이 진행이 멈췄을 때 커서 phase 의 실행기에 뒷정리를 맡긴다. 수동 실패 전환 · 회수 · 결손 대기 시한 만료가
-     * 함께 쓰는 진입점이다. 커서 phase 에 실행기가 없으면 조용히 지나간다.
+     * 게스트 보고 없이 진행이 멈췄을 때 커서 phase 의 실행기에 뒷정리를 맡긴다. 부르는 곳은
+     * {@link PhaseHalter} 하나다. 커서 phase 에 실행기가 없으면 조용히 지나간다.
      */
     public void notifyHalted(GuestServer server, ProvisioningProgress progress, PhaseHaltCause cause, LocalDateTime now) {
         Optional.ofNullable(progress.currentPhase()).flatMap(this::find)
