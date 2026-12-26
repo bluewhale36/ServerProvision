@@ -1,5 +1,6 @@
 package com.example.serverprovision.management.os.controller;
 
+import com.example.serverprovision.global.exception.SaveFailedException;
 import com.example.serverprovision.global.trash.service.UserPurgeService;
 import com.example.serverprovision.management.common.filesystem.service.DirectoryBrowseService;
 import com.example.serverprovision.management.os.dto.request.OSMetadataUpdateRequest;
@@ -116,6 +117,16 @@ class OSMetadataControllerUpdateFlowTest {
 		postCreateRocky96()
 				.andExpect(status().isConflict())
 				.andExpect(jsonPath("$.message").value("이미 등록된 OS 버전입니다. Rocky Linux 9.6"));
+	}
+
+	@Test
+	@DisplayName("HF75 create (JSON) : 중복이 아닌 저장 실패 → 500 + 저장하지 못했다는 문장")
+	void create_saveFailed_returns500() throws Exception {
+		org.mockito.BDDMockito.willThrow(new SaveFailedException("저장하지 못했습니다.", null)).given(osMetadataService).create(any());
+
+		postCreateRocky96()
+				.andExpect(status().isInternalServerError())
+				.andExpect(jsonPath("$.message").value("저장하지 못했습니다. 다시 시도해도 같으면 관리자가 시스템 로그를 확인해야 합니다."));
 	}
 
 	@Test
