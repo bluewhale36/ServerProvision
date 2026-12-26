@@ -127,10 +127,11 @@ public class PcieMountEnricher {
     private record Target(String bmcIp, String boardSerial, HardwareSpec spec) {
     }
 
-    /** 태깅 재료 — BMC 접점과 장치 목록이 있어야 한다. 없으면 null(할 일 없음). */
+    /** 태깅 재료 — BMC 접점과 장치 목록이 있어야 한다. 없거나 그 사이 회수된 서버면 null(할 일 없음). 넘겨준 장비의 BMC 에 로그인하지 않는다(HF71). */
     private Target targetOf(UUID serverId) {
         GuestServerDetail detail = detailRepository.findByGuestServer_Id(serverId).orElse(null);
-        if (detail == null || detail.getBmcIp() == null || detail.getHardwareSpec() == null) {
+        if (detail == null || detail.getBmcIp() == null || detail.getHardwareSpec() == null
+                || detail.getGuestServer().isDecommissioned()) {
             return null;
         }
         HardwareSpec spec = parse(detail.getHardwareSpec());

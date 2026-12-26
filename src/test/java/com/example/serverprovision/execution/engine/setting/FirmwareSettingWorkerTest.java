@@ -33,7 +33,7 @@ class FirmwareSettingWorkerTest {
     void sweepsBothAxes() {
         UUID a = UUID.randomUUID(), b = UUID.randomUUID();
         ProvisioningProgress failing = progressOf(a);
-        given(repository.findAllByCurrentStepInAndFailedAtIsNullAndCompletedAtIsNull(
+        given(repository.findAllRunningAt(
                 eq(List.of(ProvisioningPhaseStep.BIOS_SETTING, ProvisioningPhaseStep.BMC_SETTING))))
                 .willReturn(List.of(failing, progressOf(b)));
         willThrow(new IllegalStateException("boom")).given(cycle).advance(eq(a), any());

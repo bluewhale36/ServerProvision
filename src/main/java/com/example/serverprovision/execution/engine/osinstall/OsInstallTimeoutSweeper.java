@@ -38,7 +38,7 @@ public class OsInstallTimeoutSweeper {
         LocalDateTime now = LocalDateTime.now();
         int failed = 0;
         for (ProvisioningProgress progress : progressRepository
-                .findAllByCurrentStepInAndFailedAtIsNullAndCompletedAtIsNull(Set.of(ProvisioningPhaseStep.OS_INSTALLING))) {
+                .findAllRunningAt(Set.of(ProvisioningPhaseStep.OS_INSTALLING))) {
             if (progress.getMotion() != ProvisioningMotion.STEP_RUNNING) {
                 continue;                                       // 서빙 전(AWAITING_BOOT · HOLD)은 시한이 흐르지 않는다
             }

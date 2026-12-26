@@ -52,7 +52,8 @@ public class GuestServerCommandService {
     private final com.example.serverprovision.execution.engine.WorkerObservations workerObservations;   // E2-4 O-3
     private final com.example.serverprovision.execution.engine.firmware.BmcContactBoard bmcContactBoard;
     private final com.example.serverprovision.execution.collection.service.BiosCollectionGuard biosCollectionGuard;
-    private final com.example.serverprovision.execution.engine.phase.PhaseExecutorRegistry phaseExecutorRegistry;   // E4-1-a-3 — 수동 실패의 phase 뒷정리 훅
+    private final com.example.serverprovision.execution.engine.phase.PhaseExecutorRegistry phaseExecutorRegistry;
+    private final com.example.serverprovision.execution.engine.phase.PhaseHalter phaseHalter;   // 회수 · 수동 실패의 뒷정리
 
     @Transactional(readOnly = true)
     public boolean isNameTakenByOther(UUID id, String name) {
@@ -80,9 +81,9 @@ public class GuestServerCommandService {
     }
 
     /**
-     * 서버 회수 — decommissioned_at 기록(멱등). 운영 상태는 이 마커에서 도출(§D4)하므로 진행 신호는 바꾸지 않는다.
+     * 서버 회수 — decommissioned_at 기록(멱등). 운영 상태는 이 마커에서 도출(§D4)하므로 진행 신호는 바꾸지 않고 운동 표시만 비운다(HF71).
      * 펌웨어를 굽는 중에는 거절한다(R13 후속) — 가드는 뷰 차단과 같은 SSOT.
-     * 회수한 행은 다시 /boot 를 받지 않으므로(같은 기계의 새 부팅은 새 서버 행으로 등록), 열린 원장 행 · 발급 토큰 · 설치 트리 보유를 phase 실행기가 지금 거둔다.
+     * 회수한 행은 다시 /boot 를 받지 않으므로(같은 기계의 새 부팅은 새 서버 행으로 등록), 열린 원장 행 · 발급 토큰 · 설치 트리 보유를 지금 거둔다.
      */
     @Transactional
     public void decommission(UUID id) {
@@ -101,8 +102,10 @@ public class GuestServerCommandService {
         bmcContactBoard.clear(id);
         server.decommission(LocalDateTime.now());
         // 회수 시각과 같은 now 로 닫아야 상세 카드가 그 행을 이번 회수의 결과로 집는다.
-        progress.ifPresent(p -> phaseExecutorRegistry.notifyHalted(server, p, PhaseHaltCause.DECOMMISSIONED,
-                server.getDecommissionedAt()));
+        progress.ifPresent(p -> {
+            phaseHalter.halt(server, p, PhaseHaltCause.DECOMMISSIONED, server.getDecommissionedAt());
+            p.stopMotion();
+        });
         publishChanged(id);
     }
 
@@ -194,8 +197,8 @@ public class GuestServerCommandService {
         // 쓰므로 상세 응답의 파생 판독(failedAt = finishedAt 짝)이 이 행을 정확히 집는다.
         provisioningHistoryRecorder.recordInstant(server, progress.getCurrentStep(),
                 ProvisioningStatus.FAILED, ProvisioningHistory.OPERATOR_ORIGIN_META, now);
-        // phase 뒷정리(E4-1-a-3 CP5 F-1) — 게스트가 보고하지 않는 phase 는 열린 원장 행 · 토큰을 실행기가 닫는다(분기 대신 훅).
-        phaseExecutorRegistry.notifyHalted(server, progress, PhaseHaltCause.OPERATOR_FAILED, now);
+        // phase 뒷정리(E4-1-a-3 CP5 F-1) — 열린 원장 행과 토큰을 지금 닫는다. 실패 뒤에는 게스트의 종료 보고를 받지 않는다.
+        phaseHalter.halt(server, progress, PhaseHaltCause.OPERATOR_FAILED, now);
         publishChanged(id);
     }
 

@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HF71 회수한 서버에 남는 것의 정리</title>
+<style>
+  :root {
+    --bg:#f6f8fa; --card:#fff; --text:#1f2328; --text-muted:#57606a;
+    --border:#d0d7de; --border-soft:#eaecef;
+    --blue:#0075de; --blue-bg:#e6f0ff; --orange:#dd5b00; --orange-bg:rgba(221,91,0,0.10);
+    --yellow:#C29343; --yellow-bg:#FAF3DD; --green:#1aae39; --green-bg:rgba(26,174,57,0.10);
+    --red:#bf2626; --red-bg:rgba(191,38,38,0.10); --purple:#6f4cdd; --purple-bg:rgba(111,76,221,0.10);
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  }
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif;
+    margin:0; background:var(--bg); color:var(--text); line-height:1.65; font-size:14px; }
+
+  header.page-header { background:var(--card); border-bottom:1px solid var(--border); padding:18px 24px; position:sticky; top:0; z-index:100; }
+  header h1 { margin:0 0 6px; font-size:20px; font-weight:700; letter-spacing:-0.2px; }
+  .meta { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--text-muted); }
+  .meta strong { color:var(--text); font-weight:600; }
+  .meta a { color:var(--blue); overflow-wrap:anywhere; }
+
+  .layout { display:grid; grid-template-columns:220px 1fr; gap:24px; max-width:1680px; margin:0 auto; padding:24px; }
+  main { min-width:0; }
+  nav.toc { position:sticky; top:108px; align-self:start; background:var(--card); border:1px solid var(--border); border-radius:8px; padding:14px 16px; font-size:12px; max-height:calc(100vh - 130px); overflow-y:auto; }
+  nav.toc strong { display:block; margin-bottom:6px; font-size:11px; color:var(--text-muted); letter-spacing:0.5px; }
+  nav.toc ol { list-style:none; padding:0; margin:0 0 12px; }
+  nav.toc li { padding:3px 0; }
+  nav.toc a { color:var(--text-muted); text-decoration:none; display:block; padding:3px 6px; border-radius:4px; }
+  nav.toc a:hover { background:var(--bg); color:var(--blue); }
+  nav.toc .toc-actions { display:flex; gap:6px; flex-wrap:wrap; }
+  nav.toc button { border:1px solid var(--border); background:var(--card); color:var(--text); padding:4px 8px; font-size:11px; border-radius:4px; cursor:pointer; flex:1; }
+
+  .filter-box { width:100%; padding:9px 12px; font-size:13px; border:1px solid var(--border); border-radius:6px; margin-bottom:14px; background:var(--card); }
+  .filter-box:focus { outline:2px solid var(--blue); outline-offset:-1px; border-color:var(--blue); }
+
+  details.section { background:var(--card); border:1px solid var(--border); border-radius:8px; margin-bottom:14px; overflow:hidden; }
+  details.section > summary { cursor:pointer; padding:14px 18px; font-size:15px; font-weight:600; list-style:none; user-select:none; display:flex; align-items:center; gap:10px; }
+  details.section > summary::-webkit-details-marker { display:none; }
+  details.section > summary::before { content:'›'; color:var(--text-muted); font-size:18px; transition:transform 0.15s; display:inline-block; width:14px; }
+  details.section[open] > summary::before { transform:rotate(90deg); color:var(--blue); }
+  details.section .body { padding:14px 18px 18px; border-top:1px solid var(--border-soft); }
+
+  h4 { margin:16px 0 6px; font-size:13.5px; color:var(--blue); }
+  h4:first-child { margin-top:0; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; font-size:13px; }
+  .table-scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  th,td { border-bottom:1px solid var(--border-soft); padding:7px 9px; text-align:left; vertical-align:middle; word-break:keep-all; overflow-wrap:break-word; min-width:10em; }
+  th:first-child, td:first-child { min-width:7em; }
+  th { background:var(--bg); font-weight:600; font-size:12px; color:var(--text-muted); }
+  tr:last-child td { border-bottom:none; }
+  code { background:var(--bg); padding:1px 5px; border-radius:3px; font-size:0.92em; font-family:var(--mono); }
+  ul,ol { padding-left:22px; } li { padding:2px 0; }
+
+  .chip { display:inline-block; white-space:nowrap; padding:1px 7px; border-radius:9px; font-size:11px; font-weight:600; letter-spacing:0.3px; }
+  .chip.new { background:var(--green-bg); color:var(--green); } .chip.mod { background:var(--yellow-bg); color:var(--yellow); }
+
+  .callout { border-left:3px solid var(--blue); background:var(--blue-bg); padding:10px 14px; border-radius:0 6px 6px 0; margin:10px 0; font-size:13px; }
+  .callout.warn { border-color:var(--yellow); background:var(--yellow-bg); }
+
+  ul.check-list { list-style:none; padding:0; }
+  ul.check-list li { padding:4px 0; }
+  ul.check-list label { cursor:pointer; display:inline-flex; align-items:flex-start; gap:8px; }
+  ul.check-list label span { min-width:0; }
+  ul.check-list input[type="checkbox"] { margin-top:4px; cursor:pointer; }
+  ul.check-list label.done span { color:var(--text-muted); text-decoration:line-through; }
+  .hidden { display:none !important; }
+
+  html { -webkit-text-size-adjust:100%; -moz-text-size-adjust:100%; text-size-adjust:100%; }
+  @media (max-width:1024px){
+    .layout { grid-template-columns:minmax(0,1fr); gap:16px; padding:16px; }
+    header.page-header { position:static; }
+    nav.toc { position:static; max-height:none; top:auto; }
+    code { overflow-wrap:break-word; }
+  }
+  @media (max-width:600px){
+    body { font-size:13.5px; line-height:1.6; }
+    header.page-header { padding:14px 16px; }
+    header h1 { font-size:17px; line-height:1.35; }
+    .meta { gap:6px 12px; font-size:11px; }
+    .layout { padding:12px; gap:12px; }
+    details.section > summary { padding:12px 14px; font-size:14px; }
+    table { display:block; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    th, td { padding:9px 13px; }
+    th:first-child, td:first-child { white-space:nowrap; }
+    th:not(:first-child), td:not(:first-child) { min-width:15em; }
+    table code { font-size:11px; padding:1px 4px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="page-header">
+  <h1>HF71 회수한 서버에 남는 것의 정리</h1>
+  <div class="meta">
+    <span><strong>단계</strong> HF71</span>
+    <span><strong>브랜치</strong> <code>fix/HF71_decommission-leftovers</code> (origin/dev)</span>
+    <span><strong>Notion</strong> <a href="https://app.notion.com/p/441ef0e868f981e381c7d150b0fb9516">단계 페이지</a></span>
+    <span><strong>진행 방식</strong> 무중단 진행(2026-12-26). 결정은 권장안 채택</span>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc">
+    <strong>목차</strong>
+    <ol id="toc-list">
+      <li><a href="#s1">§1 배경</a></li>
+      <li><a href="#s2">§2 실측(코드)</a></li>
+      <li><a href="#s3">§3 결론</a></li>
+      <li><a href="#s4">§4 수정 방향</a></li>
+      <li><a href="#s5">§5 결정</a></li>
+      <li><a href="#s6">§6 검증</a></li>
+      <li><a href="#s7">§7 Critical Files</a></li>
+    </ol>
+    <div class="toc-actions">
+      <button id="btn-expand">전부 펴기</button>
+      <button id="btn-collapse">전부 접기</button>
+    </div>
+  </nav>
+
+  <main>
+    <input type="text" class="filter-box" placeholder="섹션 / 단어 검색" id="filter">
+
+    <details class="section" id="s1" open>
+      <summary>§1. 배경</summary>
+      <div class="body">
+        <p>출처는 수정 창 2 의 '12-25 준비' 절 Q5 다(2026-12-25 사용자 답: 권고 가).</p>
+        <p>회수는 회수 시각만 적고 진행 기록과 열린 단계 기록을 그대로 둔다. 화면은 회수 시각을 먼저 보아 '회수' 로 바르게 보이지만 네 가지가 남는다.</p>
+        <ol>
+          <li><b>워커가 계속 고른다.</b> 굽기 · 설정 · 설치 시한 워커 셋이 회수한 서버를 계속 고른다. 굽기 워커는 10 초마다 빈 신호를 내어 서버 목록이 다시 받는다.</li>
+          <li><b>설정 워커는 회수를 보지 않는다.</b> 펌웨어 설정 단계에서 회수한 서버에 BIOS 설정 값을 보내고 재시작을 걸 수 있다. 다른 용도로 넘어간 장비를 바꾸는 일이라 가장 무겁다(코드로 확인, 재현 전).</li>
+          <li><b>기록이 '작업 중' 으로 남는다.</b> 진단 · RAID 구성 · 펌웨어 설정 단계에서 회수하면 세부 단계 표의 기록이 '작업 중' 으로 남는다. 수동 실패 전환도 같다.</li>
+          <li><b>운동 표시가 남는다.</b> 운동 표시(<code>provisioning_progress.motion</code>)가 '단계 실행 중' 으로 남는다.</li>
+        </ol>
+        <div class="callout warn"><b>비목표</b>
+          <ul>
+            <li>이미 운영에 남은 행. 운영 DML 이 필요하며 권하지 않는다.</li>
+            <li>변화가 없을 때 신호를 내지 않게 하는 일.</li>
+            <li>이미 회수한 서버의 회수 요청 거절(원장 후속 후보 F14).</li>
+          </ul>
+        </div>
+      </div>
+    </details>
+
+    <details class="section" id="s2" open>
+      <summary>§2. 실측(코드)</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>자리</th><th>지금</th></tr></thead>
+          <tbody>
+            <tr><td><code>ProvisioningProgressRepository</code> 의 워커 조회</td><td>실패와 종단만 거름. 회수는 '워커가 판정 첫 행에서 건너뛴다' 가 주석의 의도</td></tr>
+            <tr><td><code>FlashContext.inExecutionWindow</code> · <code>SkipOutOfWindowStep</code></td><td>굽기는 회수를 거름(신호는 나감)</td></tr>
+            <tr><td><code>SkipOutOfSettingWindowStep</code></td><td>목표가 없을 때만 맞음. 회수 판정 없음</td></tr>
+            <tr><td><code>GuestServerCommandService.decommission</code></td><td>회수 시각, 토큰, 관측을 정리하고 <code>PhaseExecutorRegistry.notifyHalted</code> 로 실행기에 알림</td></tr>
+            <tr><td><code>onHalted</code> 구현</td><td><code>OsInstallingExecutor</code> 하나. 진단 · RAID · 설정 실행기는 빈 기본 메서드</td></tr>
+            <tr><td><code>notifyHalted</code> 호출</td><td>회수, 수동 실패 전환, 자원 대기 시한 만료(<code>PhaseEntryGate</code>)</td></tr>
+            <tr><td><code>SettingContext.runningRow</code></td><td>상태가 RUNNING 인 행을 이어 받음. 수동 실패 뒤 재시도하면 옛 행을 이어 받아 옛 재부팅 시각으로 시한을 잼</td></tr>
+            <tr><td>DB 제약 <code>chk_progress_motion_window</code></td><td>motion 의 null 을 허용. DDL 불필요</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <details class="section" id="s3" open>
+      <summary>§3. 결론</summary>
+      <div class="body">
+        <ul>
+          <li>워커가 회수 서버를 고르지 않으면 §1 의 1 과 2 가 한 자리에서 없어진다. 조회 뒤 집행 전에 회수가 끼는 틈은 설정 단계의 '창 밖' 행이 회수를 보게 해 막는다.</li>
+          <li>열린 기록은 실행기가 아니라 통지하는 자리에서 닫는다. 진단처럼 실행기가 없을 수 있는 단계도, 새로 생길 단계도 닫힌다.</li>
+        </ul>
+      </div>
+    </details>
+
+    <details class="section" id="s4" open>
+      <summary>§4. 수정 방향</summary>
+      <div class="body">
+        <ol>
+          <li><b>워커 조회</b>를 <code>findAllRunningAt(steps)</code> 로 바꾼다. 실패 · 종단 · 회수가 아닌 서버만 고른다. 세 워커가 함께 쓴다.</li>
+          <li><b><code>SkipOutOfSettingWindowStep</code></b> 이 회수 · 미개시 · 실패 · 종단이면 맞는다(굽기의 같은 행과 같은 창). 판정은 <code>ProvisioningProgress.isInExecutionWindow(회수 시각)</code> 한 곳에 두고 <code>FlashContext</code> 와 <code>PhaseEntryGate</code> 도 이것을 부른다.</li>
+          <li><b>새 <code>PhaseHalter</code></b>: 실행기 통지(<code>notifyHalted</code>) 뒤 그 서버의 열린 단계 기록을 모두 '실패' 로 닫는다. OS 설치는 자기 사유로 먼저 닫으므로 남은 것만 닫힌다. 회수 · 수동 실패 전환 · 대기 시한 만료가 모두 이 길로 간다.</li>
+          <li><b><code>ProvisioningHistory.closeHalted(문장, 시각)</code></b>: 기록에 있던 내용(목표, 항목별 결과)을 지우지 않고 사유 문장(<code>PhaseHaltCause.detail</code>: '서버 회수', '운영자 수동 실패 전환', '자원 결손 대기 시한 만료')만 더한다.</li>
+          <li><b><code>ProvisioningProgress.stopMotion()</code></b>: 회수 때 운동 표시를 비운다. 현재 단계와 전이 시각은 그대로 둔다.</li>
+          <li>화면 마크업과 새 문구 없음. 배포 대기 항목 없음.</li>
+        </ol>
+      </div>
+    </details>
+
+    <details class="section" id="s5" open>
+      <summary>§5. 결정</summary>
+      <div class="body">
+        <div class="callout">Q1 ~ Q5 모두 <b>권장안 채택(무중단 진행)</b>.</div>
+        <div class="table-scroll"><table>
+          <thead><tr><th>Q</th><th>권장안(채택)</th><th>탈락 대안</th><th>탈락 사유</th></tr></thead>
+          <tbody>
+            <tr><td><b>Q1</b> 열린 기록을 닫는 자리</td><td>통지 뒤의 공통 자리(<code>PhaseHalter</code>). 수정 창 2 의 사용자 답 Q5 가</td><td>실행기마다 <code>onHalted</code></td><td>새 실행기가 빠뜨리면 되풀이됨. 진단은 자산 설정이 없으면 실행기가 없음</td></tr>
+            <tr><td><b>Q2</b> 닫는 상태</td><td>실패</td><td>생략</td><td>OS 설치가 이미 '실패, 회수' 로 닫음. 같은 사건이 단계마다 다르게 보임</td></tr>
+            <tr><td><b>Q3</b> 대기 시한 만료에도 적용</td><td>함께 닫음</td><td>회수와 수동 실패만</td><td>같은 통지를 쓰는 멈춤이고, 남길 까닭이 없음</td></tr>
+            <tr><td><b>Q4</b> 수동 실패 뒤 재시도</td><td>새 기록으로 처음부터</td><td>옛 기록을 이어 받음(지금)</td><td>다른 실패의 재시도는 모두 새 기록. 이어 받으면 옛 재부팅 시각으로 곧바로 시한 만료가 될 수 있음</td></tr>
+            <tr><td><b>Q5</b> 집행 중에 회수가 겹칠 때</td><td>주기 시작에서 한 번 더 봄(설정 단계의 '창 밖' 행)</td><td>주기마다 진행 기록의 버전을 올려 충돌로 되돌림</td><td>되돌려도 이미 나간 BMC 요청은 거둘 수 없음. 30 초마다 쓰기가 늘어남</td></tr>
+          </tbody>
+        </table></div>
+        <p>Q5 의 권장안에서도 한 주기(수 초) 안의 틈은 남는다.</p>
+      </div>
+    </details>
+
+    <details class="section" id="s6" open>
+      <summary>§6. 검증</summary>
+      <div class="body">
+        <h4>단위 테스트</h4>
+        <ul class="check-list" data-storage="HF71-unit">
+          <li><label><input type="checkbox" data-key="query"> <span>조회(회수 서버 제외, JPA)</span></label></li>
+          <li><label><input type="checkbox" data-key="window"> <span>설정의 창 밖 행</span></label></li>
+          <li><label><input type="checkbox" data-key="halter"> <span><code>PhaseHalter</code>(OS 설치 기록은 자기 사유 그대로, 나머지는 닫힘, 닫힌 행은 그대로)</span></label></li>
+          <li><label><input type="checkbox" data-key="content"> <span>기록 내용 보존</span></label></li>
+          <li><label><input type="checkbox" data-key="motion"> <span>회수의 운동 표시</span></label></li>
+          <li><label><input type="checkbox" data-key="retry"> <span>수동 실패 뒤 설정 재시도</span></label></li>
+          <li><label><input type="checkbox" data-key="all"> <span>전체 테스트와 규약 검사</span></label></li>
+        </ul>
+        <h4>CP5 샌드박스(u9, headless)</h4>
+        <ul class="check-list" data-storage="HF71-cp5">
+          <li><label><input type="checkbox" data-key="A1"> <span><b>A1</b> 펌웨어 설정 단계에서 회수 → 모의 BMC 로 가는 설정 요청 0, 두 주기 이상 관찰</span></label></li>
+          <li><label><input type="checkbox" data-key="A2"> <span><b>A2</b> 진단 · RAID 단계에서 회수 → 세부 단계 표 '작업 실패' 와 '서버 회수', 종료 시각 있음</span></label></li>
+          <li><label><input type="checkbox" data-key="A3"> <span><b>A3</b> 펌웨어 업데이트 단계에서 회수 → 빈 신호 0(서버 목록이 10 초마다 다시 받지 않음)</span></label></li>
+          <li><label><input type="checkbox" data-key="A4"> <span><b>A4</b> OS 설치 중 회수 → 종전 표기 그대로, 운동 표시 비움</span></label></li>
+          <li><label><input type="checkbox" data-key="B1"> <span><b>B1</b> 설정 단계에서 수동 실패 → 기록이 닫히고 재시도하면 새 기록으로 진행</span></label></li>
+          <li><label><input type="checkbox" data-key="B2"> <span><b>B2</b> 회수하지 않은 서버의 굽기와 설정은 종전대로 진행(회귀)</span></label></li>
+          <li><label><input type="checkbox" data-key="B3"> <span><b>B3</b> 회수 뒤 게스트의 보고는 거절되고 닫힌 기록이 바뀌지 않음. 같은 장비의 부팅은 새 서버로 등록(종전)</span></label></li>
+          <li><label><input type="checkbox" data-key="C1"> <span><b>C1</b> design-audit 세 폭</span></label></li>
+        </ul>
+        <h4>실기(12-27)</h4>
+        <ul class="check-list" data-storage="HF71-field">
+          <li><label><input type="checkbox" data-key="field"> <span>회수한 서버의 세부 단계 표에 '작업 중' 이 없는지</span></label></li>
+        </ul>
+      </div>
+    </details>
+
+    <details class="section" id="s7" open>
+      <summary>§7. Critical Files</summary>
+      <div class="body">
+        <h4>main</h4>
+        <ul>
+          <li><span class="chip new">신규</span> <code>execution/engine/phase/PhaseHalter.java</code></li>
+          <li><span class="chip mod">수정</span> <code>execution/repository/ProvisioningProgressRepository.java</code></li>
+          <li><span class="chip mod">수정</span> <code>execution/repository/ProvisioningHistoryRepository.java</code></li>
+          <li><span class="chip mod">수정</span> <code>execution/service/GuestServerCommandService.java</code></li>
+          <li><span class="chip mod">수정</span> <code>execution/engine/boot/PhaseEntryGate.java</code></li>
+          <li><span class="chip mod">수정</span> <code>execution/engine/setting/step/SkipOutOfSettingWindowStep.java</code></li>
+          <li><span class="chip mod">수정</span> <code>execution/engine/firmware/step/FlashContext.java</code></li>
+          <li><span class="chip mod">수정</span> <code>execution/entity/ProvisioningProgress.java</code></li>
+          <li><span class="chip mod">수정</span> <code>execution/entity/ProvisioningHistory.java</code></li>
+          <li><span class="chip mod">수정</span> 워커 셋</li>
+        </ul>
+        <h4>test</h4>
+        <ul>
+          <li><span class="chip new">신규</span> <code>PhaseHalterTest</code></li>
+          <li><span class="chip mod">수정</span> <code>GuestServerCommandServiceTest</code></li>
+          <li><span class="chip mod">수정</span> <code>PhaseEntryGateTest</code></li>
+          <li><span class="chip mod">수정</span> <code>FirmwareFlashWorkerTest</code>, <code>FirmwareSettingWorkerTest</code>, <code>OsInstallTimeoutSweeperTest</code>, 워커 조회의 JPA 테스트(신규)</li>
+          <li><span class="chip mod">수정</span> 설정 단계 테스트</li>
+        </ul>
+      </div>
+    </details>
+  </main>
+</div>
+
+<script>
+  // ① 목차 클릭: 섹션을 펴고 스크롤
+  document.querySelectorAll('nav.toc a[href^="#"]').forEach(a => {
+    a.addEventListener('click', e => {
+      e.preventDefault();
+      const target = document.querySelector(a.getAttribute('href'));
+      if (!target) return;
+      target.open = true;
+      window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - 108, behavior: 'smooth' });
+    });
+  });
+  // ② 전부 펴기 / 접기
+  document.getElementById('btn-expand').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = true));
+  document.getElementById('btn-collapse').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = false));
+  // ③ 검색: 맞는 섹션만 표시
+  document.getElementById('filter').addEventListener('input', e => {
+    const q = e.target.value.trim().toLowerCase();
+    document.querySelectorAll('details.section').forEach(d => {
+      if (!q) { d.classList.remove('hidden'); return; }
+      if (d.textContent.toLowerCase().includes(q)) { d.classList.remove('hidden'); d.open = true; }
+      else d.classList.add('hidden');
+    });
+  });
+  // ④ 체크 목록 localStorage 동기화
+  document.querySelectorAll('ul.check-list[data-storage]').forEach(ul => {
+    const key = ul.dataset.storage;
+    const stored = JSON.parse(localStorage.getItem(key) || '{}');
+    ul.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      cb.checked = !!stored[cb.dataset.key];
+      cb.closest('label').classList.toggle('done', cb.checked);
+      cb.addEventListener('change', () => {
+        stored[cb.dataset.key] = cb.checked;
+        localStorage.setItem(key, JSON.stringify(stored));
+        cb.closest('label').classList.toggle('done', cb.checked);
+      });
+    });
+  });
+</script>
+</body>
+</html>

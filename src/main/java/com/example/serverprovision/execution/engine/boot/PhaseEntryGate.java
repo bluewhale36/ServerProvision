@@ -3,6 +3,7 @@ package com.example.serverprovision.execution.engine.boot;
 import com.example.serverprovision.execution.engine.phase.HoldTtlPolicy;
 import com.example.serverprovision.execution.engine.phase.PhaseExecutorRegistry;
 import com.example.serverprovision.execution.engine.phase.PhaseHaltCause;
+import com.example.serverprovision.execution.engine.phase.PhaseHalter;
 import com.example.serverprovision.execution.engine.phase.PhaseReadiness;
 import com.example.serverprovision.execution.engine.ProvisioningHistoryRecorder;
 import com.example.serverprovision.execution.entity.GuestServer;
@@ -38,6 +39,7 @@ import java.time.LocalDateTime;
 public class PhaseEntryGate {
 
     private final PhaseExecutorRegistry phaseExecutorRegistry;
+    private final PhaseHalter phaseHalter;
     private final ProvisioningHistoryRecorder provisioningHistoryRecorder;
     private final HoldTtlPolicy holdTtlPolicy;
 
@@ -48,7 +50,7 @@ public class PhaseEntryGate {
      * @return 지금 적용된 준비도 — 부팅 요청에서는 dispatcher 가 대기 스크립트의 사유로 쓴다.
      */
     public PhaseReadiness evaluate(GuestServer server, ProvisioningProgress progress, LocalDateTime now) {
-        if (!isInExecutionWindow(server, progress)) {
+        if (!progress.isInExecutionWindow(server.getDecommissionedAt())) {
             return PhaseReadiness.ready();          // 회수 · 미개시 · 실패 · 종단은 dispatch 상위 행이 받는다
         }
         if (progress.getMotion() == ProvisioningMotion.STEP_RUNNING) {
@@ -87,7 +89,7 @@ public class PhaseEntryGate {
                 ProvisioningHistory.holdTtlMeta(readiness.wire(), holdTtlPolicy.ttl()), now);
         progress.markFailed(now);
         // 대기 전 확보한 설치 트리 등은 게스트가 보고하지 않으므로 실행기가 지금 거둔다(수동 실패 전환과 같은 훅).
-        phaseExecutorRegistry.notifyHalted(server, progress, PhaseHaltCause.HOLD_EXPIRED, now);
+        phaseHalter.halt(server, progress, PhaseHaltCause.HOLD_EXPIRED, now);
         log.warn("[gate] {} — 자원 결손 대기 시한({}) 만료, 실패 전환 : step={}, 사유={}",
                 server.getId(), holdTtlPolicy.ttl(), progress.getCurrentStep(), readiness.wire());
     }
@@ -95,10 +97,5 @@ public class PhaseEntryGate {
     private java.util.Optional<com.example.serverprovision.execution.engine.phase.ProvisioningPhaseExecutor> executorOf(
             ProvisioningProgress progress) {
         return phaseExecutorRegistry.find(progress.currentPhase());
-    }
-
-    private boolean isInExecutionWindow(GuestServer server, ProvisioningProgress progress) {
-        return server.getDecommissionedAt() == null
-                && progress.isStarted() && !progress.isFailed() && !progress.isCompleted();
     }
 }

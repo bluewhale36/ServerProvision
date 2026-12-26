@@ -2,7 +2,7 @@ package com.example.serverprovision.execution.engine.phase;
 
 /**
  * 게스트 보고 없이 phase 진행이 멈춘 사유. 실행기는 이 사유로 열린 원장 행을 닫고 발급한 자원을 거둔다.
- * 호출 지점은 {@link PhaseExecutorRegistry#notifyHalted} 하나다.
+ * 호출 지점은 {@link PhaseHalter#halt} 하나다.
  */
 public enum PhaseHaltCause {
 

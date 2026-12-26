@@ -112,8 +112,7 @@ public record FlashContext(
 
     /** 실행 창 안인가 — 회수 · 미개시 · 실패 · 종단은 집행 대상이 아니다. */
     public boolean inExecutionWindow() {
-        return server.getDecommissionedAt() == null
-                && progress.isStarted() && !progress.isFailed() && !progress.isCompleted();
+        return progress.isInExecutionWindow(server.getDecommissionedAt());
     }
 
     public RedfishTarget target() {

@@ -37,7 +37,7 @@ class FirmwareFlashWorkerTest {
         UUID failing = UUID.randomUUID();
         UUID healthy = UUID.randomUUID();
         ProvisioningProgress failingProgress = progressOf(failing);
-        given(repository.findAllByCurrentStepInAndFailedAtIsNullAndCompletedAtIsNull(
+        given(repository.findAllRunningAt(
                 eq(List.of(ProvisioningPhaseStep.BIOS_UPDATING, ProvisioningPhaseStep.BMC_UPDATING))))
                 .willReturn(List.of(failingProgress, progressOf(healthy)));
         willThrow(new IllegalStateException("기록을 쓰지 못했다")).given(cycle).advance(eq(failing), any());

@@ -3,6 +3,8 @@ package com.example.serverprovision.execution.repository;
 import com.example.serverprovision.execution.entity.ProvisioningProgress;
 import com.example.serverprovision.execution.enums.ProvisioningPhaseStep;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.Collection;
@@ -18,12 +20,12 @@ public interface ProvisioningProgressRepository extends JpaRepository<Provisioni
     List<ProvisioningProgress> findAllByGuestServer_IdIn(List<UUID> guestServerIds);
 
     /**
-     * 집행 워커의 대상(E2-2) — 커서가 이 step 들 중 하나에 있고, 아직 실패 · 종단하지 않은 게스트.
-     *
-     * <p>step 집합을 인자로 받는 이유는 축이 늘어도 이 질의가 그대로이기 때문이다 — 호출자가
-     * {@code FirmwareAxis} 를 순회해 집합을 만든다(D-1). 회수된 서버는 게스트 쪽 조건이라 여기서
-     * 거르지 않고 워커가 판정 첫 행에서 건너뛴다(§5 1행).</p>
+     * 워커의 대상. 커서가 이 step 들 중 하나에 있고 실패, 종단, 회수되지 않은 서버다. 굽기, 설정, 설치 시한 워커가 함께 쓴다.
+     * 회수한 서버를 여기서 거르지 않으면 워커마다 따로 걸러야 하고, 빠뜨린 워커가 넘겨준 장비에 명령을 보낸다(HF71).
      */
-    List<ProvisioningProgress> findAllByCurrentStepInAndFailedAtIsNullAndCompletedAtIsNull(
-            Collection<ProvisioningPhaseStep> steps);
+    @Query("""
+            select p from ProvisioningProgress p
+            where p.currentStep in :steps and p.failedAt is null and p.completedAt is null
+              and p.guestServer.decommissionedAt is null""")
+    List<ProvisioningProgress> findAllRunningAt(@Param("steps") Collection<ProvisioningPhaseStep> steps);
 }

@@ -33,7 +33,7 @@ public class FirmwareSettingWorker {
     @Scheduled(fixedDelayString = "${provision.execution.setting-worker.interval:30s}")
     public void sweep() {
         List<ProvisioningProgress> targets = progressRepository
-                .findAllByCurrentStepInAndFailedAtIsNullAndCompletedAtIsNull(STEPS);
+                .findAllRunningAt(STEPS);
         for (ProvisioningProgress target : targets) {
             UUID guestServerId = target.getGuestServer().getId();
             try {
