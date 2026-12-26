@@ -85,7 +85,7 @@ export function lineHitsInPage(GAP) {
       const hr = host.getBoundingClientRect();
       const box = host === e && parseFloat(cs['border-left-width']) > 0 && parseFloat(cs['border-right-width']) > 0;
       const tb = host.closest('table'); const tbl = tb && getComputedStyle(tb).borderCollapse === 'collapse' ? (tb.id || path(tb)) : null;
-      lines.push({ y: Math.round(y * 2) / 2, x1: hr.left, x2: hr.right, side, el: path(host), box, tbl });
+      lines.push({ y: Math.round(y * 2) / 2, x1: hr.left, x2: hr.right, side, el: path(host), box, tbl, cardHead: host.matches('.n-card-head'), band: host.matches('.n-section') });
     }
   }
   const seen = new Set(), uniq = [];
@@ -99,6 +99,8 @@ export function lineHitsInPage(GAP) {
     if (a.tbl && a.tbl === c.tbl && dy <= 1.5) continue;
     const ov = Math.min(a.x2, c.x2) - Math.max(a.x1, c.x1); if (ov < 0.6 * Math.min(a.x2 - a.x1, c.x2 - c.x1)) continue;
     const stacked = dy <= 2.5; if (!stacked && a.box && c.box) continue;
+    // 판 머리 아래 첫 구획 머리(n-section)는 바탕이 있는 띠다. 판 본문의 안쪽 여백만큼 떨어진 것이 정상 꼴이라 세지 않는다(원장 D-108, D-118)
+    if (!stacked && a.cardHead && a.side === 'bottom' && c.band && c.side === 'top') continue;
     const lo = Math.max(a.x1, c.x1), hi = Math.min(a.x2, c.x2);
     const text = dy > 2 && texts.some(t => t.b > a.y + 1 && t.t < c.y - 1 && t.r > lo && t.l < hi);
     if (!text) hits.push({ kind: stacked ? '겹침' : '빈 구분선', dy: Math.round(dy * 10) / 10, a: `${a.el} [${a.side}${a.box ? ' 상자' : ' 선'}]`, b: `${c.el} [${c.side}${c.box ? ' 상자' : ' 선'}]` });
