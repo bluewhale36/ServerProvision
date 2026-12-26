@@ -1,5 +1,6 @@
 package com.example.serverprovision.provisioning.setting.vo;
 
+import com.example.serverprovision.global.util.NameSummary;
 import com.example.serverprovision.provisioning.setting.dto.request.AbstractProcessRequest;
 import com.example.serverprovision.provisioning.setting.dto.request.BoardModelSelectionRequest;
 
@@ -62,9 +63,7 @@ public record RequiredBoardModels(List<Board> boards) {
 
     /** 고르기 창 보드 열의 글자. */
     public String label() {
-        String shown = boards.stream().limit(LABEL_NAME_LIMIT).map(Board::name).collect(Collectors.joining(", "));
-        int rest = boards.size() - LABEL_NAME_LIMIT;
-        return rest > 0 ? shown + " 외 " + rest : shown;
+        return NameSummary.of(boards.stream().map(Board::name).toList(), LABEL_NAME_LIMIT, "");
     }
 
     /**

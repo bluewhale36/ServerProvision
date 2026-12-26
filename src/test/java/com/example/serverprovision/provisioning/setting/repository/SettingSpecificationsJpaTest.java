@@ -139,4 +139,17 @@ class SettingSpecificationsJpaTest {
         em.clear();
     }
 
+    @Test
+    @DisplayName("템플릿을 고른 정의서(HF75) — 살아 있는 것이 먼저, 휴지통의 것도 나오고 다른 템플릿의 정의서는 빠진다")
+    void definitionsReferencingTemplate() {
+        SettingDefinition trashed = save("먼저 만든 휴지통", new SettingProcess(new ProcessPayload(new BasicSettingRequest(List.of(7L, 8L)))));
+        trashed.softDelete();
+        save("나중에 만든 것", update(), new SettingProcess(new ProcessPayload(new BasicSettingRequest(List.of(7L)))));
+        save("다른 템플릿", new SettingProcess(new ProcessPayload(new BasicSettingRequest(List.of(8L)))));
+        repository.flush();
+
+        assertThat(repository.findAllReferencingTemplate(7L)).extracting(SettingDefinition::getName)
+                .containsExactly("나중에 만든 것", "먼저 만든 휴지통");
+        assertThat(repository.findAllReferencingTemplate(99L)).isEmpty();
+    }
 }

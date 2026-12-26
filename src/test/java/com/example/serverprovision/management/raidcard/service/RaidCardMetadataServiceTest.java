@@ -1,5 +1,6 @@
 package com.example.serverprovision.management.raidcard.service;
 
+import com.example.serverprovision.global.exception.SaveFailedException;
 import com.example.serverprovision.global.lifecycle.dto.ResourceListQuery;
 import com.example.serverprovision.management.raidcard.enums.RaidChipFamily;
 import com.example.serverprovision.management.raidcard.dto.request.RaidCardCreateRequest;
@@ -13,6 +14,7 @@ import com.example.serverprovision.management.raidcard.exception.IllegalRaidCard
 import com.example.serverprovision.management.raidcard.repository.RaidCardRepository;
 import com.example.serverprovision.management.raidcard.vo.CacheCapacity;
 import com.example.serverprovision.management.raidcard.vo.SupportedRaidLevels;
+import org.hibernate.exception.ConstraintViolationException.ConstraintKind;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -26,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import static com.example.serverprovision.support.IntegrityViolationFixtures.violation;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -193,8 +196,7 @@ class RaidCardMetadataServiceTest {
 		given(raidCardRepository.findAllByVendorAndModelName(RaidCardVendor.GIGABYTE, "CRA3338"))
 				.willReturn(List.of());   // 경합 상대가 아직 커밋 전 — 검사 통과
 		given(raidCardRepository.saveAndFlush(any(RaidCard.class)))
-				.willThrow(new DataIntegrityViolationException(
-						"Duplicate entry 'GIGABYTE-CRA3338' for key 'uk_raid_card_vendor_model_name'"));
+				.willThrow(violation(ConstraintKind.UNIQUE));
 
 		assertThatThrownBy(() -> raidCardService.create(createRequest("")))
 				.isInstanceOf(DuplicateRaidCardException.class)
@@ -256,14 +258,28 @@ class RaidCardMetadataServiceTest {
 		given(raidCardRepository.findByIdAndIsDeletedFalse(5L)).willReturn(OptionalOf(card));
 		given(raidCardRepository.findAllByVendorAndModelName(RaidCardVendor.GIGABYTE, "CRA6666"))
 				.willReturn(List.of());   // 경합 상대가 아직 커밋 전 — 검사 통과
-		org.mockito.BDDMockito.willThrow(new DataIntegrityViolationException(
-						"Duplicate entry 'GIGABYTE-CRA6666' for key 'uk_raid_card_vendor_model_name'"))
+		org.mockito.BDDMockito.willThrow(violation(ConstraintKind.UNIQUE))
 				.given(raidCardRepository).flush();
 
 		assertThatThrownBy(() -> raidCardService.update(5L, new RaidCardUpdateRequest(
 				"CRA6666", RaidChipFamily.MPT_IR, List.of(RaidLevel.RAID0), 0, "", "")))
 				.isInstanceOf(DuplicateRaidCardException.class)
 				.hasMessage("이미 등록된 RAID 카드입니다. GIGABYTE CRA6666");
+	}
+
+	@Test
+	@DisplayName("create, update(HF75) : 중복이 아닌 무결성 오류는 '이미 등록' 이라고 말하지 않고 저장 실패로 낸다")
+	void otherViolation_isNotDuplicate() {
+		given(raidCardRepository.findAllByVendorAndModelName(any(), any())).willReturn(List.of());
+		given(raidCardRepository.saveAndFlush(any(RaidCard.class))).willThrow(violation(ConstraintKind.CHECK));
+		assertThatThrownBy(() -> raidCardService.create(createRequest("")))
+				.isInstanceOf(SaveFailedException.class).hasMessage("저장하지 못했습니다. 다시 시도해도 같으면 관리자가 시스템 로그를 확인해야 합니다.");
+
+		given(raidCardRepository.findByIdAndIsDeletedFalse(5L)).willReturn(OptionalOf(savedCard(5L, RaidCardVendor.GIGABYTE, "CRA7777")));
+		org.mockito.BDDMockito.willThrow(violation(ConstraintKind.CHECK)).given(raidCardRepository).flush();
+		assertThatThrownBy(() -> raidCardService.update(5L, new RaidCardUpdateRequest(
+				"CRA6666", RaidChipFamily.MPT_IR, List.of(RaidLevel.RAID0), 0, "", "")))
+				.isInstanceOf(SaveFailedException.class).hasMessage("저장하지 못했습니다. 다시 시도해도 같으면 관리자가 시스템 로그를 확인해야 합니다.");
 	}
 
 	@Test

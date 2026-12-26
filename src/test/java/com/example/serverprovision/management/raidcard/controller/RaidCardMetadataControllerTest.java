@@ -1,5 +1,6 @@
 package com.example.serverprovision.management.raidcard.controller;
 
+import com.example.serverprovision.global.exception.SaveFailedException;
 import com.example.serverprovision.global.lifecycle.dto.ResourceListQuery;
 import com.example.serverprovision.management.raidcard.enums.RaidChipFamily;
 import com.example.serverprovision.global.lifecycle.LifecycleStage;
@@ -284,6 +285,29 @@ class RaidCardMetadataControllerTest {
 				.andExpect(status().isConflict())
 				.andExpect(jsonPath("$.fieldErrors[0].field").value("modelName"))
 				.andExpect(jsonPath("$.fieldErrors[0].message").value("이미 등록된 RAID 카드입니다. GIGABYTE CRA3338"));
+	}
+
+	@Test
+	@DisplayName("HF75 POST (JSON) — 중복이 아닌 저장 실패 → 500 + 저장하지 못했다는 문장")
+	void create_saveFailed_returns500() throws Exception {
+		org.mockito.BDDMockito.willThrow(new SaveFailedException("저장하지 못했습니다.", null)).given(raidCardService).create(any());
+
+		postCreateCra3338()
+				.andExpect(status().isInternalServerError())
+				.andExpect(jsonPath("$.message").value("저장하지 못했습니다. 다시 시도해도 같으면 관리자가 시스템 로그를 확인해야 합니다."));
+	}
+
+	@Test
+	@DisplayName("HF75 POST /{id}/edit (JSON) — 이름 수정의 저장 실패 → 500 + 저장하지 못했다는 문장")
+	void update_saveFailed_returns500() throws Exception {
+		willThrow(new SaveFailedException("저장하지 못했습니다.", null)).given(raidCardService).update(any(), any());
+
+		mvc.perform(post("/management/raidcard/3/edit")
+						.param("modelName", "CRA4448").param("chipFamily", "MPT_IR")
+						.param("supportedRaidLevels", "RAID0").param("cacheCapacityGb", "0")
+						.accept("application/json"))
+				.andExpect(status().isInternalServerError())
+				.andExpect(jsonPath("$.message").value("저장하지 못했습니다. 다시 시도해도 같으면 관리자가 시스템 로그를 확인해야 합니다."));
 	}
 
 	@Test

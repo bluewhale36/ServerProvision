@@ -1,5 +1,6 @@
 package com.example.serverprovision.management.os.service.metadata;
 
+import com.example.serverprovision.global.exception.UniqueViolations;
 import com.example.serverprovision.global.lifecycle.dto.ResourceListQuery;
 import com.example.serverprovision.global.job.service.BackgroundJobService;
 import com.example.serverprovision.global.lifecycle.LifecycleStage;
@@ -130,6 +131,7 @@ public class OSMetadataService {
 			// flush 로 UNIQUE 위반을 이 자리에서 드러낸다 — 커밋 시점까지 미루면 번역할 곳 없이 500 으로 샌다.
 			return osMetadataRepository.saveAndFlush(toSave).getId();
 		} catch (DataIntegrityViolationException e) {
+			UniqueViolations.rethrowUnlessDuplicate(e);
 			// 이중 제출 · 두 탭의 동시 등록 — 위 검사를 함께 통과한 뒤 DB UNIQUE 가 뒤늦은 쪽을 거절했다.
 			// 경합 상대는 방금 생긴 활성 행이라 활성 문구가 맞다.
 			log.info("[osMetadata] 동시 등록 경합 — DB 유일성 인덱스가 거절. osName={}, osVersion={}",
