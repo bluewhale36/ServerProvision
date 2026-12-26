@@ -180,6 +180,16 @@ public class ProvisioningProgress extends BaseTimeEntity {
         this.lastTransitionAt = now;
     }
 
+    /** 회수된 서버의 운동 표시를 비운다(HF71). 회수 뒤에는 움직일 것이 없다. 어디까지 갔는지(현재 단계, 전이 시각)는 기록으로 남긴다. */
+    public void stopMotion() {
+        this.motion = null;
+    }
+
+    /** 실행 창 안인가. 회수, 미개시, 실패, 종단은 집행 대상이 아니다. 진입 게이트와 굽기, 설정 워커가 함께 쓴다. */
+    public boolean isInExecutionWindow(LocalDateTime decommissionedAt) {
+        return decommissionedAt == null && isStarted() && !isFailed() && !isCompleted();
+    }
+
     /** 결손 대기 중인가 — 게이트의 전이 판정과 화면 표시가 함께 쓰는 SSOT. */
     public boolean isHolding() {
         return motion == ProvisioningMotion.HOLD;
@@ -235,8 +245,7 @@ public class ProvisioningProgress extends BaseTimeEntity {
 
     /** 수동 실패 전환 가능 판정 — 뷰 버튼 노출과 서비스 409 가드의 단일 SSOT. 펌웨어 업데이트 단계에서 장비에 명령(전원 차단)을 보낸 뒤엔 불가(R13 후속). */
     public boolean isManualFailable(LocalDateTime decommissionedAt) {
-        return decommissionedAt == null && isStarted() && !isFailed() && !isCompleted()
-                && !isDisruptionBlocked();
+        return isInExecutionWindow(decommissionedAt) && !isDisruptionBlocked();
     }
 
     /**

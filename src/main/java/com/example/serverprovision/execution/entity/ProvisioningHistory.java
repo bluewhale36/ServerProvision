@@ -389,6 +389,18 @@ public class ProvisioningHistory extends BaseTimeEntity {
     }
 
     /**
+     * 진행이 멈춰 더 이어지지 않을 열린 기록을 실패로 닫는다(HF71). 무엇을 하던 기록인지(목표, 항목별 결과)는 지우지 않고 까닭만 더한다.
+     *
+     * @param why 화면의 사유 칸에 보일 말
+     */
+    public boolean closeHalted(String why, LocalDateTime at) {
+        tools.jackson.databind.JsonNode root = metaRoot();
+        tools.jackson.databind.node.ObjectNode meta = root == null ? META_READER.createObjectNode()
+                : (tools.jackson.databind.node.ObjectNode) root;
+        return close(ProvisioningStatus.FAILED, written(meta.put("detail", why)), at);
+    }
+
+    /**
      * 원장에 넣을 수 있는 형태로 — 공백뿐이면 null(메타 없음 · {@code json_valid('')} 는 0 이라 빈 문자열도 CHECK 에 걸린다),
      * 유효한 JSON 이면 그대로, 아니면 JSON 문자열로 감싼다(원문 보존 · CHECK 통과).
      * 감싼 값은 객체가 아니므로 판독기({@link #displayNote} 등)와 진단 파서는 "해석 불가" 로 다룬다 — 관용 원칙 그대로다.

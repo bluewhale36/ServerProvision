@@ -334,6 +334,35 @@ class GuestServerQueryServiceExecutionViewTest {
     }
 
     @Test
+    @DisplayName("HF71 회수한 서버의 설정 판은 신원 확인도 시한도 말하지 않는다. 회수가 닫은 기록이 있어도 같다")
+    void decommissionedDuringSetting_showsNoWait() {
+        ProvisioningProgress progress = progressAt(ProvisioningPhaseStep.BMC_SETTING, now.minusMinutes(2));
+        ProvisioningHistory closed = ProvisioningHistory.openRunning(server, ProvisioningPhaseStep.BMC_SETTING, now.minusMinutes(1),
+                "{\"origin\":\"setting\",\"axis\":\"BMC\",\"items\":{}}");
+        closed.closeHalted("서버 회수", now);
+        server.decommission(now);
+        progress.stopMotion();
+
+        assertThat(detailWith(progress, List.of()).firmwareSetting().waitingReason()).isNull();
+        assertThat(detailWith(progress, List.of(closed)).firmwareSetting().waitingReason()).isNull();
+    }
+
+    @Test
+    @DisplayName("HF71 굽기를 시작하기 전에 회수한 서버는 운동 표시가 비어도 다음 굽기를 예고하지 않는다")
+    void decommissionedBeforeFlash_saysNothingNext() {
+        planned(selected("F29"), selected("13.06.27"));
+        ProvisioningProgress progress = progressAt(ProvisioningPhaseStep.BIOS_UPDATING, now.minusMinutes(1));
+        List<ProvisioningHistory> entered = List.of(powerEvent(ProvisioningPhaseStep.BIOS_UPDATING, FlashLedger.PHASE_ENTERED,
+                "단계를 시작했습니다.", now.minusMinutes(1)));
+        server.decommission(now);
+        progress.stopMotion();
+
+        assertThat(detailWith(progress, List.of()).firmwareFlash().stageText()).isNull();
+        assertThat(detailWith(progress, entered).firmwareFlash().stageText()).isNull();
+        assertThat(detailWith(progress, entered).firmwareFlash().running()).isFalse();
+    }
+
+    @Test
     @DisplayName("목록 연결 표지의 재료: 요약은 '침묵이 설계인 구간' 판정을 그대로 나른다. 착수 전에도 참이고 조작을 막는 판정과는 다르다")
     void summaryCarriesGuestSilenceExpected() {
         ProvisioningProgress progress = progressAt(ProvisioningPhaseStep.BIOS_UPDATING, now.minusMinutes(5));

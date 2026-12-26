@@ -17,11 +17,12 @@ public class SkipOutOfSettingWindowStep implements SettingStep {
 
     @Override
     public boolean matches(SettingContext context) {
-        return context.target() == null;
+        return !context.inExecutionWindow() || context.target() == null;
     }
 
     @Override
     public void execute(SettingContext context) {
+        // 워커가 대상을 고른 뒤 집행하기 전에 회수될 수 있어 여기서 한 번 더 본다(HF71).
         // 할 일 없음 — 커서는 다른 경로(할당 · 개시)가 움직인다.
     }
 }

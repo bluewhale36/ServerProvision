@@ -877,6 +877,9 @@ public class GuestServerQueryService {
             // S22-3 — 다음 단계가 무엇인지는 레일과 패널 머리가 말하므로 이 줄은 사실만 남긴다(SD-213 · 215 · 216).
             return new StageView("반영 확인 완료", null);
         }
+        if (!context.inExecutionWindow()) {
+            return new StageView(null, null);   // 회수한 서버다. 워커가 다루지 않으므로 다음에 할 일을 말하지 않는다(HF71).
+        }
         if (context.holding() || context.beforeStart()) {
             // 착수 전이다. 재시도한 서버는 앞 시도의 기록이 남아 있지만 워커가 다음에 하는 일은 기록이 없는 서버와 같다.
             return beforeStartStage(context);
@@ -972,7 +975,7 @@ public class GuestServerQueryService {
                 .map(axis -> axisSettingOf(axis, settingRows, server.getLastSeenAt(), now))
                 .toList();
         return new GuestServerDetailResponse.FirmwareSetting(axes,
-                settingWaitingReason(detail, progress, settingRows, cursorAxis, now));
+                settingWaitingReason(server, detail, progress, settingRows, cursorAxis, now));
     }
 
     /** 설정 축 한 줄 — RUNNING 행의 세부 국면(PATCH · 재부팅 복귀 · readback · Bond 재접속)은 meta 가 말한다. */
@@ -1031,9 +1034,9 @@ public class GuestServerQueryService {
      * 침묵 대기의 사유(E2-4 R6 · E3-3 O-1) — 커서가 설정 축인데 열린 행이 없으면 워커가 BMC 신원 확인을
      * 반복 중이다. BMC 를 부르지 않고 DB 사실(커서 · 시한 · 보드 시리얼 유무)로만 문구를 만든다(D-6).
      */
-    private String settingWaitingReason(GuestServerDetail detail, ProvisioningProgress progress,
+    private String settingWaitingReason(GuestServer server, GuestServerDetail detail, ProvisioningProgress progress,
                                         List<ProvisioningHistory> rows, SettingAxis cursorAxis, LocalDateTime now) {
-        if (cursorAxis == null || progress.isFailed() || progress.isCompleted()) {
+        if (cursorAxis == null || !progress.isInExecutionWindow(server.getDecommissionedAt())) {
             return null;
         }
         boolean open = rows.stream().anyMatch(r -> r.getStepCode() == cursorAxis.getStep() && r.isOpen());

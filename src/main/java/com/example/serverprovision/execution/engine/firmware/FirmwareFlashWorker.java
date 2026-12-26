@@ -40,7 +40,7 @@ public class FirmwareFlashWorker {
     @Scheduled(fixedDelayString = "${provision.execution.flash-worker.interval:10s}")
     public void sweep() {
         List<ProvisioningProgress> targets = progressRepository
-                .findAllByCurrentStepInAndFailedAtIsNullAndCompletedAtIsNull(
+                .findAllRunningAt(
                         Arrays.stream(FirmwareAxis.values()).map(FirmwareAxis::getStep).toList());
 
         for (ProvisioningProgress target : targets) {

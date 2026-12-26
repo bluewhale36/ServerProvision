@@ -4,6 +4,8 @@ import com.example.serverprovision.execution.engine.phase.HoldTtlPolicy;
 import com.example.serverprovision.execution.engine.boot.PhaseEntryGate;
 import com.example.serverprovision.execution.engine.phase.PhaseExecutorRegistry;
 import com.example.serverprovision.execution.engine.phase.PhaseHaltCause;
+import com.example.serverprovision.execution.engine.phase.PhaseHalter;
+import com.example.serverprovision.execution.repository.ProvisioningHistoryRepository;
 import com.example.serverprovision.execution.engine.phase.PhaseReadiness;
 import com.example.serverprovision.execution.engine.phase.ProvisioningPhaseExecutor;
 import com.example.serverprovision.execution.engine.phase.ReadinessGrade;
@@ -46,13 +48,15 @@ class PhaseEntryGateTest {
 
     @Mock ProvisioningHistoryRecorder provisioningHistoryRecorder;
     @Mock ProvisioningPhaseExecutor executor;
+    @Mock ProvisioningHistoryRepository historyRepository;
 
     private final HoldTtlPolicy ttlPolicy = new HoldTtlPolicy(Duration.ofHours(48));
 
     private PhaseEntryGate gate(PhaseReadiness verdict) {
         given(executor.phase()).willReturn(ProvisioningPhase.FIRMWARE_UPDATING);
         given(executor.readiness(any(), any())).willReturn(verdict);
-        return new PhaseEntryGate(new PhaseExecutorRegistry(List.of(executor)), provisioningHistoryRecorder, ttlPolicy);
+        PhaseExecutorRegistry registry = new PhaseExecutorRegistry(List.of(executor));
+        return new PhaseEntryGate(registry, new PhaseHalter(registry, historyRepository), provisioningHistoryRecorder, ttlPolicy);
     }
 
     private static PhaseReadiness blocked() {
@@ -193,7 +197,7 @@ class PhaseEntryGateTest {
     @Test
     @DisplayName("실행기 미등록 phase 는 판정할 재료가 없다 — 준비됨으로 두고 dispatch 가 HOLD 를 안내한다")
     void phaseWithoutExecutor_isReady() {
-        PhaseEntryGate bare = new PhaseEntryGate(new PhaseExecutorRegistry(List.of()),
+        PhaseEntryGate bare = new PhaseEntryGate(new PhaseExecutorRegistry(List.of()), new PhaseHalter(new PhaseExecutorRegistry(List.of()), historyRepository),
                 provisioningHistoryRecorder, ttlPolicy);
         ProvisioningProgress progress = firmwareProgress(ProvisioningMotion.AWAITING_BOOT);
 
