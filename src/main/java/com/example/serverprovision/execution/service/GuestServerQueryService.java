@@ -476,7 +476,7 @@ public class GuestServerQueryService {
                 inventory,
                 nicResponses,
                 progressResponse,
-                firmwarePlanOf(firmware, server, progress),
+                firmwarePlanOf(firmware, server, progress, steps),
                 firmwareFlashOf(server, detail, progress, steps, firmware.orElse(null)),
                 firmwareSettingOf(server, detail, progress, steps),
                 osInstallOf(server, progress, steps),
@@ -942,9 +942,7 @@ public class GuestServerQueryService {
         }
         // 이름과 버전은 굽기 기록에서 읽는다. 반영 확인 실패처럼 그 뒤에 붙는 기록에는 무엇을 구웠는지가 없다.
         ProvisioningHistory flashed = context.flashRowOf(axis).orElse(last);
-        String version = flashed.flashTargetVersion();
-        String name = flashed.flashResourceName();
-        String display = (name == null || version == null) ? version : name + " (" + version + ")";   // E2-4 R7
+        String display = flashedDisplayOf(flashed);
         AxisFlashState state = AxisFlashState.of(last.getStatus());
         // 굽는 중인 축에만 BMC 진행률(인메모리 게시판 · 2026-09-17)을 얹는다 — 축은 한 번에 하나만 굽는다.
         Integer percent = state == AxisFlashState.RUNNING
@@ -1051,12 +1049,13 @@ public class GuestServerQueryService {
      * 남은 시간을 함께 준다(기점 = 대기 진입이 찍은 lastTransitionAt).
      */
     private GuestServerDetailResponse.FirmwarePlan firmwarePlanOf(Optional<FirmwareResolution> firmware,
-                                                                   GuestServer server, ProvisioningProgress progress) {
+                                                                   GuestServer server, ProvisioningProgress progress,
+                                                                   List<ProvisioningHistory> steps) {
         return firmware
                 .map(resolution -> new GuestServerDetailResponse.FirmwarePlan(
                         resolution.grade(),
-                        axisOf(resolution.bios(), "BIOS"),
-                        axisOf(resolution.bmc(), "BMC"),
+                        planAxisOf(FirmwareAxis.BIOS, resolution, steps),
+                        planAxisOf(FirmwareAxis.BMC, resolution, steps),
                         progress != null && progress.isWaitingForResources(server.getDecommissionedAt()),
                         holdRemainingMinutes(progress)))
                 .orElse(null);
@@ -1144,9 +1143,26 @@ public class GuestServerQueryService {
                 ? Optional.empty() : Optional.of(progress.currentPhase()));
     }
 
-    private static GuestServerDetailResponse.FirmwarePlan.Axis axisOf(AxisResolution axis, String label) {
-        return new GuestServerDetailResponse.FirmwarePlan.Axis(
-                axis.isSelected(), axis.display(), axis.message(label));
+    /**
+     * 갱신 계획의 한 줄. 이미 구운 펌웨어는 자원의 지금 상태가 아니라 구운 사실을 말한다(HF70).
+     * 다시 굽지 않을 펌웨어에 '쓸 수 없습니다' 가 남으면 진행하는 서버가 막힌 것처럼 읽힌다.
+     */
+    private static GuestServerDetailResponse.FirmwarePlan.Axis planAxisOf(FirmwareAxis axis, FirmwareResolution resolution,
+                                                                          List<ProvisioningHistory> steps) {
+        return FlashLedger.closedRowOf(steps, axis)
+                .filter(row -> row.getStatus() == ProvisioningStatus.SUCCEEDED && row.isFlashRecord())
+                .map(row -> new GuestServerDetailResponse.FirmwarePlan.Axis(true, row.flashTargetVersion(),
+                        axis.label() + " " + flashedDisplayOf(row) + " 굽기 완료"))
+                .orElseGet(() -> {
+                    AxisResolution decided = axis.resolutionOf(resolution);
+                    return new GuestServerDetailResponse.FirmwarePlan.Axis(
+                            decided.isSelected(), decided.display(), decided.message(axis.label()));
+                });
+    }
+
+    /** 굽기 기록이 말하는 펌웨어의 이름과 버전(E2-4 R7). 이름이 없는 옛 기록은 버전만이고, 굽기 기록이 아니면 null 이다. */
+    private static String flashedDisplayOf(ProvisioningHistory row) {
+        return AxisResolution.labelOf(row.flashResourceName(), row.flashTargetVersion());
     }
 
     private long holdRemainingMinutes(ProvisioningProgress progress) {

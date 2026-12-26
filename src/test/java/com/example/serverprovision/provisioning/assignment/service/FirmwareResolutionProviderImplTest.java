@@ -4,8 +4,14 @@ import com.example.serverprovision.execution.engine.firmware.AxisResolution;
 import com.example.serverprovision.execution.engine.firmware.FirmwareAxisReason;
 import com.example.serverprovision.execution.engine.firmware.FirmwareResolution;
 import com.example.serverprovision.execution.engine.phase.ReadinessGrade;
+import com.example.serverprovision.execution.engine.firmware.FirmwareAxis;
+import com.example.serverprovision.execution.engine.firmware.FlashLedger;
+import com.example.serverprovision.execution.entity.GuestServer;
 import com.example.serverprovision.execution.entity.GuestServerDetail;
+import com.example.serverprovision.execution.entity.ProvisioningHistory;
+import com.example.serverprovision.execution.enums.ProvisioningStatus;
 import com.example.serverprovision.execution.repository.GuestServerDetailRepository;
+import com.example.serverprovision.execution.repository.ProvisioningHistoryRepository;
 import com.example.serverprovision.management.board.entity.BoardModel;
 import com.example.serverprovision.provisioning.assignment.entity.SettingAssignmentSnapshot;
 import com.example.serverprovision.provisioning.assignment.repository.SettingAssignmentSnapshotRepository;
@@ -17,6 +23,8 @@ import com.example.serverprovision.provisioning.setting.enums.FirmwareSelectionM
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -42,8 +50,9 @@ class FirmwareResolutionProviderImplTest {
     private final GuestServerDetailRepository details = mock(GuestServerDetailRepository.class);
     private final FirmwareResolver firmwareResolver = mock(FirmwareResolver.class);
     private final BiosSettingApplicability applicability = mock(BiosSettingApplicability.class);
+    private final ProvisioningHistoryRepository histories = mock(ProvisioningHistoryRepository.class);
     private final FirmwareResolutionProviderImpl provider =
-            new FirmwareResolutionProviderImpl(assignments, details, firmwareResolver, applicability);
+            new FirmwareResolutionProviderImpl(assignments, details, firmwareResolver, applicability, histories);
 
     private final FirmwareResolution resolved = new FirmwareResolution(
             AxisResolution.selected(9L, "F47", "/firmware/bios/image.RBU"),
@@ -98,7 +107,7 @@ class FirmwareResolutionProviderImplTest {
         SettingAssignmentSnapshot snapshot = assignedWithFirmwareStep();
         given(applicability.flashBlockReason(snapshot, BOARD, resolved.bios())).willReturn(Optional.empty());
 
-        assertThat(provider.resolveFor(GUEST)).containsSame(resolved);
+        assertThat(provider.resolveFor(GUEST)).contains(resolved);
     }
 
     @Test
@@ -126,5 +135,21 @@ class FirmwareResolutionProviderImplTest {
         provider.resolveFor(GUEST);
 
         verify(applicability).flashBlockReason(snapshot, BOARD, resolved.bios());
+    }
+
+    @Test
+    @DisplayName("HF70: 앞 시도에서 BIOS 를 구운 서버는 BIOS 쪽이 차단이어도 남은 BMC 만으로 준비됨이다")
+    void flashedBios_isLeftOutOfTheGrade() {
+        SettingAssignmentSnapshot snapshot = assignedWithFirmwareStep();
+        given(applicability.flashBlockReason(snapshot, BOARD, resolved.bios())).willReturn(Optional.of(SENTENCE));
+        ProvisioningHistory flashed = ProvisioningHistory.instant(GuestServer.builder().id(GUEST).build(),
+                FirmwareAxis.BIOS.getStep(), ProvisioningStatus.SUCCEEDED,
+                ProvisioningHistory.flashOutcomeMeta(FlashLedger.FLASH_COMPLETED, "전송 완료"), LocalDateTime.now());
+        given(histories.findAllByServerIdOrderByStartedAt(GUEST)).willReturn(List.of(flashed));
+
+        FirmwareResolution result = provider.resolveFor(GUEST).orElseThrow();
+
+        assertThat(result.settled()).containsExactly(FirmwareAxis.BIOS);
+        assertThat(result.grade()).isEqualTo(ReadinessGrade.READY);
     }
 }

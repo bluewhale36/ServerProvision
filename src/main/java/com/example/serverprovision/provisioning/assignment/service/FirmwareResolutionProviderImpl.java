@@ -4,7 +4,9 @@ import com.example.serverprovision.execution.engine.firmware.AxisResolution;
 import com.example.serverprovision.execution.engine.firmware.FirmwareAxisReason;
 import com.example.serverprovision.execution.engine.firmware.FirmwareResolution;
 import com.example.serverprovision.execution.engine.firmware.FirmwareResolutionProvider;
+import com.example.serverprovision.execution.engine.firmware.FlashLedger;
 import com.example.serverprovision.execution.repository.GuestServerDetailRepository;
+import com.example.serverprovision.execution.repository.ProvisioningHistoryRepository;
 import com.example.serverprovision.provisioning.assignment.entity.SettingAssignmentSnapshot;
 import com.example.serverprovision.provisioning.assignment.repository.SettingAssignmentSnapshotRepository;
 import com.example.serverprovision.provisioning.setting.dto.request.BasicUpdateRequest;
@@ -32,6 +34,7 @@ public class FirmwareResolutionProviderImpl implements FirmwareResolutionProvide
     private final GuestServerDetailRepository guestServerDetailRepository;
     private final FirmwareResolver firmwareResolver;
     private final BiosSettingApplicability biosSettingApplicability;
+    private final ProvisioningHistoryRepository historyRepository;
 
     @Override
     @Transactional(readOnly = true)
@@ -48,7 +51,10 @@ public class FirmwareResolutionProviderImpl implements FirmwareResolutionProvide
         return guestServerDetailRepository.findByServerIdWithBoardModel(guestServerId)
                 .map(detail -> detail.getBoardModel().getId())
                 .map(boardModelId -> withBiosSetting(assignment.get(), boardModelId,
-                        firmwareResolver.resolve(firmware.get(), boardModelId)));
+                        firmwareResolver.resolve(firmware.get(), boardModelId)))
+                // 앞 시도에서 처리된 펌웨어는 다시 굽지 않는다. 등급이 그 자원의 지금 상태를 따지지 않게 함께 싣는다(HF70).
+                .map(resolution -> resolution.withSettled(FlashLedger.settledAxesOf(
+                        historyRepository.findAllByServerIdOrderByStartedAt(guestServerId))));
     }
 
     /**

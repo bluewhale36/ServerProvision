@@ -829,6 +829,20 @@ class GuestServerQueryServiceExecutionViewTest {
         assertThat(plan.bmc().message()).isEqualTo("BMC 13.06.27 적용 예정");
     }
 
+    @Test
+    @DisplayName("HF70 갱신 계획: 이미 구운 BIOS 의 줄은 지금 막힌 사유가 아니라 구운 사실을 말한다. 남은 BMC 의 줄은 그대로다")
+    void firmwarePlanSaysFlashedForTheSettledBios() {
+        planned(AxisResolution.of(FirmwareAxisReason.NOT_APPROVED), selected("13.06.27"));
+        List<ProvisioningHistory> rows = List.of(closedAxis(ProvisioningPhaseStep.BIOS_UPDATING, "BIOS 표준", "F29", now.minusMinutes(20)));
+
+        GuestServerDetailResponse.FirmwarePlan plan =
+                detailWith(progressAt(ProvisioningPhaseStep.BMC_UPDATING, now.minusMinutes(1)), rows).firmwarePlan();
+
+        assertThat(plan.bios().selected()).isTrue();
+        assertThat(plan.bios().message()).isEqualTo("BIOS BIOS 표준 (F29) 굽기 완료");
+        assertThat(plan.bmc().message()).isEqualTo("BMC 13.06.27 적용 예정");
+    }
+
     // ==== HF48-1 — 시한이 있는 대기와 BMC 접촉 상황 ==============================
 
     private void unreached(ProvisioningProgress progress, int times, LocalDateTime first) {
