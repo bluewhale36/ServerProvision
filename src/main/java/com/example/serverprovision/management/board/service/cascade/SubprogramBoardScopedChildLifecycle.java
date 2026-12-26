@@ -1,5 +1,6 @@
 package com.example.serverprovision.management.board.service.cascade;
 
+import com.example.serverprovision.global.lifecycle.RunningResources;
 import com.example.serverprovision.global.trash.GhostEvaluator;
 import com.example.serverprovision.management.board.service.BoardScopedChildLifecycle;
 import com.example.serverprovision.management.subprogram.entity.Subprogram;
@@ -12,6 +13,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 /**
  * R3-4 — BoardModel cascade 의 Subprogram(Driver / Utility) 자식 어댑터.
@@ -61,6 +63,12 @@ public class SubprogramBoardScopedChildLifecycle implements BoardScopedChildLife
 			restored++;
 		}
 		return restored;
+	}
+
+	/** 드라이버와 유틸리티는 휴지통 이동을 막는 대상이 아니다(HF74 의 범위는 펌웨어와 ISO). */
+	@Override
+	public Set<Long> boardIdsUsedBy(RunningResources running) {
+		return Set.of();
 	}
 
 	@Override

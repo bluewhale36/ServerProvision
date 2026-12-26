@@ -9,6 +9,7 @@ import java.util.List;
  * <p>{@code editBlockReason} 은 기준 펌웨어를 쓸 수 없어 수정이 막힌 사유다. 서버의 수정 가드(404)와 같은 판정이고,
  * 그때는 {@code groups} 가 비고 저장한 값이 모두 {@code stale} 로 내려가 원래 값 그대로 보인다.</p>
  *
+ * @param deleteBlockReason 삭제가 막힌 사유. 막히지 않으면 null 이다. 서버의 삭제 가드(409)와 같은 판정이다
  * @param baseOrigin 기준 펌웨어 자료의 출처 표기. 자료를 열 수 없으면 null 이다
  */
 public record BiosSettingTemplateDetailResponse(
@@ -20,7 +21,7 @@ public record BiosSettingTemplateDetailResponse(
         BiosTemplateFirmwareResponse baseFirmware,
         String baseOrigin,
         List<CompatibleFirmware> compatibleFirmwares,
-        boolean inUse,
+        String deleteBlockReason,
         LocalDateTime createdAt,
         LocalDateTime updatedAt,
         String editBlockReason,
@@ -31,6 +32,10 @@ public record BiosSettingTemplateDetailResponse(
 
     public boolean editBlocked() {
         return editBlockReason != null;
+    }
+
+    public boolean deleteBlocked() {
+        return deleteBlockReason != null;
     }
 
     /**

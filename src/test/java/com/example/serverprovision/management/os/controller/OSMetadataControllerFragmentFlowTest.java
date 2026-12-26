@@ -45,6 +45,7 @@ class OSMetadataControllerFragmentFlowTest {
     @Autowired MockMvc mvc;
     @Autowired ThymeleafViewResolver thymeleafViewResolver;
 
+    @MockitoBean com.example.serverprovision.management.os.service.iso.IsoLifecycleService isoLifecycleService;   // HF74
     @MockitoBean com.example.serverprovision.management.os.service.metadata.OSMetadataService osMetadataService;
     @MockitoBean com.example.serverprovision.management.os.service.metadata.OSMetadataLifecycleService osMetadataLifecycleService;
     @MockitoBean com.example.serverprovision.global.trash.service.TypedNameVerifier typedNameVerifier;
@@ -96,6 +97,29 @@ class OSMetadataControllerFragmentFlowTest {
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("name=\"selectKey\" value=\"ROCKY_LINUX_9\"")))
                 .andExpect(content().string(containsString("name=\"includeDeleted\" value=\"true\"")));
+    }
+
+    @Test
+    @DisplayName("GET 목록과 iso-section-fragment(2xx) : 진행 중인 프로비저닝이 쓰는 ISO 와 그 OS 버전은 [삭제] 가 비활성이고 사유가 보인다(HF74)")
+    void deleteBlockedWhileRunning() throws Exception {
+        String isoReason = "이 ISO 를 쓰는 프로비저닝이 진행 중입니다. 끝난 뒤 다시 시도해야 합니다.";
+        String osReason = "이 OS 버전의 ISO 를 쓰는 프로비저닝이 진행 중입니다. 끝난 뒤 다시 시도해야 합니다.";
+        OSMetadataResponse os = os(OSName.ROCKY_LINUX_9, List.of(liveIso()));
+        given(osMetadataService.findById(3L, false)).willReturn(os);
+        given(osMetadataService.findAllGrouped(org.mockito.ArgumentMatchers.any())).willReturn(List.of(
+                com.example.serverprovision.management.os.dto.response.OSGroupResponse.of(OSName.ROCKY_LINUX_9, List.of(os))));
+        given(isoLifecycleService.softDeleteBlockReasons(List.of(10L))).willReturn(java.util.Map.of(10L, isoReason));
+        given(osMetadataLifecycleService.softDeleteBlockReasons(List.of(3L))).willReturn(java.util.Map.of(3L, osReason));
+
+        mvc.perform(get("/management/os/3/iso-section-fragment"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("data-tooltip=\"" + isoReason + "\"")))
+                .andExpect(content().string(not(containsString("action=\"/management/os/3/iso/10/delete\""))));
+        mvc.perform(get("/management/os"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("data-tooltip=\"" + isoReason + "\"")))
+                .andExpect(content().string(containsString("data-tooltip=\"" + osReason + "\"")))
+                .andExpect(content().string(not(containsString("action=\"/management/os/3/delete\""))));
     }
 
     @Test

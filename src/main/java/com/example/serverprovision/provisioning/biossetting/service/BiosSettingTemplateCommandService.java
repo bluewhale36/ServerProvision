@@ -41,6 +41,7 @@ public class BiosSettingTemplateCommandService {
     private final BiosTemplateFirmwarePolicy policy;
     private final BiosTemplateValueCoercer coercer;
     private final BiosSettingTemplateUsageChecker usageChecker;
+    private final BiosSettingTemplateDeletePolicy deletePolicy;
 
     /** 작성. 고른 펌웨어가 기준이 되고 메인보드는 그 펌웨어의 메인보드로 정해진다. */
     public BiosSettingTemplateSummaryResponse create(BiosSettingTemplateCreateRequest request) {
@@ -86,11 +87,11 @@ public class BiosSettingTemplateCommandService {
         return summaryOf(template, usageChecker.isInUse(template.getId()));
     }
 
-    /** 삭제. 세팅 정의서가 쓰는 템플릿은 409 로 거절한다. 화면이 버튼을 먼저 막는다. */
+    /** 삭제. 쓰이고 있는 템플릿은 409 로 거절한다. 화면이 같은 사유로 버튼을 먼저 막는다. */
     public void delete(Long id) {
-        if (usageChecker.isInUse(id)) {
-            throw new BiosSettingTemplateInUseException(id);
-        }
+        deletePolicy.blockReason(id).ifPresent(reason -> {
+            throw new BiosSettingTemplateInUseException(reason);
+        });
         BiosSettingTemplate template = repository.findById(id)
                 .orElseThrow(() -> new BiosSettingTemplateNotFoundException(id));
         repository.delete(template);

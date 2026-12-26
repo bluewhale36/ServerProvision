@@ -50,9 +50,11 @@ class OSMetadataCascadeTest {
     @BeforeEach
     void initLifecycleService() {
         isoLifecycleService = new com.example.serverprovision.management.os.service.iso.IsoLifecycleService(
-                isoRepository, osMetadataRepository, trashLifecycleService, softDeleteIntentService, markerService);
+                isoRepository, osMetadataRepository, trashLifecycleService, softDeleteIntentService, markerService,
+                () -> new com.example.serverprovision.global.lifecycle.RunningResources(java.util.Set.of()));
         osMetadataLifecycleService = new OSMetadataLifecycleService(
-                osMetadataRepository, trashLifecycleService, isoLifecycleService);
+                osMetadataRepository, trashLifecycleService, isoLifecycleService, isoRepository,
+                () -> new com.example.serverprovision.global.lifecycle.RunningResources(java.util.Set.of()));
     }
 
     // ==== helper ===================================================

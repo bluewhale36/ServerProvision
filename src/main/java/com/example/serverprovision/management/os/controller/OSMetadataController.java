@@ -6,11 +6,14 @@ import com.example.serverprovision.global.lifecycle.dto.ResourceListQuery;
 import com.example.serverprovision.global.web.list.ListLinks;
 import com.example.serverprovision.management.common.web.ControllerValidationSupport;
 import com.example.serverprovision.management.os.dto.request.OSMetadataCreateRequest;
+import com.example.serverprovision.management.os.dto.response.ISOResponse;
+import com.example.serverprovision.management.os.dto.response.OSGroupResponse;
 import com.example.serverprovision.management.os.dto.response.OsRegistrationOption;
 import com.example.serverprovision.management.os.enums.OSName;
 import com.example.serverprovision.management.os.dto.request.OSMetadataUpdateRequest;
 import com.example.serverprovision.management.os.dto.response.OSMetadataCreateResponse;
 import com.example.serverprovision.management.os.dto.response.OSMetadataResponse;
+import com.example.serverprovision.management.os.service.iso.IsoLifecycleService;
 import com.example.serverprovision.management.os.service.metadata.OSMetadataLifecycleService;
 import com.example.serverprovision.management.os.service.metadata.OSMetadataService;
 import jakarta.validation.Valid;
@@ -20,6 +23,10 @@ import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
 
 /**
@@ -55,6 +62,7 @@ public class OSMetadataController {
 	private final UserPurgeService userPurgeService;   // HF31
 	// R1-3 — lifecycle 명령은 별도 service 가 전담. Controller 가 두 service 를 직접 의존.
 	private final OSMetadataLifecycleService osMetadataLifecycleService;
+	private final IsoLifecycleService isoLifecycleService;
 
 	// ==== 목록 =========================================================
 
@@ -68,7 +76,12 @@ public class OSMetadataController {
 			Model model
 	) {
 		// S8-3 — 조회 조건(검색 · 활성 · 사용 중단 · 삭제 포함). 모델의 includeDeleted 이름은 기존 조각이 읽으므로 남긴다.
-		model.addAttribute("osGroups", osMetadataService.findAllGrouped(query));
+		List<OSGroupResponse> osGroups = osMetadataService.findAllGrouped(query);
+		List<OSMetadataResponse> versions = osGroups.stream().flatMap(group -> group.items().stream()).toList();
+		model.addAttribute("osGroups", osGroups);
+		model.addAttribute("osDeleteBlocks", osMetadataLifecycleService.softDeleteBlockReasons(
+				versions.stream().map(OSMetadataResponse::id).toList()));
+		model.addAttribute("isoDeleteBlocks", isoDeleteBlocksOf(versions));
 		model.addAttribute("includeDeleted", query.includeDeleted());
 		model.addAttribute("links", links);   // S8-3 — 조건만 푸는 초기화 주소
 		model.addAttribute("selectId", selectId);
@@ -237,9 +250,19 @@ public class OSMetadataController {
 			@RequestParam(name = "includeDeleted", defaultValue = "false") boolean includeDeleted,
 			Model model
 	) {
-		model.addAttribute("os", osMetadataService.findById(osId, includeDeleted));
+		OSMetadataResponse os = osMetadataService.findById(osId, includeDeleted);
+		model.addAttribute("os", os);
+		model.addAttribute("isoDeleteBlocks", isoDeleteBlocksOf(List.of(os)));
 		model.addAttribute("selectKey", selectKey);
 		model.addAttribute("includeDeleted", includeDeleted);
 		return "management/os/list :: isoSection";
+	}
+
+	/** 그 버전들의 ISO 가운데 휴지통 이동이 막힌 것과 그 사유. 목록과 ISO 조각이 같은 이름으로 싣는다. */
+	private Map<Long, String> isoDeleteBlocksOf(List<OSMetadataResponse> versions) {
+		return isoLifecycleService.softDeleteBlockReasons(
+				versions.stream().flatMap(version -> version.isos().stream()).map(ISOResponse::id)
+						.filter(Objects::nonNull)   // 등록 중인 줄은 아직 id 가 없다
+						.toList());
 	}
 }

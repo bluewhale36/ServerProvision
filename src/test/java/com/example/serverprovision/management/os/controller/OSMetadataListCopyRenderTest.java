@@ -33,6 +33,7 @@ class OSMetadataListCopyRenderTest {
 
     @Autowired MockMvc mvc;
 
+    @MockitoBean com.example.serverprovision.management.os.service.iso.IsoLifecycleService isoLifecycleService;   // HF74
     @MockitoBean com.example.serverprovision.management.os.service.metadata.OSMetadataService osMetadataService;
     @MockitoBean com.example.serverprovision.management.os.service.metadata.OSMetadataLifecycleService osMetadataLifecycleService;
 

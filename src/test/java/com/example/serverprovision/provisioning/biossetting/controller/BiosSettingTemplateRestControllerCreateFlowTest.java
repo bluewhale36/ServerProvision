@@ -225,11 +225,13 @@ class BiosSettingTemplateRestControllerCreateFlowTest {
     @DisplayName("DELETE — 정의서 사용 중 → 409 (U2-2-3 안전망, 신규 예외 시나리오)")
     void delete_inUse_returns409() throws Exception {
         org.mockito.BDDMockito.willThrow(
-                new com.example.serverprovision.provisioning.biossetting.exception.BiosSettingTemplateInUseException(1L))
+                new com.example.serverprovision.provisioning.biossetting.exception.BiosSettingTemplateInUseException("이 템플릿을 쓰는 프로비저닝이 진행 중입니다."))
                 .given(commandService).delete(1L);
 
         mvc.perform(delete("/provisioning/bios-setting/{id}", 1L).accept(MediaType.APPLICATION_JSON))
-                .andExpect(status().isConflict());
+                .andExpect(status().isConflict())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.message")
+                        .value("이 템플릿을 쓰는 프로비저닝이 진행 중입니다."));
     }
 
     @Test

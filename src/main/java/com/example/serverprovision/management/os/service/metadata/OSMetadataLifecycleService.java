@@ -1,5 +1,9 @@
 package com.example.serverprovision.management.os.service.metadata;
 
+import com.example.serverprovision.global.lifecycle.RunningResourceProbe;
+import com.example.serverprovision.global.lifecycle.RunningResources;
+import com.example.serverprovision.global.lifecycle.exception.ResourceInUseException;
+import com.example.serverprovision.global.marker.ResourceType;
 import com.example.serverprovision.global.trash.TrashLifecycleService;
 import com.example.serverprovision.management.common.dto.response.RestoreResponse;
 import com.example.serverprovision.management.os.entity.ISO;
@@ -7,12 +11,20 @@ import com.example.serverprovision.management.os.entity.OSMetadata;
 import com.example.serverprovision.management.os.exception.DuplicateOSMetadataException;
 import com.example.serverprovision.management.os.exception.IllegalOSMetadataStateException;
 import com.example.serverprovision.management.os.exception.OSMetadataNotFoundException;
+import com.example.serverprovision.management.os.repository.ISORepository;
 import com.example.serverprovision.management.os.repository.OSMetadataRepository;
 import com.example.serverprovision.management.os.service.iso.IsoLifecycleService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * R1-3 — OSMetadata 의 lifecycle 책임을 응집한 단일 service.
@@ -39,6 +51,8 @@ public class OSMetadataLifecycleService implements com.example.serverprovision.g
 	// R1-4-1 — 자식 ISO 의 cascade restore / sidecar 정리는 IsoLifecycleService 에 위임.
 	// 옛 R1-3 의 OSMetadataService 의존을 IsoLifecycleService 로 교체 — parent → leaf 단방향, cycle 없음.
 	private final IsoLifecycleService isoLifecycleService;
+	private final ISORepository isoRepository;
+	private final RunningResourceProbe runningResources;
 
 	// ==== enabled 토글 =================================================
 
@@ -68,6 +82,22 @@ public class OSMetadataLifecycleService implements com.example.serverprovision.g
 
 	// ==== soft delete / restore ========================================
 
+	/** 휴지통 이동이 막힌 OS 버전과 그 사유. 함께 옮겨질 ISO 를 진행 중인 프로비저닝이 쓰는 동안 막는다. 화면의 비활성과 서버의 가드가 함께 쓴다. */
+	public Map<Long, String> softDeleteBlockReasons(Collection<Long> ids) {
+		return isoRepository.findAllById(runningResources.current().idsOf(ResourceType.OS_ISO)).stream()
+				.filter(iso -> !iso.isDeleted())
+				.map(iso -> iso.getOsMetadata().getId())
+				.distinct()
+				.filter(ids::contains)
+				.collect(Collectors.toMap(Function.identity(), id -> RunningResources.blockReason("이 OS 버전의 ISO 를")));
+	}
+
+	private void rejectIfRunning(Long id) {
+		Optional.ofNullable(softDeleteBlockReasons(List.of(id)).get(id)).ifPresent(reason -> {
+			throw new ResourceInUseException(reason);
+		});
+	}
+
 	/**
 	 * OS 메타데이터 soft delete. S5-2-3 정합화 — 자식 ISO 동반 trash 이동.
 	 *
@@ -77,6 +107,7 @@ public class OSMetadataLifecycleService implements com.example.serverprovision.g
 	@Override
 	@Transactional
 	public void softDelete(Long id) {
+		rejectIfRunning(id);
 		OSMetadata image = requireActiveImage(id);
 		for (ISO iso : image.getIsos()) {
 			if (!iso.isDeleted()) {

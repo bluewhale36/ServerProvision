@@ -61,6 +61,7 @@ class BmcControllerTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper om;
 
+    @MockitoBean com.example.serverprovision.management.bmc.service.BmcLifecycleService bmcLifecycleService;   // HF74
     @MockitoBean BmcService bmcService;
     @MockitoBean com.example.serverprovision.management.bmc.service.BmcFirmwareFilePolicy bmcFirmwareFilePolicy;
     @MockitoBean com.example.serverprovision.management.bmc.service.BmcRegistrationService bmcRegistrationService;

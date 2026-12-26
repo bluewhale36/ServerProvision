@@ -40,6 +40,14 @@ class OSMetadataLifecycleServiceTest {
 
 	// R7-2 — purgeWithTypedNameCheck 가 의존성 0 인 static TypedNameGuard 를 직접 호출하므로
 	// TypedNameVerifier 빈 주입/mock 이 사라졌다. typed-name 일치/불일치는 entity 의 displayName() 으로 결정.
+	@Mock com.example.serverprovision.global.lifecycle.RunningResourceProbe runningResources;
+
+	@org.junit.jupiter.api.BeforeEach
+	void nothingIsRunning() {
+		org.mockito.Mockito.lenient().when(runningResources.current()).thenReturn(new com.example.serverprovision.global.lifecycle.RunningResources(java.util.Set.of()));
+	}
+
+	@Mock com.example.serverprovision.management.os.repository.ISORepository isoRepository;
 	@InjectMocks OSMetadataLifecycleService osMetadataLifecycleService;
 
 	// ==== restore default 위임 =========================================
@@ -76,6 +84,25 @@ class OSMetadataLifecycleServiceTest {
 				.isInstanceOf(DuplicateOSMetadataException.class);
 		// entity 변경 안 됨 — duplicate 검사 fail 후 restore() 호출 전.
 		assertThat(image.isDeleted()).isTrue();
+	}
+
+	// ==== softDelete — 진행 중인 프로비저닝이 쓰는 ISO (HF74) ==============
+
+	@Test
+	@DisplayName("softDelete(409) : 함께 옮겨질 ISO 를 진행 중인 프로비저닝이 쓰면 아무것도 옮기지 않고 거절한다. 화면의 사유와 같은 문장이다")
+	void softDelete_whileIsoRunning_rejected() {
+		OSMetadata parent = OSMetadata.builder().id(3L).build();
+		given(runningResources.current()).willReturn(new com.example.serverprovision.global.lifecycle.RunningResources(java.util.Set.of(new com.example.serverprovision.global.trash.ResourceKey(com.example.serverprovision.global.marker.ResourceType.OS_ISO, 10L), new com.example.serverprovision.global.trash.ResourceKey(com.example.serverprovision.global.marker.ResourceType.OS_ISO, 11L))));
+		given(isoRepository.findAllById(java.util.Set.of(10L, 11L))).willReturn(java.util.List.of(
+				com.example.serverprovision.management.os.entity.ISO.builder().id(10L).osMetadata(parent).build(),
+				com.example.serverprovision.management.os.entity.ISO.builder().id(11L).osMetadata(OSMetadata.builder().id(4L).build()).isDeleted(true).build()));
+		String reason = "이 OS 버전의 ISO 를 쓰는 프로비저닝이 진행 중입니다. 끝난 뒤 다시 시도해야 합니다.";
+
+		assertThat(osMetadataLifecycleService.softDeleteBlockReasons(java.util.List.of(3L, 4L)))
+				.containsExactly(java.util.Map.entry(3L, reason));
+		assertThatThrownBy(() -> osMetadataLifecycleService.softDelete(3L))
+				.isInstanceOf(com.example.serverprovision.global.lifecycle.exception.ResourceInUseException.class).hasMessage(reason);
+		verify(trashLifecycleService, never()).softDeleteToTrash(any());
 	}
 
 	// ==== softDelete — 활성 자원 부재 ===================================

@@ -1,6 +1,9 @@
 package com.example.serverprovision.management.board.service;
 
+import com.example.serverprovision.global.lifecycle.RunningResources;
+
 import java.util.List;
+import java.util.Set;
 
 /**
  * R3-4 — BoardModel cascade 의 board-scoped 자식(BIOS / BMC / Subprogram) lifecycle SPI.
@@ -28,6 +31,9 @@ public interface BoardScopedChildLifecycle {
 	 * @return 복구한 자식 수 (활성 동일키 충돌 시 자식 service 가 예외 → 전체 롤백)
 	 */
 	int restoreDeleted(Long boardId);
+
+	/** 진행 중인 프로비저닝이 이 종류의 살아 있는 자식을 쓰는 메인보드들. 자식이 막히면 부모의 휴지통 이동도 막는다(HF74). */
+	Set<Long> boardIdsUsedBy(RunningResources running);
 
 	/** 영구삭제 선결 검사 — 해당 보드에 자식이 한 건이라도 남아 있는가. */
 	boolean hasAny(Long boardId);

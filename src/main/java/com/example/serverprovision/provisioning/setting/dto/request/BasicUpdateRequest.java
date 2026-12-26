@@ -65,6 +65,11 @@ public class BasicUpdateRequest extends AbstractProcessRequest {
         return Optional.ofNullable(bios.firmwareId());
     }
 
+    /** BIOS 와 BMC 가운데 하나라도 최신을 고르는가. 그러면 굽는 펌웨어가 이 요청에 적혀 있지 않다. */
+    public boolean picksLatest() {
+        return bios.isLatest() || bmc.isLatest();
+    }
+
     @Override
     public SettingProcessType processType() {
         return SettingProcessType.BASIC_UPDATE;

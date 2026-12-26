@@ -149,4 +149,38 @@ class BmcListQueryFlowTest {
                 .andExpect(content().string(containsString("/management/common/confirm-toggle.js")))
                 .andExpect(content().string(not(containsString("<dt>상태</dt>"))));
     }
+
+    @Test
+    @DisplayName("GET /management/bmc — 진행 중인 프로비저닝이 쓰는 펌웨어는 [삭제] 가 비활성이고 가드와 같은 사유가 보인다. 다른 펌웨어는 그대로다(HF74)")
+    void list_deleteBlockedWhileRunning() throws Exception {
+        String reason = "이 펌웨어를 쓰는 프로비저닝이 진행 중입니다. 끝난 뒤 다시 시도해야 합니다.";
+        given(bmcService.findAllGrouped(any())).willReturn(List.of(new com.example.serverprovision.management.bmc.dto.response.BoardWithBmcListResponse(
+                10L, com.example.serverprovision.management.board.enums.Vendor.GIGABYTE, "Gigabyte", "MS03-CE0", false, 5L, List.of(firmware(5L), firmware(6L)))));
+        given(bmcLifecycleService.softDeleteBlockReasons(List.of(5L, 6L))).willReturn(java.util.Map.of(5L, reason));
+
+        mvc.perform(get("/management/bmc"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("data-tooltip=\"" + reason + "\"")))
+                .andExpect(content().string(not(containsString("action=\"/management/bmc/10/bmc/5/delete\""))))
+                .andExpect(content().string(containsString("action=\"/management/bmc/10/bmc/6/delete\"")));
+    }
+
+    @Test
+    @DisplayName("POST /management/bmc/10/bmc/5/delete — 화면을 거치지 않은 요청도 409 와 같은 사유로 거절된다(HF74)")
+    void delete_whileRunning_409() throws Exception {
+        String reason = "이 펌웨어를 쓰는 프로비저닝이 진행 중입니다. 끝난 뒤 다시 시도해야 합니다.";
+        org.mockito.BDDMockito.willThrow(new com.example.serverprovision.global.lifecycle.exception.ResourceInUseException(reason))
+                .given(bmcLifecycleService).softDelete(5L);
+
+        mvc.perform(post("/management/bmc/10/bmc/5/delete").accept(org.springframework.http.MediaType.APPLICATION_JSON))
+                .andExpect(status().isConflict())
+                .andExpect(content().string(containsString(reason)));
+    }
+
+    private static com.example.serverprovision.management.bmc.dto.response.BmcResponse firmware(long id) {
+        return new com.example.serverprovision.management.bmc.dto.response.BmcResponse(
+                id, 10L, "fw" + id, "F" + id, "/fw/F" + id, "startup.nsh", "h", 1, 1L, null,
+                com.example.serverprovision.global.marker.IntegrityStatus.NOT_VERIFIED,
+                true, false, false, false, false, false);
+    }
 }

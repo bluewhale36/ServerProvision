@@ -4,6 +4,8 @@ import com.example.serverprovision.global.lifecycle.dto.ResourceListQuery;
 import com.example.serverprovision.global.web.list.ListLinks;
 import com.example.serverprovision.management.bmc.dto.request.BmcUpdateRequest;
 import com.example.serverprovision.management.bmc.dto.response.BmcResponse;
+import com.example.serverprovision.management.bmc.dto.response.BoardWithBmcListResponse;
+import com.example.serverprovision.management.bmc.service.BmcLifecycleService;
 import com.example.serverprovision.management.bmc.service.BmcService;
 import com.example.serverprovision.management.board.dto.response.BoardModelResponse;
 import com.example.serverprovision.management.board.service.metadata.BoardModelMetadataService;
@@ -18,6 +20,8 @@ import com.example.serverprovision.management.bmc.dto.request.BmcRankRequest;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
 
 /**
  * MA4 BMC 펌웨어 메타데이터 (목록 / 편집 폼 / 메타 수정) MVC 컨트롤러.
@@ -34,6 +38,7 @@ public class BmcMetadataController {
 
 	private final BmcService bmcService;
 	private final BoardModelMetadataService boardModelService;
+	private final BmcLifecycleService bmcLifecycleService;
 
 	@GetMapping
 	public String list(
@@ -45,7 +50,10 @@ public class BmcMetadataController {
 			Model model
 	) {
 		Long initialBoardId = selectBoardId != null ? selectBoardId : selectedBoardId;
-		model.addAttribute("boards", bmcService.findAllGrouped(query));   // S8-3 — 조회 조건
+		List<BoardWithBmcListResponse> boards = bmcService.findAllGrouped(query);   // S8-3 — 조회 조건
+		model.addAttribute("boards", boards);
+		model.addAttribute("bmcDeleteBlocks", bmcLifecycleService.softDeleteBlockReasons(
+				boards.stream().flatMap(board -> board.bmcList().stream()).map(BmcResponse::id).toList()));
 		model.addAttribute("includeDeleted", query.includeDeleted());
 		model.addAttribute("links", links);   // S8-3 — 조건만 푸는 초기화 주소
 		model.addAttribute("selectId", selectId);

@@ -34,6 +34,7 @@ class BiosControllerRankFlowTest {
 
     @Autowired MockMvc mvc;
 
+    @MockitoBean com.example.serverprovision.management.bios.service.BiosLifecycleService biosLifecycleService;   // HF74
     @MockitoBean com.example.serverprovision.management.bios.service.approval.BiosFirmwareApprovalQueryService approvalQueryService;
     @MockitoBean com.example.serverprovision.provisioning.biossetting.service.BiosMaterialQueryService materialQueryService;
     @MockitoBean BiosService biosService;

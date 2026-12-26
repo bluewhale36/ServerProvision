@@ -3,14 +3,17 @@ package com.example.serverprovision.management.bios.service;
 import com.example.serverprovision.global.exception.ChildLifecycleBlockedByParentException;
 import com.example.serverprovision.global.lifecycle.DeleteAction;
 import com.example.serverprovision.global.lifecycle.LifecycleService;
+import com.example.serverprovision.global.lifecycle.RunningResourceProbe;
 import com.example.serverprovision.global.lifecycle.SoftDeleteIntentService;
 import com.example.serverprovision.global.marker.ResourceType;
 import com.example.serverprovision.global.trash.TrashLifecycleService;
 import com.example.serverprovision.management.bios.entity.BoardBIOS;
+import com.example.serverprovision.management.bios.exception.BiosFirmwareInUseException;
 import com.example.serverprovision.management.bios.exception.BiosNotFoundException;
 import com.example.serverprovision.management.bios.exception.DuplicateBiosVersionException;
 import com.example.serverprovision.management.bios.exception.IllegalBiosStateException;
 import com.example.serverprovision.management.bios.repository.BiosRepository;
+import com.example.serverprovision.management.bios.spi.BiosFirmwareUseProbe;
 import com.example.serverprovision.management.board.entity.BoardModel;
 import com.example.serverprovision.management.board.exception.BoardModelNotFoundException;
 import com.example.serverprovision.management.board.repository.BoardModelRepository;
@@ -22,7 +25,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.file.Path;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * R4-3 — BIOS 의 lifecycle 책임 단일 service. {@link LifecycleService} 구현체.
@@ -50,10 +57,13 @@ import java.util.Map;
 @Transactional(readOnly = true)
 public class BiosLifecycleService implements LifecycleService {
 
+	private static final String IN_USE_SUBJECT = "이 펌웨어를";
+
 	private final BiosRepository biosRepository;
 	private final BoardModelRepository boardModelRepository;
 	private final TrashLifecycleService trashLifecycleService;
-	private final com.example.serverprovision.management.bios.spi.BiosFirmwareUseProbe firmwareUseProbe;
+	private final BiosFirmwareUseProbe firmwareUseProbe;
+	private final RunningResourceProbe runningResources;
 	private final SoftDeleteIntentService softDeleteIntentService;
 	private final BundleTreeCleanupService bundleTreeCleanupService;
 	private final BiosPurgeGuard purgeGuard;
@@ -102,6 +112,17 @@ public class BiosLifecycleService implements LifecycleService {
 	}
 
 	// ==== soft delete / restore ========================================
+
+	/**
+	 * 휴지통 이동이 막힌 펌웨어와 그 사유. BIOS 자료 수집과 진행 중인 프로비저닝을 함께 본다.
+	 * 화면의 비활성과 서버의 가드({@link #rejectIfInUse})가 이 답을 함께 쓴다.
+	 */
+	public Map<Long, String> softDeleteBlockReasons(Collection<Long> biosIds) {
+		Map<Long, String> reasons = new HashMap<>(
+				runningResources.current().blockReasons(ResourceType.BIOS_BUNDLE, biosIds, IN_USE_SUBJECT));
+		biosIds.forEach(id -> firmwareUseProbe.inUseReason(id).ifPresent(reason -> reasons.put(id, reason)));
+		return reasons;
+	}
 
 	/**
 	 * MK3 — soft-delete BIOS. 도메인 가드 후 공통 trash 흐름 위임. MK3-2 사전조건 검사 포함.
@@ -279,8 +300,8 @@ public class BiosLifecycleService implements LifecycleService {
 	}
 	/** 다른 작업이 쓰고 있는 펌웨어는 휴지통으로 옮기지 않는다. 굽는 중에 파일이 사라지면 BMC 가 이미지를 받지 못한다. */
 	private void rejectIfInUse(Long biosId) {
-		firmwareUseProbe.inUseReason(biosId).ifPresent(reason -> {
-			throw new com.example.serverprovision.management.bios.exception.BiosFirmwareInUseException(reason);
+		Optional.ofNullable(softDeleteBlockReasons(List.of(biosId)).get(biosId)).ifPresent(reason -> {
+			throw new BiosFirmwareInUseException(reason);
 		});
 	}
 }

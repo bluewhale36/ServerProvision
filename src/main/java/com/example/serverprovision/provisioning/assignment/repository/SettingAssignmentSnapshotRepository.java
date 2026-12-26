@@ -42,9 +42,9 @@ public interface SettingAssignmentSnapshotRepository extends JpaRepository<Setti
      * MK4-2 — 서버에 걸려 있는 모든 활성 스냅샷. 자원 사용 깊이를 계산할 때 전수 순회한다.
      *
      * <p>{@code processes} 를 함께 가져온다. 스냅샷마다 단계를 다시 조회하면 할당 수만큼 질의가
-     * 반복되기 때문이다({@code @OneToMany} 지연 로딩의 N+1). {@code distinct} 는 조인으로 부풀어난
+     * 반복되기 때문이다({@code @OneToMany} 지연 로딩의 N+1). 회수 여부를 묻는 서버도 같은 까닭으로 함께 가져온다. {@code distinct} 는 조인으로 부풀어난
      * 부모 중복을 제거한다.</p>
      */
-    @Query("SELECT DISTINCT a FROM SettingAssignmentSnapshot a LEFT JOIN FETCH a.processes WHERE a.supersededAt IS NULL")
+    @Query("SELECT DISTINCT a FROM SettingAssignmentSnapshot a JOIN FETCH a.guestServer LEFT JOIN FETCH a.processes WHERE a.supersededAt IS NULL")
     List<SettingAssignmentSnapshot> findBySupersededAtIsNull();
 }
