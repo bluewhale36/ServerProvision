@@ -1,6 +1,7 @@
 package com.example.serverprovision.maintenance.reconciliation.service.resolution;
 
 import com.example.serverprovision.global.entity.LifecycleEntity;
+import com.example.serverprovision.global.lifecycle.LifecycleVersionLock;
 import com.example.serverprovision.global.marker.DriftKind;
 import com.example.serverprovision.global.marker.Markable;
 import com.example.serverprovision.global.marker.MarkableScanner;
@@ -36,6 +37,7 @@ public class SoftDeleteEscapeToOtherResolution implements DriftResolution {
 
 	private final TrashService trashService;
 	private final ProvisionMarkerService markerService;
+	private final LifecycleVersionLock versionLock;
 
 	@Override
 	public DriftKind supportedKind() {
@@ -64,6 +66,7 @@ public class SoftDeleteEscapeToOtherResolution implements DriftResolution {
 		if (!Files.exists(found)) {
 			throw DriftResolutionNotAllowedException.escapedFileMissing(found.toString());
 		}
+		versionLock.claimBeforeFileChange(lifecycle);
 		Path strayMarker = markerService.resolveMarkerFile(found, resource.getMarkerLayout());
 		try {
 			Files.deleteIfExists(strayMarker);

@@ -1,5 +1,6 @@
 package com.example.serverprovision.management.os.service.comps;
 
+import com.example.serverprovision.global.exception.UserFacingMessage;
 import com.example.serverprovision.management.os.exception.ExtractionFailedException;
 import com.example.serverprovision.management.os.vo.TreeInfo;
 import java.nio.file.Path;
@@ -99,7 +100,8 @@ public class CompsExtractionService {
 					"[CompsExtractionService] 추출 실패. jobId={}, osMetadataId={}, isoId={}, 원인={}",
 					jobId, osMetadata.getId(), iso.getId(), e.getMessage(), e
 			);
-			backgroundJobService.fail(jobId, e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName());
+			String reason = UserFacingMessage.reasonOf(e);
+			backgroundJobService.fail(jobId, reason != null ? reason : e.getClass().getSimpleName());
 		}
 	}
 

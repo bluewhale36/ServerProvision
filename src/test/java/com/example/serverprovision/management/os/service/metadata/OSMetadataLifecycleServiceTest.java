@@ -36,6 +36,7 @@ class OSMetadataLifecycleServiceTest {
 
 	@Mock OSMetadataRepository osMetadataRepository;
 	@Mock TrashLifecycleService trashLifecycleService;
+	@Mock com.example.serverprovision.global.lifecycle.LifecycleVersionLock versionLock;
 	@Mock com.example.serverprovision.management.os.service.iso.IsoLifecycleService isoLifecycleService;
 
 	// R7-2 — purgeWithTypedNameCheck 가 의존성 0 인 static TypedNameGuard 를 직접 호출하므로

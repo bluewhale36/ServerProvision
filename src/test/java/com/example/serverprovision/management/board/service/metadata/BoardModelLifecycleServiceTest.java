@@ -16,6 +16,7 @@ import com.example.serverprovision.management.common.dto.response.RestoreRespons
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -26,6 +27,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
@@ -51,6 +53,7 @@ class BoardModelLifecycleServiceTest {
     @Mock BoardScopedChildLifecycle bmcChild;
     @Mock BoardScopedChildLifecycle subprogramChild;
     @Mock com.example.serverprovision.management.bios.spi.BiosFirmwareUseProbe firmwareUseProbe;
+    @Mock com.example.serverprovision.global.lifecycle.LifecycleVersionLock versionLock;
 
     BoardModelLifecycleService boardModelService;
 
@@ -63,7 +66,7 @@ class BoardModelLifecycleServiceTest {
         List<BoardScopedChildLifecycle> children = List.of(biosChild, bmcChild, subprogramChild);
         boardModelService = new BoardModelLifecycleService(
                 boardModelRepository, children, new BoardModelPurgeGuard(children, new PurgeBlockers(List.of())),
-                firmwareUseProbe);
+                firmwareUseProbe, versionLock);
     }
 
     // ==== helper =====================================================
@@ -354,7 +357,7 @@ class BoardModelLifecycleServiceTest {
         List<BoardScopedChildLifecycle> children = List.of(biosChild, bmcChild, subprogramChild);
         BoardModelLifecycleService service = new BoardModelLifecycleService(boardModelRepository, children,
                 new BoardModelPurgeGuard(children, new PurgeBlockers(List.of(serverRecords("등록된 서버 3 대")))),
-                firmwareUseProbe);
+                firmwareUseProbe, versionLock);
 
         assertThatThrownBy(() -> service.purge(7L))
                 .isInstanceOf(IllegalBoardModelStateException.class)
@@ -374,5 +377,21 @@ class BoardModelLifecycleServiceTest {
                 return phrase;
             }
         };
+    }
+
+    @Test
+    @DisplayName("HF79 softDelete : 부모 행 차지하기가 겹친 수정으로 충돌하면 자식 파일을 하나도 옮기지 않는다")
+    void softDelete_parentClaimConflict_touchesNoChild() {
+        BoardModel board = activeParent();
+        given(boardModelRepository.findByIdAndIsDeletedFalse(7L)).willReturn(Optional.of(board));
+        willThrow(new OptimisticLockingFailureException("stale")).given(versionLock).claimBeforeFileChange(board);
+
+        assertThatThrownBy(() -> boardModelService.softDelete(7L))
+                .isInstanceOf(OptimisticLockingFailureException.class);
+
+        verify(biosChild, never()).softDeleteActive(7L);
+        verify(bmcChild, never()).softDeleteActive(7L);
+        verify(subprogramChild, never()).softDeleteActive(7L);
+        assertThat(board.isDeleted()).isFalse();
     }
 }

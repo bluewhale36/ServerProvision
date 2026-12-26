@@ -89,10 +89,7 @@ public class WebExceptionHandler {
 	) {
 		log.warn("OptimisticLockingFailureException : {}", ex.getMessage());
 		response.setStatus(HttpStatus.CONFLICT.value());
-		populate(
-				model, 409,
-				"다른 작업이 같은 항목을 동시에 수정했습니다. 페이지를 새로 고친 뒤 다시 시도해야 합니다."
-		);
+		populate(model, 409, UserFacingMessage.CONCURRENT_MODIFICATION);
 		return "error";
 	}
 
