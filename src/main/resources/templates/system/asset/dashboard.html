@@ -37,8 +37,13 @@
         </div>
     </div>
 
-    <!--/* PRG flash */-->
+    <!--/* PRG flash. 봉인이 일부만 됐으면 경고, 하나도 안 됐으면 오류 색으로 알린다(HF77). */-->
     <div th:if="${flashMessage}" class="n-alert n-alert-success n-lead" th:text="${flashMessage}"></div>
+    <div th:if="${flashWarning}" class="n-alert n-alert-warning n-lead" th:text="${flashWarning}"></div>
+    <div th:if="${flashError}" class="n-alert n-alert-danger n-lead" th:text="${flashError}"></div>
+
+    <!--/* HF77 — 등급이 모자라 못 하는 일은 화면 맨 위에서 한 번 말한다. 버튼은 비활성으로 두고 말풍선이 같은 문장을 보인다. */-->
+    <div th:if="${overview.sealDeniedReason != null}" class="n-alert n-alert-info n-alert-arrive n-lead" role="status" th:text="${overview.sealDeniedReason}"></div>
 
     <!--/* 전 영역 집계 요약 */-->
     <div class="n-hint n-lead">
@@ -86,19 +91,21 @@
                    브라우저 이동으로 목적지를 열므로 flash 가 남고, 거절 시 오류 모달도 그대로다. */-->
             <form th:if="${area.areaKey == 'WINDOWS_INSTALL'}" method="post"
                   th:action="@{/system/windows-install/oem-sync}">
-                <span class="n-btn-tooltip-wrap" th:attr="data-tooltip=${area.actionBlockReason}">
+                <span class="n-btn-tooltip-wrap" data-tooltip-align="right" th:attr="data-tooltip=${area.actionBlockReason}">
                 <button type="submit" class="n-btn n-btn-primary n-btn-sm"
                         th:disabled="${area.actionBlockReason != null}">드라이버 페이로드 조립</button>
                 </span>
             </form>
-            <!--/* 봉인 버튼: 봉인 지원 영역만 렌더(supportsSeal), 서빙 비활성이면 disabled — 서버 가드와 동일 SSOT.
-                   테두리형(outline)인 이유 — 채운 노랑은 옆의 상태 배지와 형태가 같아 조작인지 표시인지 알 수 없었다(S17-1 결함 ⑤). */-->
+            <!--/* 봉인 버튼: 봉인 지원 영역만 렌더(supportsSeal). 막는 사유(등급, 서빙 비활성)는 서버가 가드와 같은 판정으로 정해 준다.
+                   등급 사유는 화면 맨 위 판이 이미 말하므로 터치 화면의 아래 글자는 끈다(HF77).
+                   테두리형(outline)인 이유 — 채운 노랑은 옆의 상태 배지와 형태가 같아 조작인지 표시인지 알 수 없었다(S17-1 결함 ⑤).
+                   HF69: 두 버튼은 판 머리 오른쪽 끝에 붙어 말풍선을 오른쪽 끝에 맞춘다(가운데면 1400 폭에서 화면 밖으로 잘렸다). */-->
             <form th:if="${area.supportsSeal}" method="post"
                   th:action="@{/system/asset/{k}/seal(k=${area.areaKey})}">
-                <span class="n-btn-tooltip-wrap"
-                      th:attr="data-tooltip=${area.availability != 'CONFIGURED'} ? '서빙이 비활성이라 봉인할 수 없습니다.' : null">
+                <span class="n-btn-tooltip-wrap" data-tooltip-align="right"
+                      th:attr="data-tooltip=${area.sealBlockReason}, data-tooltip-touch=${overview.sealDeniedReason != null} ? 'off' : null">
                 <button type="submit" class="n-btn n-btn-outline-warning n-btn-sm"
-                        th:disabled="${area.availability != 'CONFIGURED'}">봉인</button>
+                        th:disabled="${area.sealBlockReason != null}">봉인</button>
                 </span>
             </form>
         </div>

@@ -12,4 +12,10 @@ public interface BiosMaterialPresence {
 
     /** 두 자료가 있는데 편집 화면의 메뉴로 만들 수 없으면 참이다. 자료가 모자란 펌웨어는 거짓이다. */
     boolean areUnreadable(BoardBIOS bios);
+
+    /**
+     * 받은 자료 가운데 이 펌웨어의 내용 변경을 마지막으로 수용하기 전에 받은 것이 있으면 참이다. 수용한 적이 없으면 거짓이다.
+     * 그런 자료는 바뀌기 전 파일에서 모은 것이라 지금 내용을 승인하는 근거가 되지 못한다(HF67).
+     */
+    boolean predateAcceptedContent(Long boardBiosId);
 }

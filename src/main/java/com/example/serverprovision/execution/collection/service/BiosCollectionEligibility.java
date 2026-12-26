@@ -2,6 +2,8 @@ package com.example.serverprovision.execution.collection.service;
 
 import com.example.serverprovision.execution.collection.enums.BiosCollectionEntry;
 import com.example.serverprovision.execution.collection.spi.BiosCollectionImagePort;
+import com.example.serverprovision.execution.engine.firmware.AxisResolution;
+import com.example.serverprovision.execution.engine.firmware.FirmwareAxis;
 import com.example.serverprovision.execution.engine.firmware.FirmwareUpdateProvider;
 import com.example.serverprovision.execution.entity.GuestServer;
 import com.example.serverprovision.execution.entity.GuestServerDetail;
@@ -136,8 +138,12 @@ public class BiosCollectionEligibility {
     }
 
     private Optional<String> fileBlock(BoardBIOS bios) {
-        return imagePort.resolve(bios.getId(), bios.getBoardModel().getId()).isSelected()
-                ? Optional.empty() : Optional.of(FILE_UNUSABLE);
+        AxisResolution resolution = imagePort.resolve(bios.getId(), bios.getBoardModel().getId());
+        if (resolution.isSelected()) {
+            return Optional.empty();
+        }
+        // 갈 곳이 따로 있는 사유(내용 변경)는 그 문장으로 말한다. 그 밖에는 파일 관리 화면으로 보낸다.
+        return resolution.startBlock(FirmwareAxis.BIOS.label()).or(() -> Optional.of(FILE_UNUSABLE));
     }
 
     private boolean startedOrMissing(GuestServer server) {

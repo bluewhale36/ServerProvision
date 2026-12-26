@@ -1,10 +1,9 @@
 package com.example.serverprovision.global.security.springsecurity.authorization;
 
 import com.example.serverprovision.global.security.springsecurity.domain.UserDetails_Impl;
+import com.example.serverprovision.global.security.springsecurity.session.CurrentActor;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
 
@@ -18,8 +17,7 @@ public class MustChangePasswordInterceptor implements HandlerInterceptor {
 
 	@Override
 	public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
-		Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-		if (authentication != null && authentication.getPrincipal() instanceof UserDetails_Impl principal && principal.mustChangePassword()) {
+		if (CurrentActor.webPrincipal().filter(UserDetails_Impl::mustChangePassword).isPresent()) {
 			response.sendRedirect(request.getContextPath() + MustChangePasswordSuccessHandler.FIRST_LOGIN_URL);
 			return false;
 		}

@@ -36,6 +36,6 @@ public class BiosEditWebConfig implements WebMvcConfigurer {
     }
 
     private static Optional<RuntimeException> denial(Collection<Role> roles) {
-        return BiosAction.EDIT.allows(roles) ? Optional.empty() : Optional.of(new BiosAccessDeniedException(BiosAction.EDIT));
+        return BiosAction.EDIT.denial(roles, () -> new BiosAccessDeniedException(BiosAction.EDIT));
     }
 }

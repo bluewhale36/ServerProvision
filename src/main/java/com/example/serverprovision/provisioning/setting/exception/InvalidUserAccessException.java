@@ -8,8 +8,24 @@ import com.example.serverprovision.global.exception.FieldBoundBadRequestExceptio
  */
 public class InvalidUserAccessException extends FieldBoundBadRequestException {
 
+    /** 비밀번호 없는 사용자(HF54). 폼의 제출 전 검사도 이 틀로 같은 문장을 그린다. {0} = 사용자 이름. */
+    public static final String PASSWORD_REQUIRED_PATTERN = "사용자({0})의 비밀번호를 입력해야 합니다.";
+
+    /** sudo 아닌 첫 사용자(HF54). 폼은 첫 줄 sudo 칸을 잠가 먼저 막으므로 직접 요청에서만 난다. {0} = 사용자 이름. */
+    public static final String FIRST_USER_SUDO_PATTERN = "Ubuntu 설치의 첫 사용자({0})는 sudo 권한이 있어야 합니다.";
+
     private InvalidUserAccessException(String message, String fieldName) {
         super(message, fieldName);
+    }
+
+    /** 사용자 비밀번호는 모든 계열에서 필수다(2026-12-20 사용자 결정). */
+    public static InvalidUserAccessException passwordRequired(String username) {
+        return new InvalidUserAccessException(PASSWORD_REQUIRED_PATTERN.replace("{0}", username), "users");
+    }
+
+    /** 첫 사용자가 늘 sudo 를 받는 계열에서 첫 사용자의 sudo 를 끈 요청. */
+    public static InvalidUserAccessException firstUserSudoRequired(String username) {
+        return new InvalidUserAccessException(FIRST_USER_SUDO_PATTERN.replace("{0}", username), "users");
     }
 
     /** RHEL — 비밀번호가 있는 root 도 비밀번호가 있는 일반 사용자도 없으면 설치 후 접근 불가. */

@@ -42,15 +42,24 @@ public class OSPackageGroup extends BaseTimeEntity {
 	@Builder.Default
 	private boolean isDefault = false;
 
+	/**
+	 * 설치 프로그램이 사용자에게 보여 주는 그룹인가(comps &lt;uservisible&gt;, U13). 정의서는 환경의 그룹에 더해 이 그룹들을 고를 수 있다.
+	 * U13 전에 추출한 행은 false 라 다시 추출하기 전까지 선택지가 넓어지지 않는다.
+	 */
+	@Column(name = "is_user_visible", nullable = false)
+	@Builder.Default
+	private boolean isUserVisible = false;
+
 	// ---- 도메인 메서드 ----------------------------------------------
 
 	/**
 	 * 재추출된 동일 코드 그룹의 메타데이터로 필드를 갱신한다.
 	 * 값이 실제로 달라졌을 때만 변경이 반영되도록 JPA dirty checking 에 의존한다.
 	 */
-	public void update(String displayName, String description, boolean isDefault) {
+	public void update(String displayName, String description, boolean isDefault, boolean isUserVisible) {
 		this.displayName = displayName;
 		this.description = description;
 		this.isDefault = isDefault;
+		this.isUserVisible = isUserVisible;
 	}
 }

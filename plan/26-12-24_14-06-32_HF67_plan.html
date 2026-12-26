@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HF67 : 내용 변경 수용과 굽기의 무결성 연결</title>
+<style>
+  :root {
+    --bg:#f6f8fa; --card:#fff; --text:#1f2328; --text-muted:#57606a;
+    --border:#d0d7de; --border-soft:#eaecef;
+    --blue:#0075de; --blue-bg:#e6f0ff; --orange:#dd5b00; --orange-bg:rgba(221,91,0,0.10);
+    --yellow:#C29343; --yellow-bg:#FAF3DD; --green:#1aae39; --green-bg:rgba(26,174,57,0.10);
+    --red:#bf2626; --red-bg:rgba(191,38,38,0.10); --purple:#6f4cdd; --purple-bg:rgba(111,76,221,0.10);
+    --header-top:#fff; --header-bottom:#fbfcfd;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  }
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif;
+    margin:0; background:var(--bg); color:var(--text); line-height:1.65; font-size:14px; }
+
+  /* 헤더 */
+  header.page-header { background:linear-gradient(180deg,var(--header-top) 0%,var(--header-bottom) 100%);
+    border-bottom:1px solid var(--border); padding:18px 24px; position:sticky; top:0; z-index:100; }
+  header h1 { margin:0 0 6px; font-size:20px; font-weight:700; letter-spacing:-0.2px; }
+  .meta { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--text-muted); }
+  .meta strong { color:var(--text); font-weight:600; }
+  .v2-badge { background:var(--blue-bg); color:var(--blue); font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; }
+
+  /* 2단 레이아웃과 목차 */
+  .layout { display:grid; grid-template-columns:220px 1fr; gap:24px; max-width:1680px; margin:0 auto; padding:24px; }
+  main { min-width:0; }
+  nav.toc { position:sticky; top:108px; align-self:start; background:var(--card); border:1px solid var(--border); border-radius:8px; padding:14px 16px; font-size:12px; max-height:calc(100vh - 130px); overflow-y:auto; }
+  nav.toc strong { display:block; margin-bottom:6px; font-size:11px; color:var(--text-muted); letter-spacing:0.5px; }
+  nav.toc ol { list-style:none; padding:0; margin:0 0 12px; }
+  nav.toc li { padding:3px 0; }
+  nav.toc a { color:var(--text-muted); text-decoration:none; display:block; padding:3px 6px; border-radius:4px; }
+  nav.toc a:hover { background:var(--bg); color:var(--blue); }
+  nav.toc .toc-actions { display:flex; gap:6px; flex-wrap:wrap; }
+  nav.toc button { border:1px solid var(--border); background:var(--card); color:var(--text); padding:4px 8px; font-size:11px; border-radius:4px; cursor:pointer; flex:1; }
+
+  /* 검색 */
+  .filter-box { width:100%; padding:9px 12px; font-size:13px; border:1px solid var(--border); border-radius:6px; margin-bottom:14px; background:var(--card); color:var(--text); }
+  .filter-box:focus { outline:2px solid var(--blue); outline-offset:-1px; border-color:var(--blue); }
+
+  /* 접이식 섹션 */
+  details.section { background:var(--card); border:1px solid var(--border); border-radius:8px; margin-bottom:14px; overflow:hidden; }
+  details.section > summary { cursor:pointer; padding:14px 18px; font-size:15px; font-weight:600; list-style:none; user-select:none; display:flex; align-items:center; gap:10px; }
+  details.section > summary::-webkit-details-marker { display:none; }
+  details.section > summary::before { content:'›'; color:var(--text-muted); font-size:18px; transition:transform 0.15s; display:inline-block; width:14px; }
+  details.section[open] > summary::before { transform:rotate(90deg); color:var(--blue); }
+  details.section .body { padding:14px 18px 18px; border-top:1px solid var(--border-soft); }
+
+  /* 글, 표, 코드 */
+  h4 { margin:22px 0 6px; font-size:13.5px; color:var(--blue); }
+  h4:first-child { margin-top:0; }
+  p { margin:8px 0; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; font-size:13px; }
+  .table-scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  th,td { border-bottom:1px solid var(--border-soft); padding:7px 9px; text-align:left; vertical-align:middle; word-break:keep-all; overflow-wrap:break-word; min-width:10em; }
+  th:first-child, td:first-child { min-width:7em; }
+  th { background:var(--bg); font-weight:600; font-size:12px; color:var(--text-muted); }
+  tr:last-child td { border-bottom:none; }
+  code { background:var(--bg); padding:1px 5px; border-radius:3px; font-size:0.92em; font-family:var(--mono); }
+  ul,ol { padding-left:22px; } li { padding:2px 0; }
+
+  /* 칩 */
+  .chip { display:inline-block; white-space:nowrap; padding:1px 7px; border-radius:9px; font-size:11px; font-weight:600; letter-spacing:0.3px; }
+  .chip.new { background:var(--green-bg); color:var(--green); }
+  .chip.mod { background:var(--yellow-bg); color:var(--yellow); }
+  .chip.opt { background:var(--blue-bg); color:var(--blue); }
+
+  /* 콜아웃 */
+  .callout { border-left:3px solid var(--blue); background:var(--blue-bg); padding:10px 14px; border-radius:0 6px 6px 0; margin:10px 0; font-size:13px; }
+  .callout.warn { border-color:var(--yellow); background:var(--yellow-bg); }
+
+  /* 체크리스트 */
+  ul.check-list { list-style:none; padding:0; }
+  ul.check-list li { padding:4px 0; }
+  ul.check-list label { cursor:pointer; display:inline-flex; align-items:flex-start; gap:8px; }
+  ul.check-list input[type="checkbox"] { margin-top:4px; cursor:pointer; }
+  ul.check-list label.done span { color:var(--text-muted); text-decoration:line-through; }
+  .hidden { display:none !important; }
+
+  /* 반응형 (명세 3장) */
+  html { -webkit-text-size-adjust:100%; -moz-text-size-adjust:100%; text-size-adjust:100%; }
+  @media (max-width:1024px){
+    .layout { grid-template-columns:1fr; gap:16px; padding:16px; }
+    header.page-header { position:static; }
+    nav.toc { position:static; max-height:none; top:auto; }
+    code { overflow-wrap:break-word; }
+  }
+  @media (max-width:600px){
+    body { font-size:13.5px; line-height:1.6; }
+    header.page-header { padding:14px 16px; }
+    header h1 { font-size:17px; line-height:1.35; }
+    .meta { gap:6px 12px; font-size:11px; }
+    .layout { padding:12px; gap:12px; }
+    details.section > summary { padding:12px 14px; font-size:14px; }
+    table { display:block; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    th, td { padding:9px 13px; }
+    th:first-child, td:first-child { white-space:nowrap; }
+    th:not(:first-child), td:not(:first-child) { min-width:15em; }
+    table code { font-size:11px; padding:1px 4px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="page-header">
+  <h1>HF67 : 내용 변경 수용과 굽기의 무결성 연결 <span class="v2-badge">버그 수정 plan</span></h1>
+  <div class="meta">
+    <span><strong>브랜치</strong> <code>fix/HF67_hash-accept-integrity</code> (origin/dev 75525175 에서)</span>
+    <span><strong>생성</strong> 2026-12-24 14:06 KST</span>
+    <span><strong>진행</strong> 무중단 진행(2026-12-24 사용자 <code>/nonstop-run</code>)</span>
+    <span><strong>결정</strong> Q1 ~ Q4 권장안 채택, Q5 정해짐(2026-12-24 저녁, 사용자)</span>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc">
+    <strong>목차</strong>
+    <ol id="toc-list">
+      <li><a href="#s1">§1 문제</a></li>
+      <li><a href="#s2">§2 고친 뒤의 동작, 범위 밖</a></li>
+      <li><a href="#s3">§3 흐름, 화면 문구</a></li>
+      <li><a href="#s4">§4 설계 결정 Q1 ~ Q7</a></li>
+      <li><a href="#s6">§6 테스트</a></li>
+      <li><a href="#s9">§9 CP5 검증 계획</a></li>
+      <li><a href="#s10">§10 바꾸는 파일</a></li>
+    </ol>
+    <div class="toc-actions">
+      <button type="button" id="btn-expand">전부 펴기</button>
+      <button type="button" id="btn-collapse">전부 접기</button>
+    </div>
+  </nav>
+
+  <main>
+    <input type="text" class="filter-box" placeholder="섹션, 단어 검색" id="filter">
+
+    <div class="callout"><b>보충(2026-12-24 저녁)</b> : 처음 낸 판에서 사용자 답을 기다리던 Q5 와, 무중단 진행 중에 새로 물은 두 질문에 사용자가 답했다. 그 답 셋을 같은 PR(#197)에 더한다. 더한 것은 §2 의 '보충', §3 의 문구 표, §4 의 Q5 ~ Q7, §6, §9, §10 에 적었다.</div>
+
+    <details class="section" id="s1" open>
+      <summary>§1. 무엇이 문제인가</summary>
+      <div class="body">
+        <p>2026-12-22 실기(회차 7)에서 운영에 올린 MS04-CE0 의 BIOS 펌웨어 F29 가 잘못된 파일로 드러났다. 서버에서 파일을 바꾸고 '내용 수용' 으로 풀 수 있는지 따져 보다가 코드에서 아래의 동작을 확인했다. 실기로 해 보지는 않았다.</p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>번호</th><th>지금 동작</th><th>왜 문제인가</th></tr></thead>
+          <tbody>
+            <tr><td>P1</td><td>수용해도 BIOS 펌웨어의 승인이 그대로</td><td>옛 파일에 한 승인을 새 파일이 물려받음</td></tr>
+            <tr><td>P2</td><td>수용에 등급 판정이 없음</td><td>파일을 바꾼 사람이 스스로 정본으로 굳힘</td></tr>
+            <tr><td>P3</td><td>내용 변경이 표시된 파일도 구움</td><td>확인되지 않은 펌웨어가 서버에 구워짐</td></tr>
+          </tbody>
+        </table></div>
+        <p>근거가 되는 코드는 다음과 같다.</p>
+        <ul>
+          <li><b>P1</b> : <code>HashAcceptService.performAccept</code> 는 <code>Markable.reissueMarker</code> 와 표지 쓰기만 한다. 표지의 지문만 새 내용으로 다시 발급하고 승인 상태는 건드리지 않는다.</li>
+          <li><b>P2</b> : <code>ReconciliationRestController.acceptHash</code> 와 <code>HashAcceptService.triggerAccept</code> 에 등급 조건이 없다. 사용자 등급도 수용할 수 있다.</li>
+          <li><b>P3</b> : <code>FirmwareResolver.resolveAxis</code> 는 파일 존재와 표지의 서명만 본다. 지문 재계산은 비용 때문에 하지 않는다. 그래서 내용이 바뀌었다고 점검이 표시한 파일도 굽는다.</li>
+        </ul>
+        <div class="callout"><b>사용자 결정(2026-12-24)</b>
+          <ul>
+            <li>내용 변경을 수용하면 BIOS 펌웨어의 승인을 미검증으로 되돌린다.</li>
+            <li>수용은 최고 관리자만 할 수 있게 한다. 까닭은 파일을 서버에서 바꾼 뒤 수용하는 일을 일반 사용자가 할 수 있으면 안 되기 때문이다.</li>
+            <li>내용 변경 표시가 열려 있는 펌웨어는 프로비저닝 개시에서 사유와 함께 막는다.</li>
+          </ul>
+        </div>
+      </div>
+    </details>
+
+    <details class="section" id="s2" open>
+      <summary>§2. 고친 뒤의 동작, 범위 밖</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>번호</th><th>상황</th><th>지금</th><th>고친 뒤</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td>사용자, 관리자 등급이 내용 변경의 [해결] 을 봄</td><td>눌림</td><td>비활성과 사유</td></tr>
+            <tr><td>2</td><td>사용자, 관리자 등급이 수용 요청을 직접 보냄</td><td>수용 작업 시작</td><td>403 과 같은 사유</td></tr>
+            <tr><td>3</td><td>최고 관리자가 승인된 BIOS 펌웨어의 [해결] 을 누름</td><td>확인 창에 승인 이야기 없음</td><td>승인이 취소된다는 안내 한 줄</td></tr>
+            <tr><td>4</td><td>최고 관리자가 승인된 BIOS 펌웨어를 수용</td><td>승인 그대로</td><td>승인이 미검증으로 바뀜</td></tr>
+            <tr><td>5</td><td>그 밖의 자원을 수용</td><td>지문만 갱신</td><td>지문만 갱신</td></tr>
+            <tr><td>6</td><td>내용 변경 표시가 열린 펌웨어가 굽기 목표인 서버의 개시</td><td>개시 버튼이 눌림</td><td>버튼 비활성과 사유, 직접 요청은 409</td></tr>
+            <tr><td>7</td><td>개시한 뒤 굽기 전에 표시가 열림</td><td>구움</td><td>굽지 않고 자원 대기</td></tr>
+            <tr><td>8</td><td>표시가 열린 BIOS 펌웨어로 BIOS 자료 수집을 시작</td><td>구움</td><td>굽지 않음</td></tr>
+          </tbody>
+        </table></div>
+        <ul>
+          <li><b>1, 2</b> : 사유는 '내용 변경 수용은 최고 관리자만 할 수 있습니다.' 이다.</li>
+          <li><b>4</b> : 승인을 바꾼 사람은 수용한 계정으로 남는다. 수집한 BIOS 자료는 그대로 둔다.</li>
+          <li><b>5</b> : 승인되지 않은 BIOS 펌웨어, BMC 펌웨어, ISO, Driver/Utility 가 여기에 든다. 갱신되는 것은 달라지지 않지만 등급 제한은 모든 자원 종류에 같다.</li>
+          <li><b>7</b> : 드리프트가 해결되면 스스로 다시 진행한다. 지금의 서명 불일치와 같은 길이다.</li>
+          <li><b>8</b> : 굽기와 같은 해석을 쓰므로 함께 막힌다.</li>
+        </ul>
+        <h4>보충(사용자 답 뒤에 더한 것)</h4>
+        <ul>
+          <li>내용 변경을 수용한 BIOS 펌웨어는, 그 수용보다 먼저 받은 BIOS 자료(속성 JSON, 메뉴 XML)로는 승인할 수 없다. 자료 둘 가운데 하나라도 수용보다 먼저면 막힌다. 다시 수집하거나 다시 올려 둘 다 수용 뒤의 것이 되면 풀린다.</li>
+          <li>마커 서명 재발급은 마커 파일에 적힌 지문이 아니라 DB 의 등록 지문으로 서명한다. 파일과 마커의 지문을 함께 고쳐 두어도 재발급하면 마커가 등록 지문으로 되돌아가고, 다음 정밀 점검이 내용 변경으로 잡는다.</li>
+          <li>마커 서명 재발급(관리 도구의 전체 재발급, 마커 서명 불일치의 [해결], [전체 해결] 에 든 것)은 최고 관리자만 한다. 등급이 모자라면 버튼이 비활성이고 사유가 보인다.</li>
+          <li>정의서가 지정한 BIOS 펌웨어가 미검증이면 굽기를 건너뛰지 않고 펌웨어 업데이트 단계에서 자원 대기로 기다린다. 다시 승인하면 운영자 조작 없이 이어 간다.</li>
+        </ul>
+        <div class="callout"><b>2026-12-26 실기에서 F29 를 바꾸는 순서</b>가 이것으로 정해진다 : 파일 교체, 정밀 점검, 최고 관리자의 수용, 미검증 확인, BIOS 자료 재수집, 승인, 굽기.</div>
+        <div class="callout warn"><b>범위 밖</b>
+          <ul>
+            <li>같은 버전의 다른 파일을 앱이 구별하는 것(운영의 F29 는 2026-12-26 에 사용자가 바꾼다)</li>
+            <li>굽는 도중의 삭제와 비활성 가드(트래커 9-028)</li>
+            <li>경로 변경(내용은 같고 자리만 바뀐 것)의 해결</li>
+            <li>차단 등급의 다른 사유를 개시에서 막는 것(Q4 의 남는 비대칭)</li>
+            <li>휴지통에서 복구할 때 마커를 새로 만들어 서명하는 길은 재발급의 등급을 보지 않는다. 그 서명도 등록 지문을 쓰므로 바뀐 내용이 정본이 되지는 않는다. 등급까지 맞출지는 사용자 판단을 받는다(토론 Q4).</li>
+            <li>BIOS 를 이미 구운 서버가 BMC 굽기에서 실패한 뒤, 그 사이에 BIOS 승인이 취소되면 재시도가 승인을 기다린다. 마커가 없는 펌웨어 같은 기존 차단 사유에도 있던 성질이고 굽기 엔진의 착수 전 판정을 고쳐야 해서 이번에 고치지 않는다(토론 Q5).</li>
+            <li>굽기 단계에 이미 착수한 뒤 BIOS 를 굽기 직전에 승인이 취소되면 종전대로 건너뛴다. 이 자리에서 실패로 닫으면 재시도가 막히는 실패가 되어 건너뛰는 것보다 나쁘다.</li>
+          </ul>
+        </div>
+      </div>
+    </details>
+
+    <details class="section" id="s3" open>
+      <summary>§3. 흐름, 화면 문구</summary>
+      <div class="body">
+        <h4>수용(고친 뒤)</h4>
+        <ol>
+          <li>최고 관리자가 내용 변경 드리프트의 [해결] 을 누른다.</li>
+          <li>화면이 확인 창 조각을 받는다(<code>…/accept-hash/confirm</code>). 서버는 등급을 보고, 기대 자원명과 안내 문장(<code>ContentAcceptEffect.noticeOf</code>)을 담아 그린다.</li>
+          <li>자원명을 입력하고 확인한다. <code>POST …/accept-hash</code> 요청이 나간다.</li>
+          <li><code>HashAcceptService.triggerAccept</code> 가 등급 403, 기존 판정들, 자원명을 차례로 본다. 통과하면 요청한 계정을 잡아 두고 배경 작업을 시작한다. 배경 스레드에는 로그인 정보가 없어서 여기서 잡는다.</li>
+          <li><code>performAccept</code> 가 한 트랜잭션에서 지문 재계산, 감지 때의 지문과 대조, 지문 갱신, 드리프트 해결 기록, <code>ContentAcceptEffect.onAccepted</code>(BIOS 면 승인 되돌림), flush, 표지 파일 쓰기를 차례로 한다. 파일 쓰기가 마지막인 순서는 그대로다.</li>
+          <li>감사 로그에 수용과 승인 되돌림이 남는다.</li>
+        </ol>
+        <h4>개시(고친 뒤)</h4>
+        <ol>
+          <li>서버 상세가 개시 버튼을 그릴 때 <code>ProvisioningStartBlocks.of</code> 가 사유를 모은다. 기존 사유에 '굽기 목표의 내용 변경' 이 더해진다.</li>
+          <li>그 사유는 <code>FirmwareResolutionProvider.resolveFor</code> 의 결과에서 나온다. 해석기가 <code>ContentChangeProbe</code> 로 닫히지 않은 내용 변경 드리프트를 묻는다.</li>
+          <li>개시 요청은 <code>ProvisioningStartBlocks.assertStartable</code> 이 같은 결과로 409 를 낸다.</li>
+        </ol>
+        <h4>화면 문구(초안, 디자인 세션의 판정을 받는다)</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>자리</th><th>문장</th></tr></thead>
+          <tbody>
+            <tr><td>[해결] 비활성 사유, 403</td><td>내용 변경 수용은 최고 관리자만 할 수 있습니다.</td></tr>
+            <tr><td>수용 확인 창의 안내</td><td>수용하면 이 BIOS 펌웨어의 승인이 취소됩니다. 굽기 목표로 쓰려면 BIOS 자료를 다시 받은 뒤 승인해야 합니다.</td></tr>
+            <tr><td>굽기 계획 줄</td><td>펌웨어 파일의 내용이 등록한 때와 달라 쓸 수 없습니다(내용 변경)</td></tr>
+            <tr><td>자원 대기 기록의 원인</td><td>펌웨어 파일의 내용이 등록한 때와 달라 자원 무결성 점검에서 내용 변경을 해결해야 합니다.</td></tr>
+            <tr><td>개시 버튼의 사유, 409</td><td>BIOS 펌웨어 파일의 내용이 등록한 때와 달라 자원 무결성 점검에서 내용 변경을 해결해야 합니다.</td></tr>
+            <tr><td>BIOS 펌웨어 [승인] 의 비활성 사유, 승인 409 본문</td><td>내용이 바뀌기 전에 받은 BIOS 자료입니다. 자료를 다시 받은 뒤에 승인할 수 있습니다.</td></tr>
+            <tr><td>자료를 다 갖춘 미검증 BIOS 펌웨어의 수용 확인 창</td><td>수용하면 지금 있는 BIOS 자료로는 승인할 수 없습니다. 승인하려면 BIOS 자료를 다시 받아야 합니다.</td></tr>
+            <tr><td>마커 서명 불일치 [해결] 과 [마커 서명 재발급] 의 비활성 사유, 403 본문</td><td>마커 서명 재발급은 최고 관리자만 할 수 있습니다.</td></tr>
+            <tr><td>서버 상세의 굽기 계획 줄</td><td>정의서가 지정한 펌웨어가 승인되지 않아 쓸 수 없습니다</td></tr>
+            <tr><td>자원 대기의 까닭</td><td>정의서가 지정한 펌웨어가 승인되지 않았습니다.</td></tr>
+            <tr><td>승인 취소 확인 창의 영향(지정한 정의서가 있을 때)</td><td>이 펌웨어를 지정한 세팅 정의서가 있습니다. 그 정의서로 개시한 서버는 다시 승인될 때까지 펌웨어 업데이트 단계에서 기다리고, 대기 시한이 지나면 실패합니다. 정의서에 BIOS 설정 단계가 있으면 개시가 막힙니다. 펌웨어를 바꿔야 다시 저장할 수 있습니다.</td></tr>
+            <tr><td>같은 창(지정한 할당이 있는 서버가 있을 때)</td><td>이 펌웨어를 지정한 할당이 있는 서버가 있습니다. 그 서버를 개시하면 다시 승인될 때까지 펌웨어 업데이트 단계에서 기다리고, 대기 시한이 지나면 실패합니다. 그 할당의 정의서에 BIOS 설정 단계가 있으면 개시가 막힙니다.</td></tr>
+            <tr><td>같은 창(그 할당으로 프로비저닝 중인 서버가 있을 때)</td><td>이 펌웨어를 지정한 할당으로 프로비저닝 중인 서버가 있습니다. 펌웨어 업데이트 단계에 들어가지 않은 서버는 다시 승인될 때까지 그 단계에서 기다리고, 대기 시한이 지나면 실패합니다. 이미 그 단계에 들어가 BIOS 를 굽기 전인 서버는 BIOS 굽기를 건너뜁니다. BIOS 설정 단계가 있으면 대기하거나 실패합니다.</td></tr>
+            <tr><td>마커 서명 불일치 [해결] 의 확인 창</td><td>이 자원의 마커만 현재 서명 키로 다시 서명합니다. 파일 내용의 지문은 등록한 값을 씁니다.</td></tr>
+            <tr><td>자원 대기 띠의 안내(펌웨어와 OS 설치의 자원 대기에 함께 쓰인다)</td><td>시한 안에 자원이 갖춰지면 자동으로 다시 진행합니다.</td></tr>
+          </tbody>
+        </table></div>
+        <p><b>보충</b> : 보충의 문구는 디자인 세션의 판정(2026-12-24 밤)을 받았다. 고칠 것 둘(승인 취소 확인 창의 세 문장, 자원 대기 띠의 안내)과 권고 둘(수용 확인 창 안내의 낱말, 마커 서명 불일치 확인 창의 문장)을 반영했다. 위 표는 반영한 뒤의 글이다.</p>
+        <p>수용 확인 창의 안내는 승인된 BIOS 펌웨어일 때만 보인다. 개시 버튼의 사유는 원인 문장 앞에 어느 펌웨어인지(BIOS, BMC)를 붙인 것이다. 굽기 계획 줄은 기존 사유들과 같이 마침표 없이 끝난다. 원인 문장은 한 문장으로 둔다. 다른 문장 뒤에 이어 쓰는 자리라 기존 계약(<code>FirmwareAxisReasonTest</code>)이 사유마다 한 문장을 요구한다. 문구는 디자인 세션의 판정(2026-12-24)을 받았다.</p>
+        <p>BIOS 설정이 뒤따르는 할당에서는 기존 판정(<code>BiosSettingApplicability.startBlockReason</code>)이 먼저 개시를 막는다. 그 문장은 'BIOS 설정에 앞서 구울 BIOS 펌웨어를 쓸 수 없습니다.' 뒤에 위의 원인 문장을 잇는다. 굽기 목표 해석이 이 경우 BIOS 쪽 사유를 BIOS 설정 차단으로 바꿔 내므로 새 사유가 겹쳐 두 줄이 되지 않는다. BMC 쪽은 바뀌지 않는다.</p>
+      </div>
+    </details>
+
+    <details class="section" id="s4" open>
+      <summary>§4. 설계 결정 Q1 ~ Q7</summary>
+      <div class="body">
+
+        <h4>Q1. 수용이 BIOS 승인을 되돌리는 일을 어디에 두는가 <span class="chip opt">권장안 채택(무중단 진행)</span></h4>
+        <p><b>채택</b> : 자원 종류별 확장점 <code>ContentAcceptEffect</code>(패키지 <code>global.marker</code>)를 새로 두고 <code>HashAcceptService</code> 가 수용 트랜잭션 안에서 부른다. BIOS 도메인이 구현체 하나(<code>BiosContentAcceptEffect</code>)를 끼운다. 구현체는 승인된 펌웨어면 <code>BoardBIOS.revokeApproval</code> 을 부른다. 다른 자원 종류는 구현체가 없어 아무 일도 없다.</p>
+        <p>확장점의 메서드는 둘이다. 안내와 실행이 한 구현체에 있어 확인 창의 문장과 실제 결과가 갈라지지 않는다.</p>
+        <ul>
+          <li><code>noticeOf(자원 번호)</code> : 수용하면 함께 바뀌는 것의 안내 문장을 낸다. 없으면 빈 값이다.</li>
+          <li><code>onAccepted(자원 번호, 계정, 시각)</code> : 그 일을 실제로 한다.</li>
+        </ul>
+        <p><b>탈락한 대안</b></p>
+        <ul>
+          <li><b><code>BoardBIOS.reissueMarker</code> 가 지문이 바뀌면 스스로 승인을 되돌린다</b> : 같은 메서드를 등록, 서명 재발급, 휴지통 복구도 부른다. 계정과 시각을 받을 길이 없다. 엔티티가 자기 밖의 맥락(누가 수용했는가)을 추측하게 된다.</li>
+          <li><b>Spring 이벤트(<code>@EventListener</code>)로 알린다</b> : 확인 창이 미리 보여 줄 안내 문장을 이벤트로는 물을 수 없다. 안내와 실행이 두 곳으로 갈라진다.</li>
+          <li><b><code>HashAcceptService</code> 안에서 자원 종류가 BIOS 인지 분기한다</b> : 점검 영역이 BIOS 승인을 알게 된다. 자원 종류가 늘 때마다 분기가 자란다.</li>
+        </ul>
+        <p>다른 작업(BIOS 자료 수집, 굽기)이 그 펌웨어를 쓰고 있으면 승인을 바꿀 수 없다는 기존 판정(<code>BiosFirmwareApprovalPolicy.inUseBlock</code>)을 그대로 지킨다. 그 경우 수용 작업이 실패로 끝나고 아무것도 바뀌지 않는다. 쓰는 작업이 끝난 뒤 다시 수용한다.</p>
+        <p><b>뒤집으면 고칠 자리</b> : <code>BiosContentAcceptEffect</code>.</p>
+
+        <h4>Q2. 수용의 등급 판정을 어디에 두는가 <span class="chip opt">권장안 채택(무중단 진행)</span></h4>
+        <p><b>채택</b> : 점검 영역에 동작 enum <code>DriftAction</code> 을 만들고 상수 <code>ACCEPT_CONTENT</code>(최소 등급 최고 관리자, 거절 문장)를 둔다. 기존의 <code>BiosAction</code>, <code>BoardAction</code> 과 같은 꼴이다. <code>HashAcceptService.triggerAccept</code> 가 맨 먼저 이 판정을 보고 <code>DriftAccessDeniedException</code>(403)을 던진다. 화면은 컨트롤러가 같은 판정의 사유를 모델 값(<code>acceptBlockReason</code>)으로 넘겨 받아 버튼을 비활성과 사유로 막는다.</p>
+        <p><b>범위</b> : 자원 종류와 무관하게 모든 내용 수용에 건다. 사용자가 든 까닭(서버에서 바꾼 파일을 스스로 정본으로 굳히는 일)이 펌웨어에만 해당하지 않는다.</p>
+        <p><b>탈락한 대안</b></p>
+        <ul>
+          <li><b>URL 인가(<code>SecurityConfig</code>)로 경로를 막는다</b> : 화면이 막힌 사유를 보일 수 없다. 권한 원장의 규칙(정책 메서드 하나를 서버 가드와 화면이 함께 부른다)과 어긋난다.</li>
+          <li><b>BIOS 펌웨어의 수용만 최고 관리자로 제한한다</b> : 같은 위험이 BMC 펌웨어와 ISO 에도 있다. 자원 종류마다 등급이 달라 설명하기 어렵다.</li>
+        </ul>
+        <p><b>검사 순서</b> : 권한 403, 그 다음 기존 순서(시스템 해결 꺼짐 409, 드리프트 없음 404, 종류와 상태 409, 자원명 불일치).</p>
+        <p>인증, 권한을 다루는 변경이라 CP4 에서 <code>code-reviewer</code> 에이전트의 검토를 한 번 받는다.</p>
+        <p><b>뒤집으면 고칠 자리</b> : <code>DriftAction.ACCEPT_CONTENT</code> 의 최소 등급 한 곳.</p>
+
+        <h4>Q3. 수용 확인 창의 안내를 어떻게 넣는가 <span class="chip opt">권장안 채택(무중단 진행)</span></h4>
+        <p><b>채택</b> : 수용 확인 창을 점검 영역의 전용 조각 경로(<code>GET /maintenance/reconciliation/drifts/{driftId}/accept-hash/confirm</code>)가 그린다. 모델에 기대 자원명과 안내 문장을 담는다. 이 경로도 같은 등급 판정을 본다. 공용 확인 창 종류 <code>ConfirmModalType.DRIFT_ACCEPT_HASH</code> 는 쓰는 곳이 없어지므로 지운다. 조각의 마크업은 지금 것을 그대로 쓰고 경고 상자에 안내 한 줄만 더한다.</p>
+        <p><b>탈락한 대안</b></p>
+        <ul>
+          <li><b>공용 확인 창 경로(<code>ConfirmModalFragmentController</code>)가 안내를 함께 담는다</b> : 공용 enum 이 넘겨받는 협력자가 <code>TypedNameVerifier</code> 하나다. 안내를 물으려면 공용 틀의 시그니처를 바꿔야 하고 다른 확인 창 종류가 모두 쓰지 않는 인자를 받게 된다.</li>
+          <li><b>드리프트 응답(<code>DriftResponse</code>)에 안내 칸을 더해 폼의 data 속성으로 내린다</b> : 목록의 모든 행에서 승인 상태를 조회하게 된다. 창을 여는 시점의 상태가 아니라 목록을 그린 시점의 상태를 보인다.</li>
+          <li><b>모든 수용 창에 고정 문장을 둔다</b> : ISO 를 수용하는 창에도 BIOS 승인 문장이 보인다. 그 자리에서 필요한 정보가 아니다.</li>
+        </ul>
+        <p><b>선례</b> : BIOS 펌웨어 승인의 두 확인 창(<code>…/approve/confirm</code>, <code>…/revoke/confirm</code>)이 도메인 전용 조각 경로다.</p>
+
+        <h4>Q4. 내용 변경 표시가 열린 펌웨어를 어디에서 막는가 <span class="chip opt">권장안 채택(무중단 진행)</span></h4>
+        <p><b>채택</b> : 두 층으로 막는다.</p>
+        <ol>
+          <li>굽기 목표 해석에 사유 <code>FirmwareAxisReason.CONTENT_CHANGED</code>(등급 차단)를 더한다. <code>FirmwareResolver.resolveAxis</code> 가 서명 확인 뒤에, 그 펌웨어에 닫히지 않은 내용 변경 드리프트가 있는지를 확장점 <code>ContentChangeProbe</code>(패키지 <code>global.marker</code>, 구현은 점검 영역)로 묻는다. 지문을 다시 계산하지 않는다. 정밀 점검이 이미 계산해 남긴 결과를 읽는다.</li>
+          <li>개시 판정(<code>ProvisioningStartBlocks</code>)이 해석 결과에서 '개시를 막는 사유' 를 읽어 사유 목록과 서버 가드에 더한다. 어느 사유가 개시를 막는지는 enum 상수가 스스로 답한다(<code>FirmwareAxisReason.startBlock()</code>, 기본은 빈 값이고 <code>CONTENT_CHANGED</code> 만 문장을 낸다).</li>
+        </ol>
+        <p>첫째 층만 두면 사용자 결정(개시에서 막는다)과 달리 개시는 되고 굽기 단계에서 자원 대기가 된다. 둘째 층만 두면 개시한 뒤에 표시가 열린 경우와 BIOS 자료 수집의 굽기가 빠진다.</p>
+        <ul>
+          <li>BIOS 펌웨어와 BMC 펌웨어 모두에 건다. 해석기가 두 종류를 같은 흐름으로 다루고(차이는 접근자 묶음뿐이다) 내용이 바뀐 BMC 펌웨어도 같은 위험이다.</li>
+          <li>보관 중인 내용 변경 드리프트도 막는다. 보관은 운영자가 알면서 미룬 것이지 내용을 확인한 것이 아니다. 휴지통 화면이 막힌 행의 근거를 찾을 때 보관 중인 드리프트도 포함하는 것과 같은 기준이다(<code>DriftRepository.findByKindAndStatusNot</code> 의 주석).</li>
+        </ul>
+        <p><b>탈락한 대안</b></p>
+        <ul>
+          <li><b>개시 때 지문을 다시 계산한다</b> : 수백 MB 를 개시 버튼을 그릴 때마다 읽게 된다. 해석기가 일부러 하지 않는 일이다.</li>
+          <li><b><code>ProvisioningStartBlocks</code> 가 드리프트 저장소를 직접 읽는다</b> : 무엇을 구울지는 해석기가 정한다. 개시 판정이 그 선택을 따로 흉내 내면 둘이 어긋난다.</li>
+          <li><b>차단 등급의 사유 전부(표식 없음, 서명 불일치, 보드 불일치)를 개시에서 막는다</b> : 지금은 개시를 받고 굽기 단계에서 자원 대기로 두는 설계다(E 준비도 결정). 사용자 결정의 범위는 내용 변경이다. 기존 동작을 바꾸지 않는다.</li>
+        </ul>
+        <p><b>남는 비대칭</b> : 서명 불일치와 표식 없음은 개시가 되고 자원 대기로 들어가는데 내용 변경만 개시에서 막힌다. 뒤집으면 고칠 자리는 <code>FirmwareAxisReason</code> 의 그 두 상수이고, 거기에 <code>startBlock()</code> 을 더한다.</p>
+        <p><b>한계</b> : 막는 근거가 점검의 결과다. 파일을 바꾼 뒤 정밀 점검이 돌기 전에는 표시가 없어 막지 못한다. 정밀 점검의 주기(기본 하루)와 수동 점검이 그 틈을 정한다.</p>
+
+        <h4>Q5. 서명 재발급이 수용의 제한을 비껴가는 길 <span class="chip opt">정해짐(2026-12-24 저녁, 사용자)</span></h4>
+        <p>CP1 설계 중에 코드를 읽어 찾았다. 실행해 보지는 않았다. 단계 페이지의 토론 절 Q1 에 올렸다.</p>
+        <p><b>사실</b> : 정밀 점검은 다시 계산한 지문을 DB 의 등록 지문이 아니라 디스크의 표지 파일에 적힌 지문과 견준다. 서명 재발급에는 두 길이 있다. 두 길은 디스크 표지의 지문을 그대로 두고 서명만 새로 붙인 뒤 그 지문을 DB 에도 넣는다. 두 길에는 등급 판정이 없다.</p>
+        <ul>
+          <li>서명 불일치 드리프트의 [해결] 인 <code>SignatureReissueResolution</code></li>
+          <li>전체 [마커 서명 재발급] 인 <code>PathReconciliationService.performReissue</code></li>
+        </ul>
+        <p><b>비껴가는 길</b> : 파일을 바꾸고, 표지 파일의 지문을 새 값으로 고치고(내용 변경 카드가 지금 지문을 보여 준다), 서명 불일치의 [해결] 을 누르면 수용 없이 새 내용이 정본이 된다. 승인도 그대로다.</p>
+        <ul>
+          <li><b>가(권고)</b> : 서명 재발급 두 길이 디스크 표지의 지문이 아니라 DB 의 등록 지문으로 서명한다. 표지의 지문을 고쳐도 되돌아가고 다음 정밀 점검이 내용 변경으로 다시 보고한다. 정상인 쓰임(키 교체, 서버 이전)은 두 지문이 같아 달라지지 않는다. DB 에 등록 지문이 없는 옛 자원은 지금처럼 표지 값을 쓴다.</li>
+          <li><b>나(처음 판에서는 탈락, 사용자 답으로 가와 함께 채택)</b> : 두 길을 최고 관리자로 제한한다. 이것만으로는 최고 관리자가 승인 되돌림 없이 내용을 받아들이는 길이 남는다.</li>
+          <li><b>다(탈락)</b> : 이번에는 하지 않고 패치 내역으로 넘긴다. 2026-12-26 배포판에 길이 열려 있다.</li>
+        </ul>
+        <div class="callout warn">처음 판 : 답이 가 이면 같은 PR 에 넣는다. 답이 오기 전에는 구현하지 않는다. 보충 : 답이 왔다(2026-12-24 저녁, 가와 나 둘 다). 아래 채택대로 같은 PR 에 넣었다.</div>
+        <p><b>채택</b> : 가와 나를 둘 다 한다. 가는 재발급이 DB 의 등록 지문으로 서명하는 것이고, 나는 재발급을 최고 관리자로 제한하는 것이다.</p>
+        <p><b>가가 반드시 있어야 하는 까닭</b> : 등급만 올리면 재발급을 누르는 사람이 최고 관리자일 뿐, 그 사람이 누르는 것은 '서명 키가 바뀌어 생긴 불일치를 고치는 동작' 이지 '바뀐 내용을 받아들이는 동작' 이 아니다. 화면이 그 차이를 보여 주지 않으므로 누른 사람이 모르는 채로 바뀐 내용이 정본이 된다. 서명할 지문의 출처를 DB 로 바꿔야 재발급이 어떤 경우에도 수용이 되지 않는다.</p>
+        <p><b>두 길을 하나로</b> : 한 자원의 [해결] 과 전체 재발급이 같은 계산을 각자 갖고 있었다. <code>ProvisionMarkerService.resign</code> 하나로 모아 둘이 함께 부른다. 등록 지문이 없는 옛 자원만 마커의 값을 쓴다. 마커의 지문이 등록 지문과 달랐으면 감사 경고 줄을 남긴다.</p>
+        <p><b>등급의 표</b> : <code>DriftAction</code> 이 드리프트 종류, 동작, 최소 등급, 거절 문장을 한 표로 갖는다. 서버의 403 과 화면의 비활성 사유가 이 표를 읽는다. 종류가 늘 때 분기를 더하지 않고 상수를 더한다.</p>
+        <p>[전체 해결] 은 등급이 모자란 종류를 대상에서 뺀다. 종전에는 [전체 해결] 이 마커 서명 불일치도 등급 없이 재발급했다.</p>
+        <p><b>탈락한 대안</b></p>
+        <ul>
+          <li><b>등급만 올리는 안</b> : 위 까닭</li>
+          <li><b>재발급 때 파일 지문을 다시 계산해 대조하는 안</b> : 전체 재발급이 모든 파일을 다시 읽어 정밀 점검과 같은 비용이 들고, 정밀 점검이 이미 그 일을 한다.</li>
+        </ul>
+
+        <h4>Q6 (토론 Q2). 수용 전에 받은 자료로 승인할 수 있는가 <span class="chip opt">정해짐(2026-12-24 저녁, 사용자)</span></h4>
+        <p><b>채택</b>(사용자, 나) : 막는다. 자료는 바뀌기 전 파일을 구운 서버에서 모은 것이라 지금 내용을 승인하는 근거가 되지 못한다.</p>
+        <p><b>방법</b> : DDL 없이, 자료의 받은 때와 그 펌웨어의 마지막 수용 시각을 견준다. 수용 시각은 수용으로 닫힌 내용 변경 드리프트의 해결 시각이다. 드리프트 줄은 지우지 않으므로 기록이 남는다.</p>
+        <p><b>확장점</b> : 자료는 BIOS 설정 도메인이, 드리프트는 점검 도메인이 갖는다. 승인 정책은 <code>BiosMaterialPresence.predateAcceptedContent</code> 만 묻고, 그 구현이 <code>ContentAcceptHistory</code>(마지막 수용 시각을 알려 주는 확장점)를 읽는다.</p>
+        <p>수집이 도는 중인 펌웨어의 수용은 승인 여부와 무관하게 막는다. 수집 중에 수용하면 바뀌기 전 내용에서 받은 자료가 수용보다 늦은 시각으로 남기 때문이다.</p>
+        <p><b>받아들인 한계</b> : 파일이 바뀐 뒤 수용하기 전에 받은 자료도 옛 것으로 읽는다(사실은 새 내용에서 받은 것일 수 있다). 다시 받으면 풀리므로 보수적인 쪽을 택했다.</p>
+        <p><b>탈락한 대안</b></p>
+        <ul>
+          <li><b>자료 행에 '수용 뒤 무효' 열을 더하는 안</b> : DDL 이 필요하고 같은 사실을 두 곳에 적는다.</li>
+          <li><b>수용할 때 자료를 지우는 안</b> : 수집본은 지울 수 없게 한 기존 정책과 부딪치고 대조할 근거가 사라진다.</li>
+        </ul>
+
+        <h4>Q7 (토론 Q3). 정의서가 지정한 펌웨어의 승인이 없을 때 <span class="chip opt">정해짐(2026-12-24 저녁, 사용자)</span></h4>
+        <p><b>채택</b>(사용자, 나) : 건너뛰지 않고 자원 대기로 둔다. 건너뛰면 구워지지 않은 채 설치까지 끝나 회수와 재프로비저닝을 해야 하고, 실패로 닫으면 잘못된 파일을 서둘러 승인하게 만든다.</p>
+        <p><b>방법</b> : <code>FirmwareAxisReason.NOT_APPROVED</code> 의 등급을 건너뜀에서 차단으로 옮긴다. 사유가 결과 등급을 스스로 들고 소비처는 등급만 읽으므로, 굽기 착수 전의 게이트가 자원 대기로 잡는다. 대기 시한(<code>provision.execution.hold-ttl</code>, 기본 48 시간) 뒤에는 재시도할 수 있는 실패로 닫힌다.</p>
+        <p>개시는 막지 않는다. 다른 차단 사유(마커 없음 등)와 같게 둔다. 'BIOS 설정' 단계가 있는 정의서는 종전대로 개시에서 막힌다.</p>
+        <p>'최신 버전' 을 고른 정의서는 그대로다. 미검증을 후보에서 빼고 승인된 다음 순위를 굽는다.</p>
+        <p><b>탈락한 대안</b></p>
+        <ul>
+          <li><b>개시에서 막는 안</b> : 개시 뒤에 승인이 취소되는 경우를 못 막아 대기가 어차피 필요하다.</li>
+          <li><b>실패로 닫는 안</b> : 사용자가 고르지 않았다.</li>
+        </ul>
+      </div>
+    </details>
+
+    <details class="section" id="s6" open>
+      <summary>§6. 테스트</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>층</th><th>대상</th><th>볼 것</th></tr></thead>
+          <tbody>
+            <tr><td>단위</td><td><code>HashAcceptServiceTest</code></td><td>등급 403, 효과 호출, 효과 없는 자원</td></tr>
+            <tr><td>단위</td><td><code>BiosContentAcceptEffectTest</code></td><td>승인 되돌림, 미승인 그대로, 사용 중 예외</td></tr>
+            <tr><td>단위</td><td><code>DriftContentChangeProbeTest</code></td><td>상태와 종류별 참, 거짓</td></tr>
+            <tr><td>단위</td><td><code>FirmwareResolverTest</code></td><td>BIOS 와 BMC 차단, 사유의 순서</td></tr>
+            <tr><td>단위</td><td><code>ProvisioningStartBlocksTest</code></td><td>사유 목록, 서버 가드</td></tr>
+            <tr><td>통합</td><td><code>ReconciliationRestControllerTest</code> 와 화면 테스트</td><td>403, 2xx, 확인 창, 목록</td></tr>
+            <tr><td>통합</td><td>개시 흐름</td><td>내용 변경 사유의 409 와 문장</td></tr>
+          </tbody>
+        </table></div>
+        <ul>
+          <li><b><code>HashAcceptServiceTest</code></b> : 최고 관리자가 아니면 403 예외가 난다. 효과가 수용 트랜잭션 안에서 불린다. 효과가 없는 자원 종류는 그대로다.</li>
+          <li><b><code>BiosContentAcceptEffectTest</code></b> : 승인된 펌웨어는 미검증으로 바뀌고 계정과 시각이 남는다. 승인되지 않은 펌웨어는 그대로이고 안내가 비어 있다. 쓰는 작업이 있으면 예외가 난다.</li>
+          <li><b><code>DriftContentChangeProbeTest</code></b> : 열린 것과 보관 중은 참, 해결된 것과 다른 종류는 거짓이다.</li>
+          <li><b><code>FirmwareResolverTest</code></b> : 내용 변경 표시가 있으면 BIOS 와 BMC 가 차단된다. 서명 불일치가 먼저다. 승인 무시 해석도 차단된다.</li>
+          <li><b><code>ProvisioningStartBlocksTest</code></b> : 사유 목록에 들어간다. 서버 가드가 던진다. 개시한 할당은 보지 않는다.</li>
+          <li><b><code>ReconciliationRestControllerTest</code> 와 화면 테스트</b> : 수용 요청은 사용자와 관리자에게 403, 최고 관리자에게 2xx 다. 확인 창 조각의 403 과 안내 줄, 목록의 [해결] 비활성과 사유를 본다.</li>
+          <li><b>단위</b> : 자료의 앞뒤 판정(수용 없음, 둘 다 뒤, 하나가 앞, 시각이 같음), 마지막 수용 시각 조회, 승인 정책의 새 차단과 그 순서, 수집 중인 미승인 펌웨어의 수용 거절, 미검증 펌웨어의 수용 안내, 재서명이 등록 지문으로 되돌리는 것과 지문이 없는 옛 자원, 등급 표(<code>DriftAction</code>), <code>applyAs</code> 의 404 와 403 의 순서, 전체 재발급의 403 과 작업 미등록, 일괄 해결 대상에서 등급이 모자란 종류 제외, 지정 펌웨어 미승인의 등급과 대기 진입 줄.</li>
+          <li><b>HTTP 계층</b> : 승인 409(새 차단), 전체 재발급과 한 자원 [해결] 의 403 과 본문, [전체 해결] 두 길에 등급 전달, 목록과 상세의 비활성과 사유(관리자 등급), 최고 관리자에게는 열림.</li>
+          <li><b>저장소</b> : 두 파생 조회를 실제 SQL 로 확인하는 JPA 테스트 한 벌(수용만, 가장 늦은 것, 먼저 받은 것).</li>
+          <li>전체 테스트 5,660 건 통과(실패 0, 건너뜀 8, 2026-12-24 20:32). 규약 기준선은 한 줄 줄었다.</li>
+        </ul>
+        <p>코딩 규약, 구조 규약, 디자인 규약 검사를 포함한 전체 테스트가 green 이어야 한다.</p>
+      </div>
+    </details>
+
+    <details class="section" id="s9" open>
+      <summary>§9. CP5 검증 계획</summary>
+      <div class="body">
+        <p>샌드박스 <code>sbx-s23-2-1</code> 에서 headless 로 수행한다. 내용 변경 표시는 펌웨어 폴더의 파일을 고친 뒤 정밀 점검을 돌려 만든다. 공용 샌드박스 자산(<code>sbx-e33</code>)은 건드리지 않는다. 이 샌드박스의 자료 폴더에 있는 시험용 펌웨어만 쓴다.</p>
+        <h4>정상 흐름</h4>
+        <ul class="check-list" data-storage="HF67-cp5-a">
+          <li><label><input type="checkbox" data-key="a1"> <span><b>A1</b> 최고 관리자가 승인된 BIOS 펌웨어의 내용 변경을 수용한다. 확인 창에 안내가 보이고, 끝나면 승인 상태가 미검증이다.</span></label></li>
+          <li><label><input type="checkbox" data-key="a2"> <span><b>A2</b> 승인되지 않은 BIOS 펌웨어를 수용한다. 안내가 없고 승인 상태가 그대로다.</span></label></li>
+          <li><label><input type="checkbox" data-key="a3"> <span><b>A3</b> BMC 펌웨어나 ISO 를 수용한다. 안내가 없고 지문만 바뀐다.</span></label></li>
+          <li><label><input type="checkbox" data-key="a4"> <span><b>A4</b> 수용한 뒤 그 펌웨어가 BIOS 자료 수집 대상으로 다시 고를 수 있다.</span></label></li>
+          <li><label><input type="checkbox" data-key="a5"> <span><b>A5</b> 내용 변경이 해결되면 막혔던 개시 버튼이 열린다. 대상은 BMC 펌웨어의 내용 변경으로 한다. 승인된 BIOS 펌웨어는 수용하면 미검증이 되어, 그 펌웨어를 지정한 정의서에서는 다른 사유(미승인)가 이어지기 때문이다.</span></label></li>
+        </ul>
+        <h4>비정상 조작</h4>
+        <ul class="check-list" data-storage="HF67-cp5-b">
+          <li><label><input type="checkbox" data-key="b1"> <span><b>B1</b> 관리자 등급으로 수용 요청을 직접 보낸다. 403 과 사유.</span></label></li>
+          <li><label><input type="checkbox" data-key="b2"> <span><b>B2</b> 사용자 등급으로 확인 창 조각을 직접 받는다. 403.</span></label></li>
+          <li><label><input type="checkbox" data-key="b3"> <span><b>B3</b> 내용 변경 표시가 열린 펌웨어가 굽기 목표인 서버에 개시 요청을 직접 보낸다. 409 와 사유.</span></label></li>
+          <li><label><input type="checkbox" data-key="b4"> <span><b>B4</b> 개시한 뒤 굽기 전에 내용 변경 표시를 만든다. 굽지 않고 자원 대기로 들어가고 사유가 기록에 남는다.</span></label></li>
+        </ul>
+        <h4>막는 방식</h4>
+        <ul class="check-list" data-storage="HF67-cp5-c">
+          <li><label><input type="checkbox" data-key="c1"> <span><b>C1</b> 관리자 등급의 목록과 상세에서 [해결] 이 비활성이고 사유가 보인다(1440, 360 폭).</span></label></li>
+          <li><label><input type="checkbox" data-key="c2"> <span><b>C2</b> 서버 상세의 개시 버튼이 비활성이고 사유 문장이 어디로 가면 되는지를 말한다.</span></label></li>
+          <li><label><input type="checkbox" data-key="c3"> <span><b>C3</b> 보관 중인 내용 변경도 개시를 막는다.</span></label></li>
+        </ul>
+        <h4>보충 회차(R4)</h4>
+        <p>브리프는 <code>sbx-s23-2-1/hf67/cp5-brief-r4.md</code> 다.</p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>식별자</th><th>보는 것</th></tr></thead>
+          <tbody>
+            <tr><td>A8</td><td>수용한 적이 있는 미검증 펌웨어의 [승인] 이 새 사유로 막힘</td></tr>
+            <tr><td>A9</td><td>올린 자료: 수용, 막힘, 하나만 다시 올림(막힘), 둘 다 다시 올림(열림), 승인</td></tr>
+            <tr><td>A10</td><td>수집본 자료: 막힌 뒤 다시 받는 길, 다시 수집하면 열림</td></tr>
+            <tr><td>A11</td><td>파일과 마커 지문을 함께 고친 뒤 재발급하면 마커가 등록 지문으로 되돌아가고 내용 변경이 닫히지 않음</td></tr>
+            <tr><td>A12</td><td>최고 관리자의 마커 서명 불일치 [해결] 은 종전대로 됨</td></tr>
+            <tr><td>A13</td><td>승인 취소 확인 창의 새 문장, 취소 뒤 굽기 계획 줄, 개시는 열림</td></tr>
+            <tr><td>A14</td><td>개시 뒤 굽지 않고 자원 대기, 까닭 문장</td></tr>
+            <tr><td>A15</td><td>다시 승인하면 스스로 이어 감</td></tr>
+            <tr><td>A16</td><td>'최신 버전' 정의서는 종전과 같음</td></tr>
+            <tr><td>B13</td><td>막힌 승인의 직접 요청 409</td></tr>
+            <tr><td>B14</td><td>수집 중인 미검증 펌웨어의 수용 거절</td></tr>
+            <tr><td>B15</td><td>관리자, 사용자 등급의 마커 서명 불일치 [해결] 직접 요청 403</td></tr>
+            <tr><td>B16</td><td>관리자, 사용자 등급의 전체 재발급 직접 요청 403, 작업 미등록</td></tr>
+            <tr><td>B17</td><td>[전체 해결] 의 대상 건수가 등급에 따라 다름(누르지 않음)</td></tr>
+            <tr><td>B18</td><td>'BIOS 설정' 이 뒤따르는 정의서는 개시에서 막힘</td></tr>
+            <tr><td>C6</td><td>관리자 등급 화면의 비활성과 사유(1440, 1024, 360), 최고 관리자는 열림</td></tr>
+            <tr><td>C7</td><td>대기 중인 서버 상세가 까닭을 보여 주는지(1440, 360)</td></tr>
+            <tr><td>C8</td><td>수용 확인 창의 안내와 막힌 [승인] 의 사유(1440, 360)</td></tr>
+            <tr><td>C9</td><td>앱 로그</td></tr>
+          </tbody>
+        </table></div>
+        <p>최고 관리자의 전체 재발급은 실행하지 않는다. 모든 활성 자원의 표지 파일을 다시 쓰므로 공용 샌드박스 자산까지 바뀐다. 그 동작의 지문 출처는 단위 테스트로 본다.</p>
+      </div>
+    </details>
+
+    <details class="section" id="s10" open>
+      <summary>§10. 바꾸는 파일</summary>
+      <div class="body">
+        <h4>새 파일 <span class="chip new">신규</span></h4>
+        <ul>
+          <li><code>global/marker/ContentAcceptEffect.java</code> : 수용에 따르는 도메인 효과의 확장점</li>
+          <li><code>global/marker/ContentChangeProbe.java</code> : 닫히지 않은 내용 변경이 있는지 묻는 확장점</li>
+          <li><code>management/bios/service/approval/BiosContentAcceptEffect.java</code> : 승인 되돌림과 그 안내</li>
+          <li><code>maintenance/reconciliation/enums/DriftAction.java</code> : 수용의 최소 등급과 거절 문장</li>
+          <li><code>maintenance/reconciliation/exception/DriftAccessDeniedException.java</code> : 403</li>
+          <li><code>maintenance/reconciliation/service/DriftContentChangeProbe.java</code> : 드리프트 저장소로 답하는 구현</li>
+        </ul>
+        <h4>고치는 파일 <span class="chip mod">수정</span></h4>
+        <ul>
+          <li><code>HashAcceptService</code> : 등급 판정, 계정 전달, 효과 호출, 확인 창의 모델</li>
+          <li><code>ReconciliationRestController</code>, <code>ReconciliationController</code> : 등급과 계정 전달, 확인 창 조각 경로, 화면 모델 값</li>
+          <li><code>fragments/maintenance/reconciliation-parts.html</code>, <code>reconciliation-modals.html</code>, <code>static/maintenance/reconciliation/list.js</code> : 비활성과 사유, 안내 한 줄, 확인 창 주소</li>
+          <li><code>ConfirmModalType</code> : <code>DRIFT_ACCEPT_HASH</code> 삭제</li>
+          <li><code>FirmwareAxisReason</code>, <code>FirmwareResolver</code>, <code>FirmwareResolution</code> : 사유 상수, 해석, 개시를 막는 사유 모으기</li>
+          <li><code>ProvisioningStartBlocks</code>, <code>ProvisioningStartRejectedException</code> : 개시 사유와 409</li>
+          <li><code>docs/dev/permissions.md</code> : 수용의 등급 행</li>
+          <li>Q5 의 답이 가 이면 <code>SignatureReissueResolution</code>, <code>PathReconciliationService.performReissue</code> (답이 가와 나로 정해져 아래 보충 표대로 고친다)</li>
+        </ul>
+        <p>DB 스키마 변경은 없다. 새 환경 변수도 없다. 처음 판에서는 배포 대기 항목 파일을 만들지 않기로 했으나, 보충에서 배포 전 점검 SQL 이 생겨 만든다(아래 보충 표).</p>
+        <h4>보충</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>파일</th><th>바꾸는 것</th></tr></thead>
+          <tbody>
+            <tr><td><code>global/marker/ContentAcceptHistory</code> (새 파일)</td><td>자원의 마지막 내용 수용 시각을 알려 주는 확장점</td></tr>
+            <tr><td><code>maintenance/reconciliation/service/DriftContentAcceptHistory</code> (새 파일)</td><td>그 구현. 수용으로 닫힌 내용 변경 드리프트의 해결 시각</td></tr>
+            <tr><td><code>DriftRepository</code>, <code>BiosMaterialRepository</code></td><td>파생 조회 하나씩</td></tr>
+            <tr><td><code>BiosMaterialPresence</code>, <code>BiosMaterialPresenceImpl</code></td><td><code>predateAcceptedContent</code></td></tr>
+            <tr><td><code>BiosFirmwareApprovalBlock</code>, <code>BiosFirmwareApprovalPolicy</code></td><td>새 차단 <code>MATERIALS_STALE</code> 과 판정 순서</td></tr>
+            <tr><td><code>BiosContentAcceptEffect</code></td><td>수집 중이면 승인 여부와 무관하게 막음, 미검증 펌웨어의 안내</td></tr>
+            <tr><td><code>ProvisionMarkerService</code></td><td><code>resign</code> (등록 지문으로 다시 서명)</td></tr>
+            <tr><td><code>SignatureReissueResolution</code>, <code>PathReconciliationService</code></td><td>재발급의 두 길이 <code>resign</code> 을 부름, <code>applyAs</code>, 전체 재발급의 등급</td></tr>
+            <tr><td><code>DriftAction</code></td><td>종류, 동작, 최소 등급, 거절 문장의 표</td></tr>
+            <tr><td><code>DriftBulkApplyService</code>, <code>ReconciliationController</code>, <code>ReconciliationRestController</code></td><td>등급 전달, 화면 모델의 종류별 사유</td></tr>
+            <tr><td><code>fragments/maintenance/reconciliation-parts.html</code></td><td>[해결] 과 [마커 서명 재발급] 의 비활성과 사유</td></tr>
+            <tr><td><code>FirmwareAxisReason</code></td><td><code>NOT_APPROVED</code> 를 차단으로</td></tr>
+            <tr><td><code>BiosFirmwareDesignatedUse</code></td><td>승인 취소 확인 창의 영향 문장 셋</td></tr>
+            <tr><td><code>docs/dev/permissions.md</code>, <code>docs/dev/global.md</code></td><td>재발급의 등급 행, 재발급의 지문 출처</td></tr>
+            <tr><td><code>docs/deploy/pending/HF67.md</code> (새 파일), <code>docs/deploy/README.md</code></td><td>배포 전 점검 SQL 둘, 배포 때 알릴 것</td></tr>
+            <tr><td><code>src/test/resources/convention/baseline.txt</code></td><td>한 줄 지움(Javadoc 의 화살표를 문장으로 고침)</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+  </main>
+</div>
+
+<script>
+  // 1. 목차를 누르면 그 섹션을 펴고 부드럽게 이동
+  document.querySelectorAll('nav.toc a[href^="#"]').forEach(a => {
+    a.addEventListener('click', e => {
+      e.preventDefault();
+      const target = document.querySelector(a.getAttribute('href'));
+      if (!target) return;
+      target.open = true;
+      window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - 108, behavior: 'smooth' });
+    });
+  });
+  // 2. 전부 펴기, 접기
+  document.getElementById('btn-expand').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = true));
+  document.getElementById('btn-collapse').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = false));
+  // 3. 검색어가 든 섹션만 표시
+  document.getElementById('filter').addEventListener('input', e => {
+    const q = e.target.value.trim().toLowerCase();
+    document.querySelectorAll('details.section').forEach(d => {
+      if (!q) { d.classList.remove('hidden'); return; }
+      if (d.textContent.toLowerCase().includes(q)) { d.classList.remove('hidden'); d.open = true; }
+      else d.classList.add('hidden');
+    });
+  });
+  // 4. 체크리스트를 localStorage 와 동기화
+  document.querySelectorAll('ul.check-list[data-storage]').forEach(ul => {
+    const key = ul.dataset.storage;
+    const stored = JSON.parse(localStorage.getItem(key) || '{}');
+    ul.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      cb.checked = !!stored[cb.dataset.key];
+      cb.closest('label').classList.toggle('done', cb.checked);
+      cb.addEventListener('change', () => {
+        stored[cb.dataset.key] = cb.checked;
+        localStorage.setItem(key, JSON.stringify(stored));
+        cb.closest('label').classList.toggle('done', cb.checked);
+      });
+    });
+  });
+</script>
+</body>
+</html>

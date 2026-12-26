@@ -1,5 +1,7 @@
 package com.example.serverprovision.provisioning.setting.service;
 
+import com.example.serverprovision.execution.engine.osinstall.InstallBlockReason;
+import com.example.serverprovision.provisioning.setting.dto.request.LinuxInstallationRequest;
 import com.example.serverprovision.management.board.entity.BoardModel;
 import com.example.serverprovision.management.board.repository.BoardModelRepository;
 import com.example.serverprovision.provisioning.setting.service.reference.BoardSelectionPolicy;
@@ -104,6 +106,9 @@ public class JpaSettingQueryService implements SettingQueryService {
     // E4-1-b-2 — OS 옵션 차단 사유의 SSOT(계열 검사기에 넘긴다). 1단 검사기(서버 가드)와 같은 빈이다.
     private final OsInstallTargetPolicy osInstallTargetPolicy;
     private final BoardSelectionPolicy boardSelectionPolicy;
+    private final InstallIsoPolicy installIsoPolicy;
+
+    static final String INSTALL_ISO_UNUSABLE = "선택한 설치 ISO 가 삭제되었거나 비활성 상태라 이 정의서로는 프로비저닝을 개시할 수 없습니다.";
 
     /** deprecatedAt(Instant) 의 화면 표기 — 프로젝트 표기 관례(KST yyyy-MM-dd HH:mm)를 따른다. */
     private static final DateTimeFormatter DEPRECATED_AT_FORMAT =
@@ -232,17 +237,11 @@ public class JpaSettingQueryService implements SettingQueryService {
      */
     private List<ExecutionWarningResponse> collectExecutionWarnings(List<AbstractProcessRequest> processList) {
         List<ExecutionWarningResponse> result = new ArrayList<>(firmwareStepWarnings.of(processList));
-        // ISO 소실/비활성 레이스(저장 시엔 유효했던 참조) — OS 설치는 건너뛸 수 없는 본체 단계라 blocking.
+        // 저장할 때는 쓸 수 있던 ISO 가 그 뒤에 사라지거나 비활성이 된 경우. 개시를 막는 판정과 같은 정책을 본다(HF72).
         for (AbstractProcessRequest process : processList) {
-            if (process instanceof OSInstallationRequest install && install.getIsoId() != null) {
-                boolean usable = isoRepository.findById(install.getIsoId())
-                        .filter(iso -> !iso.isDeleted())
-                        .filter(LifecycleEntity::isEnabled)
-                        .isPresent();
-                if (!usable) {
-                    result.add(new ExecutionWarningResponse(process.processType(),
-                            List.of("선택한 설치 이미지(ISO)가 삭제되었거나 비활성화되어 실행이 실패합니다."), true));
-                }
+            if (process instanceof LinuxInstallationRequest install && install.getIsoId() != null
+                    && installIsoPolicy.blockOf(install, InstallBlockReason.Moment.BEFORE_START).isPresent()) {
+                result.add(new ExecutionWarningResponse(process.processType(), List.of(INSTALL_ISO_UNUSABLE), true));
             }
         }
         return List.copyOf(result);
@@ -518,12 +517,9 @@ public class JpaSettingQueryService implements SettingQueryService {
 
     /**
      * ISO 선택지 + 그 ISO 가 제공하는 환경/패키지 그룹(사용자 확정 2026-07-11 — comps.xml 은
-     * ISO 스코프). 환경의 groupIds 는 "환경 허용 그룹 ∩ ISO 제공 그룹" — UI·서버 가드가 같은 식.
+     * ISO 스코프). 환경의 groupIds 는 {@code ISO.selectableGroupIds} 로 구한다(U13). 저장 검증이 같은 메서드를 쓴다.
      */
     private SettingOSOptionResponse.IsoOption toIsoOption(ISO iso) {
-        var providedGroupIds = iso.getProvidedPackageGroups().stream()
-                .map(com.example.serverprovision.management.os.entity.OSPackageGroup::getId)
-                .collect(java.util.stream.Collectors.toSet());
         return new SettingOSOptionResponse.IsoOption(
                 iso.getId(), iso.getName(), iso.getIsoPath(), iso.isDeprecated(), deprecatedAtDisplay(iso),
                 iso.getDescription(),
@@ -532,10 +528,7 @@ public class JpaSettingQueryService implements SettingQueryService {
                 iso.getProvidedEnvironments().stream()
                         .map(e -> new SettingOSOptionResponse.EnvironmentOption(
                                 e.getId(), e.getDisplayName(),
-                                e.getGroups().stream()
-                                        .map(com.example.serverprovision.management.os.entity.OSPackageGroup::getId)
-                                        .filter(providedGroupIds::contains)
-                                        .toList(),
+                                List.copyOf(iso.selectableGroupIds(e)),
                                 e.isDefault()))
                         .toList(),
                 iso.getProvidedPackageGroups().stream()

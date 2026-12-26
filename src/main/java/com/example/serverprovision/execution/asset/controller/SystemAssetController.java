@@ -5,6 +5,7 @@ import com.example.serverprovision.execution.asset.service.SealedFileInspector;
 import com.example.serverprovision.execution.asset.service.SystemAssetDashboardService;
 import com.example.serverprovision.global.history.AssetHistorySettingsService;
 import com.example.serverprovision.global.history.dto.request.AssetHistorySettingsRequest;
+import com.example.serverprovision.global.security.springsecurity.session.CurrentActor;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Controller;
@@ -26,7 +27,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
  *   <li>{@code GET  /system/asset}                — 통합 대시보드(영역별 표 + 집계, 봉인 버튼)</li>
  *   <li>{@code GET  /system/asset/settings}       — 운영 설정(이력 보존 개수 + 영역별 봉인 카드)</li>
  *   <li>{@code POST /system/asset/settings}       — 보존 개수 변경. self-PRG</li>
- *   <li>{@code POST /system/asset/{area}/seal}    — 영역 단위 무결성 봉인. → 대시보드 PRG</li>
+ *   <li>{@code POST /system/asset/{area}/seal}    — 영역 단위 무결성 봉인(최고 관리자, 경로 가드). → 대시보드 PRG</li>
  *   <li>{@code POST /system/asset/recheck}        — 재검증(비변경 새로고침). → 대시보드 PRG</li>
  * </ul>
  *
@@ -49,7 +50,7 @@ public class SystemAssetController {
 
     @GetMapping
     public String dashboard(Model model) {
-        model.addAttribute("overview", dashboardService.loadOverview());
+        model.addAttribute("overview", dashboardService.loadOverview(CurrentActor.roles()));
         return "system/asset/dashboard";
     }
 
@@ -78,9 +79,8 @@ public class SystemAssetController {
     @PostMapping("/{area}/seal")
     public String seal(@PathVariable("area") String areaKey, RedirectAttributes redirectAttributes) {
         SealResult result = dashboardService.seal(areaKey);   // 없는 영역 404 / 미지원·미구성 409 (UI 1차 차단의 안전망)
-        String message = "무결성을 봉인했습니다. 기록 " + result.sealed() + "건"
-                + (result.skipped() > 0 ? ", 생략 " + result.skipped() + "건(자산 미배치)" : "") + ".";
-        redirectAttributes.addFlashAttribute("flashMessage", message);
+        // 일부 실패도 화면 이동으로 답한다. 봉인된 파일은 이미 새 기준이라 무엇이 됐고 무엇이 안 됐는지를 함께 보여야 한다.
+        redirectAttributes.addFlashAttribute(result.outcome().flashAttribute(), result.message());
         return "redirect:/system/asset";
     }
 
@@ -98,6 +98,6 @@ public class SystemAssetController {
     /** 설정 화면 렌더에 필요한 부가 모델(현재 보존값 + 영역별 봉인 카드 맥락). GET settings 와 POST 에러 재렌더가 공유. */
     private void populateSettingsContext(Model model) {
         model.addAttribute("retentionSettings", settingsService.current());
-        model.addAttribute("overview", dashboardService.loadOverview());
+        model.addAttribute("overview", dashboardService.loadOverview(CurrentActor.roles()));
     }
 }

@@ -50,6 +50,11 @@ import static org.mockito.Mockito.times;
 @ExtendWith(MockitoExtension.class)
 class DriftBulkApplyServiceTest {
 
+    private static final java.util.Set<com.example.serverprovision.global.security.springsecurity.domain.Role> SUPER =
+            java.util.Set.of(com.example.serverprovision.global.security.springsecurity.domain.Role.SUPER_ADMIN);
+    private static final java.util.Set<com.example.serverprovision.global.security.springsecurity.domain.Role> ADMIN =
+            java.util.Set.of(com.example.serverprovision.global.security.springsecurity.domain.Role.ADMIN);
+
 	@Mock PathReconciliationService reconciliationService;
 	@Mock DriftRepository driftRepository;
 	@Mock DriftReportRepository driftReportRepository;
@@ -105,7 +110,20 @@ class DriftBulkApplyServiceTest {
 			driftOn(2L, DriftKind.HASH_MISMATCH);   // 사용자 확인이 필요한 전용 계약 — 일괄 대상 아님
 			given(driftReportRepository.findById(7L)).willReturn(Optional.of(report));
 
-			assertThat(service.targetsInReport(7L)).containsExactly(1L);
+			assertThat(service.targetsInReport(7L, SUPER)).containsExactly(1L);
+		}
+
+		@Test
+		@DisplayName("HF67 등급이 모자란 종류는 집지 않는다. 마커 서명 불일치는 최고 관리자에게만 대상이다")
+		void 등급이_모자란_종류_제외() {
+			driftOn(1L, DriftKind.PATH_DRIFT);
+			driftOn(2L, DriftKind.SIGNATURE_INVALID);
+			given(driftReportRepository.findById(7L)).willReturn(Optional.of(report));
+			given(driftRepository.findByStatusNot(DriftStatus.RESOLVED)).willReturn(report.observedDrifts());
+
+			assertThat(service.targetsInReport(7L, ADMIN)).containsExactly(1L);
+			assertThat(service.openTargets(ADMIN)).containsExactly(1L);
+			assertThat(service.targetsInReport(7L, SUPER)).containsExactly(1L, 2L);
 		}
 
 		@Test
@@ -116,7 +134,7 @@ class DriftBulkApplyServiceTest {
 			driftOn(2L, DriftKind.PATH_DRIFT);
 			given(driftReportRepository.findById(7L)).willReturn(Optional.of(report));
 
-			assertThat(service.targetsInReport(7L)).containsExactly(2L);
+			assertThat(service.targetsInReport(7L, SUPER)).containsExactly(2L);
 		}
 
 		/**
@@ -130,7 +148,7 @@ class DriftBulkApplyServiceTest {
 			report.addObservation(observationOf(drift, NOW.plusSeconds(60)));
 			given(driftReportRepository.findById(7L)).willReturn(Optional.of(report));
 
-			assertThat(service.targetsInReport(7L)).containsExactly(1L);
+			assertThat(service.targetsInReport(7L, SUPER)).containsExactly(1L);
 		}
 
 		@Test
@@ -138,7 +156,7 @@ class DriftBulkApplyServiceTest {
 		void 없는_회차() {
 			given(driftReportRepository.findById(999L)).willReturn(Optional.empty());
 
-			assertThatThrownBy(() -> service.targetsInReport(999L))
+			assertThatThrownBy(() -> service.targetsInReport(999L, SUPER))
 					.isInstanceOf(DriftReportNotFoundException.class)
 					.hasMessageContaining("999");
 		}
@@ -152,7 +170,7 @@ class DriftBulkApplyServiceTest {
 			given(driftRepository.findByStatusNot(DriftStatus.RESOLVED))
 					.willReturn(List.of(open, snoozed));
 
-			assertThat(service.openTargets()).containsExactly(1L);
+			assertThat(service.openTargets(SUPER)).containsExactly(1L);
 		}
 	}
 
@@ -163,14 +181,14 @@ class DriftBulkApplyServiceTest {
 		@Test
 		@DisplayName("전부 성공하면 집은 수와 해결한 수가 같다")
 		void 전부_성공() {
-			doNothing().when(reconciliationService).apply(anyLong());
+			doNothing().when(reconciliationService).applyAs(anyLong(), org.mockito.ArgumentMatchers.any());
 
-			BulkApplyResponse result = service.applyAll(List.of(1L, 2L, 3L));
+			BulkApplyResponse result = service.applyAll(List.of(1L, 2L, 3L), SUPER);
 
 			assertThat(result.requested()).isEqualTo(3);
 			assertThat(result.applied()).isEqualTo(3);
 			assertThat(result.allApplied()).isTrue();
-			then(reconciliationService).should(times(3)).apply(anyLong());
+			then(reconciliationService).should(times(3)).applyAs(anyLong(), org.mockito.ArgumentMatchers.any());
 		}
 
 		/**
@@ -180,12 +198,12 @@ class DriftBulkApplyServiceTest {
 		@Test
 		@DisplayName("가운데 한 건이 실패해도 나머지를 마저 처리한다")
 		void 부분_실패_후_계속() {
-			doNothing().when(reconciliationService).apply(1L);
+			doNothing().when(reconciliationService).applyAs(org.mockito.ArgumentMatchers.eq(1L), org.mockito.ArgumentMatchers.any());
 			doThrow(DriftResolutionNotAllowedException.of("이미 해결된 드리프트입니다."))
-					.when(reconciliationService).apply(2L);
-			doNothing().when(reconciliationService).apply(3L);
+					.when(reconciliationService).applyAs(org.mockito.ArgumentMatchers.eq(2L), org.mockito.ArgumentMatchers.any());
+			doNothing().when(reconciliationService).applyAs(org.mockito.ArgumentMatchers.eq(3L), org.mockito.ArgumentMatchers.any());
 
-			BulkApplyResponse result = service.applyAll(List.of(1L, 2L, 3L));
+			BulkApplyResponse result = service.applyAll(List.of(1L, 2L, 3L), SUPER);
 
 			assertThat(result.applied()).isEqualTo(2);
 			assertThat(result.failed()).isEqualTo(1);
@@ -193,13 +211,13 @@ class DriftBulkApplyServiceTest {
 			// 실패를 삼키지 않는다 — 무엇이 왜 남았는지 화면이 말할 수 있어야 한다.
 			assertThat(result.failures()).singleElement().asString()
 					.contains("#2").contains("이미 해결된");
-			then(reconciliationService).should(times(3)).apply(anyLong());
+			then(reconciliationService).should(times(3)).applyAs(anyLong(), org.mockito.ArgumentMatchers.any());
 		}
 
 		@Test
 		@DisplayName("집은 것이 없으면 아무것도 부르지 않는다")
 		void 대상_없음() {
-			BulkApplyResponse result = service.applyAll(List.of());
+			BulkApplyResponse result = service.applyAll(List.of(), SUPER);
 
 			assertThat(result.requested()).isZero();
 			assertThat(result.applied()).isZero();

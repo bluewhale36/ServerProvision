@@ -19,12 +19,14 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 /**
  * 설치된 OS 가 보내는 완료 보고의 계열 공통 흐름이다. 순서는 이 클래스가 정하고, 계열은 행을 닫는 법과 닫은 뒤의 뒷정리만 정한다.
- * 중복 보고는 200 no-op 이다. 응답을 받지 못한 게스트가 다시 보내도 409 로 끝나지 않게 하려는 것이다.
+ * 받아들인 보고 뒤에는 게스트 토큰을 없애므로(HF57) 응답을 받지 못한 게스트가 다시 보낸 같은 보고는 인증에서 401 을 받는다.
+ * 중복 보고의 200 no-op 은 토큰이 남아 있는 서버(HF57 전에 완료된 서버)의 재전송에만 닿는다.
  *
  * @param <Q> 계열의 보고 본문
  */
@@ -80,6 +82,9 @@ public abstract class OsInstallCompletionService<Q> {
         afterClosed(server, row);
         cursorAdvancer.advanceOrComplete(progress, id, now);
         afterAdvanced(server, progress, report, now);
+        // 완료 보고를 받아들였으니 게스트가 서버에 더 보고할 일이 없다. 설치된 디스크에 남은 토큰이 통하지 않게 여기서 없앤다(HF57).
+        // 응답을 잃고 다시 온 같은 보고는 인증에서 401 을 받고, 보고 스크립트는 401 을 끝으로 본다.
+        server.retireToken();
         publishChanged(id);
         log.info("[{}] {} — 설치 완료 보고 : {}, {}", ledger().origin().logTag(), id, summary,
                 progress.isCompleted() ? "종단" : progress.isFailed() ? "실패 " + progress.currentPhase()
@@ -104,11 +109,18 @@ public abstract class OsInstallCompletionService<Q> {
         }
         ProvisioningHistory row = admit(id, progress, server, running);
         LocalDateTime now = LocalDateTime.now();
-        ledger().failByInstaller(server, progress, row, report.installerLog(), now);
+        InstallerErrorCause.Diagnosis diagnosis = InstallerErrorCause.diagnose(report.logTail(), definitionPackagesOf(id));
+        ledger().failByInstaller(server, progress, row, report.installerLog(), diagnosis, now);
         afterClosed(server, row);
         publishChanged(id);
-        log.warn("[{}] {} — 설치 프로그램 오류 보고로 실패 전환 : stage={}", ledger().origin().logTag(), id, report.stage());
+        log.warn("[{}] {} — 설치 프로그램 오류 보고로 실패 전환 : stage={}, cause={}", ledger().origin().logTag(), id, report.stage(),
+                diagnosis.cause());
         return responseOf(true, progress);
+    }
+
+    /** 원인 분류에 쓰는 정의서의 추가 패키지 이름(HF56). OS 설정 단계가 있는 계열만 값이 있다. */
+    protected List<String> definitionPackagesOf(UUID guestServerId) {
+        return List.of();
     }
 
     private boolean alreadyFailedByInstaller(UUID guestServerId) {

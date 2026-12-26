@@ -50,7 +50,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @WebMvcTest(controllers = ExecutionRestController.class)
 @Import({ BootService.class, BootScriptDispatcher.class, PhaseExecutorRegistry.class,
-        com.example.serverprovision.execution.engine.boot.PhaseEntryGate.class,
+        com.example.serverprovision.execution.engine.boot.PhaseEntryGate.class, com.example.serverprovision.execution.engine.phase.PhaseHalter.class,
         com.example.serverprovision.execution.engine.phase.HoldTtlPolicy.class,
         ExecutionRestControllerBootFlowTest.FakeDiagnoseExecutor.class,
         com.example.serverprovision.execution.config.PxeBootProperties.class, com.example.serverprovision.execution.engine.boot.PxeBootUrls.class })   // S19-2 — base-url 없음 = 상대 재진입
@@ -76,6 +76,7 @@ class ExecutionRestControllerBootFlowTest {
     // E2-1-b — 진입 게이트가 쓰는 협력자. 진단 흐름은 판정 대상이 아니라 기본 mock 으로 충분하다.
     @MockitoBean com.example.serverprovision.execution.engine.ProvisioningHistoryRecorder provisioningHistoryRecorder;
     @MockitoBean ProvisioningProgressRepository progressRepository;
+    @MockitoBean com.example.serverprovision.execution.repository.ProvisioningHistoryRepository historyRepository;   // HF71 — 멈춤의 뒷정리
     @MockitoBean JpaMetamodelMappingContext jpaMetamodelMappingContext;
 
     private static final LocalDateTime T = LocalDateTime.of(2026, 7, 18, 12, 0);
@@ -255,6 +256,18 @@ class ExecutionRestControllerBootFlowTest {
         mvc.perform(get("/api/pxe/v1/boot").queryParam("systemUUID", "bad"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("server error. retrying")));
+    }
+
+    @Test
+    @DisplayName("HF64 장비 UUID 가 비었거나 형식이 틀리면 요청 검증(400 분류)에서 끝나 등록까지 가지 않는다. 응답은 그대로 200 + 재시도 스크립트")
+    void error_missingOrMalformedUuid_rejectedAtValidation() throws Exception {
+        mvc.perform(get("/api/pxe/v1/boot").queryParam("mac", "aa:bb:cc:dd:ee:ff"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("server error. retrying")));
+        mvc.perform(get("/api/pxe/v1/boot").queryParam("systemUUID", "not-a-uuid"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("server error. retrying")));
+        org.mockito.Mockito.verify(registrationService, org.mockito.Mockito.never()).initialRegistry(any());
     }
 
     @Test

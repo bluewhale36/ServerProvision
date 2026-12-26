@@ -10,7 +10,7 @@ import org.springframework.ui.Model;
  * {@link #fragmentView} 만 부른다.
  *
  * <p>대부분의 확인 창은 자원을 찾지 않고 표시 문장을 JS 가 폼의 data 속성으로 채우므로 기본 구현을 쓴다.
- * 자원을 찾거나(PURGE · DRIFT_ACCEPT_HASH) 모델이 필요 없는(TRASH_RESULT) 상수만 재정의한다.</p>
+ * 자원을 찾거나(PURGE) 모델이 필요 없는(TRASH_RESULT) 상수만 재정의한다.</p>
  */
 public enum ConfirmModalType {
 
@@ -75,25 +75,6 @@ public enum ConfirmModalType {
 	 * 그동안만 내림)으로 바꾸면서 개명했다.</p>
 	 */
 	DRIFT_SNOOZE("fragments/maintenance/reconciliation-modals :: snoozeModalCard"),
-
-	/**
-	 * 내용 변경 감지의 [해결] — 현재 내용을 정본으로 수용. 영구 삭제와 같은 등급의 승인 의식이라
-	 * 자원명 입력을 받는다({@code TypedNameGuard} 가 서버에서 같은 값을 검증).
-	 *
-	 * <p>종전에는 이 입력칸이 상세 화면에 늘 펼쳐져 있었다. 다른 종류는 [해결] 을 눌러야 확인 창이
-	 * 뜨는데 이 종류만 입력칸이 먼저 보여, 같은 무게의 액션이 서로 다른 모양이었다.</p>
-	 */
-	DRIFT_ACCEPT_HASH("fragments/maintenance/reconciliation-modals :: acceptHashModalCard") {
-		@Override
-		public void resolveModel(
-				ResourceType resourceType, Long resourceId,
-				TypedNameVerifier verifier, Model model
-		) {
-			// 기대 자원명은 영구 삭제와 같은 경로로 얻는다 — 활성 자원도 조회 대상이다.
-			model.addAttribute("expectedName", verifier.resolveExpectedName(resourceType, resourceId));
-			super.resolveModel(resourceType, resourceId, verifier, model);
-		}
-	},
 
 	/**
 	 * 휴지통 동작 결과 안내 창(S5-6-3). JS 가 title / message / hint 를 모두 채운다.

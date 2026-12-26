@@ -1,5 +1,7 @@
 package com.example.serverprovision.execution.asset.enums;
 
+import com.example.serverprovision.execution.asset.vo.SealTarget;
+import com.example.serverprovision.execution.asset.vo.SealedFileLocation;
 import com.example.serverprovision.global.marker.MarkerLayout;
 
 import java.nio.file.Path;
@@ -29,6 +31,9 @@ public enum DiagnosticAsset {
     APKOVL   ("diag.apkovl.tar.gz", MarkerLayout.SIDECAR, "설정 가방",                    Category.CONFIG,  "부팅 구성 변경 시",       false),
     REPO     ("repo",               MarkerLayout.IN_TREE, "부분 apk 저장소",              Category.CONFIG,  "패키지 구성 변경 시",       false),
     AGENT    ("agent.sh",           MarkerLayout.SIDECAR, "진단 에이전트",                Category.AGENT,   "에이전트 수정 시",         true);
+
+    /** 표지의 {@code resourceType}. 무결성 점검이 훑는 자원이 아니라서 {@code ResourceType} enum 에 넣지 않는다. */
+    private static final String MARKER_RESOURCE_TYPE = "DIAGNOSTIC_ASSET";
 
     private final String filename;
     private final MarkerLayout layout;
@@ -75,5 +80,10 @@ public enum DiagnosticAsset {
     /** UI 업로드 교체 대상 여부(E1-I-2-a). 조립 자산(apkovl · repo)은 false. */
     public boolean replaceable() {
         return replaceable;
+    }
+
+    /** 이 자산의 봉인 대상. 구획 봉인과 교체 뒤의 다시 봉인이 같은 조립을 쓴다. */
+    public SealTarget sealTarget(Path root) {
+        return new SealTarget(SealedFileLocation.beside(resolve(root)), layout, MARKER_RESOURCE_TYPE, ordinal(), filename);
     }
 }

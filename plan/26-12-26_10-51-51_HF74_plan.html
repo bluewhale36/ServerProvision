@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HF74 : 쓰이는 중인 자원의 휴지통 이동 차단</title>
+<style>
+  :root {
+    --bg:#f6f8fa; --card:#fff; --text:#1f2328; --text-muted:#57606a;
+    --border:#d0d7de; --border-soft:#eaecef;
+    --blue:#0075de; --blue-bg:#e6f0ff; --orange:#dd5b00; --orange-bg:rgba(221,91,0,0.10);
+    --yellow:#C29343; --yellow-bg:#FAF3DD; --green:#1aae39; --green-bg:rgba(26,174,57,0.10);
+    --red:#bf2626; --red-bg:rgba(191,38,38,0.10); --purple:#6f4cdd; --purple-bg:rgba(111,76,221,0.10);
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  }
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif;
+    margin:0; background:var(--bg); color:var(--text); line-height:1.65; font-size:14px; }
+
+  /* ── 헤더 (top sticky) ── */
+  header.page-header { background:var(--card);
+    border-bottom:1px solid var(--border); padding:18px 24px; position:sticky; top:0; z-index:100; }
+  header h1 { margin:0 0 6px; font-size:20px; font-weight:700; letter-spacing:-0.2px; }
+  .meta { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--text-muted); }
+  .meta strong { color:var(--text); font-weight:600; }
+  .v2-badge { background:var(--blue-bg); color:var(--blue); font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; }
+
+  /* ── 2단 레이아웃 + ToC (sticky, 헤더 높이만큼 top offset) ── */
+  .layout { display:grid; grid-template-columns:220px 1fr; gap:24px; max-width:1680px; margin:0 auto; padding:24px; }
+  main { min-width:0; }
+  nav.toc { position:sticky; top:108px; align-self:start; background:var(--card); border:1px solid var(--border); border-radius:8px; padding:14px 16px; font-size:12px; max-height:calc(100vh - 130px); overflow-y:auto; }
+  nav.toc strong { display:block; margin-bottom:6px; font-size:11px; text-transform:uppercase; color:var(--text-muted); letter-spacing:0.5px; }
+  nav.toc ol { list-style:none; padding:0; margin:0 0 12px; }
+  nav.toc li { padding:3px 0; }
+  nav.toc a { color:var(--text-muted); text-decoration:none; display:block; padding:3px 6px; border-radius:4px; }
+  nav.toc a:hover { background:var(--bg); color:var(--blue); }
+  nav.toc .toc-actions { display:flex; gap:6px; flex-wrap:wrap; }
+  nav.toc button { border:1px solid var(--border); background:var(--card); padding:4px 8px; font-size:11px; border-radius:4px; cursor:pointer; flex:1; }
+
+  /* ── 검색 ── */
+  .filter-box { width:100%; padding:9px 12px; font-size:13px; border:1px solid var(--border); border-radius:6px; margin-bottom:14px; background:var(--card); }
+  .filter-box:focus { outline:2px solid var(--blue); outline-offset:-1px; border-color:var(--blue); }
+
+  /* ── 접이식 섹션 (쉐브론 회전) ── */
+  details.section { background:var(--card); border:1px solid var(--border); border-radius:8px; margin-bottom:14px; overflow:hidden; }
+  details.section > summary { cursor:pointer; padding:14px 18px; font-size:15px; font-weight:600; list-style:none; user-select:none; display:flex; align-items:center; gap:10px; }
+  details.section > summary::-webkit-details-marker { display:none; }
+  details.section > summary::before { content:'›'; color:var(--text-muted); font-size:18px; transition:transform 0.15s; display:inline-block; width:14px; }
+  details.section[open] > summary::before { transform:rotate(90deg); color:var(--blue); }
+  details.section .body { padding:0 18px 18px; border-top:1px solid var(--border-soft); padding-top:14px; }
+
+  /* ── 타이포 / 표 / 코드 ── */
+  h4 { margin:16px 0 6px; font-size:13.5px; color:var(--blue); }
+  h4:first-child { margin-top:0; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; font-size:13px; }
+  .table-scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  th,td { border-bottom:1px solid var(--border-soft); padding:7px 9px; text-align:left; vertical-align:middle; word-break:keep-all; overflow-wrap:break-word; min-width:10em; }
+  th:first-child, td:first-child { min-width:7em; }
+  th { background:var(--bg); font-weight:600; font-size:12px; color:var(--text-muted); }
+  tr:last-child td { border-bottom:none; }
+  code { background:var(--bg); padding:1px 5px; border-radius:3px; font-size:0.92em; font-family:var(--mono); }
+  ul,ol { padding-left:22px; } li { padding:2px 0; }
+
+  /* ── chip (CP 단계 + 변경 분류 + variant) ── */
+  .chip { display:inline-block; white-space:nowrap; padding:1px 7px; border-radius:9px; font-size:11px; font-weight:600; letter-spacing:0.3px; }
+  .chip.cp1{background:var(--blue-bg);color:var(--blue);}  .chip.cp2{background:var(--green-bg);color:var(--green);}
+  .chip.cp3{background:var(--yellow-bg);color:var(--yellow);} .chip.cp4{background:var(--orange-bg);color:var(--orange);}
+  .chip.cp5{background:var(--red-bg);color:var(--red);} .chip.cp6{background:var(--purple-bg);color:var(--purple);}
+  .chip.cp7{background:var(--bg);color:var(--text-muted);}
+  .chip.new,.chip.add{background:var(--green-bg);color:var(--green);} .chip.mod{background:var(--yellow-bg);color:var(--yellow);} .chip.fact{background:var(--green-bg);color:var(--green);} .chip.guess{background:var(--yellow-bg);color:var(--yellow);}
+  .chip.move{background:var(--blue-bg);color:var(--blue);} .chip.del{background:var(--red-bg);color:var(--red);}
+  .chip.keep{background:var(--bg);color:var(--text-muted);} .chip.force{background:var(--red-bg);color:var(--red);}
+  .chip.opt{background:var(--blue-bg);color:var(--blue);} .chip.v2{background:var(--orange-bg);color:var(--orange);}
+
+  /* ── callout 강조 박스 ── */
+  .callout { border-left:3px solid var(--blue); background:var(--blue-bg); padding:10px 14px; border-radius:0 6px 6px 0; margin:10px 0; font-size:13px; }
+  .callout.warn { border-color:var(--yellow); background:var(--yellow-bg); }
+  .callout.success { border-color:var(--green); background:var(--green-bg); }
+  .callout.danger { border-color:var(--red); background:var(--red-bg); }
+
+  /* ── 진행 체크리스트 (localStorage 동기화) ── */
+  ul.check-list { list-style:none; padding:0; }
+  ul.check-list li { padding:4px 0; }
+  ul.check-list label { cursor:pointer; display:inline-flex; align-items:flex-start; gap:8px; }
+  ul.check-list input[type="checkbox"] { margin-top:4px; cursor:pointer; }
+  ul.check-list label.done span { color:var(--text-muted); text-decoration:line-through; }
+  .hidden { display:none !important; }
+
+  /* ── 반응형 (명세 3장, 데스크톱 무변경) ── */
+  html { -webkit-text-size-adjust:100%; -moz-text-size-adjust:100%; text-size-adjust:100%; }
+  @media (max-width:1024px){
+    .layout { grid-template-columns:1fr; gap:16px; padding:16px; }
+    header.page-header { position:static; }
+    nav.toc { position:static; max-height:none; top:auto; }
+    code { overflow-wrap:break-word; }
+  }
+  @media (max-width:600px){
+    body { font-size:13.5px; line-height:1.6; }
+    header.page-header { padding:14px 16px; }
+    header h1 { font-size:17px; line-height:1.35; }
+    .meta { gap:6px 12px; font-size:11px; }
+    .layout { padding:12px; gap:12px; }
+    details.section > summary { padding:12px 14px; font-size:14px; }
+    table { display:block; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    th, td { padding:9px 13px; }
+    th:first-child, td:first-child { white-space:nowrap; }
+    th:not(:first-child), td:not(:first-child) { min-width:15em; }
+    table code { font-size:11px; padding:1px 4px; }
+  }
+</style>
+</head>
+<body>
+<header class="page-header">
+  <h1>HF74 : 쓰이는 중인 자원의 휴지통 이동 차단 <span class="v2-badge">plan</span></h1>
+  <div class="meta">
+    <span><strong>브랜치</strong> <code>fix/HF74_block-trash-while-running</code>(HF73 브랜치에서 이어 땀)</span>
+    <span><strong>진행</strong> 무중단 진행(2026-12-26 원장)</span>
+    <span><strong>담당</strong> SPV_M</span>
+    <span><strong>상태</strong> CP1</span>
+    <span><strong>결정</strong> 권장안 채택(무중단 진행)</span>
+    <span><strong>생성</strong> 2026-12-26 10:51 KST</span>
+    <span><strong>Notion</strong> <a href="https://app.notion.com/p/441ef0e868f981a3b4dbc368284ad1bd">단계 페이지</a> · <a href="https://app.notion.com/p/433ef0e868f981a99eaeec293a739a8c">실행 원장</a></span>
+  </div>
+</header>
+<div class="layout">
+  <nav class="toc">
+    <strong>목차</strong>
+    <ol id="toc-list">
+      <li><a href="#s1">§1 문제와 원인</a></li>
+      <li><a href="#s2">§2 범위</a></li>
+      <li><a href="#s3">§3 결정</a></li>
+      <li><a href="#s4">§4 바뀌는 코드</a></li>
+      <li><a href="#s5">§5 CP5 계획</a></li>
+      <li><a href="#s6">§6 위험</a></li>
+    </ol>
+    <div class="toc-actions">
+      <button id="btn-expand">전부 펴기</button>
+      <button id="btn-collapse">전부 접기</button>
+    </div>
+  </nav>
+  <main>
+    <input type="text" class="filter-box" placeholder="섹션 / 단어 검색 …" id="filter">
+<div class="callout"><b>정책</b>(사용자가 2026-12-25 에 정함, 수정 창 2 페이지 Q6 가) : 휴지통 이동만 막고 비활성과 사용 중단 권고는 막지 않는다. 진행 중인 서버가 쓰는 BIOS 세팅 템플릿의 삭제도 막는다.</div>
+<details class="section" id="s1" open>
+<summary>§1. 문제와 원인</summary>
+<div class="body">
+<ul>
+<li>프로비저닝이 진행 중인 서버가 쓰는 펌웨어와 ISO 를 휴지통으로 옮길 수 있다. 지금 막는 것은 BIOS 자료 수집 중의 BIOS 펌웨어와 그 메인보드뿐이다.</li>
+</ul>
+<div class="table-scroll"><table>
+<thead><tr><th>자원</th><th>진행 중에 휴지통으로 옮기면</th></tr></thead>
+<tbody>
+<tr><td>굽는 펌웨어</td><td>BMC 가 받기 전이면 파일 요청이 404. 작업 실패나 시한 만료로 간다</td></tr>
+<tr><td>아직 굽지 않은 펌웨어</td><td>지정한 것은 건너뛰고, 최신을 고른 것은 다음 순위로 조용히 바뀐다</td></tr>
+<tr><td>Ubuntu 의 ISO, 디렉터리로 등록한 RHEL 계열 ISO</td><td>설치 파일 요청이 404</td></tr>
+<tr><td>BIOS 세팅 템플릿(할당 뒤 정의서에서 뺀 것)</td><td>삭제가 지나가고 BIOS 설정 단계가 실패</td></tr>
+</tbody></table></div>
+<ul>
+<li><b>원인</b>: 자원의 LifecycleService 들이 프로비저닝의 사용을 묻지 않는다. 템플릿의 삭제 가드는 정의서의 참조만 본다.</li>
+<li><code>ResourceUsageQuery</code> 의 <code>RUNNING</code> 은 할당이 id 로 지목한 자원만 답한다. '최신' 을 고른 할당은 펌웨어를 지목하지 않으므로 그대로 쓰면 최신을 굽는 서버의 펌웨어가 빠진다.</li>
+</ul>
+</div>
+</details>
+<details class="section" id="s2" open>
+<summary>§2. 범위</summary>
+<div class="body">
+<ul>
+<li><b>막는 조작</b>: 휴지통 이동(BIOS 펌웨어, BMC 펌웨어, ISO, 하위를 함께 옮기는 메인보드와 OS 버전), BIOS 세팅 템플릿의 삭제.</li>
+<li><b>막는 때</b>: 프로비저닝이 진행 중(개시했고 완료도 실패도 아니며 회수되지 않음)인 서버가 하나라도 그 자원을 쓸 때.</li>
+</ul>
+<div class="callout warn"><b>비목표</b> : 비활성, 사용 중단 권고, 정의서의 휴지통 이동(할당은 사본을 읽는다), 드라이버와 유틸리티(사용자가 정한 범위는 펌웨어와 ISO. Windows 설치가 드라이버를 쓰므로 후속 후보로 적는다), RAID 카드(파일이 없고 휴지통에 있어도 대조에 쓰인다), 비활성 ISO 의 설치 차단(HF72), 자원 엔티티(HF79).</div>
+</div>
+</details>
+<details class="section" id="s3" open>
+<summary>§3. 결정</summary>
+<div class="body">
+<div class="callout">모두 권장안 채택, 무중단 진행.</div>
+<h4>D1. 무엇을 '쓰는 중' 으로 보는가</h4>
+<div class="table-scroll"><table>
+<thead><tr><th>안</th><th>내용</th><th>판정</th></tr></thead>
+<tbody>
+<tr><td>A <span class="chip new">채택</span></td><td>할당이 지목한 자원 + 최신을 고른 할당이 굽는 펌웨어(굽기를 시작했으면 굽기 기록의 펌웨어, 아직이면 지금의 최신)</td><td>최신을 고른 할당까지 막고, 굽는 동안 새로 최신이 된 펌웨어는 막지 않는다(그 서버는 굽지 않는다)</td></tr>
+<tr><td>B <span class="chip del">탈락</span></td><td><code>ResourceUsageQuery</code> 의 <code>RUNNING</code> 만</td><td>최신을 고른 할당이 빠진다. 굽는 중에 파일이 사라지는 일은 그 할당에서도 같다</td></tr>
+<tr><td>C <span class="chip del">탈락</span></td><td>열린 굽기 기록만</td><td>아직 차례가 오지 않은 펌웨어와 ISO 가 빠진다. 사용자가 정한 범위는 '계획에 든 자원' 이다</td></tr>
+</tbody></table></div>
+<p><code>ResourceUsageQuery.levelsOf</code> 의 뜻은 바꾸지 않는다. 승인 취소 창의 문장이 '이 펌웨어를 지정한 할당' 이라 최신 선택을 넣으면 문장이 틀린다.</p>
+<h4>D2. 판정을 어디에 두는가</h4>
+<div class="table-scroll"><table>
+<thead><tr><th>안</th><th>내용</th><th>판정</th></tr></thead>
+<tbody>
+<tr><td>A <span class="chip new">채택</span></td><td><code>global.lifecycle</code> 에 확장점 <code>RunningResourceProbe</code> 를 두고 프로비저닝이 구현한다. 각 LifecycleService 의 <code>softDeleteBlockReasons(ids)</code> 하나를 화면의 비활성과 서버의 가드가 함께 쓴다. 문장은 <code>RunningResources</code> 한 곳이 만든다</td><td>자원 쪽이 프로비저닝을 모른다. 목록은 한 번만 묻는다</td></tr>
+<tr><td>B <span class="chip del">탈락</span></td><td>자원 서비스가 <code>ResourceUsageQuery</code> 를 직접 부른다</td><td>자원 관리가 프로비저닝 패키지에 의존해 방향이 뒤집힌다</td></tr>
+<tr><td>C <span class="chip del">탈락</span></td><td>기존 <code>BiosFirmwareUseProbe</code> 에 얹는다</td><td>그 답은 승인과 자료 올리기도 막는다. 진행 중이라고 승인까지 막히게 된다</td></tr>
+</tbody></table></div>
+<h4>D3. 메인보드와 OS 버전</h4>
+<div class="table-scroll"><table>
+<thead><tr><th>안</th><th>판정</th></tr></thead>
+<tbody>
+<tr><td>하위 자원이 쓰이면 부모도 막고, 사유는 부모의 말로 한다 <span class="chip new">채택</span></td><td>하위 하나에서 막혀 전체가 되돌아가기 전에 버튼에서 막는다</td></tr>
+<tr><td>하위의 가드에만 맡긴다 <span class="chip del">탈락</span></td><td>버튼이 열려 있고 누른 뒤에야 거절된다. OS 버전은 하위 서비스를 거치지 않고 ISO 를 옮겨 가드도 지나친다</td></tr>
+</tbody></table></div>
+<h4>D4. 템플릿 삭제</h4>
+<div class="table-scroll"><table>
+<thead><tr><th>안</th><th>판정</th></tr></thead>
+<tbody>
+<tr><td>진행 중인 서버의 메인보드 몫 템플릿만 막는다 <span class="chip new">채택</span></td><td>BIOS 설정 단계가 그 메인보드의 템플릿이 모두 남아 있는지 본다. 다른 메인보드 몫은 그 서버와 무관하다</td></tr>
+<tr><td>할당에 든 템플릿 전부 <span class="chip del">탈락</span></td><td>쓰지 않는 템플릿까지 막고 사유가 사실과 어긋난다</td></tr>
+</tbody></table></div>
+<p>정의서의 참조와 진행 중인 서버가 함께 있으면 정의서 쪽 사유를 먼저 말한다. 진행이 끝나도 남는 사유다.</p>
+</div>
+</details>
+<details class="section" id="s4" open>
+<summary>§4. 바뀌는 코드</summary>
+<div class="body">
+<div class="table-scroll"><table>
+<thead><tr><th>파일</th><th>바뀌는 것</th></tr></thead>
+<tbody>
+<tr><td><code>global/lifecycle/RunningResourceProbe</code>, <code>RunningResources</code> <span class="chip new">신규</span></td><td>확장점과 그 답. 사유 문장</td></tr>
+<tr><td><code>global/lifecycle/exception/ResourceInUseException</code> <span class="chip new">신규</span></td><td>409. <code>BiosFirmwareInUseException</code> 이 이것을 상속한다</td></tr>
+<tr><td><code>provisioning/usage/RunningProvisioningResources</code> <span class="chip new">신규</span></td><td>확장점의 구현(D1)</td></tr>
+<tr><td><code>provisioning/usage/ReferencedResourceReader</code> <span class="chip new">신규</span>, <code>ResourceUsageQueryImpl</code></td><td>정의서와 할당이 지목한 자원을 모으는 순회를 한 부품으로 뽑아 둘이 함께 쓴다</td></tr>
+<tr><td><code>execution/engine/firmware/FirmwareAxis</code></td><td>BIOS 와 BMC 가 각자의 자원 종류를 든다</td></tr>
+<tr><td><code>FirmwareResolver</code></td><td>최신을 고른 쪽의 펌웨어만 답하는 메서드. 파일과 표지를 읽지 않아 깨진 표지가 자원 화면을 막지 않는다</td></tr>
+<tr><td><code>BiosLifecycleService</code>, <code>BmcLifecycleService</code>, <code>IsoLifecycleService</code></td><td><code>softDeleteBlockReasons</code>, 휴지통 이동 두 진입점의 가드</td></tr>
+<tr><td><code>BoardModelLifecycleService</code>, <code>BoardScopedChildLifecycle</code> 과 구현 셋, <code>OSMetadataLifecycleService</code></td><td>하위가 쓰이는 부모의 차단</td></tr>
+<tr><td>목록 컨트롤러 넷, <code>management/{bios,bmc,board,os}/list.html</code>, <code>fragments/ui/lifecycle-actions.html</code></td><td>막힌 [삭제] 를 조각 하나(<code>blockedDelete</code>)로 그린다</td></tr>
+<tr><td><code>BiosFirmwareCollectionStatusResponse</code> 와 그 서비스</td><td>[삭제] 를 막는 사유가 LifecycleService 로 모여 이 응답의 사유 칸을 지운다</td></tr>
+<tr><td><code>BiosSettingTemplateDeletePolicy</code>, <code>BiosSettingTemplateRunningUseProbe</code>, <code>RunningTemplateUseProbe</code> <span class="chip new">신규</span></td><td>템플릿 삭제를 막는 사유 한 곳</td></tr>
+<tr><td><code>BiosSettingTemplateCommandService</code>, <code>BiosSettingTemplateQueryService</code>, <code>BiosSettingTemplateDetailResponse</code>, <code>bios-setting-detail.html</code></td><td>화면과 가드가 그 사유를 쓴다</td></tr>
+<tr><td><code>SettingAssignmentSnapshot</code>, <code>BiosSettingApplicability</code></td><td>메인보드 몫의 얼린 템플릿을 고르는 순회를 엔티티 메서드 하나로</td></tr>
+<tr><td><code>global/style.css</code>, <code>css/accordion.css</code></td><td>CP5 에서 찾은 배치 결함. 페이지 머리의 말풍선은 아래로 열고, 640 이하에서는 머리 폭으로 연다. 터치에서 ISO 줄의 옆 버튼이 늘어나지 않게 한다</td></tr>
+<tr><td>테스트</td><td>쓰는 자원의 범위(<code>RunningProvisioningResourcesTest</code>), 템플릿 판정 둘, LifecycleService 다섯의 거절, 목록과 상세의 비활성 렌더, 새 예외의 409 응답</td></tr>
+</tbody></table></div>
+<ul>
+<li>DDL, env, 배포 대기 항목, 관리 포인트, 권한 원장: 없음.</li>
+</ul>
+<h4>화면 문장</h4>
+<div class="table-scroll"><table>
+<thead><tr><th>자리</th><th>문장</th></tr></thead>
+<tbody>
+<tr><td>BIOS, BMC 펌웨어</td><td>이 펌웨어를 쓰는 프로비저닝이 진행 중입니다. 끝난 뒤 다시 시도해야 합니다.</td></tr>
+<tr><td>ISO</td><td>이 ISO 를 쓰는 프로비저닝이 진행 중입니다. 끝난 뒤 다시 시도해야 합니다.</td></tr>
+<tr><td>메인보드</td><td>이 메인보드의 펌웨어를 쓰는 프로비저닝이 진행 중입니다. 끝난 뒤 다시 시도해야 합니다.</td></tr>
+<tr><td>OS 버전</td><td>이 OS 버전의 ISO 를 쓰는 프로비저닝이 진행 중입니다. 끝난 뒤 다시 시도해야 합니다.</td></tr>
+<tr><td>BIOS 세팅 템플릿</td><td>이 템플릿을 쓰는 프로비저닝이 진행 중입니다. 끝난 뒤 다시 시도해야 합니다.</td></tr>
+</tbody></table></div>
+</div>
+</details>
+<details class="section" id="s5" open>
+<summary>§5. CP5 계획</summary>
+<div class="body">
+<div class="table-scroll"><table>
+<thead><tr><th>식별자</th><th>조건</th><th>기대</th></tr></thead>
+<tbody>
+<tr><td>A1</td><td>진행 중인 서버가 지정한 BIOS 펌웨어</td><td>[삭제] 비활성, 사유. 같은 메인보드의 [삭제] 도 비활성, 메인보드 사유</td></tr>
+<tr><td>A2</td><td>진행 중인 서버가 지정한 BMC 펌웨어</td><td>[삭제] 비활성, 사유</td></tr>
+<tr><td>A3</td><td>진행 중인 서버가 쓰는 ISO</td><td>ISO 의 [삭제] 와 그 OS 버전의 [삭제] 비활성, 각자의 사유</td></tr>
+<tr><td>A4</td><td>'최신' 을 고른 정의서의 서버가 진행 중</td><td>그 메인보드의 최신 펌웨어 [삭제] 비활성. 최신이 아닌 펌웨어는 열림</td></tr>
+<tr><td>A5</td><td>할당 뒤 정의서에서 뺀 템플릿을 진행 중인 서버가 씀</td><td>템플릿 상세의 [삭제] 비활성, 진행 중 사유</td></tr>
+<tr><td>A6</td><td>위 서버가 완료, 실패, 회수됨</td><td>[삭제] 가 다시 열리고 실제로 휴지통으로 간다</td></tr>
+<tr><td>A7</td><td>막힌 펌웨어의 비활성화와 사용 중단 권고</td><td>막히지 않고 바뀐다</td></tr>
+<tr><td>B1</td><td>화면을 거치지 않고 삭제 요청(BIOS, BMC, ISO, 메인보드, OS 버전, 템플릿)</td><td>409 와 같은 문장. 파일과 DB 가 그대로</td></tr>
+<tr><td>B2</td><td>목록을 연 뒤 개시되어 버튼이 열린 채인 화면에서 [삭제]</td><td>거절 창에 같은 문장</td></tr>
+<tr><td>C1</td><td>막힌 버튼의 사유, 1440 · 1024 · 360 폭과 터치</td><td>말풍선과 아래 글자. 표기 위반과 넘침 0</td></tr>
+<tr><td>C2</td><td>BIOS 자료 수집 중인 펌웨어(S25-5-3 회귀)</td><td>종전 사유로 막힘</td></tr>
+</tbody></table></div>
+</div>
+</details>
+<details class="section" id="s6" open>
+<summary>§6. 위험</summary>
+<div class="body">
+<ul>
+<li>진행이 오래 걸리거나 멈춘 서버가 있으면 그동안 그 자원을 휴지통으로 보낼 수 없다. 급히 내려야 하면 비활성이 열려 있고, 서버를 회수하거나 수동 실패로 바꾸면 풀린다.</li>
+<li>실패해 재시도를 기다리는 서버의 자원은 막지 않는다(사용자가 정한 범위는 진행 중인 서버).</li>
+<li>목록을 열 때마다 할당 전체를 한 번 읽는다. 최신을 고른 진행 중인 서버마다 최신 조회와 굽기 기록 조회가 더해진다.</li>
+<li>가드가 통과한 직후 다른 요청이 개시하면 자원이 휴지통으로 갈 수 있다. 이 단계는 그 사이를 잠그지 않는다.</li>
+<li>HF79(PR #202)가 <code>BoardModelLifecycleService</code>, <code>OSMetadataLifecycleService</code> 의 생성자와 <code>softDelete</code> 를 고친다. 그 줄을 피해 더하지만 생성자를 부르는 테스트에서 충돌이 날 수 있다.</li>
+</ul>
+</div>
+</details>
+  </main>
+</div>
+<script>
+  // ─────────────────────────────────────────────────────────────
+  //  4 불가침 로직 (ToC 클릭→open+scroll / 전부펴기·접기 / filter / check-list localStorage)
+  // ─────────────────────────────────────────────────────────────
+  // ① ToC 클릭 → 해당 섹션 펼치고 부드럽게 스크롤
+  document.querySelectorAll('nav.toc a').forEach(a => {
+    a.addEventListener('click', e => {
+      const href = a.getAttribute('href');
+      if (!href || !href.startsWith('#')) return;
+      e.preventDefault();
+      const target = document.querySelector(href);
+      if (!target) return;
+      target.open = true;
+      window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - 108, behavior: 'smooth' });
+    });
+  });
+  // ② 전부 펴기 / 접기
+  document.getElementById('btn-expand').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = true));
+  document.getElementById('btn-collapse').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = false));
+  // ③ filter 입력 → 매칭 섹션만 표시 (.hidden 토글 + open)
+  document.getElementById('filter').addEventListener('input', e => {
+    const q = e.target.value.trim().toLowerCase();
+    document.querySelectorAll('details.section').forEach(d => {
+      if (!q) { d.classList.remove('hidden'); return; }
+      if (d.textContent.toLowerCase().includes(q)) { d.classList.remove('hidden'); d.open = true; }
+      else d.classList.add('hidden');
+    });
+  });
+  // ④ check-list localStorage 동기화 (+ .done 토글)
+  document.querySelectorAll('ul.check-list').forEach(ul => {
+    const key = ul.dataset.storage;
+    const stored = JSON.parse(localStorage.getItem(key) || '{}');
+    ul.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      cb.checked = !!stored[cb.dataset.key];
+      cb.closest('label').classList.toggle('done', cb.checked);
+      cb.addEventListener('change', () => {
+        stored[cb.dataset.key] = cb.checked;
+        localStorage.setItem(key, JSON.stringify(stored));
+        cb.closest('label').classList.toggle('done', cb.checked);
+      });
+    });
+  });
+</script>
+</body>
+</html>

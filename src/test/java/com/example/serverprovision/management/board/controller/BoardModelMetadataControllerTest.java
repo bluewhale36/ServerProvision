@@ -436,13 +436,13 @@ class BoardModelMetadataControllerTest {
                 VendorGroupResponse.of(Vendor.GIGABYTE, List.of(board))));
         given(boardSupportQueryService.forBoards(eq(List.of(1L)), any())).willReturn(Map.of(1L,
                 new com.example.serverprovision.management.board.dto.response.BoardSupportResponse("지원", true,
-                        "2026-11-21 16:00", "S23-2-3 배포", "지원 상태는 최고 관리자만 바꿀 수 있습니다.")));
+                        "2026-11-21 16:00", "배포 이관", "지원 상태는 최고 관리자만 바꿀 수 있습니다.")));
 
         mvc.perform(get("/management/board"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("data-tooltip=\"지원 상태는 최고 관리자만 바꿀 수 있습니다.\"")))
                 .andExpect(content().string(containsString("disabled>미검증으로 되돌리기</button>")))
-                .andExpect(content().string(containsString("2026-11-21 16:00 S23-2-3 배포")))
+                .andExpect(content().string(containsString("2026-11-21 16:00 배포 이관")))
                 .andExpect(content().string(org.hamcrest.Matchers.not(containsString("/management/board/1/support/revoke"))))
                 // MA12: 막힌 버튼에는 폼이 없으므로 확인 창 표지도 없다.
                 .andExpect(content().string(org.hamcrest.Matchers.not(containsString("data-confirm-toggle=\"support-"))));
@@ -458,8 +458,7 @@ class BoardModelMetadataControllerTest {
                 2L, Vendor.GIGABYTE, "MS03-CE0", "", true, false, false, LifecycleStage.ACTIVE, null);
         given(boardModelService.findAllGrouped(ResourceListQuery.unfiltered(false))).willReturn(List.of(
                 VendorGroupResponse.of(Vendor.GIGABYTE, List.of(busy, idle))));
-        given(lifecycleService.softDeleteBlockReason(1L)).willReturn(java.util.Optional.of(reason));
-        given(lifecycleService.softDeleteBlockReason(2L)).willReturn(java.util.Optional.empty());
+        given(lifecycleService.softDeleteBlockReasons(List.of(1L, 2L))).willReturn(Map.of(1L, reason));
 
         mvc.perform(get("/management/board"))
                 .andExpect(status().isOk())

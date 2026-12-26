@@ -56,6 +56,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.util.ArrayList;
 import java.util.Map;
@@ -82,6 +83,8 @@ import java.util.stream.Stream;
 @RequestMapping("/provisioning/server")
 @RequiredArgsConstructor
 public class GuestServerController {
+
+    private static final String PURGED_NOTICE = "서버를 영구 삭제했습니다.";
 
     private final GuestServerQueryService guestServerQueryService;
     private final GuestServerCommandService guestServerCommandService;
@@ -235,12 +238,14 @@ public class GuestServerController {
     /**
      * 회수 서버 영구 삭제(U6 D-5) — 성공하면 목록으로 보낸다(보던 상세가 사라지는 액션 — 화면 JS 가
      * {@code AsyncSubmitResult} 로 이 도착지를 따라간다). 검증 · 상태 거절은 advice 가 모달로 수렴
-     * (BindingResult 없음 — 재렌더할 화면이 없다, new-form.md 판정).
+     * (BindingResult 없음 — 재렌더할 화면이 없다, new-form.md 판정). 보던 화면이 사라지므로 결과는 목록의 알림 줄이 말한다.
      */
     @PostMapping("/{id}/purge")
     public String purge(@PathVariable("id") UUID id,
-                        @Valid @ModelAttribute PurgeGuestServerRequest request) {
+                        @Valid @ModelAttribute PurgeGuestServerRequest request,
+                        RedirectAttributes redirectAttributes) {
         guestServerCommandService.purge(id, request.typedSuffix());
+        redirectAttributes.addFlashAttribute("flashMessage", PURGED_NOTICE);
         return "redirect:/provisioning/server";
     }
 
@@ -338,7 +343,7 @@ public class GuestServerController {
      */
     @PostMapping("/{id}/retry-boot")
     public String retryAndPowerOn(@PathVariable("id") UUID id,
-                                      org.springframework.web.servlet.mvc.support.RedirectAttributes redirectAttributes) {
+                                      RedirectAttributes redirectAttributes) {
         guestServerCommandService.retryBeforePowerOn(id);
         com.example.serverprovision.global.redfish.PowerControlResult power = guestPowerControlService.powerOnOrRestart(id);
         redirectAttributes.addFlashAttribute("flashMessage", power.retryBootNotice());

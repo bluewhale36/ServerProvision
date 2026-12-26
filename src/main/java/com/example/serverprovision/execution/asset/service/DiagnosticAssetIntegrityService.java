@@ -1,18 +1,24 @@
 package com.example.serverprovision.execution.asset.service;
 
+import com.example.serverprovision.execution.asset.vo.SealedFileLocation;
+import com.example.serverprovision.execution.asset.dto.response.DiagnosticAssetGateResponse;
 import com.example.serverprovision.execution.asset.dto.response.SystemAssetSlotResponse;
 import com.example.serverprovision.execution.asset.enums.DiagnosticAsset;
+import com.example.serverprovision.execution.asset.enums.SystemAssetAction;
 import com.example.serverprovision.execution.asset.exception.SystemAssetServingDisabledException;
 import com.example.serverprovision.execution.asset.spi.AssetSlotStatus;
 import com.example.serverprovision.execution.asset.spi.SealedFileCondition;
 import com.example.serverprovision.execution.config.PxeAssetsProperties;
 import com.example.serverprovision.global.marker.MarkerLayout;
+import com.example.serverprovision.global.security.springsecurity.domain.Role;
 import com.example.serverprovision.global.util.FileSize;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 
 import java.nio.file.Path;
+import java.util.Collection;
+import java.util.Optional;
 
 /**
  * 진단 리눅스 자산의 <b>단일 슬롯 조회 + 교체·롤백을 위한 봉인 부품</b>. 통합 대시보드의 6종 집계·전역
@@ -40,8 +46,8 @@ import java.nio.file.Path;
 @RequiredArgsConstructor
 public class DiagnosticAssetIntegrityService {
 
-    /** 마커 {@code resourceType} 문자열. reconciliation 스윕 대상이 아니므로 {@code ResourceType} enum 을 건드리지 않는다. */
-    private static final String RESOURCE_TYPE = "DIAGNOSTIC_ASSET";
+    private static final String REPLACE_SERVING_OFF = "서빙이 비활성이라 교체할 수 없습니다.";
+    private static final String ROLLBACK_SERVING_OFF = "서빙이 비활성이라 되돌릴 수 없습니다.";
 
     private final ObjectProvider<PxeAssetsProperties> propertiesProvider;
     private final SealedFileInspector inspector;
@@ -57,7 +63,22 @@ public class DiagnosticAssetIntegrityService {
         if (props == null) {
             return offSlot(asset);
         }
-        return toResponse(asset, inspector.inspect(asset.resolve(props.getRoot()), asset.layout()));
+        return toResponse(asset, inspector.inspect(SealedFileLocation.beside(asset.resolve(props.getRoot())), asset.layout()));
+    }
+
+    /**
+     * 상세 화면에서 교체와 되돌리기를 막는 사유. 등급 사유가 먼저이고 그다음이 서빙 비활성이다. 교체 대상이 아닌 자산에는 사유가 없다(버튼이 없다).
+     * 등급은 경로 가드와 같은 {@link SystemAssetAction#REPLACE}, 서빙은 {@link #requireServingRoot()} 와 같은 조건이다.
+     */
+    public DiagnosticAssetGateResponse loadGate(DiagnosticAsset asset, Collection<Role> roles) {
+        if (!asset.replaceable()) {
+            return DiagnosticAssetGateResponse.none();
+        }
+        Optional<String> denied = SystemAssetAction.REPLACE.blockReason(roles);
+        boolean servingOff = !isServing();
+        Optional<String> replaceBlock = denied.or(() -> servingOff ? Optional.of(REPLACE_SERVING_OFF) : Optional.empty());
+        String rollbackHint = denied.isEmpty() && servingOff ? ROLLBACK_SERVING_OFF : null;
+        return new DiagnosticAssetGateResponse(denied.orElse(null), replaceBlock.orElse(null), denied.isPresent() || servingOff, rollbackHint);
     }
 
     /** 서빙 활성 여부(비throwing) — 상세 화면의 교체·롤백 버튼 disabled 게이트. {@link #requireServingRoot()} 와 동일 조건 SSOT. */
@@ -83,7 +104,7 @@ public class DiagnosticAssetIntegrityService {
      * 가 SSOT 이며, 여기서는 진단 자산의 resourceType/서수/파일명을 넘길 뿐이다(복붙 금지).
      */
     public boolean sealOne(DiagnosticAsset asset, Path root) {
-        return inspector.seal(asset.resolve(root), asset.layout(), RESOURCE_TYPE, asset.ordinal(), asset.filename());
+        return inspector.seal(asset.sealTarget(root));
     }
 
     // ── 응답 조립 (뷰는 문자열만 받는다) ──────────────────────────────────────

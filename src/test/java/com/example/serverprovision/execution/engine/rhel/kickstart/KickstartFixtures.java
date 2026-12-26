@@ -23,7 +23,8 @@ public final class KickstartFixtures {
             UUID.fromString("4c4c4544-0042-3510-8051-b4c04f4e3332"), "To Be Filled By O.E.M.",
             UUID.fromString("00000000-0000-0000-0000-000000000042"));
     static final KickstartRuntime RUNTIME = new KickstartRuntime(
-            "http://pxe.example/api/pxe/v1/rhel/TOKEN/tree", new InstallDisk("wwn-0x5000c500a1b2c3d4"), REPORT);
+            "http://pxe.example/api/pxe/v1/rhel/TOKEN/tree", new InstallDisk("wwn-0x5000c500a1b2c3d4"), REPORT,
+            "http://pxe.example/api/pxe/v1/agent/rhel/install-failed");
 
     private KickstartFixtures() {
     }
@@ -49,7 +50,7 @@ public final class KickstartFixtures {
     public static RhelInstallTarget rocky9() {
         return new RhelInstallTarget(RhelRelease.R9, "Asia/Seoul", true, basicPreset(),
                 Optional.of(ROOT_CRYPT), false,
-                List.of(new InstallUser("admin", Optional.of(USER_CRYPT), true)),
+                List.of(new InstallUser("admin", USER_CRYPT, true)),
                 "^server-product-environment", List.of("development"), true);
     }
 
@@ -57,7 +58,7 @@ public final class KickstartFixtures {
     public static RhelInstallTarget rocky10() {
         return new RhelInstallTarget(RhelRelease.R10, "Asia/Seoul", true, basicPreset(),
                 Optional.of(ROOT_CRYPT), true,
-                List.of(new InstallUser("admin", Optional.of(USER_CRYPT), true)),
+                List.of(new InstallUser("admin", USER_CRYPT, true)),
                 "^server-product-environment", List.of("development", "system-tools"), true);
     }
 
@@ -65,8 +66,8 @@ public final class KickstartFixtures {
     public static RhelInstallTarget rocky8() {
         return new RhelInstallTarget(RhelRelease.R8, "Asia/Seoul", false, xfsPreset(),
                 Optional.empty(), false,
-                List.of(new InstallUser("admin", Optional.of(USER_CRYPT), true),
-                        new InstallUser("viewer", Optional.empty(), false)),
+                List.of(new InstallUser("admin", USER_CRYPT, true),
+                        new InstallUser("viewer", USER_CRYPT, false)),
                 "^minimal-environment", List.of(), false);
     }
 }

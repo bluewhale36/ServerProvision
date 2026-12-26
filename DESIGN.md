@@ -121,6 +121,7 @@
 | 상세 표 | 640 이하 라벨 열 104px(`--n-label-w`) | `global/style.css` |
 | 버튼 | 640 이하 누르는 높이 40px 이상 | `global/style.css` |
 | 접는 목록 | 640 이하 몸통 여백을 줄이고, 몸통에 바로 든 카드 행은 좌우 여백이 없다 | `css/accordion.css` |
+| 나란한 칸(`n-row`) | 640 이하에서 칸을 세로로 쌓고 칸마다 폭을 다 쓴다. 칸이 항목(`n-form-group`)이면 칸 사이 간격을 두지 않아 항목 사이가 30px 하나로 남는다 | `global/style.css` |
 | Miller | 상세 열이 100% 폭으로 아래에 스택된다. 목록 열은 첫 줄을 나눠 갖고 높이 340px 로 고정되어 각자 스크롤한다(앞 열에서 고를 때마다 상세가 위아래로 움직이지 않게). 항목 이름은 말줄임 없이 줄을 바꾼다 | `css/miller.css` |
 | 게스트 서버 표 | 641 에서 1024 사이에서 SMBIOS UUID, 제조사, 보드 모델, 연결 열을 숨기고 남은 여섯 열이 칸 폭에 맞는다(최소 폭 없음). 등록 시각은 두 줄로 접힌다. 640 이하 카드에서는 숨긴 칸도 모두 보인다 | `provisioning/server.css` |
 | 게스트 서버 개요 | 상태 판과 신원 판이 세로로 쌓인다 | `provisioning/server.css` |
@@ -272,6 +273,8 @@ Miller 의 상태 태그(`n-miller-status-tag-on`, `-off`, `-warn`)는 같은 �
 `n-alert` 는 반지름 6px 판이다. `n-alert-success`, `n-alert-info`, `n-alert-warning`(막혔거나 되돌릴 수 없는 상태이되 오류는 아닌 것), `n-alert-danger`(오류, `--n-error`), `n-alert-muted`.
 
 `n-alert-arrive` 는 화면을 열 때 판을 한 번 짙게 했다가 제 색으로 돌린다(2.4초, 움직임을 줄이는 설정이면 돌지 않는다). 계정 등급처럼 그 화면을 여는 동안 늘 참이라 운영자가 지나치기 쉬운 화면 전체의 막힘을 맨 위 판 하나로 알릴 때만 붙인다. 조작 결과 알림, `n-alert-danger` 와 `n-alert-warning`, 창 안의 판, 구획 안의 판에는 붙이지 않고, 한 화면에 하나만 둔다. 색은 판의 글자색(`currentColor`)에서 만들어 변형마다 따로 두지 않는다(2026-12-12 사용자 지시).
+
+계정이 바뀐 탭의 판(`data-account-changed`)은 그 탭 전체의 일이라 모든 화면에서 본문 루트의 첫 자식, 페이지 머리 위에 선다. 원본은 navbar 조각의 `template` 이고 `global/account-watch.js` 가 넣는다. 한 화면 안의 사실(계정 등급 판, 비밀번호 변경 경고)은 페이지 머리 아래에 선다. 본문 루트에 안쪽 여백이 없는 화면(BIOS 설정 편집기)은 그 화면 CSS 가 판의 바깥 여백만 준다.
 
 `n-banner` 는 페이지 머리 바로 아래의 안내 줄이다. `n-banner-info` 는 도메인 역할 한 문장과 최신 상태 요약(왼쪽 3px 파란 선), `n-banner-warn` 은 다른 도메인의 대기 항목 안내(노랑)다. 이동 동작은 `n-btn n-btn-sm n-btn-secondary`.
 

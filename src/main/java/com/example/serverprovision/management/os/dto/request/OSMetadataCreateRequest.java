@@ -26,6 +26,11 @@ public record OSMetadataCreateRequest(
 		String description
 ) {
 
+	/** 버전의 앞뒤 공백을 뗀다. 공백이 든 채 저장되면 화면에서 같아 보이는 버전이 다른 행으로 등록된다. */
+	public OSMetadataCreateRequest {
+		osVersion = osVersion == null ? null : osVersion.strip();
+	}
+
 	/**
 	 * 등록 화면의 빈 폼. OS 목록에서 고른 OS 가 넘어오면 그 OS 를 미리 고른다.
 	 * 미지원 OS 는 등록할 수 없으므로 고르지 않은 채로 둔다.
@@ -35,8 +40,8 @@ public record OSMetadataCreateRequest(
 		return new OSMetadataCreateRequest(preselected, "", "");
 	}
 
-	/** 버전이 고른 OS 의 메이저와 맞는가. Rocky Linux 9 는 "9.6" 을 받고 "10.0" 을 거절한다. */
-	@AssertTrue(message = "OS 버전은 버전 칸에 미리 채운 값으로 시작해야 합니다.")
+	/** 버전이 고른 OS 의 규칙에 맞는가. Rocky Linux 9 는 "9.6" 을 받고 "10.0" 과 미리 채운 값 그대로인 "9." 을 거절한다. */
+	@AssertTrue(message = "OS 버전은 미리 채운 값 뒤에 세부 버전 숫자까지 입력해야 합니다.")
 	public boolean isOsVersionAccepted() {
 		// 미지원 OS 나 빈 버전은 다른 검증이 먼저 말한다(오류를 겹쳐 내지 않는다).
 		if (osName == null || !osName.registrable() || osVersion == null || osVersion.isBlank()) {

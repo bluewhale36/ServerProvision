@@ -30,6 +30,10 @@
 
         const banner = form.querySelector('.n-form-banner');
         const showBanner = lines => UiUtil.showBanner(banner, lines);
+        /** 스크립트가 칸의 값을 바꿨을 때 내는 사건의 이름(HF60). 제출 오류를 지우는 쪽이 듣는다. */
+        const FIELD_EDITED = 'field:edited';
+        /** 칸 안에 있지만 값이 아닌 입력(목록을 좁히는 검색칸). 여기 치는 글자로는 제출 오류를 지우지 않는다. */
+        const SEARCH_BOXES = '[data-board-q], [data-picker-q], .n-lookup-search input';
 
         /* ─────────────────────────── 공통 유틸 ─────────────────────────── */
 
@@ -555,6 +559,7 @@
         const oiDefaultPartitions = document.getElementById('oiDefaultPartitions');
         const oiPartitionTbody = document.querySelector('#oiPartitionTable tbody');
         const oiUserTbody = document.querySelector('#oiUserTable tbody');
+        const oiUserGroup = document.getElementById('oiUserGroup');
         const oiEnvironmentList = document.getElementById('oiEnvironmentList');
         const oiEnvPlaceholder = document.getElementById('oiEnvPlaceholder');
         const oiPkgPlaceholder = document.getElementById('oiPkgPlaceholder');
@@ -603,6 +608,7 @@
             filterIsoOptions(osId);
             syncWindowsBlock();
             syncLinuxBlock();
+            syncFirstUserSudo();
             refreshOsVolumeTargetHint();   // HF32 — Windows 설치 + RAID 없음 묶음 주의는 계열이 재료
         }
 
@@ -754,9 +760,14 @@
             applyPackageGroupFilter();
         }
 
-        /** OS 가 바뀌면 그 OS 의 ISO 만 보이고 이전 선택 · 상세를 비운다(U2-4). 고를 수 있는 ISO 가 하나면 자동 선택. */
+        /**
+         * OS 가 바뀌면 그 OS 의 ISO 만 보이고 이전 선택 · 상세를 비운다(U2-4). 고를 수 있는 ISO 가 하나면 자동 선택.
+         * 그 하나가 사용 중단 권고면 고르지 않는다(HF68). 사람이 고를 때 받는 확인 창을 스크립트가 건너뛰지 않게,
+         * 운영자가 radio 를 눌러 확인 창을 거치게 둔다.
+         */
         function filterIsoOptions(osId) {
             if (!oiIsoMiller) return;
+            rememberIsoOfLeavingOs();
             oiIsoMiller.querySelectorAll('[data-iso-group]').forEach(group => {
                 group.hidden = !osId || group.dataset.osId !== osId;
             });
@@ -766,7 +777,7 @@
             });
             chosenIsoValue = '';
             const candidates = isoItems().filter(item => isoVisible(item) && item.dataset.blocked !== 'true');
-            if (candidates.length === 1) {
+            if (candidates.length === 1 && candidates[0].dataset.deprecated !== 'true') {
                 setChosenIso(candidates[0].dataset.isoId);
                 showIsoDetail(candidates[0].dataset.isoId);
             } else {
@@ -774,6 +785,29 @@
                 filterEnvironmentOptions();
                 applyPackageGroupFilter();
             }
+        }
+
+        // OS 를 바꾸면 고른 ISO 가 비워진다. 사용 중단 OS 의 확인 창을 취소해 앞의 OS 로 돌아올 때 되살리려고,
+        // 떠나는 OS 에서 고른 ISO 를 비우기 전에 적어 둔다(HF68). 고른 것이 없이 떠났으면 그 OS 의 기록을 지운다.
+        const isoChosenUnderOs = new Map();
+
+        function rememberIsoOfLeavingOs() {
+            const leaving = oiIsoMiller.querySelector('[data-iso-group]:not([hidden])');
+            if (!leaving) return;
+            if (chosenIsoValue) isoChosenUnderOs.set(leaving.dataset.osId, chosenIsoValue);
+            else isoChosenUnderOs.delete(leaving.dataset.osId);
+        }
+
+        /**
+         * 사용 중단 OS 의 확인 창을 취소해 돌아온 OS 에서, 바꾸기 전에 골라 두었던 ISO 를 되살린다(HF68).
+         * 확인 창은 다시 띄우지 않는다. 사용 중단 ISO 였다면 고를 때 이미 확인을 받았다.
+         */
+        function restoreIsoAfterOsRevert() {
+            const isoId = oiOsSelect ? isoChosenUnderOs.get(oiOsSelect.value) : null;
+            const item = isoId ? isoItem(isoId) : null;
+            if (!item || !isoVisible(item) || item.dataset.blocked === 'true') return;
+            setChosenIso(isoId);
+            showIsoDetail(isoId);
         }
 
         if (oiIsoMiller) {
@@ -978,7 +1012,10 @@
             row.querySelector('.pSize').addEventListener('input', refreshOsVolumeTargetHint);
             row.querySelector('.pSizeUnit').addEventListener('change', refreshOsVolumeTargetHint);
             bindRowRemove(row);
-            row.querySelector('[data-row-remove]').addEventListener('click', () => setTimeout(refreshOsVolumeTargetHint, 0));
+            row.querySelector('[data-row-remove]').addEventListener('click', () => setTimeout(() => {
+                refreshOsVolumeTargetHint();
+                announceEdited(oiPartitionTbody);   // 줄이 지워진 뒤에 알린다. 지워진 줄에서는 사건이 폼에 닿지 않는다
+            }, 0));
             oiPartitionTbody.appendChild(row);
             applyFsConstraint(row);
             refreshOsVolumeTargetHint();
@@ -1086,6 +1123,14 @@
         function osInstallBlockedBy(kind) {
             return OS_INSTALL_BLOCKING_KINDS.indexOf(kind) >= 0;
         }
+        /**
+         * 제출 전 검사가 문장 없이 단 강조를 지운다(HF68). 사유를 안내 줄이 말하는 자리는 강조만 달기 때문에,
+         * 안내 줄을 다시 계산한 자리가 조건이 풀렸을 때 이것을 부른다. 오류 문장이 붙은 강조는 다른 까닭의 것이라 남긴다.
+         */
+        function clearBareErrorMark(container) {
+            if (!container || container.querySelector(':scope > .field-error-message')) return;
+            container.classList.remove('has-error');
+        }
         const oiOsVolumeRequirementHint = document.getElementById('oiOsVolumeRequirementHint');
         const rcWindowsPassthroughHint = document.getElementById('rcWindowsPassthroughHint');
         const rcVolumeLimitHint = document.getElementById('rcVolumeLimitHint');
@@ -1100,6 +1145,7 @@
                 const show = osInstallCardActive() && target.kind === 'NONE';
                 oiOsVolumeRequirementHint.textContent = show ? (OS_VOLUME_TARGET_MESSAGES.NONE || '') : '';
                 oiOsVolumeRequirementHint.hidden = !show;
+                if (!show) clearBareErrorMark(oiOsVolumeRequirementHint);
             }
             const rows = raidCardActive() ? diskGroupRows() : [];
             if (rcWindowsPassthroughHint) {
@@ -1145,12 +1191,15 @@
                 // close(→cleanup) 가 onConfirm 보다 먼저 돌므로 확인 여부는 beforeConfirm 에서 표시한다(watchDeprecatedSelect 와 같은 관용구).
                 const proceed = await new Promise(resolve => {
                     let confirmed = false;
-                    window.ConfirmModal.open('defaultPartitions', {
+                    // 확인 창의 틀은 이 화면이 싣는 범용 틀(deprecatedUse) 하나다. 제목, 본문, 버튼 글자는 여는 쪽이 모두 덮어쓴다.
+                    // 종전에는 이 화면에 없는 틀 이름을 불러 브라우저 기본 확인 창으로 떨어졌고, 확인해도 바뀌지 않았다(HF60 CP5).
+                    window.ConfirmModal.open('deprecatedUse', {
                         title: '기본 파티션 자동 생성',
                         message: '지금 파티션 구성을 지우고 기본 파티션으로 바꿉니다.',
                         confirmLabel: '바꾸기',
                         beforeConfirm: () => { confirmed = true; },
-                        afterOpen: () => () => resolve(confirmed)
+                        afterOpen: () => () => resolve(confirmed),
+                        onConfirm: () => { /* 확인 여부는 위에서 이미 넘겼다. 확인 창은 닫은 뒤 이 함수를 늘 부른다 */ }
                     });
                 });
                 if (!proceed) return;
@@ -1178,6 +1227,7 @@
                 sizeUnit: p.sizeUnit,
                 isGrow: pickBool(p, 'isGrow', 'grow')
             }));
+            announceEdited(oiPartitionTbody);
         }
 
         if (oiDefaultPartitions) oiDefaultPartitions.addEventListener('click', loadDefaultPartitions);
@@ -1410,9 +1460,14 @@
                 const text = kind === 'NO_CANDIDATE'
                     ? (osInstallCardActive() ? MSG_NO_OS_CANDIDATE_WITH_INSTALL : MSG_NO_OS_CANDIDATE)
                     : (kind === 'NO_RAID_CANDIDATE' && osInstallCardActive() ? (OS_VOLUME_TARGET_MESSAGES.NO_RAID_CANDIDATE || '') : '');
+                // 이 줄이 저장을 막는 사유를 붉게 말하는 동안만 묶음 표의 강조가 뜻이 있다.
+                const blocking = !!text && osInstallCardActive();
                 rcNoOsCandidateHint.textContent = text;
-                rcNoOsCandidateHint.classList.toggle('is-danger', !!text && osInstallCardActive());
+                rcNoOsCandidateHint.classList.toggle('is-danger', blocking);
                 rcNoOsCandidateHint.hidden = !text;
+                // 제출이 막혀 묶음 표에 단 강조는 이 줄과 함께 푼다. 다음 제출까지 남으면 사유는 사라졌는데 표만 붉다.
+                // 묶음이 하나도 남지 않으면 사유가 OS 설치 카드의 안내로 옮겨 가므로 그때도 푼다(HF68 CP5 O-1).
+                if (!blocking) clearBareErrorMark(form.querySelector('[data-error-field="diskGroups"]'));
             }
             applyPriorityConstraints();
 
@@ -1867,20 +1922,29 @@
             keepChk.addEventListener('change', syncKeep);
             syncKeep();
             bindRowRemove(row);
+            const removeBtn = row.querySelector('[data-row-remove]');
+            if (removeBtn) removeBtn.addEventListener('click', syncFirstUserSudo);   // 지운 뒤 새 첫 줄을 잠근다
             oiUserTbody.appendChild(row);
+            syncFirstUserSudo();
         }
 
         /**
-         * [+ 사용자] 로 새로 넣는 줄의 기본값. Debian 계열은 첫 사용자가 설치 identity 가 되어 sudo 그룹에 들므로(렌더러는 칸을 끄면
-         * 그 권한을 뺀다) 표가 비어 있을 때의 첫 줄만 sudo 를 켠다. 저장본으로 채우는 줄(수정 · 복제)은 이 값을 쓰지 않는다.
+         * HF54 — 첫 사용자가 늘 sudo 를 받는 계열(Ubuntu)이면 표의 첫 줄 sudo 칸을 켠 채 잠그고, 다른 줄은 연다. 계열 표지는 서버의
+         * OSFamily.isFirstUserSudoFixed 와 같은 값이고 저장 검사(LinuxAccountRules)가 같은 규칙으로 막는다. 사유는 구획 안내 줄에 한 번 있다.
          */
-        function newUserDefaults() {
-            const firstDebianUser = installOsFamily() === 'DEBIAN_BASED' && oiUserTbody.children.length === 0;
-            return { isSudoer: firstDebianUser };
+        function syncFirstUserSudo() {
+            if (!oiUserTbody || !oiUserGroup) return;
+            const fixed = (oiUserGroup.dataset.firstUserSudoFamilies || '').split(',').includes(installOsFamily());
+            Array.from(oiUserTbody.querySelectorAll('tr')).forEach((row, i) => {
+                const sudo = row.querySelector('.uSudoer');
+                const lock = fixed && i === 0;
+                if (lock) sudo.checked = true;
+                sudo.disabled = lock;
+            });
         }
 
         const oiAddUser = document.getElementById('oiAddUser');
-        if (oiAddUser && oiUserTbody) oiAddUser.addEventListener('click', () => addUserRow(newUserDefaults()));
+        if (oiAddUser && oiUserTbody) oiAddUser.addEventListener('click', () => addUserRow());
 
         /* ─────────────────────────── OS_SETTING (E4-1-b-7) ─────────────────────────── */
 
@@ -2191,6 +2255,7 @@
         // 사용 중단 OS 선택을 되돌리면 change 없이 값이 바뀌므로 OS 설정 잠금도 함께 다시 본다(E4-1-b-7).
         watchDeprecatedSelect(oiOsSelect, 'OS', () => {
             onInstallOsChange();
+            restoreIsoAfterOsRevert();
             syncOsSelectionLock();
         });
         watchDeprecatedSelect(rcRaidCard, 'RAID 카드', applyDiskGroupConstraints); // U4-1-1
@@ -2224,13 +2289,23 @@
             return bsTemplateRows().filter(row => !row.hidden);
         }
 
+        /** 고른 템플릿의 id 를 이은 글. 선택이 바뀌었는지 견주는 데 쓴다. */
+        function chosenTemplateIds() {
+            return chosenTemplateRows().map(row => row.dataset.templateId).join(',');
+        }
+
         /** 고른 템플릿을 ids 로 바꾼다. 선택지에 없는 id 는 건너뛰고 그 수를 돌려준다(삭제 레이스). */
         function setChosenTemplates(ids) {
             const wanted = ids.map(String);
             const rows = bsTemplateRows();
+            const before = chosenTemplateIds();
             rows.forEach(row => { row.hidden = !wanted.includes(row.dataset.templateId); });
             const empty = bsTemplatePanel ? bsTemplatePanel.querySelector('[data-template-empty]') : null;
             if (empty) empty.hidden = chosenTemplateRows().length > 0;
+            // 고르기는 조회 창에서 하므로 폼의 입력 사건이 나지 않는다. 고른 것이 실제로 바뀌었을 때만 이 칸의 오류를 지운다(HF60).
+            // 이 함수는 메인보드나 단계가 바뀔 때도 같은 선택으로 다시 불리므로, 바뀌지 않았으면 오류를 둔다.
+            const errored = bsTemplatePanel ? bsTemplatePanel.closest('.has-error') : null;
+            if (errored && window.FormError && before !== chosenTemplateIds()) window.FormError.clearField(errored);
             return wanted.filter(id => !rows.some(row => row.dataset.templateId === id)).length;
         }
 
@@ -2251,7 +2326,10 @@
             refreshBoardRequiredHint();
             // 펌웨어 업데이트 단계 없이 저장됐던 옛 정의서의 수정 화면. 폼은 둘을 함께 넣고 제거를 잠그므로 새로 만들 때는 생기지 않는다.
             const firmwareStepRequired = document.getElementById('bsFirmwareStepRequired');
-            if (firmwareStepRequired) firmwareStepRequired.hidden = !biosSettingLacksFirmwareStep();
+            if (firmwareStepRequired) {
+                firmwareStepRequired.hidden = !biosSettingLacksFirmwareStep();
+                if (firmwareStepRequired.hidden) clearBareErrorMark(firmwareStepRequired);
+            }
             refreshBiosEmptyHint();
             refreshBsTemplateRules();
         }
@@ -2767,6 +2845,16 @@
                     if (select) paintFieldError(select, '설치 ISO 를 선택해야 합니다.');
                     ok = false;
                 }
+                // HF54 — 리눅스 사용자 비밀번호 필수의 1차 차단. 서버 400(InvalidUserAccessException.passwordRequired)과 같은 문장이다.
+                // 이름이 빈 줄은 서버의 이름 필수 검증이 먼저 말하므로 여기서 보지 않는다.
+                if (proc.type === 'OS_INSTALLATION' && Array.isArray(proc.users) && oiUserGroup) {
+                    const missing = proc.users.find(u => u.username && !u.keepExistingPassword && !u.password);
+                    if (missing) {
+                        paintFieldError(oiUserGroup,
+                            (oiUserGroup.dataset.passwordRequiredPattern || '').split('{0}').join(missing.username));
+                        ok = false;
+                    }
+                }
                 // E4-1-a-2 — Windows 필수 둘(설치 이미지 · Administrator 비밀번호)의 1차 차단. 서버 Layer A 와 같은 문장.
                 if (proc.type === 'OS_INSTALLATION' && proc.osFamily === 'WINDOWS') {
                     const card = cardOf(stepTypeByIndex[i]);
@@ -2985,6 +3073,28 @@
             e.preventDefault();
             submitSetting();
         });
+
+        /** 스크립트가 칸의 값을 바꿨음을 알린다. 브라우저는 스크립트가 바꾼 값에는 입력 사건을 내지 않는다. */
+        function announceEdited(container) {
+            if (container) container.dispatchEvent(new Event(FIELD_EDITED, {bubbles: true}));
+        }
+
+        // 제출이 막힌 뒤 값을 고치면 그 칸의 오류를 지운다(HF60). 다음 제출까지 남으면 값이 있는데도 필수 오류가 보인다.
+        // 어느 칸의 것인지 가를 수 없어 단계 카드 본문에 붙인 오류는 지우지 않는다. 다시 제출하면 서버가 다시 판정한다.
+        function clearEditedFieldError(event) {
+            if (!(event.target instanceof Element) || !window.FormError) return;
+            // 검색칸에 치는 글자는 값을 고른 것이 아니다. 목록을 좁힐 뿐이다.
+            if (event.target.matches(SEARCH_BOXES)) return;
+            const edited = event.target.closest('.has-error');
+            if (!edited) return;
+            if (edited.matches('.n-accordion-body, details[data-process-card]')) return;
+            window.FormError.clearField(edited);
+        }
+        // 잡는 단계(capture)에서 듣는다. 칸마다의 실시간 검사가 그 뒤에 돌아, 고친 값이 여전히 틀리면 제 표시를 다시 단다.
+        form.addEventListener('input', clearEditedFieldError, true);
+        form.addEventListener('change', clearEditedFieldError, true);
+        // 스크립트가 값을 바꾼 자리(기본 파티션 채우기, 줄 지우기)는 입력 사건이 나지 않아 announceEdited 로 알린다.
+        form.addEventListener(FIELD_EDITED, clearEditedFieldError);
 
         /* ─────────────────────────── 수정 폼 pre-fill ─────────────────────────── */
 

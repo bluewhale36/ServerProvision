@@ -2,6 +2,7 @@ package com.example.serverprovision.execution.engine.rhel.kickstart;
 import com.example.serverprovision.execution.engine.osinstall.firstboot.FirstBootReport;
 import com.example.serverprovision.execution.engine.osinstall.firstboot.FirstBootReportAssets;
 import com.example.serverprovision.execution.engine.osinstall.firstboot.FirstBootReportLayout;
+import com.example.serverprovision.execution.engine.osinstall.firstboot.InstallerLogSource;
 import com.example.serverprovision.execution.engine.osinstall.InstallDisk;
 import com.example.serverprovision.execution.engine.osinstall.InstallToken;
 
@@ -11,15 +12,12 @@ import com.example.serverprovision.execution.engine.rhel.RhelInstallTarget;
 
 import com.example.serverprovision.execution.engine.osinstall.ossetting.OsSettingPlan;
 import com.example.serverprovision.execution.engine.osinstall.ossetting.UserScript;
-import com.example.serverprovision.execution.engine.osinstall.ossetting.ServiceDirective;
-import com.example.serverprovision.execution.engine.osinstall.ossetting.ServiceIntent;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
-import java.util.stream.Collectors;
 
 /**
  * 정의서 목표와 실행 재료로 kickstart 를 만든다(E4-1-b-3). 같은 입력이면 같은 출력이다. Rocky 메이저 차이는 {@code RhelRelease} 의
@@ -28,6 +26,8 @@ import java.util.stream.Collectors;
  */
 public final class KickstartRenderer {
 
+    /** 서비스 지시 {@code %post} 의 로그. 사용자 스크립트 로그({@code /root/spv-script-N.log})와 같은 자리다. */
+    static final String SERVICE_LOG = "/root/spv-services.log";
     private static final Base64.Encoder BASE64 = Base64.getMimeEncoder(76, "\n".getBytes(StandardCharsets.US_ASCII));
 
     private KickstartRenderer() {
@@ -47,7 +47,9 @@ public final class KickstartRenderer {
         lines.add("");
         kdump(lines, target);
         lines.add("");
+        target.osSetting().ifPresent(plan -> serviceScript(lines, plan));
         target.osSetting().ifPresent(plan -> userScripts(lines, plan));
+        installerErrorReport(lines, runtime);
         firstBootReport(lines, runtime.report(), target.osSetting());
         return new KickstartDocument(String.join("\n", lines) + "\n");
     }
@@ -85,7 +87,7 @@ public final class KickstartRenderer {
         lines.add("bootloader");
     }
 
-    /** root 가 없으면 잠근다(이때 root SSH 허용은 뜻이 없다). 플래그는 지원하는 메이저에서만 싣는다. 비밀번호 없는 사용자도 잠근다. */
+    /** root 가 없으면 잠근다(이때 root SSH 허용은 뜻이 없다). 플래그는 지원하는 메이저에서만 싣는다. 사용자는 늘 비밀번호가 있다(HF54). */
     private static void auth(List<String> lines, RhelInstallTarget target) {
         lines.add(target.rootCrypt()
                 .map(crypt -> "rootpw --iscrypted"
@@ -95,21 +97,31 @@ public final class KickstartRenderer {
         for (InstallUser user : target.users()) {
             lines.add("user --name=" + InstallToken.check(user.name())
                     + (user.sudoer() ? " --groups=wheel" : "")
-                    + user.crypt().map(crypt -> " --iscrypted --password=" + InstallToken.check(crypt)).orElse(" --lock"));
+                    + " --iscrypted --password=" + InstallToken.check(user.crypt()));
         }
     }
 
-    /** OS 설정의 기본 설정(E4-1-b-7). 서비스는 지시가 있는 쪽 옵션만 싣는다. */
+    /**
+     * OS 설정의 명령 절(E4-1-b-7). 서비스 지시는 여기 {@code services} 로 싣지 않는다(HF55). 설치 프로그램은 없는 유닛을 켜지 못하면 설치를
+     * 세우고 사람 입력을 기다리며, firewall 명령이 없으면 방화벽 기본 설정이 firewalld 끄기를 덮는다. 서비스는 {@link #serviceScript} 가 맡는다.
+     */
     private static void osSettingCommands(List<String> lines, OsSettingPlan plan) {
         plan.selinux().ifPresent(mode -> lines.add(mode.kickstartCommand()));
-        List<String> enabled = plan.serviceNames(ServiceIntent.ENABLE);
-        List<String> disabled = plan.serviceNames(ServiceIntent.DISABLE);
-        if (enabled.isEmpty() && disabled.isEmpty()) {
+    }
+
+    /**
+     * 서비스 지시를 설치 뒤 단계에서 실행한다(HF55). {@code %post} 는 설치 프로그램의 설정 단계가 끝난 뒤 돌아 방화벽 기본 설정에 덮이지 않고,
+     * {@code --erroronfail} 이 없으며 줄마다 {@code || true} 라 없는 이름이 설치를 멈추지 않는다. 결과는 첫 부팅 관측이 판정한다(Ubuntu 와 같다).
+     */
+    private static void serviceScript(List<String> lines, OsSettingPlan plan) {
+        List<String> commands = plan.serviceCommands();
+        if (commands.isEmpty()) {
             return;
         }
-        lines.add("services"
-                + (enabled.isEmpty() ? "" : " --enabled=" + joinTokens(enabled, ","))
-                + (disabled.isEmpty() ? "" : " --disabled=" + joinTokens(disabled, ",")));
+        lines.add("%post --log=" + SERVICE_LOG);
+        lines.addAll(commands);
+        lines.add("%end");
+        lines.add("");
     }
 
     /**
@@ -157,6 +169,19 @@ public final class KickstartRenderer {
     }
 
     /**
+     * 설치 프로그램이 오류로 멈추면 로그 끝을 서버에 한 번 보낸다(HF56). 시한을 기다리지 않고 실패로 닫히게 하려는 것이다. 스크립트는 늘 0 으로
+     * 끝난다. {@code %onerror} 는 내부 예외(traceback) 때도 돌고, 무입력 부팅 줄(HF62)에서는 필수 항목이 비었을 때도 돈다. {@code %traceback} 은 RHEL 9 이상의 kickstart 검사기가 사용 중단으로
+     * 거절해 싣지 않는다(HF56 CP5 D-1).
+     */
+    private static void installerErrorReport(List<String> lines, KickstartRuntime runtime) {
+        lines.add("%onerror");
+        heredoc(lines, InstallerLogSource.SCRIPT_PATH, FirstBootReportAssets.installFailedScript());
+        lines.add(InstallerLogSource.ANACONDA.invocation(runtime.errorReportUrl(), runtime.report().guestToken().value()));
+        lines.add("%end");
+        lines.add("");
+    }
+
+    /**
      * 첫 부팅 완료 보고 유닛을 심는다(E4-1-b-5). 앞 절이 끝난 뒤라 맨 끝에 둔다. 유닛을 못 심으면 보고 없이 재부팅하므로
      * {@code --erroronfail} 로 설치를 세운다. heredoc 구분자를 따옴표로 감싸 셸이 원문을 펼치지 않는다.
      */
@@ -175,10 +200,6 @@ public final class KickstartRenderer {
                 + String.join(" ", FirstBootReportLayout.labeledPaths()) + "; fi");
         lines.add(FirstBootReportLayout.ENABLE_COMMAND);
         lines.add("%end");
-    }
-
-    private static String joinTokens(List<String> values, String separator) {
-        return values.stream().map(InstallToken::check).collect(Collectors.joining(separator));
     }
 
     private static void heredoc(List<String> lines, String path, String body) {

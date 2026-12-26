@@ -116,7 +116,7 @@ public enum DriftKind {
 			"마커 서명 불일치",
 			"마커 파일의 서명이 현재 서명 키와 맞지 않습니다. 마커 손상, 외부 이식, 서명 키 변경이 원인일 수 있습니다.",
 			"마커 서명 재발급",
-			"이 자원의 마커만 현재 서명 키로 다시 서명합니다. 내용 지문은 바꾸지 않습니다.",
+			"이 자원의 마커만 현재 서명 키로 다시 서명합니다. 파일 내용의 지문은 등록한 값을 씁니다.",
 			"[해결] 전에 변조가 아니라 손상이나 외부 이식이 원인인지 확인해야 합니다. 서명 키 교체 직후 여러 자원에서 한꺼번에 발생했다면 하단 관리 도구의 '마커 서명 재발급'을 써야 합니다.",
 			DriftSeverity.IMMEDIATE,
 			DriftResolutionMode.MANUAL,
@@ -376,11 +376,12 @@ public enum DriftKind {
 	}
 
 	/**
-	 * MK4-1 — 이번 점검이 이 종류를 관측 범위에 담았는가. 자동 해소 판정의 전제이기도 하다 —
-	 * 커버하지 않은 종류를 "이번에 안 보였다" 는 이유로 닫으면 안 된다.
+	 * 이번 점검에서 보이지 않았다는 이유로 닫아도 되는가. 정밀 점검만 보는 종류는 그 자원의 내용을 이번에 실제로 견줘 같았을 때만 닫는다.
+	 *
+	 * @param contentSettled 이번 점검이 그 자원의 지문을 견줘 같다고 확인했거나, 자원이 영구 삭제되어 없다
 	 */
-	public boolean coveredBy(boolean deep) {
-		return deep || !deepOnly;
+	public boolean closesUnobserved(boolean deep, boolean contentSettled) {
+		return !deepOnly || (deep && contentSettled);
 	}
 
 	/**

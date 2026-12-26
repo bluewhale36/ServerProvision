@@ -135,7 +135,7 @@ public final class WindowsOemTemplates {
 
     /**
      * {@code $1\SPV\spv-report.ps1} — 첫 로그온(Administrator 자동 로그온)에서 FirstLogonCommands 가 base URL · 토큰을 인자로
-     * 실행한다. 완료 보고 JSON 을 한 번 보낸다(네트워크 대기 · 전송 각 20 × 15 초). 404 · 409 · 400 은 재시도해도 답이 바뀌지
+     * 실행한다. 완료 보고 JSON 을 한 번 보낸다(네트워크 대기 · 전송 각 20 × 15 초). 400 · 401 · 404 · 409 는 재시도해도 답이 바뀌지
      * 않는 응답이라 즉시 멈춘다. <b>산출은 표시 언어와 무관해야 한다(HF11-1)</b> — pnputil 의 문장은 로캘별이라 파싱하지 않고,
      * 드라이버 수는 SetupComplete 로그의 게시 이름 {@code oemNN.inf} 고유 개수, 문제 장치는 {@code Get-PnpDevice} 의 Status(enum)로 센다.
      */
@@ -263,7 +263,7 @@ public final class WindowsOemTemplates {
                   $code = $null
                   if ($_.Exception.Response) { $code = [int]$_.Exception.Response.StatusCode }
                   Write-Output ("attempt {0}/20 failed: {1} (HTTP {2})" -f $i, $_.Exception.Message, $code)
-                  if ($code -eq 400 -or $code -eq 404 -or $code -eq 409) { break }
+                  if ($code -eq 400 -or $code -eq 401 -or $code -eq 404 -or $code -eq 409) { break }
                   Start-Sleep -Seconds 15
                 }
               }

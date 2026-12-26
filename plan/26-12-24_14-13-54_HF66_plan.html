@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HF66 Plan : 굽기 뒤의 서버 상세</title>
+<style>
+  :root {
+    --bg:#f6f8fa; --card:#fff; --text:#1f2328; --text-muted:#57606a;
+    --border:#d0d7de; --border-soft:#eaecef;
+    --blue:#0075de; --blue-bg:#e6f0ff; --orange:#dd5b00; --orange-bg:rgba(221,91,0,0.10);
+    --yellow:#C29343; --yellow-bg:#FAF3DD; --green:#1aae39; --green-bg:rgba(26,174,57,0.10);
+    --red:#bf2626; --red-bg:rgba(191,38,38,0.10); --purple:#6f4cdd; --purple-bg:rgba(111,76,221,0.10);
+    --code-kw:#cf222e; --code-str:#0a3069; --code-com:#6e7781; --code-ann:#8250df; --code-type:#953800; --code-key:#0550ae;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  }
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif;
+    margin:0; background:var(--bg); color:var(--text); line-height:1.65; font-size:14px; }
+
+  header.page-header { background:linear-gradient(180deg,#fff 0%,#fbfcfd 100%);
+    border-bottom:1px solid var(--border); padding:18px 24px; position:sticky; top:0; z-index:100; }
+  header h1 { margin:0 0 6px; font-size:20px; font-weight:700; letter-spacing:-0.2px; }
+  .meta { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--text-muted); }
+  .meta strong { color:var(--text); font-weight:600; }
+  .meta a { color:var(--blue); }
+  .v2-badge { background:var(--blue-bg); color:var(--blue); font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; }
+
+  .layout { display:grid; grid-template-columns:220px 1fr; gap:24px; max-width:1680px; margin:0 auto; padding:24px; }
+  main { min-width:0; }
+  nav.toc { position:sticky; top:108px; align-self:start; background:var(--card); border:1px solid var(--border); border-radius:8px; padding:14px 16px; font-size:12px; max-height:calc(100vh - 130px); overflow-y:auto; }
+  nav.toc strong { display:block; margin-bottom:6px; font-size:11px; text-transform:uppercase; color:var(--text-muted); letter-spacing:0.5px; }
+  nav.toc ol { list-style:none; padding:0; margin:0 0 12px; }
+  nav.toc li { padding:3px 0; }
+  nav.toc a { color:var(--text-muted); text-decoration:none; display:block; padding:3px 6px; border-radius:4px; }
+  nav.toc a:hover { background:var(--bg); color:var(--blue); }
+  nav.toc .toc-actions { display:flex; gap:6px; flex-wrap:wrap; }
+  nav.toc button { border:1px solid var(--border); background:var(--card); padding:4px 8px; font-size:11px; border-radius:4px; cursor:pointer; flex:1; }
+
+  .filter-box { width:100%; padding:9px 12px; font-size:13px; border:1px solid var(--border); border-radius:6px; margin-bottom:14px; background:var(--card); }
+  .filter-box:focus { outline:2px solid var(--blue); outline-offset:-1px; border-color:var(--blue); }
+
+  details.section { background:var(--card); border:1px solid var(--border); border-radius:8px; margin-bottom:14px; overflow:hidden; }
+  details.section > summary { cursor:pointer; padding:14px 18px; font-size:15px; font-weight:600; list-style:none; user-select:none; display:flex; align-items:center; gap:10px; }
+  details.section > summary::-webkit-details-marker { display:none; }
+  details.section > summary::before { content:'›'; color:var(--text-muted); font-size:18px; transition:transform 0.15s; display:inline-block; width:14px; }
+  details.section[open] > summary::before { transform:rotate(90deg); color:var(--blue); }
+  details.section .body { padding:0 18px 18px; border-top:1px solid var(--border-soft); padding-top:14px; }
+
+  h4 { margin:16px 0 6px; font-size:13.5px; color:var(--blue); }
+  h4:first-child { margin-top:0; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; font-size:13px; }
+  .table-scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  th,td { border-bottom:1px solid var(--border-soft); padding:7px 9px; text-align:left; vertical-align:middle; word-break:keep-all; overflow-wrap:break-word; min-width:10em; }
+  th:first-child, td:first-child { min-width:7em; }
+  th { background:var(--bg); font-weight:600; font-size:12px; color:var(--text-muted); }
+  tr:last-child td { border-bottom:none; }
+  code { background:var(--bg); padding:1px 5px; border-radius:3px; font-size:0.92em; font-family:var(--mono); }
+  pre { background:var(--bg); padding:12px 14px; border-radius:6px; overflow-x:auto; font-size:12px; font-family:var(--mono); line-height:1.5; }
+  pre code { background:none; padding:0; }
+  ul,ol { padding-left:22px; } li { padding:2px 0; }
+
+  .chip { display:inline-block; white-space:nowrap; padding:1px 7px; border-radius:9px; font-size:11px; font-weight:600; letter-spacing:0.3px; }
+  .chip.cp1{background:var(--blue-bg);color:var(--blue);}  .chip.cp2{background:var(--green-bg);color:var(--green);}
+  .chip.cp3{background:var(--yellow-bg);color:var(--yellow);} .chip.cp4{background:var(--orange-bg);color:var(--orange);}
+  .chip.cp5{background:var(--red-bg);color:var(--red);} .chip.cp6{background:var(--purple-bg);color:var(--purple);}
+  .chip.cp7{background:var(--bg);color:var(--text-muted);}
+  .chip.new,.chip.add{background:var(--green-bg);color:var(--green);} .chip.mod{background:var(--yellow-bg);color:var(--yellow);} .chip.fact{background:var(--green-bg);color:var(--green);} .chip.guess{background:var(--yellow-bg);color:var(--yellow);}
+  .chip.move{background:var(--blue-bg);color:var(--blue);} .chip.del{background:var(--red-bg);color:var(--red);}
+  .chip.keep{background:var(--bg);color:var(--text-muted);} .chip.force{background:var(--red-bg);color:var(--red);}
+  .chip.opt{background:var(--blue-bg);color:var(--blue);}
+
+  .callout { border-left:3px solid var(--blue); background:var(--blue-bg); padding:10px 14px; border-radius:0 6px 6px 0; margin:10px 0; font-size:13px; }
+  .callout.warn { border-color:var(--yellow); background:var(--yellow-bg); }
+  .callout.success { border-color:var(--green); background:var(--green-bg); }
+  .callout.danger { border-color:var(--red); background:var(--red-bg); }
+
+  ul.check-list { list-style:none; padding:0; }
+  ul.check-list li { padding:4px 0; }
+  ul.check-list label { cursor:pointer; display:inline-flex; align-items:flex-start; gap:8px; }
+  ul.check-list input[type="checkbox"] { margin-top:4px; cursor:pointer; }
+  ul.check-list label.done span { color:var(--text-muted); text-decoration:line-through; }
+  .hidden { display:none !important; }
+
+  html { -webkit-text-size-adjust:100%; -moz-text-size-adjust:100%; text-size-adjust:100%; }
+  @media (max-width:1024px){
+    .layout { grid-template-columns:1fr; gap:16px; padding:16px; }
+    header.page-header { position:static; }
+    nav.toc { position:static; max-height:none; top:auto; }
+    code { overflow-wrap:break-word; }
+  }
+  @media (max-width:600px){
+    body { font-size:13.5px; line-height:1.6; }
+    header.page-header { padding:14px 16px; }
+    header h1 { font-size:17px; line-height:1.35; }
+    .meta { gap:6px 12px; font-size:11px; }
+    .layout { padding:12px; gap:12px; }
+    details.section > summary { padding:12px 14px; font-size:14px; }
+    pre { font-size:11.5px; }
+    table { display:block; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    th, td { padding:9px 13px; }
+    th:first-child, td:first-child { white-space:nowrap; }
+    th:not(:first-child), td:not(:first-child) { min-width:15em; }
+    table code { font-size:11px; padding:1px 4px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="page-header">
+  <h1>HF66 : 굽기 뒤의 서버 상세 <span class="v2-badge">hotfix</span></h1>
+  <div class="meta">
+    <span><strong>브랜치</strong> <code>fix/HF66_post-flash-server-detail</code> (origin/dev 75525175 기준, HF65 와 무관)</span>
+    <span><strong>진행</strong> 무중단 진행(수정 창 2, 2026-12-24 원장)</span>
+    <span><strong>담당</strong> SPV_M</span>
+    <span><strong>생성</strong> 2026-12-24 KST</span>
+    <span><strong>상태</strong> <span class="chip cp1">CP1</span> 결정은 권장안 채택(무중단 진행)</span>
+    <span><strong>Notion</strong> <a href="https://app.notion.com/p/440ef0e868f98119b563d04225587ce1">단계 페이지</a> · <a href="https://app.notion.com/p/433ef0e868f981a99eaeec293a739a8c">실행 원장</a>('무중단 실행 원장(2026-12-24)' 절)</span>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc">
+    <strong>목차</strong>
+    <ol id="toc-list">
+      <li><a href="#s1">§1 문제와 원인</a></li>
+      <li><a href="#s2">§2 범위</a></li>
+      <li><a href="#s3">§3 결정</a></li>
+      <li><a href="#s4">§4 바뀌는 코드</a></li>
+      <li><a href="#s5">§5 CP5 계획</a></li>
+      <li><a href="#s6">§6 위험</a></li>
+    </ol>
+    <div class="toc-actions">
+      <button id="btn-expand">전부 펴기</button>
+      <button id="btn-collapse">전부 접기</button>
+    </div>
+  </nav>
+
+  <main>
+    <input type="text" class="filter-box" placeholder="섹션 / 단어 검색 …" id="filter">
+
+    <!-- ===== §1 문제와 원인 ===== -->
+    <details class="section" id="s1" open>
+      <summary>§1. 문제와 원인 (셋 모두 코드로 확인)</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>번호</th><th>증상</th><th>출처</th></tr></thead>
+          <tbody>
+            <tr><td>P1</td><td>수동 실패 전환으로 닫힌 펌웨어 업데이트의 실패 화면에 '재시도하면 서버 전원을 껐다 켭니다.' 가 없다<br>재시도는 실제로 전원을 껐다</td><td>2026-12-22 회차 7</td></tr>
+            <tr><td>P2</td><td>굽기와 반영 확인을 지나도 하드웨어의 'BIOS 버전' 이 옛 값<br>F31 을 구운 뒤에도 F29, 회수 뒤 다시 등록하니 F31</td><td>같은 회차</td></tr>
+            <tr><td>P3</td><td>재시도 뒤 전원 차단과 전원 투입 줄의 세부 단계 코드가 첫 펌웨어 자리(BIOS 굽기)<br>굽지 않는 재시도에서도 같음</td><td>HF59 CP5 관찰 O-7 (2026-12-20)</td></tr>
+          </tbody>
+        </table></div>
+
+        <h4>P1 원인</h4>
+        <ul>
+          <li>문장 조건이 실패 지점 표시값 <code>Progress.failedStepCode</code> 의 단계가 펌웨어 업데이트일 때다.</li>
+          <li>그런데 <code>GuestServerQueryService.deriveFailedStep</code> 은 운영자 수동 전환이면 일부러 null 을 준다. 화면이 실패 지점 대신 '운영자 전환' 배지를 보이게 하려는 것이다(ES-2 D-5).</li>
+          <li>재시도는 실패 지점 표시값이 아니라 커서(<code>ProvisioningProgress.currentStep</code>)에서 다시 시작한다. 커서가 BIOS 굽기에 있으면 전원을 끈다.</li>
+        </ul>
+
+        <h4>P2 원인</h4>
+        <ul>
+          <li>그 값(<code>guest_server_detail.software_spec</code> 의 <code>biosVersion</code>)을 쓰는 자리는 진단 보고 적재 하나뿐이다(<code>DiagnoseLinuxExecutor</code> 가 <code>GuestServerDetail.enrich</code> 호출).</li>
+          <li>반영 확인(<code>VerifyFlashStep</code>)은 BMC 에서 버전을 다시 읽어 목표와 견주기만 하고 서버 정보에 적지 않는다.</li>
+        </ul>
+
+        <h4>P3 원인</h4>
+        <ul>
+          <li>재시도(<code>ProvisioningProgress.clearFailed</code>)는 커서를 실패한 자리에 둔다.</li>
+          <li>그런데 착수 단계(<code>BeginFlashStep</code>)가 매번 커서를 첫 펌웨어(BIOS)로 옮기고 전원 차단 줄도 그 자리에 적는다.</li>
+          <li>전원 투입 줄(<code>PowerOnStep</code>)은 커서 자리에 적으므로 같이 BIOS 가 된다.</li>
+        </ul>
+        <div class="callout"><b>P3 이 동작에 주는 영향</b> : 전원 줄은 원장 판정에서 축의 결과로 세지 않는다(<code>FlashContext.closedRowOf</code> 가 <code>FlashLedger.isPhaseLevel</code> 사유를 뺀다). 그래서 세부 단계 코드는 기록의 정확성 문제이고, 굽기 판정에는 영향이 없다.</div>
+
+        <h4>BMC 버전도 같은 사정인가 (단계 페이지의 확인 요청)</h4>
+        <ul>
+          <li>진단은 BMC 버전을 수집하지 않는다(<code>DiagnosticReportParser</code> 가 <code>new SoftwareSpec(biosVersion, null)</code>).</li>
+          <li>서버 상세의 하드웨어 표에도 BMC 버전 줄이 없다(<code>server-detail.html</code> 은 <code>biosVersion</code> 만 보인다). 그래서 화면에 옛 BMC 버전이 남는 일은 없다.</li>
+          <li>고친 뒤에는 반영 확인이 BMC 를 구웠으면 그 버전도 저장 값에 적는다. 같은 반복 안에서 축마다 적으므로 따로 짜지 않는다.</li>
+          <li>화면 줄은 더하지 않는다(화면 배치는 이 단계 범위 밖).</li>
+        </ul>
+      </div>
+    </details>
+
+    <!-- ===== §2 범위 ===== -->
+    <details class="section" id="s2" open>
+      <summary>§2. 범위</summary>
+      <div class="body">
+        <ul>
+          <li><b>고치는 것</b> : 위 P1 ~ P3.</li>
+          <li><b>출처</b> : 수정 창 2 '12-22 회차 7 실기에서 나온 것' &gt; '서버 상세 화면' 의 두 항목, HF59 CP5 관찰 O-7('함께 고치는 것', 2026-12-24 사용자 결정 "추가 6건도 진행").</li>
+        </ul>
+        <div class="callout warn"><b>비 목표</b> :
+          <ul>
+            <li>BIOS 를 내려 구운 뒤 전원이 켜지지 않던 건(12-26 실기에서 다시 본다).</li>
+            <li>굽는 도중의 삭제와 비활성 가드(트래커 9-028 먼저).</li>
+            <li>펌웨어 설정 판 BIOS 줄의 쉼표 앞 빈칸(HF69).</li>
+            <li>BMC 버전 화면 줄.</li>
+          </ul>
+        </div>
+        <div class="callout"><b>건드리지 않을 자리 (원장)</b> : 서버 상세 템플릿에서는 펌웨어 실패 안내 한 줄만 고친다. 전원 구획과 영구 삭제 구획(HF68), OS 설치 판(HF62), 펌웨어 설정 판의 BIOS 줄(HF69), 내용 변경 수용과 개시 차단(HF67)은 건드리지 않는다.</div>
+        <div class="callout danger"><b>병합 조건</b> : 굽기와 반영 확인의 동작을 바꾸는 수정이다. 마지막 실기 직전 배포이므로 CP5 검증이 닫히지 않으면 병합하지 않는다(단계 페이지 ③).</div>
+      </div>
+    </details>
+
+    <!-- ===== §3 결정 ===== -->
+    <details class="section" id="s3" open>
+      <summary>§3. 결정. 모두 '권장안 채택(무중단 진행)'</summary>
+      <div class="body">
+        <h4>D1. 재시도 전원 안내의 조건</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>안</th><th>내용</th><th>판정</th></tr></thead>
+          <tbody>
+            <tr><td>A</td><td>조건을 '재시도가 펌웨어 업데이트 단계에서 다시 시작하는가' 로<br>응답 <code>Progress.retryCyclesPower()</code> 하나를 템플릿이 봄</td><td><span class="chip new">채택</span></td></tr>
+            <tr><td>B</td><td>수동 전환일 때도 <code>failedStepCode</code> 에 커서 단계를 줌</td><td><span class="chip del">탈락</span></td></tr>
+            <tr><td>C</td><td>템플릿에서 <code>currentPhase</code> 를 직접 비교</td><td><span class="chip del">탈락</span></td></tr>
+          </tbody>
+        </table></div>
+        <ul>
+          <li><b>A 채택 사유</b> : 판정은 [재시도 후 전원 켜기] 를 막는 판정과 같은 도메인 메서드(<code>ProvisioningProgress.isFirmwarePhaseFailure</code>, 커서 기준)다. 서버 동작(재시도가 전원을 다룬다)과 화면 안내가 한 판정을 공유하고, 템플릿의 조건 식이 짧아진다.</li>
+          <li><b>B 탈락 사유</b> : 실패 지점 칸이 '운영자 전환' 배지 대신 게스트 실패처럼 보이게 된다(ES-2 D-5 를 깨뜨림).</li>
+          <li><b>C 탈락 사유</b> : 같은 판정을 템플릿에 한 번 더 적어 드리프트 자리가 생긴다.</li>
+        </ul>
+
+        <h4>D2. 구운 뒤의 버전을 어디에 적는가</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>안</th><th>내용</th><th>판정</th></tr></thead>
+          <tbody>
+            <tr><td>A</td><td>반영 확인이 모든 축을 확인한 뒤 읽은 버전을 <code>guest_server_detail.software_spec</code> 에 적음</td><td><span class="chip new">채택</span></td></tr>
+            <tr><td>B</td><td>화면이 원장의 반영 확인 줄에서 최근 버전을 읽어 진단 값보다 앞세움</td><td><span class="chip del">탈락</span></td></tr>
+            <tr><td>C</td><td>굽기 뒤 진단을 다시 받음</td><td><span class="chip del">탈락</span></td></tr>
+          </tbody>
+        </table></div>
+        <ul>
+          <li><b>A 의 구성</b> : 축마다 저장 값의 어느 칸을 바꾸는지는 <code>FirmwareAxis</code> 상수가 자기 값으로 든다(축 이름으로 분기하지 않는 그 enum 의 방식). 저장은 새 부품 <code>InstalledFirmwareRecorder</code>(상세를 읽고 JSON 을 고쳐 쓴다)가 맡고, <code>GuestServerDetail</code> 에 저장 값을 바꾸는 메서드를 둔다.</li>
+          <li><b>A 채택 사유</b> : 화면이 읽는 값이 하나로 남는다. 스키마 변경이 없다.</li>
+          <li><b>B 탈락 사유</b> : 버전의 출처가 둘이 되고 화면 조립이 원장을 해석해야 한다.</li>
+          <li><b>C 탈락 사유</b> : 진단은 등록 때의 부팅 경로이고 굽기 뒤에 다시 돌릴 경로가 없다.</li>
+        </ul>
+        <div class="callout"><b>적는 규칙</b>
+          <ul>
+            <li>적는 값은 목표 버전이 아니라 <b>반영 확인이 BMC 에서 읽은 값</b>이다(대소문자와 앞뒤 공백까지 읽은 그대로).</li>
+            <li>반영이 어긋나 실패로 닫히면 적지 않는다(어느 축도 확인되지 않은 채로 남기지 않는다).</li>
+            <li>저장 값이 읽을 수 없는 JSON 이면 빈 값에서 시작해 이번에 읽은 축만 채운다. 상세 행이 없으면 아무것도 하지 않는다.</li>
+            <li>나중에 진단 보고가 다시 오면 진단 값이 덮는다(종전과 같다).</li>
+          </ul>
+        </div>
+
+        <h4>D3. 착수 때 커서와 전원 차단 줄의 자리</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>안</th><th>내용</th><th>판정</th></tr></thead>
+          <tbody>
+            <tr><td>A</td><td>착수 단계가 시작할 축을 고름<br>판정은 <code>FlashContext.startAxis()</code> 하나</td><td><span class="chip new">채택</span></td></tr>
+            <tr><td>B</td><td>다음에 실제로 구울 축(<code>nextAxisToFlash</code>)을 고름</td><td><span class="chip del">탈락</span></td></tr>
+            <tr><td>C</td><td>전원 줄만 다른 자리에 적고 커서는 첫 축에 둠</td><td><span class="chip del">탈락</span></td></tr>
+          </tbody>
+        </table></div>
+        <p><code>startAxis()</code> 가 고르는 순서 : 신원 확인, 커서, 전원 차단 줄을 모두 고른 축으로 한다.</p>
+        <ol>
+          <li>아직 손대지 않은 첫 축.</li>
+          <li>없으면(굽지 않는 재시도) 재시도가 남겨 둔 커서의 축.</li>
+          <li>그것도 아니면 첫 축.</li>
+        </ol>
+        <ul>
+          <li><b>A 채택 사유</b> : 처음 집행은 지금과 같다(첫 축이 아직 손대지 않은 축). 재시도는 이어 갈 축이나 실패한 축에 적힌다. 전원 투입 줄은 커서를 따라 같이 바로잡힌다.</li>
+          <li><b>B 탈락 사유</b> : 건너뛸 축이 앞에 남아 있으면 커서가 뒤 축으로 갔다가 굽기 단계(<code>FlashAxisStep</code>)가 건너뛸 축으로 되돌린다.</li>
+          <li><b>C 탈락 사유</b> : 전원 투입 줄이 커서를 따르므로 그쪽을 따로 고쳐야 하고, 커서와 줄이 어긋난다.</li>
+        </ul>
+      </div>
+    </details>
+
+    <!-- ===== §4 바뀌는 코드 ===== -->
+    <details class="section" id="s4" open>
+      <summary>§4. 바뀌는 코드</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>분류</th><th>파일</th><th>바뀌는 것</th></tr></thead>
+          <tbody>
+            <tr><td><span class="chip mod">수정</span></td><td><code>execution/dto/response/GuestServerDetailResponse.java</code></td><td><code>Progress.retryCyclesPower()</code> : 실패했고, 재시도가 막히지 않았고, 재시도가 펌웨어 업데이트 단계에서 다시 시작<br>(<code>retryBootBlocked</code> 와 같은 원천)</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>templates/provisioning/server-detail.html</code></td><td>재시도 전원 안내 줄의 조건을 <code>server.progress.retryCyclesPower()</code> 하나로<br>문장은 그대로</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>execution/engine/firmware/step/VerifyFlashStep.java</code></td><td>확인한 축과 읽은 값을 모아, 모두 확인되면 <code>InstalledFirmwareRecorder</code> 로 적은 뒤 반영 확인 줄을 남김</td></tr>
+            <tr><td><span class="chip new">신규</span></td><td><code>execution/engine/firmware/InstalledFirmwareRecorder.java</code></td><td>상세를 읽어 저장 값에 축마다 읽은 버전을 넣고 다시 씀</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>execution/engine/firmware/FirmwareAxis.java</code></td><td>상수마다 저장 값의 자기 칸을 바꾸는 함수<br>(<code>SoftwareSpec::withBiosVersion</code>, <code>SoftwareSpec::withBmcVersion</code>)</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>execution/vo/SoftwareSpec.java</code></td><td><code>withBiosVersion</code>, <code>withBmcVersion</code></td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>execution/entity/GuestServerDetail.java</code></td><td>저장 값을 바꾸는 메서드</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>execution/engine/firmware/step/FlashContext.java</code></td><td><code>startAxis()</code></td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>execution/engine/firmware/step/BeginFlashStep.java</code></td><td>첫 축 대신 <code>startAxis()</code></td></tr>
+          </tbody>
+        </table></div>
+
+        <h4>테스트</h4>
+        <ul>
+          <li><b>굽기 집행 테스트</b>(<code>FlashStepExecutionTest</code>) : 재시도 착수의 커서와 전원 줄 자리, 반영 확인의 저장.</li>
+          <li><b>상세 조회 테스트</b> : 수동 전환 실패의 <code>retryCyclesPower</code>.</li>
+          <li><b>컨트롤러 테스트</b> : 수동 전환 실패 화면에 안내 문장.</li>
+        </ul>
+        <div class="callout success"><b>없는 것</b> : DDL, env, 배포 대기 항목, 관리 포인트, 권한 원장.</div>
+      </div>
+    </details>
+
+    <!-- ===== §5 CP5 계획 ===== -->
+    <details class="section" id="s5" open>
+      <summary>§5. CP5 계획 (모의 BMC 굽기 하네스, 브라우저)</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>식별자</th><th>조건</th><th>기대</th></tr></thead>
+          <tbody>
+            <tr><td>A1</td><td>펌웨어 업데이트 단계(착수 전이나 복귀 대기)에서 [수동 실패 전환]</td><td>실패 화면에 '재시도하면 서버 전원을 껐다 켭니다.' 가 있음<br>실패 지점은 '운영자 전환' 그대로</td></tr>
+            <tr><td>A2</td><td>A1 에서 [재시도]</td><td>전원 차단 줄이 남고, 세부 단계 코드가 실패한 자리의 축</td></tr>
+            <tr><td>A3</td><td>BIOS 를 다른 버전으로 굽고 반영 확인까지 지남</td><td>하드웨어 표의 'BIOS 버전' 이 새 버전</td></tr>
+            <tr><td>A4</td><td>BIOS 와 BMC 를 모두 구움</td><td>'BIOS 버전' 이 새 버전<br>저장 값의 BMC 버전도 읽은 값(DB 로 확인)</td></tr>
+            <tr><td>A5</td><td>BIOS 를 구운 뒤 BMC 굽기 단계에서 실패, 재시도(BMC 가 남음)</td><td>재시도 뒤 전원 차단 줄의 세부 단계 코드가 BMC 굽기</td></tr>
+            <tr><td>A6</td><td>모두 구운 뒤 복귀 시한 실패, 재시도(굽지 않는 재시도)</td><td>전원 차단과 전원 투입 줄의 세부 단계 코드가 실패한 자리의 축<br>(BIOS 굽기가 아님)</td></tr>
+            <tr><td>B1</td><td>반영 확인에서 버전이 어긋남</td><td>실패로 닫히고 'BIOS 버전' 은 옛 값 그대로</td></tr>
+            <tr><td>B2</td><td>펌웨어가 아닌 단계의 실패(예: OS 설치)</td><td>재시도 전원 안내가 없음</td></tr>
+            <tr><td>C1</td><td>펌웨어 실패 화면을 1440 · 1024 · 360 폭으로 copy-scan, overflow-scan</td><td>넘침 0, 표기 위반 0</td></tr>
+          </tbody>
+        </table></div>
+        <p>항목 9 개(A1 ~ A6, B1 · B2, C1).</p>
+      </div>
+    </details>
+
+    <!-- ===== §6 위험 ===== -->
+    <details class="section" id="s6" open>
+      <summary>§6. 위험</summary>
+      <div class="body">
+        <ul>
+          <li><b>트랜잭션</b> : 반영 확인의 트랜잭션 안에서 상세 행을 쓴다(<code>FirmwareFlashCycle</code> 이 이미 트랜잭션). 쓰기가 실패하면 그 주기가 롤백되어 반영 확인 줄과 커서 전진도 같이 되돌아간다. 다음 주기가 다시 확인한다.</li>
+          <li><b>재시도의 커서</b> : 이제 첫 축으로 돌아가지 않는다. 앞 시도가 모두 구운 재시도는 실패한 축의 자리에서 전원을 끄고 켠다. 화면의 구간 문구와 세부 단계 표가 그 축으로 보인다.</li>
+          <li><b>BIOS 를 건너뛰는 처음 집행</b> : BMC 만 굽는 경우 전원 차단 줄은 여전히 BIOS 자리에 적힌다(건너뛸 축이 손대지 않은 첫 축이라서). 굽기 단계가 축을 차례로 지나는 순서와 맞추려는 것이고, 재시도의 기록 문제(P3)와는 다르다.</li>
+        </ul>
+      </div>
+    </details>
+
+  </main>
+</div>
+
+<script>
+  // ① ToC 클릭: 해당 섹션 펼치고 부드럽게 스크롤
+  document.querySelectorAll('nav.toc a').forEach(a => {
+    a.addEventListener('click', e => {
+      const href = a.getAttribute('href');
+      if (!href || !href.startsWith('#')) return;
+      e.preventDefault();
+      const target = document.querySelector(href);
+      if (!target) return;
+      target.open = true;
+      window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - 108, behavior: 'smooth' });
+    });
+  });
+  // ② 전부 펴기 / 접기
+  document.getElementById('btn-expand').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = true));
+  document.getElementById('btn-collapse').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = false));
+  // ③ filter 입력: 매칭 섹션만 표시 (.hidden 토글 + open)
+  document.getElementById('filter').addEventListener('input', e => {
+    const q = e.target.value.trim().toLowerCase();
+    document.querySelectorAll('details.section').forEach(d => {
+      if (!q) { d.classList.remove('hidden'); return; }
+      if (d.textContent.toLowerCase().includes(q)) { d.classList.remove('hidden'); d.open = true; }
+      else d.classList.add('hidden');
+    });
+  });
+  // ④ check-list localStorage 동기화 (+ .done 토글)
+  document.querySelectorAll('ul.check-list').forEach(ul => {
+    const key = ul.dataset.storage;
+    const stored = JSON.parse(localStorage.getItem(key) || '{}');
+    ul.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      cb.checked = !!stored[cb.dataset.key];
+      cb.closest('label').classList.toggle('done', cb.checked);
+      cb.addEventListener('change', () => {
+        stored[cb.dataset.key] = cb.checked;
+        localStorage.setItem(key, JSON.stringify(stored));
+        cb.closest('label').classList.toggle('done', cb.checked);
+      });
+    });
+  });
+</script>
+</body>
+</html>

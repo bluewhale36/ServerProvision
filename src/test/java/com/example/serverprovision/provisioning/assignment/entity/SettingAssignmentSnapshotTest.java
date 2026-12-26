@@ -33,6 +33,7 @@ class SettingAssignmentSnapshotTest {
 
         assertThat(assignment.state()).isEqualTo(AssignmentState.ACTIVE_UNCONSUMED);
         assertThat(assignment.reassignBlockReason()).isNull();
+        assertThat(assignment.installBlockMoment()).isEqualTo(com.example.serverprovision.execution.engine.osinstall.InstallBlockReason.Moment.BEFORE_START);
     }
 
     @Test
@@ -43,6 +44,7 @@ class SettingAssignmentSnapshotTest {
 
         assertThat(assignment.state()).isEqualTo(AssignmentState.ACTIVE_CONSUMED);
         assertThat(assignment.reassignBlockReason()).isEqualTo(CONSUMED_BLOCK_REASON);
+        assertThat(assignment.installBlockMoment()).isEqualTo(com.example.serverprovision.execution.engine.osinstall.InstallBlockReason.Moment.STARTED);
     }
 
     @Test
@@ -53,6 +55,7 @@ class SettingAssignmentSnapshotTest {
 
         assertThat(assignment.state()).isEqualTo(AssignmentState.SUPERSEDED);
         assertThat(assignment.reassignBlockReason()).isNull();
+        assertThat(assignment.installBlockMoment()).isEqualTo(com.example.serverprovision.execution.engine.osinstall.InstallBlockReason.Moment.BEFORE_START);
     }
 
     @Test

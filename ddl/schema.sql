@@ -100,6 +100,7 @@ CREATE TABLE `board_bios` (
   `own_deprecated` bit(1) NOT NULL,
   `own_enabled` bit(1) NOT NULL,
   `ttl_extension_days` int(11) NOT NULL,
+  `lock_version` bigint(20) NOT NULL DEFAULT 0 COMMENT 'HF79 낙관적 잠금',
   PRIMARY KEY (`id`),
   KEY `FKqgdfuup9ofl7g7u7xwntqa8nn` (`board_model_id`),
   CONSTRAINT `FKqgdfuup9ofl7g7u7xwntqa8nn` FOREIGN KEY (`board_model_id`) REFERENCES `board_model` (`id`) ON DELETE CASCADE
@@ -132,6 +133,7 @@ CREATE TABLE `board_bmc` (
   `own_deprecated` bit(1) NOT NULL,
   `own_enabled` bit(1) NOT NULL,
   `ttl_extension_days` int(11) NOT NULL,
+  `lock_version` bigint(20) NOT NULL DEFAULT 0 COMMENT 'HF79 낙관적 잠금',
   PRIMARY KEY (`id`),
   KEY `FK766blva3shbv9lhm0xblxwql3` (`compatible_model_id`),
   CONSTRAINT `FK766blva3shbv9lhm0xblxwql3` FOREIGN KEY (`compatible_model_id`) REFERENCES `board_model` (`id`) ON DELETE CASCADE
@@ -152,6 +154,7 @@ CREATE TABLE `board_model` (
   `own_deprecated` bit(1) NOT NULL,
   `own_enabled` bit(1) NOT NULL,
   `ttl_extension_days` int(11) NOT NULL,
+  `lock_version` bigint(20) NOT NULL DEFAULT 0 COMMENT 'HF79 낙관적 잠금',
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE `drift` (
@@ -177,6 +180,7 @@ CREATE TABLE `drift` (
   `predecessor_drift_id` bigint(20) DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `fk_drift_predecessor` (`predecessor_drift_id`),
+  KEY `idx_drift_identity` (`resource_type`,`resource_id`,`kind`,`status`),
   CONSTRAINT `fk_drift_predecessor` FOREIGN KEY (`predecessor_drift_id`) REFERENCES `drift` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE `drift_handling` (
@@ -331,6 +335,7 @@ CREATE TABLE `iso` (
   `own_deprecated` bit(1) NOT NULL,
   `own_enabled` bit(1) NOT NULL,
   `ttl_extension_days` int(11) NOT NULL,
+  `lock_version` bigint(20) NOT NULL DEFAULT 0 COMMENT 'HF79 낙관적 잠금',
   PRIMARY KEY (`id`),
   KEY `fk_iso_os_metadata` (`os_metadata_id`),
   CONSTRAINT `fk_iso_os_metadata` FOREIGN KEY (`os_metadata_id`) REFERENCES `os_metadata` (`id`) ON DELETE CASCADE
@@ -422,6 +427,7 @@ CREATE TABLE `os_metadata` (
   `own_deprecated` bit(1) NOT NULL,
   `own_enabled` bit(1) NOT NULL,
   `ttl_extension_days` int(11) NOT NULL,
+  `lock_version` bigint(20) NOT NULL DEFAULT 0 COMMENT 'HF79 낙관적 잠금',
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE `os_package_group` (
@@ -525,6 +531,7 @@ CREATE TABLE `raid_card` (
   `created_at` datetime(6) NOT NULL,
   `updated_at` datetime(6) NOT NULL,
   `active_identity` varchar(192) GENERATED ALWAYS AS (if(`is_deleted` = 0 and `is_deprecated` = 0,concat(`vendor`,':',`model_name`),NULL)) STORED,
+  `lock_version` bigint(20) NOT NULL DEFAULT 0 COMMENT 'HF79 낙관적 잠금',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_raid_card_active_identity` (`active_identity`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci;
@@ -622,6 +629,7 @@ CREATE TABLE `subprogram` (
   `own_deprecated` bit(1) NOT NULL,
   `own_enabled` bit(1) NOT NULL,
   `ttl_extension_days` int(11) NOT NULL,
+  `lock_version` bigint(20) NOT NULL DEFAULT 0 COMMENT 'HF79 낙관적 잠금',
   PRIMARY KEY (`id`),
   KEY `FK9bjja3sfeu9nxmy3hrt3x47n1` (`board_model_id`),
   CONSTRAINT `FK9bjja3sfeu9nxmy3hrt3x47n1` FOREIGN KEY (`board_model_id`) REFERENCES `board_model` (`id`) ON DELETE CASCADE

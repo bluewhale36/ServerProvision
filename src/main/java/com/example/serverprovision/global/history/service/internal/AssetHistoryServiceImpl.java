@@ -71,7 +71,9 @@ public class AssetHistoryServiceImpl implements AssetHistoryService {
             sha = FileDigest.sha256(dest);
             size = Files.size(dest);
         } catch (IOException e) {
-            throw new AssetVersionArchiveFailedException("버전 아카이브 실패 : " + dest, e);
+            // 문장은 응답으로 나가므로 파일 이름만 말한다. 보관 경로는 원인 예외와 로그에 남는다.
+            log.error("[asset-history] 이전 버전 보관 실패. dest={}", dest, e);
+            throw new AssetVersionArchiveFailedException("이전 버전을 보관하지 못했습니다. 파일: " + fileName, e);
         }
         fileSystemHardener.applyDefaultPermissionsForFile(dest);
 

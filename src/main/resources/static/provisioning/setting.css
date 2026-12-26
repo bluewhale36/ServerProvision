@@ -67,10 +67,10 @@
     margin: 0;
 }
 
-/* HF34 — 머리 첫 줄의 [단계 제거] tooltip 이 카드 위로 열린다. 아코디언 공용 규칙의 overflow: hidden 이 그 상자를 잘라
-   단계 카드만 풀고, 잘라내기가 하던 일(배경을 칠하는 직계 자식 둘, 머리와 본문을 둥근 모서리 안에 두기)은 두 자식의
-   모서리 반경이 맡는다. 반경은 inherit 로 받지 못한다(브라우저가 summary 를 details 의 slot 에 넣어 그 slot 의 0 을
-   물려받음). 카드 반경에서 테두리 1px 을 뺀 값을 직접 준다. */
+/* 카드 안에서 왼쪽 끝에 붙은 막힌 버튼의 말풍선이 카드 밖으로 나가 열린다. OS 설정 카드의 [+ 스크립트 추가] 가 상한에 닿았을 때의
+   사유가 왼쪽으로 41px 나간다(HF80 실측). 아코디언 공용 규칙의 overflow: hidden 은 그 글자를 자르므로 단계 카드만 푼다.
+   잘라내기가 하던 일(배경을 칠하는 머리와 본문을 둥근 모서리 안에 두기)은 두 자식의 모서리 반경이 맡는다. 반경은 inherit 로
+   받지 못한다(브라우저가 summary 를 details 의 slot 에 넣어 그 slot 의 0 을 물려받음). 카드 반경에서 테두리 1px 을 뺀 값을 직접 준다. */
 .n-step-card {
     overflow: visible;
 }
@@ -193,6 +193,7 @@
 .n-col-30 { width: 30%; }
 .n-col-24 { width: 24%; }
 .n-col-4 { width: 4%; }
+.n-col-6 { width: 6%; }
 /* ---- 동적 선택지 필터 -------------------------------------- */
 /* 선택 불가 option / 패키지 그룹 행 숨김 (JS 가 토글) */
 .unavailable {
@@ -435,6 +436,29 @@
     padding: 48px 0;
 }
 
+/* HF69: 쌓임 배치(1024 이하)의 ISO 목록 칸은 ISO 수만큼만 높다(최대 340px 에서 칸 안 스크롤). Miller 의 목록 칸 높이 고정은
+   앞 칸을 바꿀 때 뒤 상세가 움직이지 않게 하려는 것인데(R21-1), 이 Miller 는 목록 칸이 하나라 그 일이 없다. ISO 가 하나면 빈 자리만 컸다. */
+@media (max-width: 1024px) {
+    .n-miller[data-iso-miller] .n-miller-col-names {
+        height: auto;
+        max-height: 340px;
+    }
+}
+
+/* HF69: 휴대폰 폭의 ISO 정보 판은 카드 안쪽이라 판이 234px 이고, 라벨 열(104px)이 먼저 쓰여 값 칸이 66px 였다. 경로와 이름이 몇 글자씩 꺾여
+   판이 아주 길어졌다. 판의 좌우 여백과 라벨 열을 줄여 값 칸에 자리를 준다(치수만, 메인보드 고르기 Miller 의 라벨 열 덮기와 같은 방식). */
+@media (max-width: 640px) {
+    .n-miller[data-iso-miller] .n-miller-detail-panel {
+        padding-left: 10px;
+        padding-right: 10px;
+    }
+
+    .n-miller[data-iso-miller] .n-detail-table th {
+        width: 64px;
+        padding-right: 8px;
+    }
+}
+
 /* U11. 펌웨어 업데이트 카드의 메인보드 고르기(Miller 3 열). 폼 안 자리의 치수만 덮는다(DESIGN.md Miller 절).
    메인보드는 수가 늘 수 있어 넓은 폭에서는 높이를 고정하고 칸 안에서 스크롤한다. 바탕의 min-height 를 풀어야 고정 높이가 적용된다.
    폼 카드 안은 관리 화면보다 좁다. 1025 폭에서 Miller 안쪽이 약 650px 라, 두 목록 칸과 상세 표의 라벨 열을 줄여 값 칸의 자리를 남긴다. */
@@ -525,6 +549,14 @@
 .n-form-group > .n-filter-search .n-input {
     flex: 0 1 auto;
     min-width: 0;
+}
+
+/* HF69: 디스크 묶음 규칙 표는 칸이 아홉이라 넓은 화면의 폭(1052px)보다 좁아지면 선택 칸과 입력 칸의 값이 잘렸다
+   (640 에서 'RA', 'S', 1024 에서 'SATA' 끝 글자와 '직접 지정' 의 용량 값). 1024 이하에서는 넓은 화면의 폭을 지키고 감싸개 안에서 가로로 민다. */
+@media (max-width: 1024px) {
+    .n-table-scroll > #rcDiskGroupTable {
+        min-width: 1052px;
+    }
 }
 
 /* 편집 표(고정 레이아웃)는 휴대폰 폭에서 칸이 버튼보다 좁아져 [삭제] 가 판 밖으로 나가고 머리 글자가 세로로 쌓였다(E4-1-b-7 CP5 O-4).

@@ -6,6 +6,7 @@ import com.example.serverprovision.global.security.springsecurity.authorization.
 import com.example.serverprovision.global.security.springsecurity.authorization.SessionPrincipalRefresher;
 import com.example.serverprovision.global.security.springsecurity.dto.request.PasswordChangeRequest;
 import com.example.serverprovision.global.security.springsecurity.service.UsersService;
+import com.example.serverprovision.global.security.springsecurity.session.CurrentActor;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
@@ -66,9 +67,7 @@ public class PasswordChangeController {
 	 * 주소에 {@code first} 가 붙어 와도 판정에 쓰지 않는다(인터셉터의 되돌림 주소 호환).
 	 */
 	private static boolean forcedNow() {
-		var authentication = SecurityContextHolder.getContext().getAuthentication();
-		return authentication != null && authentication.getPrincipal() instanceof UserDetails_Impl principal
-				&& principal.mustChangePassword();
+		return CurrentActor.webPrincipal().filter(UserDetails_Impl::mustChangePassword).isPresent();
 	}
 
 	/** 세션 컨텍스트에서 읽는다 — {@code @AuthenticationPrincipal} 은 보안 MVC 통합이 없는 슬라이스(테스트)에서 해석되지 않는다. */

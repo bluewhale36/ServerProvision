@@ -1,5 +1,7 @@
 package com.example.serverprovision.management.board.service.cascade;
 
+import com.example.serverprovision.global.lifecycle.RunningResources;
+import com.example.serverprovision.global.marker.ResourceType;
 import com.example.serverprovision.global.trash.GhostEvaluator;
 import com.example.serverprovision.management.bmc.entity.BoardBMC;
 import com.example.serverprovision.management.bmc.repository.BmcRepository;
@@ -12,6 +14,8 @@ import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * R3-4 — BoardModel cascade 의 BMC 자식 어댑터. {@code BoardModelLifecycleService} 의 BMC 전용
@@ -58,6 +62,14 @@ public class BmcBoardScopedChildLifecycle implements BoardScopedChildLifecycle {
 			restored++;
 		}
 		return restored;
+	}
+
+	@Override
+	public Set<Long> boardIdsUsedBy(RunningResources running) {
+		return bmcRepository.findAllById(running.idsOf(ResourceType.BMC_FIRMWARE)).stream()
+				.filter(firmware -> !firmware.isDeleted())
+				.map(firmware -> firmware.getBoardModel().getId())
+				.collect(Collectors.toSet());
 	}
 
 	@Override

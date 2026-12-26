@@ -23,7 +23,8 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class OsSettingLedger {
 
-    static final String ORIGIN = "rhel-first-boot";
+    /** 원장 meta 의 출처 표지. 내부 식별자라 화면에는 내지 않는다(HF63, ScreenNote 가 거른다). */
+    public static final String ORIGIN = "rhel-first-boot";
     private static final ProvisioningPhaseStep STEP = ProvisioningPhaseStep.OS_SETTING;
 
     private final ProvisioningHistoryRecorder recorder;

@@ -98,6 +98,18 @@ class SettingStepMatchingTest {
     }
 
     @Test
+    @DisplayName("HF71 3행: 회수한 서버는 적용할 설정이 있어도 창 밖이다. 설정 값과 재시작 명령이 나가지 않는다(두 축 모두)")
+    void decommissionedIsOutOfWindow() {
+        GuestServer recalled = server();
+        recalled.decommission(T);
+
+        assertThat(matched(new SettingContext(recalled, started(), detail(), List.of(), target(), bmcTarget(), provider(), T)))
+                .isInstanceOf(SkipOutOfSettingWindowStep.class);
+        assertThat(matched(new SettingContext(recalled, bmcAxis(), detail(), List.of(), target(), bmcTarget(), provider(), T)))
+                .isInstanceOf(SkipOutOfSettingWindowStep.class);
+    }
+
+    @Test
     @DisplayName("4행(U10) — 감지 보드의 템플릿 가운데 구운 펌웨어에 쓸 것을 하나로 정할 수 없으면 건너뛰지 않고 실패한다(5행 건너뜀보다 위)")
     void undecidedTemplateFails() {
         BiosSettingTarget blocked = BiosSettingTarget.blocked("템플릿을 정할 수 없습니다.");

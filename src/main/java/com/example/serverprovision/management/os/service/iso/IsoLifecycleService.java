@@ -4,6 +4,7 @@ import com.example.serverprovision.global.exception.ChildLifecycleBlockedByParen
 import com.example.serverprovision.global.lifecycle.DeleteAction;
 import com.example.serverprovision.global.lifecycle.LifecycleService;
 import com.example.serverprovision.global.lifecycle.LifecycleStage;
+import com.example.serverprovision.global.lifecycle.RunningResourceProbe;
 import com.example.serverprovision.global.lifecycle.SoftDeleteIntentService;
 import com.example.serverprovision.global.marker.MarkerLayout;
 import com.example.serverprovision.global.marker.ResourceType;
@@ -25,6 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Collection;
 import java.util.Map;
 
 /**
@@ -50,11 +52,14 @@ import java.util.Map;
 @Transactional(readOnly = true)
 public class IsoLifecycleService implements LifecycleService {
 
+	private static final String IN_USE_SUBJECT = "이 ISO 를";
+
 	private final ISORepository isoRepository;
 	private final OSMetadataRepository osMetadataRepository;
 	private final TrashLifecycleService trashLifecycleService;
 	private final SoftDeleteIntentService softDeleteIntentService;
 	private final ProvisionMarkerService markerService;
+	private final RunningResourceProbe runningResources;
 
 	// ==== URL forging 가드 (controller 가 lifecycle 호출 직전에 호출) =========
 
@@ -102,6 +107,11 @@ public class IsoLifecycleService implements LifecycleService {
 
 	// ==== soft delete / restore ========================================
 
+	/** 휴지통 이동이 막힌 ISO 와 그 사유. 화면의 비활성이 쓰고, 서버의 가드({@link #rejectIfRunning})와 같은 판정이다. */
+	public Map<Long, String> softDeleteBlockReasons(Collection<Long> isoIds) {
+		return runningResources.current().blockReasons(ResourceType.OS_ISO, isoIds, IN_USE_SUBJECT);
+	}
+
 	/**
 	 * MK3 — soft-delete ISO. 도메인 가드 후 공통 trash 흐름 위임. MK3-2 사전조건 검사 포함.
 	 */
@@ -109,6 +119,7 @@ public class IsoLifecycleService implements LifecycleService {
 	@Transactional
 	public void softDelete(Long isoId) {
 		ISO iso = requireLiveIso(isoId);
+		rejectIfRunning(isoId);
 		softDeleteIntentService.checkPrecondition(iso);
 		trashLifecycleService.softDeleteToTrash(iso);
 	}
@@ -119,6 +130,7 @@ public class IsoLifecycleService implements LifecycleService {
 	 */
 	@Transactional
 	public void softDeleteWithIntent(Long isoId, DeleteAction action) {
+		rejectIfRunning(isoId);
 		switch (action) {
 			case CORRECT_PATH_THEN_DELETE -> softDeleteIntentService.reconcileThenDelete(
 					ResourceType.OS_ISO, isoId,
@@ -259,6 +271,10 @@ public class IsoLifecycleService implements LifecycleService {
 	}
 
 	// ==== private helpers ==============================================
+
+	private void rejectIfRunning(Long isoId) {
+		runningResources.current().rejectIfRunning(ResourceType.OS_ISO, isoId, IN_USE_SUBJECT);
+	}
 
 	private ISO requireLiveIso(Long isoId) {
 		ISO iso = isoRepository.findById(isoId)

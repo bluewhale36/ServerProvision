@@ -13,6 +13,9 @@
     // HF47: bindFormSubmit 등록 기록과 폼마다 단 확인 창. bindWithin 이 조각 안 폼에 같은 확인 창을 다는 데 쓴다.
     const registrations = [];
     const boundMarkers = new WeakMap();
+    // 확인 버튼이 비활성으로 열리는 창에서 초점을 받을 수 있는 입력 요소. 숨은 값 칸과 비활성 칸은 초점을 받지 않아 뺀다.
+    const FIRST_FIELD_SELECTOR =
+        'select:not([disabled]), input:not([disabled]):not([type="hidden"]), textarea:not([disabled])';
 
     /**
      * 공통 modal opener. prefix 별 element id 셋
@@ -178,9 +181,10 @@
      * @param {boolean=} opts.startDisabled    확인 버튼 초기 disabled
      * @param {function=} opts.afterInject     modal 표시 직후 추가 wiring.
      *                                         인자의 close 로 창을 닫을 수 있고, 함수를 돌려주면 닫힐 때 불린다.
-     * @param {string=}   opts.initialFocus    창을 열 때 초점을 둘 요소의 선택자. 없거나 못 찾으면 확인 버튼.
      *                                          {modal, confirmBtn, expectedEl, typedInput, messageEl} 받음.
      *                                          cleanup 반환 (close 시 호출).
+     * @param {string=}   opts.initialFocus    창을 열 때 초점을 둘 요소의 선택자. 없거나 못 찾으면 확인 버튼,
+     *                                          확인 버튼이 비활성이면 창 안의 첫 입력 요소, 그것도 없으면 취소 버튼.
      * @param {function=} opts.beforeConfirm   확인 클릭 시 onConfirm 전에 호출. false 반환 시 close 안 됨.
      * @param {function}  opts.onConfirm       확인 클릭 + close 후 호출.
      * @param {function=} opts.onError         fetch / inject 실패 시 콜백.
@@ -281,14 +285,22 @@
         document.addEventListener('keydown', onKey);
 
         // S25-8 — 검색칸이 있는 창은 열자마자 친 글자가 그 칸에 들어가야 한다. initialFocus 는 창 안의 선택자다.
+        // HF67 — 초점은 창을 밀지 않는다. 높이 제한이 있는 창(cm-card-md)은 내용이 길면 안에서 스크롤되는데, 초점이 아래의
+        // 입력 칸이나 확인 버튼으로 창을 밀면 위쪽의 경고를 읽지 않은 채 조작하게 된다(CP5 재검증 2 의 D1).
         const initial = opts.initialFocus ? modal.querySelector(opts.initialFocus) : null;
         if (typedInput) {
-            setTimeout(() => typedInput.focus(), 0);
-        } else if (initial) {
-            initial.focus({preventScroll: true});
+            setTimeout(() => typedInput.focus({preventScroll: true}), 0);
         } else {
-            confirmBtn.focus();
+            (initial || focusTargetWithoutHint(modal, confirmBtn, cancelEls)).focus({preventScroll: true});
         }
+    }
+
+    // HF76 — 비활성 버튼은 초점을 받지 않는다. 확인 버튼이 비활성으로 열리는 창(입력을 채워야 확인이 풀리는 창)에서
+    // 초점이 창을 연 버튼에 남으면 Enter 가 뒤의 버튼을 다시 누르므로, 창 안의 첫 입력 요소로 넘긴다.
+    function focusTargetWithoutHint(modal, confirmBtn, cancelEls) {
+        if (!confirmBtn.disabled) return confirmBtn;
+        const firstField = modal.querySelector(FIRST_FIELD_SELECTOR);
+        return firstField || Array.from(cancelEls).find(el => el.matches('button')) || confirmBtn;
     }
 
     window.ConfirmModal = {open, openLazy, bindFormSubmit, bindWithin, composeMessage, approveAndSubmit};

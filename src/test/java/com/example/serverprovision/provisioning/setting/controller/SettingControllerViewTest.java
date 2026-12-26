@@ -174,6 +174,44 @@ class SettingControllerViewTest {
         assertThat(html.indexOf("<summary>1. init-ntp.sh</summary>")).isLessThan(html.indexOf("</table>", html.indexOf("<th>추가 스크립트</th>")));
     }
 
+    @Test
+    @DisplayName("HF61 GET /{id} — 고르지 않은 선택 목록(패키지 그룹 · 서비스 · 추가 패키지 · 스크립트)은 빈 값 '-' 로 같게 그린다")
+    void detail_emptyOptionalLists_renderDash() throws Exception {
+        given(queryService.findDetail(1L)).willReturn(detailWithEmptyOptionalLists(1L));
+
+        String html = mvc.perform(get("/provisioning/setting/{id}", 1L))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        for (String label : List.of("추가 패키지 그룹", "서비스 지시", "추가 패키지", "추가 스크립트")) {
+            assertThat(html).containsPattern("(?s)<th>" + label + "</th>\\s*<td[^>]*>\\s*<span class=\"n-muted\">-</span>");
+            assertThat(html).doesNotContainPattern("(?s)<th>" + label + "</th>\\s*<td[^>]*>\\s*<span class=\"n-muted\">미지정</span>");
+        }
+    }
+
+    /** RHEL 설치와 OS 설정의 선택 목록을 모두 비운 정의서(HF61). */
+    private SettingDetailResponse detailWithEmptyOptionalLists(long id) {
+        RHELInstallationRequest rhel = new RHELInstallationRequest(
+                1L, 100L,
+                new TimezoneRequest("Asia/Seoul", true),
+                List.of(new PartitionRequest("/", FileSystem.XFS, 0L, SizeUnit.GB, true)),
+                new RootPasswordRequest("root-secret-pw", null, false, false),
+                List.of(new UserRequest("admin", "user-secret-pw", null, true, false, false)),
+                1L, List.of(), true, null);
+        return new SettingDetailResponse(id, "빈 선택 목록",
+                false, true, false, 0L,
+                List.of(
+                        new BasicUpdateRequest(
+                                BoardModelSelectionRequest.specified(1L),
+                                new FirmwareSelectionRequest(FirmwareSelectionMode.LATEST, null),
+                                new FirmwareSelectionRequest(FirmwareSelectionMode.SPECIFIED, 1L)),
+                        rhel,
+                        new RHELOSSettingRequest(1L, "enforcing", List.of(), List.of(), List.of())),
+                List.of(), List.of(),
+                ReferenceNamesResponse.empty(),
+                LocalDateTime.now(), LocalDateTime.now());
+    }
+
     // ==== 성공 2xx ====================================================
 
     @Test
@@ -515,7 +553,7 @@ class SettingControllerViewTest {
             "data-step-remove-blocked=\"{0} 단계가 있으면 제거할 수 없습니다.\"";
 
     /**
-     * 선행 단계 표지는 [+ BIOS 설정], [+ OS 설치], [+ OS 설정] 셋, [단계 제거] 5 개는 꺼진 tooltip 래퍼 안 · 숨은 곁 글자 옆,
+     * 선행 단계 표지는 [+ BIOS 설정], [+ OS 설치], [+ OS 설정] 셋, [단계 제거] 5 개는 사유 감싸개 없이 숨은 곁 글자 옆,
      * 사유 문구는 폼 data 속성 한 곳.
      */
     private static void assertStepDependencyMarkup(String html) {
@@ -524,14 +562,16 @@ class SettingControllerViewTest {
         assertThat(html).contains("data-step-requires=\"OS_INSTALLATION\">+ OS 설정</button>");
         assertThat(html.split("data-step-requires=", -1)).hasSize(4);
         assertThat(html.split("data-step-remove-wrap", -1)).hasSize(6);
-        assertThat(html.split("class=\"n-btn-tooltip-wrap\" data-tooltip-align=\"right\" data-tooltip-active=\"false\" data-step-remove-wrap>", -1)).hasSize(6);
+        // HF69: 곁 글자가 사유를 말하므로 사유 감싸개로 감싸지 않는다(터치 기기에서 사유가 두 번 보였다, 트래커 5-008)
+        assertThat(html.split("<span data-step-remove-wrap>", -1)).hasSize(6);
+        assertThat(html).doesNotContain("data-tooltip-active=\"false\" data-step-remove-wrap");
         assertThat(html.split("data-step-remove>단계 제거</button>", -1)).hasSize(6);
         assertThat(html.split("<span class=\"n-hint\" data-step-remove-reason hidden></span>", -1)).hasSize(6);
         assertThat(html).contains(REMOVE_BLOCKED);
     }
 
     @Test
-    @DisplayName("GET /new: [+ BIOS 설정], [+ OS 설치], [+ OS 설정] 이 선행 단계를 싣고, [단계 제거] 5 개가 사유 tooltip 래퍼 안에 있다")
+    @DisplayName("GET /new: [+ BIOS 설정], [+ OS 설치], [+ OS 설정] 이 선행 단계를 싣고, [단계 제거] 5 개가 곁 글자 자리와 함께 서고 사유 감싸개로 감싸지 않는다")
     void newForm_marksRequiredStepAndRemoveLocks() throws Exception {
         given(queryService.findBoardOptions()).willReturn(List.of());
         given(queryService.findOSOptions()).willReturn(List.of());

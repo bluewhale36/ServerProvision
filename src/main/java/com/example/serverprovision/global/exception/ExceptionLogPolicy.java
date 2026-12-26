@@ -3,6 +3,10 @@ package com.example.serverprovision.global.exception;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
+import org.springframework.validation.BindException;
+import org.springframework.validation.FieldError;
+
+import java.util.stream.Collectors;
 
 /**
  * LOG L2 — advice 예외 로깅의 레벨 결정 SSOT.
@@ -21,6 +25,8 @@ import org.springframework.http.HttpStatus;
  *
  * <p>마스킹 : 예외 메시지에 사용자 입력(typedName 등)이 섞일 수 있어 메시지 본문은 로그에 싣지 않는다 —
  * 자원 컨텍스트는 L3 의 throw-site {@code guard.*} 로그(resource={TYPE}#{id})와 L1 canonical line(path)이 제공한다.</p>
+ *
+ * <p>요청 검증 예외는 틀린 필드의 이름을 함께 싣는다(HF72). 이름은 코드에 있는 값이라 싣고, 받은 값은 위의 까닭으로 싣지 않는다.</p>
  */
 public final class ExceptionLogPolicy {
 
@@ -38,7 +44,7 @@ public final class ExceptionLogPolicy {
 	 * @param variant   응답 채널(json | html) — 동일 eventCode 의 Api/Web 구분
 	 */
 	public static void record(String eventCode, Throwable ex, HttpStatus status, String variant) {
-		String type = ex.getClass().getSimpleName();
+		String type = ex.getClass().getSimpleName() + invalidFieldsOf(ex);
 		if (status.is5xxServerError()) {
 			log.error("[{}] type={} status={} variant={} outcome={}",
 					eventCode, type, status.value(), variant, status.value(), ex);
@@ -46,5 +52,14 @@ public final class ExceptionLogPolicy {
 			log.warn("[{}] type={} status={} variant={} outcome={}",
 					eventCode, type, status.value(), variant, status.value());
 		}
+	}
+
+	/** 요청 검증 예외면 틀린 필드 이름을 이은 글, 아니면 빈 글. */
+	private static String invalidFieldsOf(Throwable ex) {
+		if (!(ex instanceof BindException invalid) || !invalid.hasFieldErrors()) {
+			return "";
+		}
+		return invalid.getFieldErrors().stream().map(FieldError::getField).distinct().sorted()
+				.collect(Collectors.joining(",", " fields=", ""));
 	}
 }

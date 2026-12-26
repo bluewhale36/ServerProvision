@@ -29,6 +29,8 @@ public class RhelInstaller extends LinuxTreeInstaller<RhelInstallTarget, RhelSer
     static final String DISK_NOT_CONFIDENT_WIRE = LinuxTreeInstaller.DISK_NOT_CONFIDENT_WIRE;
     /** 첫 부팅 완료 보고 창구(E4-1-b-5, {@code RhelInstallReportRestController}). */
     public static final String REPORT_PATH = "/api/pxe/v1/agent/rhel/complete";
+    /** 설치 프로그램 오류 보고 창구(HF56, kickstart {@code %onerror}). */
+    public static final String ERROR_REPORT_PATH = "/api/pxe/v1/agent/rhel/install-failed";
 
     private final RhelInstallTokenRegistry tokenRegistry;
 
@@ -55,7 +57,7 @@ public class RhelInstaller extends LinuxTreeInstaller<RhelInstallTarget, RhelSer
                                  InstallTree tree, InstallDisk disk) {
         String treeUrl = tokenRegistry.treeUrlOf(token);
         KickstartDocument kickstart = KickstartRenderer.render(ready.target(),
-                new KickstartRuntime(treeUrl, disk, firstBootReportOf(server, REPORT_PATH)));
+                new KickstartRuntime(treeUrl, disk, firstBootReportOf(server, REPORT_PATH), agentUrl(ERROR_REPORT_PATH)));
         return new RhelServing(kickstart, tree, ready.media(), disk);
     }
 

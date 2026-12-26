@@ -11,12 +11,14 @@ import com.example.serverprovision.execution.engine.osinstall.ossetting.ServiceD
 import com.example.serverprovision.execution.engine.osinstall.ossetting.ServiceIntent;
 import com.example.serverprovision.execution.engine.osinstall.ossetting.UserScript;
 import com.example.serverprovision.management.os.entity.OSMetadata;
+import com.example.serverprovision.provisioning.setting.dto.request.LinuxInstallationRequest;
 import com.example.serverprovision.provisioning.setting.dto.request.LinuxOSSettingRequest;
-import com.example.serverprovision.provisioning.setting.dto.request.OSInstallationRequest;
 import com.example.serverprovision.provisioning.setting.dto.request.PartitionRequest;
 import com.example.serverprovision.provisioning.setting.dto.request.UserRequest;
 import com.example.serverprovision.provisioning.setting.enums.FileSystem;
+import com.example.serverprovision.provisioning.setting.enums.OSFamily;
 import com.example.serverprovision.provisioning.setting.service.LinuxPasswordHasher;
+import com.example.serverprovision.provisioning.setting.service.reference.os.LinuxAccountRules;
 
 import java.util.List;
 import java.util.Optional;
@@ -34,12 +36,14 @@ final class LinuxInstallMaterials {
     }
 
     /**
-     * 두 계열 해석의 앞 단계 — OS 메타가 없거나, 계열이 지원하는 판이 아니거나, ISO 를 고르지 않았으면 막힘이고, 아니면 그 OS 의 설치
-     * 매체와 함께 계열 해석으로 넘긴다.
+     * 두 계열 해석의 앞 단계 — OS 메타가 없거나, 계열이 지원하는 판이 아니거나, ISO 를 쓸 수 없거나, 사용자가 계정 규칙을 어기면 막힘이고,
+     * 아니면 그 OS 의 설치 매체와 함께 계열 해석으로 넘긴다.
      *
      * @param supported 계열이 설치할 수 있는 판인가(RHEL = rhelRelease 있음, Ubuntu = ubuntuInstallable)
+     * @param isoBlock  고른 ISO 를 쓸 수 없는 까닭({@code InstallIsoPolicy}). 쓸 수 있으면 비어 있다
      */
-    static <T> InstallResolution<T> withMedia(OSInstallationRequest request, Optional<OSMetadata> os, Predicate<OSMetadata> supported,
+    static <T> InstallResolution<T> withMedia(LinuxInstallationRequest request, Optional<OSMetadata> os, Predicate<OSMetadata> supported,
+                                              Optional<InstallResolution.Blocked<T>> isoBlock,
                                               BiFunction<OSMetadata, InstallMedia, InstallResolution<T>> resolver) {
         if (os.isEmpty()) {
             return new InstallResolution.Blocked<>(InstallBlockReason.OS_METADATA_MISSING, String.valueOf(request.getOsMetadataId()));
@@ -48,12 +52,31 @@ final class LinuxInstallMaterials {
         if (!supported.test(found)) {
             return new InstallResolution.Blocked<>(InstallBlockReason.UNSUPPORTED_RELEASE, found.displayName());
         }
-        if (request.getIsoId() == null) {
-            return new InstallResolution.Blocked<>(InstallBlockReason.ISO_NOT_SELECTED, null);
+        if (isoBlock.isPresent()) {
+            return isoBlock.get();
+        }
+        Optional<InstallResolution<T>> accountBlock = accountBlock(request.getUsers(), OSFamily.of(found.getOsName()));
+        if (accountBlock.isPresent()) {
+            return accountBlock.get();
         }
         return resolver.apply(found, new InstallMedia(request.getIsoId(), found.getOsName(), found.getOsVersion(), found.displayName()));
     }
 
+    /**
+     * HF54 전에 저장해 할당한 정의서의 안전망. 저장 검사와 같은 규칙({@link LinuxAccountRules})으로 비밀번호 없는 사용자와 sudo 아닌 첫 사용자를
+     * 막는다. 그대로 설치하면 Ubuntu 22.04 에서 빈 비밀번호의 관리자 계정이 생긴다.
+     */
+    private static <T> Optional<InstallResolution<T>> accountBlock(List<UserRequest> users, OSFamily family) {
+        Optional<InstallResolution<T>> missing = LinuxAccountRules.firstWithoutStoredPassword(users)
+                .map(user -> new InstallResolution.Blocked<>(InstallBlockReason.USER_PASSWORD_MISSING, user.getUsername()));
+        if (missing.isPresent()) {
+            return missing;
+        }
+        return LinuxAccountRules.firstUserLackingSudo(users, family)
+                .map(user -> new InstallResolution.Blocked<>(InstallBlockReason.FIRST_USER_NOT_SUDO, user.getUsername()));
+    }
+
+    /** 앞 단계({@link #withMedia})가 계정 규칙을 통과시킨 사용자만 받는다. 그래서 비밀번호가 늘 있다. */
     static List<InstallUser> users(List<UserRequest> users, LinuxPasswordHasher hasher) {
         if (users == null) {
             return List.of();
@@ -61,7 +84,7 @@ final class LinuxInstallMaterials {
         return users.stream()
                 .map(user -> new InstallUser(
                         user.getUsername(),
-                        user.credential().map(password -> password.toCrypt(hasher)),
+                        user.credential().orElseThrow().toCrypt(hasher),
                         user.isGrantedSudo()))
                 .toList();
     }

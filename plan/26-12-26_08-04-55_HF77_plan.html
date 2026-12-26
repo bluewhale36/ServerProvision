@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HF77 : 시스템 자산 봉인의 등급과 실패 처리</title>
+<style>
+  :root {
+    --bg:#f6f8fa; --card:#fff; --text:#1f2328; --text-muted:#57606a;
+    --border:#d0d7de; --border-soft:#eaecef;
+    --blue:#0075de; --blue-bg:#e6f0ff; --orange:#dd5b00; --orange-bg:rgba(221,91,0,0.10);
+    --yellow:#C29343; --yellow-bg:#FAF3DD; --green:#1aae39; --green-bg:rgba(26,174,57,0.10);
+    --red:#bf2626; --red-bg:rgba(191,38,38,0.10); --purple:#6f4cdd; --purple-bg:rgba(111,76,221,0.10);
+    --code-kw:#cf222e; --code-str:#0a3069; --code-com:#6e7781; --code-ann:#8250df; --code-type:#953800; --code-key:#0550ae;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  }
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif;
+    margin:0; background:var(--bg); color:var(--text); line-height:1.65; font-size:14px; }
+  header.page-header { background:var(--card);
+    border-bottom:1px solid var(--border); padding:18px 24px; position:sticky; top:0; z-index:100; }
+  header h1 { margin:0 0 6px; font-size:20px; font-weight:700; letter-spacing:-0.2px; }
+  .meta { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--text-muted); }
+  .meta strong { color:var(--text); font-weight:600; }
+  .v2-badge { background:var(--blue-bg); color:var(--blue); font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; }
+  .layout { display:grid; grid-template-columns:220px 1fr; gap:24px; max-width:1680px; margin:0 auto; padding:24px; }
+  main { min-width:0; }
+  nav.toc { position:sticky; top:108px; align-self:start; background:var(--card); border:1px solid var(--border); border-radius:8px; padding:14px 16px; font-size:12px; max-height:calc(100vh - 130px); overflow-y:auto; }
+  nav.toc strong { display:block; margin-bottom:6px; font-size:11px; text-transform:uppercase; color:var(--text-muted); letter-spacing:0.5px; }
+  nav.toc ol { list-style:none; padding:0; margin:0 0 12px; }
+  nav.toc li { padding:3px 0; }
+  nav.toc a { color:var(--text-muted); text-decoration:none; display:block; padding:3px 6px; border-radius:4px; }
+  nav.toc a:hover { background:var(--bg); color:var(--blue); }
+  nav.toc a.preview { color:var(--orange); font-weight:600; }
+  nav.toc .toc-actions { display:flex; gap:6px; flex-wrap:wrap; }
+  nav.toc button { border:1px solid var(--border); background:var(--card); padding:4px 8px; font-size:11px; border-radius:4px; cursor:pointer; flex:1; }
+  .filter-box { width:100%; padding:9px 12px; font-size:13px; border:1px solid var(--border); border-radius:6px; margin-bottom:14px; background:var(--card); }
+  .filter-box:focus { outline:2px solid var(--blue); outline-offset:-1px; border-color:var(--blue); }
+  details.section { background:var(--card); border:1px solid var(--border); border-radius:8px; margin-bottom:14px; overflow:hidden; }
+  details.section > summary { cursor:pointer; padding:14px 18px; font-size:15px; font-weight:600; list-style:none; user-select:none; display:flex; align-items:center; gap:10px; }
+  details.section > summary::-webkit-details-marker { display:none; }
+  details.section > summary::before { content:'›'; color:var(--text-muted); font-size:18px; transition:transform 0.15s; display:inline-block; width:14px; }
+  details.section[open] > summary::before { transform:rotate(90deg); color:var(--blue); }
+  details.section .body { padding:0 18px 18px; border-top:1px solid var(--border-soft); padding-top:14px; }
+  details.section.preview > summary { background:linear-gradient(90deg,var(--orange-bg) 0%,transparent 60%); }
+  h4 { margin:16px 0 6px; font-size:13.5px; color:var(--blue); }
+  h4:first-child { margin-top:0; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; font-size:13px; }
+  .table-scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  th,td { border-bottom:1px solid var(--border-soft); padding:7px 9px; text-align:left; vertical-align:middle; word-break:keep-all; overflow-wrap:break-word; min-width:10em; }
+  th:first-child, td:first-child { min-width:7em; }
+  th { background:var(--bg); font-weight:600; font-size:12px; color:var(--text-muted); }
+  tr:last-child td { border-bottom:none; }
+  code { background:var(--bg); padding:1px 5px; border-radius:3px; font-size:0.92em; font-family:var(--mono); }
+  pre { background:var(--bg); padding:12px 14px; border-radius:6px; overflow-x:auto; font-size:12px; font-family:var(--mono); line-height:1.5; }
+  pre code { background:none; padding:0; }
+  .tok-kw{color:var(--code-kw);font-weight:600;} .tok-str{color:var(--code-str);} .tok-com{color:var(--code-com);font-style:italic;} .tok-ann{color:var(--code-ann);} .tok-type{color:var(--code-type);} .tok-key{color:var(--code-key);}
+  ul,ol { padding-left:22px; } li { padding:2px 0; }
+  .chip { display:inline-block; white-space:nowrap; padding:1px 7px; border-radius:9px; font-size:11px; font-weight:600; letter-spacing:0.3px; }
+  .chip.cp1{background:var(--blue-bg);color:var(--blue);}  .chip.cp2{background:var(--green-bg);color:var(--green);}
+  .chip.cp3{background:var(--yellow-bg);color:var(--yellow);} .chip.cp4{background:var(--orange-bg);color:var(--orange);}
+  .chip.cp5{background:var(--red-bg);color:var(--red);} .chip.cp6{background:var(--purple-bg);color:var(--purple);}
+  .chip.cp7{background:var(--bg);color:var(--text-muted);}
+  .chip.new,.chip.add{background:var(--green-bg);color:var(--green);} .chip.mod{background:var(--yellow-bg);color:var(--yellow);} .chip.fact{background:var(--green-bg);color:var(--green);} .chip.guess{background:var(--yellow-bg);color:var(--yellow);}
+  .chip.move{background:var(--blue-bg);color:var(--blue);} .chip.del{background:var(--red-bg);color:var(--red);}
+  .chip.keep{background:var(--bg);color:var(--text-muted);} .chip.force{background:var(--red-bg);color:var(--red);}
+  .chip.opt{background:var(--blue-bg);color:var(--blue);} .chip.v2{background:var(--orange-bg);color:var(--orange);}
+  .callout { border-left:3px solid var(--blue); background:var(--blue-bg); padding:10px 14px; border-radius:0 6px 6px 0; margin:10px 0; font-size:13px; }
+  .callout.warn { border-color:var(--yellow); background:var(--yellow-bg); }
+  .callout.success { border-color:var(--green); background:var(--green-bg); }
+  .callout.danger { border-color:var(--red); background:var(--red-bg); }
+  ul.check-list { list-style:none; padding:0; }
+  ul.check-list li { padding:4px 0; }
+  ul.check-list label { cursor:pointer; display:inline-flex; align-items:flex-start; gap:8px; }
+  ul.check-list input[type="checkbox"] { margin-top:4px; cursor:pointer; }
+  ul.check-list label.done span { color:var(--text-muted); text-decoration:line-through; }
+  .hidden { display:none !important; }
+  html { -webkit-text-size-adjust:100%; -moz-text-size-adjust:100%; text-size-adjust:100%; }
+  @media (max-width:1024px){
+    .layout { grid-template-columns:1fr; gap:16px; padding:16px; }
+    header.page-header { position:static; }
+    nav.toc { position:static; max-height:none; top:auto; }
+    code { overflow-wrap:break-word; }
+  }
+  @media (max-width:600px){
+    body { font-size:13.5px; line-height:1.6; }
+    header.page-header { padding:14px 16px; }
+    header h1 { font-size:17px; line-height:1.35; }
+    .meta { gap:6px 12px; font-size:11px; }
+    .layout { padding:12px; gap:12px; }
+    details.section > summary { padding:12px 14px; font-size:14px; }
+    pre { font-size:11.5px; }
+    table { display:block; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    th, td { padding:9px 13px; }
+    th:first-child, td:first-child { white-space:nowrap; }
+    th:not(:first-child), td:not(:first-child) { min-width:15em; }
+    table code { font-size:11px; padding:1px 4px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="page-header">
+  <h1>HF77 : 시스템 자산 봉인의 등급과 실패 처리</h1>
+  <div class="meta">
+    <span><strong>작성</strong> 2026-12-26 08:04 KST</span>
+    <span><strong>브랜치</strong> <code>fix/HF77_system-asset-seal</code>(HF76 의 브랜치에서 이어 땀)</span>
+    <span><strong>진행 방식</strong> 무중단 진행(2026-12-26 사용자 지시), CP1 승인은 뒤로 미루고 단계 페이지의 무중단 진행 기록에 남긴다</span>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc">
+    <strong>목차</strong>
+    <ol id="toc-list">
+      <li><a href="#s1">§1 배경</a></li>
+      <li><a href="#s2">§2 실측</a></li>
+      <li><a href="#s3">§3 결론</a></li>
+      <li><a href="#s4">§4 수정 방향</a></li>
+      <li><a href="#s5">§5 검증</a></li>
+      <li><a href="#s6">§6 Critical Files</a></li>
+      <li><a href="#s7">§7 무중단 진행에서 사용자 대신 정한 것</a></li>
+    </ol>
+    <div class="toc-actions">
+      <button type="button" id="btn-expand">전부 펴기</button>
+      <button type="button" id="btn-collapse">전부 접기</button>
+    </div>
+  </nav>
+
+  <main>
+    <input type="text" class="filter-box" placeholder="섹션 / 단어 검색 …" id="filter" aria-label="섹션 검색">
+
+<details class="section" id="s1" open>
+<summary>§1. 배경</summary>
+<div class="body">
+<ul>
+<li><b>출처</b>: 수정 창 2 의 남은 항목 가운데 시스템 자산 화면에 걸린 셋이다. 사용자가 2026-12-25 에 답했다. Q8: 시스템 자산 봉인과 진단 자산의 교체, 되돌리기를 최고 관리자로 제한한다. Q9: 봉인은 끝까지 진행하고 실패한 파일만 모아 알린다. 문장에서 서버 경로를 빼고 파일 이름만 말한다. 봉인 쪽에서만 문장을 바꾸고 표지 엔진의 문장은 그대로 둔다.
+</li>
+<li><b>왜 등급인가</b>: 봉인은 지금 디스크에 있는 파일의 지문을 새 기준으로 적는다. 변조로 표시된 파일도 봉인하면 그 내용이 기준이 된다. HF67 이 최고 관리자로 제한한 '내용 변경 수용' 과 같은 성격인데 로그인한 사용자면 누구나 할 수 있다. 진단 자산의 교체와 되돌리기는 파일을 바꾼 뒤 스스로 다시 봉인하므로 같은 결과를 만든다.
+</li>
+<li><b>왜 실패 처리인가</b>: 표지 폴더에 쓸 수 없으면 봉인이 첫 파일에서 멈추고, 화면에는 'marker 파일 기록 실패 : ' 와 서버의 절대 경로가 500 으로 나온다. 앞서 봉인한 파일은 이미 새 기준으로 바뀐 뒤라 멈춰서 지켜지는 것이 없고, 몇 건이 끝났는지도 알 수 없다.
+</li></ul>
+</div>
+</details>
+
+<details class="section" id="s2" open>
+<summary>§2. 실측</summary>
+<div class="body">
+<h4>2-1. 등급 판정이 없는 요청</h4>
+<div class="table-scroll"><table>
+<thead><tr><th>경로</th><th>하는 일</th><th>지금 등급</th></tr></thead>
+<tbody>
+<tr><td><code>POST /system/asset/{area}/seal</code></td><td>구획의 파일을 모두 봉인</td><td>사용자 이상</td></tr>
+<tr><td><code>POST /system/diagnostic-asset/{slot}/replace</code></td><td>진단 자산 파일 교체, 끝에 다시 봉인</td><td>사용자 이상</td></tr>
+<tr><td><code>POST /system/diagnostic-asset/{slot}/versions/{versionId}/rollback</code></td><td>앞 판으로 되돌리기, 끝에 다시 봉인</td><td>사용자 이상</td></tr>
+<tr><td><code>POST /system/asset/settings</code>, <code>POST /system/asset/recheck</code>, <code>POST /system/windows-install/oem-sync</code></td><td>이력 보존 개수 저장, 다시 확인, 드라이버 페이로드 조립</td><td>사용자 이상(이번 답에 없어 바꾸지 않는다)</td></tr>
+</tbody>
+</table></div>
+<ul>
+<li>세 컨트롤러(<code>SystemAssetController</code>, <code>DiagnosticAssetController</code>, <code>WindowsOemPayloadController</code>)와 그 서비스에 등급을 보는 코드가 없다. <code>docs/dev/permissions.md</code> 에 <code>/system/asset</code> 과 <code>/system/diagnostic-asset</code> 의 행이 없다.
+</li>
+<li>화면의 봉인 버튼은 서빙이 비활성일 때만 막힌다. 그 사유('서빙이 비활성이라 봉인할 수 없습니다.')는 템플릿 두 곳(<code>system/asset/dashboard.html</code>, <code>system/asset/settings.html</code>)에 글자로 박혀 있다.
+</li>
+<li>진단 자산 상세(<code>system/diagnostic-asset/detail.html</code>)에는 다른 문장 둘이 박혀 있다. 교체 버튼의 tooltip('서빙이 비활성이라 교체할 수 없습니다.')과 이력 목록 위의 안내 문단('서빙이 비활성이라 되돌릴 수 없습니다.')이다. 되돌리기 버튼에는 tooltip 이 없고 그 문단이 사유를 맡는다.
+</li>
+<li><code>POST /system/windows-install/oem-sync</code> 도 권한 원장에 행이 없다.
+</li></ul>
+<h4>2-2. 봉인이 멈추는 자리</h4>
+<div class="table-scroll"><table>
+<thead><tr><th>자리</th><th>읽은 것</th></tr></thead>
+<tbody>
+<tr><td><code>TftpAssetArea.seal</code>(파일 2개), <code>DiagnosticSystemAssetArea.seal</code>(파일 6개)</td><td>같은 모양의 반복문이 두 곳에 있다. 파일마다 <code>SealedFileInspector.seal</code> 을 부르고 기록 수와 생략 수를 센다. 반복문에 실패를 받는 자리가 없어 예외가 나면 그 자리에서 끝난다</td></tr>
+<tr><td><code>SealedFileInspector.seal</code></td><td>파일을 읽어 지문을 구하고(<code>probe</code>) 표지를 서명해 쓴다(<code>ProvisionMarkerService.write</code>)</td></tr>
+<tr><td><code>ProvisionMarkerService.write</code></td><td>쓰기에 실패하면 <code>MarkerWriteFailedException("marker 파일 기록 실패 : " + 표지 파일 경로)</code> 를 던진다. 상태 지정이 없는 <code>DomainException</code> 이라 advice 가 500 과 예외 문장을 그대로 낸다</td></tr>
+<tr><td><code>SealedFileInspector.probe</code></td><td>있는 파일을 읽지 못하면 <code>IllegalStateException("자산 조회 실패 : " + 경로)</code> 를 던진다. 대시보드의 상태 조회도 이 메서드를 쓴다</td></tr>
+<tr><td><code>SealResult</code></td><td><code>sealed</code>, <code>skipped</code> 두 값뿐이다. 실패를 담을 자리가 없다</td></tr>
+<tr><td><code>DiagnosticAssetActivationService</code></td><td>파일을 바꾼 뒤(<code>AtomicAssetSwap.swap</code>)에 다시 봉인한다. 그래서 다시 봉인이 실패한 때에는 교체나 되돌리기가 이미 끝나 있다. 이 서비스의 500 문장 둘('자산 파일을 교체하지 못했습니다: ', '보관된 버전 파일을 열지 못했습니다: ')도 뒤에 서버 절대 경로를 붙인다</td></tr>
+<tr><td><code>SystemAssetController.seal</code></td><td>성공 문장('무결성을 봉인했습니다. 기록 N건.', 생략이 있으면 ', 생략 N건(자산 미배치)' 를 붙임)을 만들어 <code>flashMessage</code> 로 싣는다</td></tr>
+<tr><td><code>DiagnosticAssetIntegrityService.sealOne</code></td><td>교체와 되돌리기(<code>DiagnosticAssetActivationService</code>)가 파일을 바꾼 뒤 부르는 봉인. 같은 <code>SealedFileInspector.seal</code> 이다</td></tr>
+</tbody>
+</table></div>
+<h4>2-3. 등급 동작 enum 의 중복</h4>
+<ul>
+<li>등급이 필요한 동작을 적는 enum 이 셋 있다(<code>BiosAction</code>, <code>BoardAction</code>, <code>DriftAction</code>). 셋 모두 최소 등급과 거절 문장을 들고, '이 등급으로 할 수 있는가' 와 '등급이 모자라면 그 사유' 를 같은 코드로 다시 적는다.
+</li>
+<li>이 단계가 넷째 enum 을 같은 모양으로 더하면 같은 코드가 네 곳이 된다.
+</li></ul>
+</div>
+</details>
+
+<details class="section" id="s3" open>
+<summary>§3. 결론</summary>
+<div class="body">
+<div class="table-scroll"><table>
+<thead><tr><th>번호</th><th>결정</th><th>채택</th><th>탈락한 대안과 까닭</th></tr></thead>
+<tbody>
+<tr><td>D1</td><td>등급을 어디서 막는가</td><td>경로 가드다. <code>RoleGuardInterceptor.forMutations</code> 를 <code>/system/asset/*/seal</code> 과 <code>/system/diagnostic-asset/**</code> 에 건다(새 <code>SystemAssetGuardWebConfig</code>). 진단 자산 경로의 상태 변경 요청은 교체와 되돌리기 둘뿐이라 경로 전체에 걸 수 있다. 판정 순서는 권한 403 이 먼저, 그다음이 없는 구획 404, 서빙 비활성 409 다</td><td><ul><li>서비스 메서드마다 판정을 넣는 안: 진입로가 셋이고 다음에 생기는 요청이 빠지기 쉽다. <code>docs/dev/permissions.md</code> 가 같은 등급으로 막는 경로에는 경로 가드를 쓰라고 적는다.</li><li>컨트롤러에서 판정하는 안: 컨트롤러가 분기를 갖게 된다</li></ul></td></tr>
+<tr><td>D2</td><td>동작과 문장을 어디에 두는가</td><td>새 enum <code>SystemAssetAction</code> 에 둔다. <code>SEAL</code>(최고 관리자, '무결성 봉인은 최고 관리자만 할 수 있습니다.'), <code>REPLACE</code>(최고 관리자, '진단 자산의 교체와 되돌리기는 최고 관리자만 할 수 있습니다.'). 거절은 새 예외 <code>SystemAssetAccessDeniedException</code>(403)</td><td>문장 하나로 두 동작을 묶는 안: 봉인 버튼의 사유가 교체를 말하게 된다</td></tr>
+<tr><td>D3</td><td>enum 의 중복을 어떻게 하는가</td><td>공통 인터페이스 <code>RoleGatedAction</code> 을 <code>global.security.springsecurity.authorization</code> 에 두고 '할 수 있는가' 와 '막힌 사유' 를 기본 메서드로 한 번만 적는다. 새 enum 과 기존 셋(<code>BiosAction</code>, <code>BoardAction</code>, <code>DriftAction</code>)이 함께 구현하고, 기존 셋의 같은 코드는 지운다. 동작과 문장, 호출부는 바뀌지 않는다</td><td><ul><li>새 enum 만 같은 코드를 다시 적는 안: 같은 코드가 네 곳이 되어 중복 금지 규칙을 어긴다.</li><li>새 enum 만 인터페이스를 쓰고 기존 셋을 두는 안: 같은 뜻의 구현이 두 모양으로 남는다</li></ul></td></tr>
+<tr><td>D4</td><td>화면은 어떻게 막는가</td><td>봉인 버튼(대시보드, 운영 설정), 교체 버튼과 되돌리기 버튼(진단 자산 상세)을 비활성과 사유로 막는다. 등급 사유는 같은 화면의 여러 버튼에 걸리므로 화면 맨 위 판(<code>n-alert n-alert-info n-alert-arrive</code>, BIOS 펌웨어 목록의 선례)이 한 번 말하고, 버튼은 마우스 기기의 말풍선만 두고 터치 기기의 아래 글자는 끈다(<code>data-tooltip-touch="off"</code>, DESIGN.md 4절). 서빙 사유만 있는 버튼은 종전대로 아래 글자를 보인다. 디자인 세션의 검수(D-126)를 따른 것이다. 사유는 서버가 계산해 모델 값으로 준다. 구획 응답에 <code>sealBlockReason</code> 을 더하고(권한 사유가 먼저, 그다음 서빙 비활성 사유), 진단 자산 상세에는 <code>replaceBlockReason</code>, <code>rollbackBlockReason</code> 을 준다. 템플릿에 박혀 있던 서빙 비활성 사유 셋은 그 값으로 옮긴다. 되돌리기는 종전처럼 이력 목록 위의 안내 문단이 사유를 보이고(문단의 글자가 <code>rollbackBlockReason</code> 이 된다), 버튼은 비활성만 건다. <code>sec:authorize</code> 는 쓰지 않는다</td><td>템플릿에서 권한 값과 서빙 값을 조합하는 안: 사유의 우선순위가 템플릿 세 곳에 흩어진다</td></tr>
+<tr><td>D5</td><td>봉인 실패를 어떻게 다루는가</td><td>파일 하나의 봉인 실패(파일 읽기 실패, 표지 쓰기와 서명 실패)를 새 예외 <code>SystemAssetSealFailedException</code> 으로 바꾼다. 문장은 경로를 담지 않고 파일 이름만 말한다. 구획 봉인은 <code>SealedFileInspector.sealAll</code> 한 곳에서 돌며 이 예외를 파일 단위로 받아 실패 목록에 담고 다음 파일로 간다. 두 구획의 같은 반복문은 이 메서드로 합친다</td><td><ul><li>멈추되 어디까지 했는지만 알리는 안: 사용자가 Q9 에서 고르지 않았다.</li><li>표지 엔진의 문장을 바꾸는 안: 자원 등록, 휴지통 복구, 수용, 재발급의 문장까지 바뀐다(Q9 의 답이 봉인 쪽만 바꾸라고 했다)</li></ul></td></tr>
+<tr><td>D6</td><td>실패한 파일이 있는 봉인을 화면에 어떻게 알리는가</td><td>요청은 끝까지 처리된 것이므로 종전처럼 대시보드로 돌아가고, 결과를 맨 위 알림 줄로 보인다. 문장은 '봉인하지 못한 파일이 있습니다. 기록 N건, 실패 N건(파일 이름들).' 이고 생략이 있으면 종전처럼 생략 수를 붙인다. 알림의 색은 조작 결과에 따른다(DESIGN.md 7절 위계 표의 조작 결과 알림). 기록과 실패가 함께 있으면 부분 성공이라 노랑(<code>n-alert-warning</code>), 기록이 0건이면 실패라 빨강(<code>n-alert-danger</code>), 실패가 0건이면 종전 문장과 초록이다. 색은 서버가 봉인 결과에서 정해 알림 이름으로 갈라 준다. 템플릿은 건수를 비교하지 않는다. 문구와 색은 디자인 세션의 검수를 받았다</td><td><ul><li>500 오류 창으로 알리는 안: 봉인된 파일이 있는데 전체가 실패한 것으로 읽힌다.</li><li>성공 모양으로 알리는 안: 실패가 묻힌다</li></ul></td></tr>
+<tr><td>D7</td><td>교체와 되돌리기 뒤의 다시 봉인이 실패하면</td><td>새 예외가 500 으로 나간다. 파일은 이미 바뀐 뒤이므로 문장이 그 사실과 다음 행동을 함께 말한다. '자산을 교체했지만 무결성을 봉인하지 못했습니다. 시스템 자산 화면에서 다시 봉인해야 합니다. 파일: (파일 이름)', 되돌리기는 '자산을 되돌렸지만 …' 이다. 종전 문장대로면 운영자가 교체도 실패했다고 읽고 같은 파일을 다시 올린다(디자인 세션의 지적). 상세 화면은 그 자산을 봉인되지 않은 상태로 보인다</td><td>교체를 되돌리는 안: 범위 밖이다. 남은 책임으로 적는다</td></tr>
+<tr><td>D8</td><td>같은 서비스의 경로가 붙은 문장 둘</td><td>함께 고친다. '자산 파일을 교체하지 못했습니다. 파일: (파일 이름)', '보관된 버전 파일을 열지 못했습니다. 파일: (파일 이름)'. 같은 화면의 같은 오류 창에 서버 절대 경로가 나오는 같은 결함이다</td><td>그대로 두는 안: 봉인 문장에서만 경로를 빼면 같은 창의 옆 문장에 경로가 남는다</td></tr>
+</tbody>
+</table></div>
+</div>
+</details>
+
+<details class="section" id="s4" open>
+<summary>§4. 수정 방향</summary>
+<div class="body">
+<ul>
+<li>등급
+<ul>
+<li><code>RoleGatedAction</code>(새 인터페이스): <code>minRole()</code>, <code>deniedMessage()</code>, 기본 메서드 <code>allows(roles)</code>, <code>blockReason(roles)</code>.
+</li>
+<li><code>SystemAssetAction</code>(새 enum), <code>SystemAssetAccessDeniedException</code>(새 예외, 403), <code>SystemAssetGuardWebConfig</code>(새 설정).
+</li>
+<li><code>BiosAction</code>, <code>BoardAction</code>, <code>DriftAction</code>: 인터페이스를 구현하고 같은 코드를 지운다.
+</li></ul>
+</li>
+<li>실패 처리
+<ul>
+<li><code>SealedFileInspector</code>: <code>sealAll(대상 목록)</code> 을 더하고, <code>seal</code> 이 파일 하나의 실패를 <code>SystemAssetSealFailedException</code> 으로 바꾼다. 파일 읽기는 <code>probe</code> 의 본문을 예외를 그대로 내는 메서드로 빼서 <code>seal</code> 이 직접 받는다. 대시보드 조회가 쓰는 <code>probe</code> 의 동작은 그대로다.
+</li>
+<li><code>SealResult</code>: 실패한 파일 이름 목록을 더한다.
+</li>
+<li><code>TftpAssetArea.seal</code>, <code>DiagnosticSystemAssetArea.seal</code>: 반복문을 지우고 대상 목록을 만들어 <code>sealAll</code> 에 넘긴다.
+</li>
+<li><code>SealOutcome</code>(새 enum): 봉인 결과에서 성공, 부분 성공, 실패를 가르고 알림 이름과 첫 문장을 든다. <code>SystemAssetController.seal</code> 은 그 값으로 알림을 싣고 분기하지 않는다.
+</li>
+<li><code>DiagnosticAssetActivationService</code>: 다시 봉인의 실패를 받아 교체인지 되돌리기인지를 담은 문장으로 다시 던진다(같은 클래스 안이고 트랜잭션 경계가 없다). 경로가 붙은 문장 둘을 파일 이름으로 바꾼다.
+</li></ul>
+</li>
+<li>화면
+<ul>
+<li><code>SystemAssetAreaGroupResponse</code> 에 <code>sealBlockReason</code>, <code>SystemAssetDashboardService</code> 가 채운다. <code>DiagnosticAssetController.detail</code> 이 두 사유를 모델에 싣는다.
+</li>
+<li><code>system/asset/dashboard.html</code>, <code>system/asset/settings.html</code>, <code>system/diagnostic-asset/detail.html</code>: 맨 위에 등급 사유의 판을 두고, 버튼의 비활성과 사유를 모델 값으로 바꾼다. 대시보드에 노랑과 빨강 알림 줄을 더한다.
+</li></ul>
+</li>
+<li>문서: <code>docs/dev/permissions.md</code> 에 <code>/system/asset</code>, <code>/system/diagnostic-asset</code>, <code>/system/windows-install/oem-sync</code> 의 행을 더한다(봉인, 교체, 되돌리기는 최고 관리자. 이력 보존 개수 저장, 다시 확인, 드라이버 페이로드 조립은 사용자 이상).
+</li>
+<li>DDL, 환경 변수, 배포 대기 항목은 없다. 배포 뒤 달라지는 것(관리자와 사용자 등급은 봉인과 진단 자산의 교체, 되돌리기를 못 한다)은 report 에 적는다.
+</li></ul>
+</div>
+</details>
+
+<details class="section" id="s5" open>
+<summary>§5. 검증</summary>
+<div class="body">
+<ul>
+<li>단위 테스트
+<ul>
+<li><code>RoleGatedAction</code> 의 기본 메서드(등급이 있으면 통과, 없으면 사유, 권한이 null 이면 사유).
+</li>
+<li><code>SealedFileInspector.sealAll</code>: 가운데 파일이 실패해도 나머지를 봉인하고 실패한 이름을 돌려준다. <code>seal</code> 이 표지 쓰기 실패와 파일 읽기 실패를 새 예외로 바꾸고 문장에 경로가 없다.
+</li>
+<li>두 구획의 <code>seal</code> 이 대상 목록을 그대로 넘긴다.
+</li>
+<li><code>SystemAssetDashboardService</code> 가 권한 사유를 서빙 사유보다 먼저 준다.
+</li></ul>
+</li>
+<li>통합 테스트(<code>@WebMvcTest</code>)
+<ul>
+<li>봉인: 최고 관리자 성공(알림 문장), 일부 실패(경고 알림에 파일 이름, 경로 없음), 관리자와 사용자 403, 없는 구획 404, 서빙 비활성 409.
+</li>
+<li>교체와 되돌리기: 최고 관리자 성공, 관리자와 사용자 403, 다시 봉인 실패 500(문장에 경로 없음).
+</li>
+<li>대시보드와 상세 화면: 등급이 모자라면 버튼이 비활성이고 사유가 보인다.
+</li>
+<li>기존 <code>BiosAction</code>, <code>BoardAction</code>, <code>DriftAction</code> 을 쓰는 테스트가 그대로 통과한다.
+</li></ul>
+</li>
+<li>CP5(샌드박스, headless 브라우저). 봉인은 표지 파일을 쓰므로 공용 자산 폴더를 쓰지 않고, 이 샌드박스 안에 복사한 자산 폴더로 서빙 경로를 바꿔 한다.
+</li></ul>
+<div class="table-scroll"><table>
+<thead><tr><th>식별자</th><th>볼 것</th></tr></thead>
+<tbody>
+<tr><td>A1</td><td>최고 관리자로 구획을 봉인하면 종전 문장으로 끝난다</td></tr>
+<tr><td>A2</td><td>표지를 쓸 수 없는 파일이 섞인 구획을 봉인하면 나머지는 봉인되고, 노랑 알림이 실패한 파일 이름을 말한다. 화면 어디에도 서버 경로가 없다</td></tr>
+<tr><td>A3</td><td>A2 뒤 대시보드가 봉인된 파일과 안 된 파일을 구별해 보인다</td></tr>
+<tr><td>A4</td><td>최고 관리자로 진단 자산 교체와 되돌리기가 된다</td></tr>
+<tr><td>B1</td><td>관리자 등급으로 봉인 버튼이 비활성이고 사유가 보인다. 요청을 직접 보내면 403 이다</td></tr>
+<tr><td>B2</td><td>관리자 등급으로 교체와 되돌리기 버튼이 비활성이고 사유가 보인다. 요청을 직접 보내면 403 이다</td></tr>
+<tr><td>B3</td><td>사용자 등급으로 B1, B2 와 같다</td></tr>
+<tr><td>B4</td><td>모든 파일의 표지를 쓸 수 없는 구획을 봉인한다. 빨강 알림에 기록 0건과 실패 목록이 보인다</td></tr>
+<tr><td>B5</td><td>교체 뒤의 다시 봉인이 실패하게 만든다. 오류 문장이 교체는 됐다는 것과 다시 봉인해야 한다는 것을 말하고 경로가 없다. 상세 화면이 그 자산을 봉인되지 않은 상태로 보인다</td></tr>
+<tr><td>C1</td><td>서빙 비활성인 구획은 최고 관리자에게도 버튼이 비활성이고 서빙 사유가 종전처럼 버튼 아래 글자(터치)와 말풍선으로 보인다. 등급이 모자란 계정에게는 권한 사유가 먼저다</td></tr>
+<tr><td>C2</td><td>관리자 등급으로 세 화면을 1440 마우스와 390 터치에서 연다. 맨 위 등급 사유의 판은 화면마다 하나다. 터치에서는 버튼 아래의 등급 사유 글자가 0개다. 마우스에서는 봉인 버튼에 올리면 말풍선이 나오고 오른쪽 끝이 화면 안에 있다. 360 폭에서 가로 넘침이 없다</td></tr>
+<tr><td>C3</td><td>관리자 등급으로 이력 보존 개수 저장과 다시 확인은 종전처럼 된다</td></tr>
+<tr><td>C4</td><td>BIOS 펌웨어, 메인보드, 무결성 점검 화면의 등급 버튼(승인, 지원 승인, 내용 수용)이 종전과 같이 막히고 풀린다(enum 을 고친 회귀)</td></tr>
+</tbody>
+</table></div>
+</div>
+</details>
+
+<details class="section" id="s6" open>
+<summary>§6. Critical Files</summary>
+<div class="body">
+<div class="table-scroll"><table>
+<thead><tr><th>파일</th><th>바뀌는 것</th></tr></thead>
+<tbody>
+<tr><td><code>global/security/springsecurity/authorization/RoleGatedAction.java</code></td><td>새 인터페이스</td></tr>
+<tr><td><code>execution/asset/enums/SystemAssetAction.java</code>, <code>execution/asset/exception/SystemAssetAccessDeniedException.java</code>, <code>execution/asset/config/SystemAssetGuardWebConfig.java</code></td><td>새 파일</td></tr>
+<tr><td><code>execution/asset/exception/SystemAssetSealFailedException.java</code>, <code>execution/asset/enums/SealOutcome.java</code></td><td>새 예외, 새 enum</td></tr>
+<tr><td><code>execution/asset/service/DiagnosticAssetActivationService.java</code></td><td>다시 봉인 실패의 문장, 경로가 붙은 문장 둘</td></tr>
+<tr><td><code>execution/asset/service/SealedFileInspector.java</code>, <code>execution/asset/dto/SealResult.java</code></td><td><code>sealAll</code>, 실패 변환, 실패 목록</td></tr>
+<tr><td><code>execution/asset/area/TftpAssetArea.java</code>, <code>execution/asset/area/DiagnosticSystemAssetArea.java</code></td><td>반복문을 <code>sealAll</code> 로</td></tr>
+<tr><td><code>execution/asset/controller/SystemAssetController.java</code>, <code>execution/asset/controller/DiagnosticAssetController.java</code>, <code>execution/asset/service/SystemAssetDashboardService.java</code>, <code>execution/asset/dto/response/SystemAssetAreaGroupResponse.java</code></td><td>알림과 사유</td></tr>
+<tr><td><code>management/bios/enums/BiosAction.java</code>, <code>management/board/enums/BoardAction.java</code>, <code>maintenance/reconciliation/enums/DriftAction.java</code></td><td>인터페이스 구현</td></tr>
+<tr><td><code>templates/system/asset/dashboard.html</code>, <code>templates/system/asset/settings.html</code>, <code>templates/system/diagnostic-asset/detail.html</code></td><td>버튼의 비활성과 사유, 경고 알림</td></tr>
+<tr><td><code>docs/dev/permissions.md</code></td><td>행 추가</td></tr>
+<tr><td>테스트: <code>RoleGatedActionTest</code>(새), <code>SystemAssetGuardFlowTest</code>(새), <code>SealedFileInspectorTest</code>, <code>TftpAssetAreaTest</code>, <code>DiagnosticSystemAssetAreaTest</code>, <code>SystemAssetDashboardServiceTest</code>, <code>SystemAssetControllerTest</code>, <code>DiagnosticAssetControllerActivationTest</code>, <code>DiagnosticAssetControllerDetailTest</code></td><td>새 분기와 등급</td></tr>
+</tbody>
+</table></div>
+</div>
+</details>
+
+<details class="section" id="s7" open>
+<summary>§7. 무중단 진행에서 사용자 대신 정한 것</summary>
+<div class="body">
+<div class="table-scroll"><table>
+<thead><tr><th>결정</th><th>뒤집으면 고칠 자리</th></tr></thead>
+<tbody>
+<tr><td>D3: 기존 enum 셋을 공통 인터페이스로 옮긴다(범위를 넘는 정리이나 같은 코드가 네 곳이 되는 것을 피하려는 것)</td><td>세 enum 에 지운 메서드를 되돌리고 <code>implements</code> 를 뺀다</td></tr>
+<tr><td>D6: 실패한 파일이 있어도(전부 실패 포함) 경고 알림으로 보이고 요청은 대시보드로 돌아간다</td><td><code>SystemAssetController.seal</code> 이 실패가 있을 때 예외를 던지게 한다</td></tr>
+<tr><td>D8: 봉인 밖의 문장 둘에서도 경로를 뺀다(사용자 답 Q9 는 봉인 문장을 말했다)</td><td><code>DiagnosticAssetActivationService</code> 의 두 문장을 되돌린다</td></tr>
+<tr><td>D7: 다시 봉인이 실패한 교체는 되돌리지 않는다</td><td>교체와 되돌리기를 맡는 <code>DiagnosticAssetActivationService</code> 가 봉인 실패를 받아 바꾼 파일을 앞 판으로 되돌리게 한다</td></tr>
+<tr><td>설정 저장, 다시 확인, 드라이버 페이로드 조립의 등급은 바꾸지 않고 원장에 지금 등급으로 적는다</td><td><code>SystemAssetGuardWebConfig</code> 의 경로</td></tr>
+</tbody>
+</table></div>
+<p>질문은 없다(Q 0건). 권한을 다루는 단계라 CP4 에서 판정을 쓰지 않은 검토자의 검토를 한 번 받는다.</p>
+</div>
+</details>
+  </main>
+</div>
+
+<script>
+  // ─────────────────────────────────────────────────────────────
+  //  4 불가침 로직 (ToC 클릭→open+scroll / 전부펴기,접기 / filter / check-list localStorage)
+  // ─────────────────────────────────────────────────────────────
+  // ① ToC 클릭 → 해당 섹션 펼치고 부드럽게 스크롤
+  document.querySelectorAll('nav.toc a').forEach(a => {
+    a.addEventListener('click', e => {
+      const href = a.getAttribute('href');
+      if (!href || !href.startsWith('#')) return;
+      e.preventDefault();
+      const target = document.querySelector(href);
+      if (!target) return;
+      target.open = true;
+      window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - 108, behavior: 'smooth' });
+    });
+  });
+  // ② 전부 펴기 / 접기
+  document.getElementById('btn-expand').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = true));
+  document.getElementById('btn-collapse').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = false));
+  // ③ filter 입력 → 매칭 섹션만 표시 (.hidden 토글 + open)
+  document.getElementById('filter').addEventListener('input', e => {
+    const q = e.target.value.trim().toLowerCase();
+    document.querySelectorAll('details.section').forEach(d => {
+      if (!q) { d.classList.remove('hidden'); return; }
+      if (d.textContent.toLowerCase().includes(q)) { d.classList.remove('hidden'); d.open = true; }
+      else d.classList.add('hidden');
+    });
+  });
+  // ④ check-list localStorage 동기화 (+ .done 토글)
+  document.querySelectorAll('ul.check-list').forEach(ul => {
+    const key = ul.dataset.storage;
+    const stored = JSON.parse(localStorage.getItem(key) || '{}');
+    ul.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      cb.checked = !!stored[cb.dataset.key];
+      cb.closest('label').classList.toggle('done', cb.checked);
+      cb.addEventListener('change', () => {
+        stored[cb.dataset.key] = cb.checked;
+        localStorage.setItem(key, JSON.stringify(stored));
+        cb.closest('label').classList.toggle('done', cb.checked);
+      });
+    });
+  });
+</script>
+</body>
+</html>

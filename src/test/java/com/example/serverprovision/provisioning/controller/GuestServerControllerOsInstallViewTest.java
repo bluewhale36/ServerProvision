@@ -105,7 +105,7 @@ class GuestServerControllerOsInstallViewTest {
                                                            LocalDateTime servedAt, String failedReason, String failedMessage,
                                                            boolean holding, GuestServerDetailResponse.OsInstallCardDetail detail) {
         return new GuestServerDetailResponse.OsInstall(family, grade, notes, servedAt, 1, 5, servedAt == null ? null : 42L,
-                failedReason, failedMessage, holding, holding ? 120L : 0L, null, false, null, detail);
+                failedReason, failedMessage, null, holding, holding ? 120L : 0L, null, false, null, detail);
     }
 
     @Test
@@ -139,7 +139,7 @@ class GuestServerControllerOsInstallViewTest {
     private static GuestServerDetailResponse.OsInstall completedCard(String family, boolean terminal,
                                                                     GuestServerDetailResponse.OsInstallCardDetail detail) {
         return new GuestServerDetailResponse.OsInstall(family, ReadinessGrade.READY, List.of(), LocalDateTime.of(2026, 11, 20, 15, 0),
-                1, 5, null, null, null, false, 0L, LocalDateTime.of(2026, 11, 20, 15, 40, 12), terminal,
+                1, 5, null, null, null, null, false, 0L, LocalDateTime.of(2026, 11, 20, 15, 40, 12), terminal,
                 terminal ? null : ProvisioningPhase.OS_SETTING, detail);
     }
 
@@ -220,6 +220,21 @@ class GuestServerControllerOsInstallViewTest {
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         org.assertj.core.api.Assertions.assertThat(html.split(java.util.regex.Pattern.quote(message), -1)).hasSize(2);   // CP5 F-1 — 한 번만
+    }
+
+    @Test
+    @DisplayName("HF56 Ubuntu 설치 오류(재시도 열림) — 원인 줄 아래에 다음 할 일이 별도 줄로 한 번 선다")
+    void installerError_guidanceLine() throws Exception {
+        String cause = "추가 패키지(vim) 설치에 실패해 OS 설치가 멈췄습니다.";
+        String guidance = "정의서의 패키지 이름이 맞으면 다시 시도하고, 틀리면 정의서를 고친 뒤 서버를 회수하고 다시 투입해야 합니다.";
+        UUID id = detailWith(new GuestServerDetailResponse.OsInstall("Ubuntu", ReadinessGrade.READY, List.of(), null, 1, 5, null,
+                "INSTALLER_ERROR", cause, guidance, false, 0L, null, false, null,
+                new GuestServerDetailResponse.LinuxInstall("Ubuntu 22.04.5", null, null, null)));
+        String html = mvc.perform(get("/provisioning/server/{id}", id))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        org.assertj.core.api.Assertions.assertThat(html.split(java.util.regex.Pattern.quote(guidance), -1)).hasSize(2);
+        org.assertj.core.api.Assertions.assertThat(html.indexOf(cause)).isLessThan(html.indexOf(guidance));
     }
 
     @Test

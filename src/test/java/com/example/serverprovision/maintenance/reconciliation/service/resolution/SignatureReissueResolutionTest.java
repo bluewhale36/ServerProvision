@@ -102,4 +102,51 @@ class SignatureReissueResolutionTest {
                 .isInstanceOf(DriftResolutionNotAllowedException.class)
                 .hasMessageContaining("상태가 바뀌어");
     }
+
+    @Test
+    @DisplayName("HF67 마커의 지문이 고쳐져 있어도 DB 의 등록 지문으로 서명한다. 고친 지문이 정본이 되지 않아 다음 정밀 점검이 내용 변경으로 잡는다")
+    void reissueSignsTheRegisteredHash(@TempDir Path tmp) throws Exception {
+        Path iso = tmp.resolve("dvd.iso");
+        Files.writeString(iso, "replaced-body");
+        ProvisionMarkerService currentKey = serviceWithSecret("new-secret");
+        // 파일을 바꾼 사람이 마커의 지문도 새 값으로 고쳤다. 서명은 맞지 않는다.
+        currentKey.write(iso, MarkerLayout.SIDECAR, new MarkerContent(
+                ResourceType.OS_ISO.name(), 42L, Map.of(), Instant.now(), "hash-tampered", "forged"));
+        Markable resource = activeIso(42L, iso);
+        given(resource.getManifestHash()).willReturn("hash-registered");
+        given(scanner.findActiveMarkableById(42L)).willReturn(Optional.of(resource));
+
+        new SignatureReissueResolution(currentKey).resolve(driftOf(), scanner);
+
+        MarkerContent after = currentKey.read(iso, MarkerLayout.SIDECAR);
+        assertThat(currentKey.verifySignature(after)).isTrue();
+        assertThat(after.manifestHash()).isEqualTo("hash-registered");
+        org.mockito.Mockito.verify(resource).reissueMarker("hash-registered", after.signature());
+    }
+
+    @Test
+    @DisplayName("HF67 등록 지문이 없는 옛 자원: 마커에 적힌 지문으로 서명한다. 마커에도 지문이 없으면 지문 없이 서명하고 예외를 내지 않는다")
+    void reissueFallsBackToTheMarkerHash(@TempDir Path tmp) throws Exception {
+        ProvisionMarkerService currentKey = serviceWithSecret("new-secret");
+        Path withHash = tmp.resolve("a.iso");
+        Path withoutHash = tmp.resolve("b.iso");
+        Files.writeString(withHash, "body");
+        Files.writeString(withoutHash, "body");
+        currentKey.write(withHash, MarkerLayout.SIDECAR, new MarkerContent(
+                ResourceType.OS_ISO.name(), 42L, Map.of(), Instant.now(), "hash-in-marker", "stale"));
+        currentKey.write(withoutHash, MarkerLayout.SIDECAR, new MarkerContent(
+                ResourceType.OS_ISO.name(), 43L, Map.of(), Instant.now(), null, "stale"));
+        Markable legacy = activeIso(42L, withHash);
+        Markable bare = activeIso(43L, withoutHash);
+
+        currentKey.resign(legacy, currentKey.read(withHash, MarkerLayout.SIDECAR));
+        currentKey.resign(bare, currentKey.read(withoutHash, MarkerLayout.SIDECAR));
+
+        MarkerContent legacyAfter = currentKey.read(withHash, MarkerLayout.SIDECAR);
+        MarkerContent bareAfter = currentKey.read(withoutHash, MarkerLayout.SIDECAR);
+        assertThat(legacyAfter.manifestHash()).isEqualTo("hash-in-marker");
+        assertThat(currentKey.verifySignature(legacyAfter)).isTrue();
+        assertThat(bareAfter.manifestHash()).isNull();
+        assertThat(currentKey.verifySignature(bareAfter)).isTrue();
+    }
 }

@@ -1,5 +1,6 @@
 package com.example.serverprovision.management.os.controller;
 
+import com.example.serverprovision.global.exception.SaveFailedException;
 import com.example.serverprovision.global.trash.service.UserPurgeService;
 import com.example.serverprovision.management.common.filesystem.service.DirectoryBrowseService;
 import com.example.serverprovision.management.os.dto.request.OSMetadataUpdateRequest;
@@ -47,6 +48,7 @@ class OSMetadataControllerUpdateFlowTest {
 
 	@Autowired MockMvc mvc;
 
+	@MockitoBean com.example.serverprovision.management.os.service.iso.IsoLifecycleService isoLifecycleService;   // HF74
 	@MockitoBean UserPurgeService userPurgeService;   // HF31 — 컨트롤러 의존성(영구 삭제 단일 진입점)
 	@MockitoBean OSMetadataService osMetadataService;
     @MockitoBean com.example.serverprovision.management.os.service.metadata.OSMetadataLifecycleService osMetadataLifecycleService;
@@ -115,6 +117,16 @@ class OSMetadataControllerUpdateFlowTest {
 		postCreateRocky96()
 				.andExpect(status().isConflict())
 				.andExpect(jsonPath("$.message").value("이미 등록된 OS 버전입니다. Rocky Linux 9.6"));
+	}
+
+	@Test
+	@DisplayName("HF75 create (JSON) : 중복이 아닌 저장 실패 → 500 + 저장하지 못했다는 문장")
+	void create_saveFailed_returns500() throws Exception {
+		org.mockito.BDDMockito.willThrow(new SaveFailedException("저장하지 못했습니다.", null)).given(osMetadataService).create(any());
+
+		postCreateRocky96()
+				.andExpect(status().isInternalServerError())
+				.andExpect(jsonPath("$.message").value("저장하지 못했습니다. 다시 시도해도 같으면 관리자가 시스템 로그를 확인해야 합니다."));
 	}
 
 	@Test
@@ -189,7 +201,23 @@ class OSMetadataControllerUpdateFlowTest {
 						.param("osName", "ROCKY_LINUX_9")
 						.param("osVersion", "10.0"))
 				.andExpect(status().isBadRequest())
-				.andExpect(jsonPath("$.fieldErrors[?(@.field == 'osVersionAccepted')].message").value("OS 버전은 버전 칸에 미리 채운 값으로 시작해야 합니다."));
+				.andExpect(jsonPath("$.fieldErrors[?(@.field == 'osVersionAccepted')].message").value("OS 버전은 미리 채운 값 뒤에 세부 버전 숫자까지 입력해야 합니다."));
+		verify(osMetadataService, never()).create(any());
+	}
+
+	@Test
+	@DisplayName("HF60 create (JSON) : 미리 채운 값 그대로인 버전(24.04. 과 9.) → 400 + fieldErrors[osVersionAccepted]")
+	void create_prefilledVersionUntouched_returns400() throws Exception {
+		mvc.perform(post("/management/os")
+						.param("osName", "UBUNTU_24_04")
+						.param("osVersion", "24.04."))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.fieldErrors[?(@.field == 'osVersionAccepted')].message").value("OS 버전은 미리 채운 값 뒤에 세부 버전 숫자까지 입력해야 합니다."));
+		mvc.perform(post("/management/os")
+						.param("osName", "ROCKY_LINUX_9")
+						.param("osVersion", "9."))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.fieldErrors[?(@.field == 'osVersionAccepted')]").exists());
 		verify(osMetadataService, never()).create(any());
 	}
 

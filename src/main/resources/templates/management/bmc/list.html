@@ -204,7 +204,11 @@
                         <th:block th:unless="${bmc.isDeleted}">
                             <a th:href="@{/management/bmc/{boardId}/bmc/{bmcId}/edit(boardId=${board.id},bmcId=${bmc.id})}"
                                class="n-btn n-btn-secondary">수정</a>
-                            <form th:action="@{/management/bmc/{boardId}/bmc/{bmcId}/delete(boardId=${board.id},bmcId=${bmc.id})}"
+                            <th:block th:if="${bmcDeleteBlocks[bmc.id] != null}">
+                                <span th:replace="~{fragments/ui/lifecycle-actions :: blockedDelete(${bmcDeleteBlocks[bmc.id]}, null)}"></span>
+                            </th:block>
+                            <form th:unless="${bmcDeleteBlocks[bmc.id] != null}"
+                                  th:action="@{/management/bmc/{boardId}/bmc/{bmcId}/delete(boardId=${board.id},bmcId=${bmc.id})}"
                                   method="post"
                                   class="mk3-2-delete-form"
                                   data-confirm-soft-delete=""

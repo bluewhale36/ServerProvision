@@ -1,5 +1,6 @@
 package com.example.serverprovision.management.os.service.iso;
 
+import com.example.serverprovision.global.exception.UserFacingMessage;
 import com.example.serverprovision.global.job.IntegrityJobReporter;
 import com.example.serverprovision.global.job.enums.JobType;
 import com.example.serverprovision.global.job.service.BackgroundJobService;
@@ -78,7 +79,7 @@ public class IsoVerificationLauncher {
 			integrityJobReporter.report(jobId, status);
 		} catch (RuntimeException e) {
 			log.error("[verify] ISO 검증 실패. isoId={}", isoId, e);
-			backgroundJobService.fail(jobId, "검증 실패: " + e.getMessage());
+			backgroundJobService.fail(jobId, UserFacingMessage.jobFailure("검증 실패: ", e));
 		}
 	}
 }

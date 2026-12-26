@@ -1,5 +1,6 @@
 package com.example.serverprovision.execution.asset.area;
 
+import com.example.serverprovision.execution.asset.vo.SealedFileLocation;
 import com.example.serverprovision.execution.asset.dto.SealResult;
 import com.example.serverprovision.execution.asset.enums.DiagnosticAsset;
 import com.example.serverprovision.execution.asset.exception.SystemAssetServingDisabledException;
@@ -18,6 +19,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -34,9 +36,6 @@ import java.util.List;
 @Component
 @RequiredArgsConstructor
 public class DiagnosticSystemAssetArea implements SystemAssetArea {
-
-    /** 마커 {@code resourceType} — 원본 {@code DiagnosticAssetIntegrityService.RESOURCE_TYPE} 과 동일. reconciliation 스윕 대상 아님. */
-    private static final String RESOURCE_TYPE = "DIAGNOSTIC_ASSET";
 
     private static final List<SystemAssetSlot> SLOTS = List.of(DiagnosticAsset.values()).stream()
             .<SystemAssetSlot>map(DiagnosticAssetSlot::new)
@@ -78,7 +77,7 @@ public class DiagnosticSystemAssetArea implements SystemAssetArea {
             return AssetSlotStatus.notPresent(SealedFileCondition.NOT_CONFIGURED);
         }
         DiagnosticAsset asset = assetOf(slot);
-        return inspector.inspect(asset.resolve(props.getRoot()), asset.layout());
+        return inspector.inspect(SealedFileLocation.beside(asset.resolve(props.getRoot())), asset.layout());
     }
 
     /**
@@ -92,19 +91,9 @@ public class DiagnosticSystemAssetArea implements SystemAssetArea {
             throw SystemAssetServingDisabledException.servingDisabled();
         }
         Path root = props.getRoot();
-        int sealed = 0;
-        int skipped = 0;
-        for (DiagnosticAsset asset : DiagnosticAsset.values()) {
-            boolean recorded = inspector.seal(
-                    asset.resolve(root), asset.layout(), RESOURCE_TYPE, asset.ordinal(), asset.filename());
-            if (recorded) {
-                sealed++;
-            } else {
-                skipped++;
-            }
-        }
-        log.info("[diagnostic-asset] 무결성 봉인 — 기록 {}건, 건너뜀(부재) {}건", sealed, skipped);
-        return new SealResult(sealed, skipped);
+        SealResult result = inspector.sealAll(Arrays.stream(DiagnosticAsset.values()).map(asset -> asset.sealTarget(root)).toList());
+        log.info("[diagnostic-asset] 무결성 봉인 — 기록 {}건, 건너뜀(부재) {}건, 실패 {}건", result.sealed(), result.skipped(), result.failed().size());
+        return result;
     }
 
     private DiagnosticAsset assetOf(SystemAssetSlot slot) {

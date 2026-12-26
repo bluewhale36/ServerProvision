@@ -1,10 +1,13 @@
 package com.example.serverprovision.provisioning.assignment.service;
 
+import com.example.serverprovision.global.trash.ResourceKey;
 import com.example.serverprovision.provisioning.setting.enums.FirmwareSelectionMode;
 import com.example.serverprovision.execution.engine.firmware.AxisResolution;
 import com.example.serverprovision.execution.engine.firmware.FirmwareAxisReason;
 import com.example.serverprovision.execution.engine.firmware.FirmwareResolution;
 import com.example.serverprovision.global.entity.LifecycleEntity;
+import com.example.serverprovision.global.marker.ContentChangeProbe;
+import com.example.serverprovision.global.marker.ResourceType;
 import com.example.serverprovision.global.marker.MarkerLayout;
 import com.example.serverprovision.global.marker.exception.MarkerMissingException;
 import com.example.serverprovision.global.marker.service.ProvisionMarkerService;
@@ -22,7 +25,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * 펌웨어 해석기(E2-1-b) — 동결된 정의서 payload 와 지금의 자원 세계를 대조해 "무엇을 어느 버전으로
@@ -35,7 +41,8 @@ import java.util.function.Function;
  * 오진이 되므로 앞으로 뺐다.</p>
  *
  * <p>무결성은 <b>경량</b>으로만 본다 — 존재와 서명까지. 트리 전량 해시 재계산(TAMPERED 판정)은 수백
- * MB 를 30초 주기로 훑는 셈이라 진입 판정에 맞지 않아 하지 않는다. 굽기 직전에도 다시 계산하지 않는다.</p>
+ * MB 를 30초 주기로 훑는 셈이라 진입 판정에 맞지 않아 하지 않는다. 굽기 직전에도 다시 계산하지 않는다.
+ * 대신 정밀 점검이 이미 계산해 남긴 결과를 읽는다. 내용 변경 표시가 닫히지 않은 펌웨어는 굽지 않는다(HF67).</p>
  */
 @Component
 @RequiredArgsConstructor
@@ -44,6 +51,7 @@ public class FirmwareResolver {
     private final BiosRepository biosRepository;
     private final BmcRepository bmcRepository;
     private final ProvisionMarkerService provisionMarkerService;
+    private final ContentChangeProbe contentChangeProbe;
 
     /**
      * @param firmware    동결된 펌웨어 갱신 단계 payload
@@ -58,6 +66,24 @@ public class FirmwareResolver {
         return new FirmwareResolution(
                 resolveAxis(firmware.getBios(), serverBoardModelId, biosCatalog(FirmwareResolver::approvalReasonOf)),
                 resolveAxis(firmware.getBmc(), serverBoardModelId, bmcCatalog()));
+    }
+
+    /**
+     * 최신을 고른 쪽이 지금 고르는 펌웨어. 굽기에 쓸 수 있는 상태인지는 보지 않는다 — 파일이나 표지에 문제가 있어도
+     * 그 서버가 기다리는 대상은 이 펌웨어다. 자원의 휴지통 이동을 막을 때 쓴다(HF74).
+     */
+    public Set<ResourceKey> latestPicksOf(BasicUpdateRequest firmware, Long serverBoardModelId) {
+        return Stream.of(
+                        latestPickOf(firmware.getBios(), serverBoardModelId, biosCatalog(FirmwareResolver::approvalReasonOf)),
+                        latestPickOf(firmware.getBmc(), serverBoardModelId, bmcCatalog()))
+                .flatMap(Optional::stream)
+                .collect(Collectors.toSet());
+    }
+
+    private static <T> Optional<ResourceKey> latestPickOf(FirmwareSelectionRequest selection, Long boardModelId, Catalog<T> catalog) {
+        return selection.isLatest()
+                ? catalog.latestOf(boardModelId).map(firmware -> new ResourceKey(catalog.resourceType(), catalog.idOf(firmware)))
+                : Optional.empty();
     }
 
     /**
@@ -86,6 +112,11 @@ public class FirmwareResolver {
         if (unusable.isPresent()) {
             return AxisResolution.of(unusable.get());
         }
+        // 내용 변경 표시는 파일과 표지의 다른 문제보다 먼저 본다. 개시를 막는 사유가 이것뿐이라,
+        // 서명 불일치가 함께 있을 때 그쪽이 먼저 답하면 표시가 열린 펌웨어의 개시가 받아들여진다.
+        if (contentChangeProbe.isContentChanged(catalog.resourceType(), catalog.idOf(firmware))) {
+            return AxisResolution.of(FirmwareAxisReason.CONTENT_CHANGED);
+        }
         Path treeRoot = Path.of(catalog.treeRootOf(firmware));
         Path imageFile = treeRoot.resolve(catalog.entrypointOf(firmware));
         if (!Files.isDirectory(treeRoot) || !Files.exists(imageFile)) {
@@ -111,6 +142,7 @@ public class FirmwareResolver {
      * 어댑터다. 종류가 늘면 여기 한 줄을 더한다.
      */
     private record Catalog<T>(
+            ResourceType resourceType,
             Function<Long, Optional<T>> latest,
             java.util.function.BiFunction<Long, Long, Optional<T>> byIdAndBoard,
             Function<T, Long> id,
@@ -174,6 +206,7 @@ public class FirmwareResolver {
 
     private Catalog<BoardBIOS> biosCatalog(Function<BoardBIOS, Optional<FirmwareAxisReason>> unusableReason) {
         return new Catalog<>(
+                ResourceType.BIOS_BUNDLE,
                 boardId -> BoardBiosCatalog.latestUsable(biosRepository.findAllByBoardModel_IdAndIsDeletedFalseOrderByVersionRankAsc(boardId)),
                 (id, boardId) -> biosRepository.findByIdAndBoardModel_Id(id, boardId).filter(b -> !b.isDeleted()),
                 BoardBIOS::getId, BoardBIOS::getName, b -> b.getBoardModel() == null ? null : b.getBoardModel().getModelName(),
@@ -184,6 +217,7 @@ public class FirmwareResolver {
 
     private Catalog<BoardBMC> bmcCatalog() {
         return new Catalog<>(
+                ResourceType.BMC_FIRMWARE,
                 boardId -> firstEnabled(bmcRepository.findAllByBoardModel_IdAndIsDeletedFalseOrderByVersionRankAsc(boardId)),
                 (id, boardId) -> bmcRepository.findByIdAndBoardModel_Id(id, boardId).filter(b -> !b.isDeleted()),
                 BoardBMC::getId, BoardBMC::getName, b -> b.getBoardModel() == null ? null : b.getBoardModel().getModelName(),

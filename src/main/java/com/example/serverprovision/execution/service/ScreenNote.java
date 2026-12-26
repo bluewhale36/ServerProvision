@@ -1,5 +1,7 @@
 package com.example.serverprovision.execution.service;
 
+import com.example.serverprovision.execution.engine.osinstall.OsInstallOrigin;
+import com.example.serverprovision.execution.engine.osinstall.ossetting.OsSettingLedger;
 import com.example.serverprovision.execution.engine.firmware.step.PowerOnStep;
 import com.example.serverprovision.execution.engine.setting.BmcSettingItem;
 
@@ -41,6 +43,10 @@ final class ScreenNote {
             new Rewrite("sas3ircu does not list controller 0 \\(IT firmware\\?\\)", "RAID 카드가 IT 펌웨어라 RAID 를 구성할 수 없습니다"),
             new Rewrite("VD lookup by name (\\S+)", "만든 볼륨($1)을 찾지 못했습니다"),
             new Rewrite("^(?:\\S*/)?(?:storcli64|storcli|sas3ircu)\\s.*$", "RAID 관리 명령이 실패했습니다"),
+            // 신원 불일치(HF63, HF69 에서 넘겨받음). 원장 원문은 저장된 운영 행과 맞추려고 마침표가 없고, BMC 계정 표준화는 대시로 잇는다.
+            new Rewrite("^응답한 장비의 보드 시리얼이 이 서버와 다릅니다 — 계정 변경을 중단했습니다$",
+                    "응답한 장비의 보드 시리얼이 이 서버와 다릅니다. BMC 계정을 바꾸지 않았습니다."),
+            new Rewrite("^응답한 장비의 보드 시리얼이 이 서버와 다릅니다$", "응답한 장비의 보드 시리얼이 이 서버와 다릅니다."),
             // 진단 수집
             new Rewrite("boardSerial\\(duplicate\\)=(\\S+)", "보드 시리얼($1)이 다른 서버와 겹쳐 이 서버에서는 쓰지 않습니다"),
             new Rewrite("raid\\(unparsable\\)=", "RAID 정보를 해석하지 못했습니다: "),
@@ -54,6 +60,7 @@ final class ScreenNote {
                     "$1 명령을 보냈습니다."),
             new Rewrite("(켜기|재시작|강제 끄기|정상 종료)\\((?:On|ForceRestart|ForceOff|GracefulShutdown|PowerCycle)\\) 명령이 전달되었습니다 — \\[상태 조회\\] 로 결과를 확인하세요\\.",
                     "$1 명령을 보냈습니다."),
+            // 옛 전원 차단 문장. HF59 부터는 엔진이 화면 문장을 그대로 적으므로 지난 기록에만 쓰인다.
             new Rewrite("전원 차단\\(ForceOff\\) — 굽는 동안 꺼진 채 유지됩니다", "전원을 껐습니다. 굽는 동안 꺼진 채로 둡니다."),
             new Rewrite("전원이 켜졌습니다 \\(Reset\\(On\\) → PowerState 폴링 확인\\)\\.", "전원을 켰습니다."),
             new Rewrite("PowerCycle 폴백으로 전원이 켜졌습니다\\.", "전원을 껐다 켜서 켰습니다."),
@@ -98,8 +105,18 @@ final class ScreenNote {
     private ScreenNote() {
     }
 
+    /** 사유가 빈 행에서 {@code displayNote} 가 대신 채운 출처 표지인가. OS 설치(HF56)와 OS 설정(HF63) 원장의 출처다. */
+    private static boolean isInternalOrigin(String note) {
+        return OsSettingLedger.ORIGIN.equals(note)
+                || Arrays.stream(OsInstallOrigin.values()).anyMatch(origin -> origin.wire().equals(note));
+    }
+
+    /**
+     * 원장 사유를 화면 문장으로 바꾼다. 출처 표지('rhel-install', 'rhel-first-boot' 등) 하나뿐인 사유는 내부 식별자라 null 로 바꿔 화면이 '-' 를 보인다
+     * (HF56 · HF63, 트래커 7-020 · 8-028).
+     */
     static String of(String note) {
-        if (note == null) {
+        if (note == null || isInternalOrigin(note)) {
             return null;
         }
         String rewritten = note;

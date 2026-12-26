@@ -1,0 +1,680 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>U13 Plan: RHEL 계열 패키지 그룹 선택지</title>
+<style>
+  :root {
+    --bg:#f6f8fa; --card:#fff; --text:#1f2328; --text-muted:#57606a;
+    --border:#d0d7de; --border-soft:#eaecef;
+    --blue:#0075de; --blue-bg:#e6f0ff; --orange:#dd5b00; --orange-bg:rgba(221,91,0,0.10);
+    --yellow:#C29343; --yellow-bg:#FAF3DD; --green:#1aae39; --green-bg:rgba(26,174,57,0.10);
+    --red:#bf2626; --red-bg:rgba(191,38,38,0.10); --purple:#6f4cdd; --purple-bg:rgba(111,76,221,0.10);
+    --code-kw:#cf222e; --code-str:#0a3069; --code-com:#6e7781; --code-ann:#8250df; --code-type:#953800; --code-key:#0550ae;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  }
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif;
+    margin:0; background:var(--bg); color:var(--text); line-height:1.65; font-size:14px; }
+
+  /* 헤더 (top sticky) */
+  header.page-header { background:linear-gradient(180deg,#fff 0%,#fbfcfd 100%);
+    border-bottom:1px solid var(--border); padding:18px 24px; position:sticky; top:0; z-index:100; }
+  header h1 { margin:0 0 6px; font-size:20px; font-weight:700; letter-spacing:-0.2px; }
+  .meta { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--text-muted); }
+  .meta strong { color:var(--text); font-weight:600; }
+  .meta a { color:var(--blue); }
+  .v2-badge { background:var(--blue-bg); color:var(--blue); font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; }
+
+  /* 2단 레이아웃 + ToC */
+  .layout { display:grid; grid-template-columns:220px 1fr; gap:24px; max-width:1680px; margin:0 auto; padding:24px; }
+  main { min-width:0; }
+  nav.toc { position:sticky; top:108px; align-self:start; background:var(--card); border:1px solid var(--border); border-radius:8px; padding:14px 16px; font-size:12px; max-height:calc(100vh - 130px); overflow-y:auto; }
+  nav.toc strong { display:block; margin-bottom:6px; font-size:11px; text-transform:uppercase; color:var(--text-muted); letter-spacing:0.5px; }
+  nav.toc ol { list-style:none; padding:0; margin:0 0 12px; }
+  nav.toc li { padding:3px 0; }
+  nav.toc a { color:var(--text-muted); text-decoration:none; display:block; padding:3px 6px; border-radius:4px; }
+  nav.toc a:hover { background:var(--bg); color:var(--blue); }
+  nav.toc a.preview { color:var(--orange); font-weight:600; }
+  nav.toc .toc-actions { display:flex; gap:6px; flex-wrap:wrap; }
+  nav.toc button { border:1px solid var(--border); background:var(--card); padding:4px 8px; font-size:11px; border-radius:4px; cursor:pointer; flex:1; }
+
+  /* 검색 */
+  .filter-box { width:100%; padding:9px 12px; font-size:13px; border:1px solid var(--border); border-radius:6px; margin-bottom:14px; background:var(--card); }
+  .filter-box:focus { outline:2px solid var(--blue); outline-offset:-1px; border-color:var(--blue); }
+
+  /* 접이식 섹션 */
+  details.section { background:var(--card); border:1px solid var(--border); border-radius:8px; margin-bottom:14px; overflow:hidden; }
+  details.section > summary { cursor:pointer; padding:14px 18px; font-size:15px; font-weight:600; list-style:none; user-select:none; display:flex; align-items:center; gap:10px; }
+  details.section > summary::-webkit-details-marker { display:none; }
+  details.section > summary::before { content:'›'; color:var(--text-muted); font-size:18px; transition:transform 0.15s; display:inline-block; width:14px; }
+  details.section[open] > summary::before { transform:rotate(90deg); color:var(--blue); }
+  details.section .body { padding:0 18px 18px; border-top:1px solid var(--border-soft); padding-top:14px; }
+  details.section .body > p:first-child { margin-top:0; }
+  details.section.preview > summary { background:linear-gradient(90deg,var(--orange-bg) 0%,transparent 60%); }
+
+  /* 타이포 / 표 / 코드 */
+  h4 { margin:16px 0 6px; font-size:13.5px; color:var(--blue); }
+  h4:first-child { margin-top:0; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; font-size:13px; }
+  .table-scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  th,td { border-bottom:1px solid var(--border-soft); padding:7px 9px; text-align:left; vertical-align:middle; word-break:keep-all; overflow-wrap:break-word; min-width:10em; }
+  th:first-child, td:first-child { min-width:7em; }
+  th { background:var(--bg); font-weight:600; font-size:12px; color:var(--text-muted); }
+  tr:last-child td { border-bottom:none; }
+  code { background:var(--bg); padding:1px 5px; border-radius:3px; font-size:0.92em; font-family:var(--mono); }
+  pre { background:var(--bg); padding:12px 14px; border-radius:6px; overflow-x:auto; font-size:12px; font-family:var(--mono); line-height:1.5; }
+  pre code { background:none; padding:0; }
+  .tok-kw{color:var(--code-kw);font-weight:600;} .tok-str{color:var(--code-str);} .tok-com{color:var(--code-com);font-style:italic;} .tok-ann{color:var(--code-ann);} .tok-type{color:var(--code-type);} .tok-key{color:var(--code-key);}
+  ul,ol { padding-left:22px; } li { padding:2px 0; }
+
+  /* chip */
+  .chip { display:inline-block; white-space:nowrap; padding:1px 7px; border-radius:9px; font-size:11px; font-weight:600; letter-spacing:0.3px; }
+  .chip.cp1{background:var(--blue-bg);color:var(--blue);}  .chip.cp2{background:var(--green-bg);color:var(--green);}
+  .chip.cp3{background:var(--yellow-bg);color:var(--yellow);} .chip.cp4{background:var(--orange-bg);color:var(--orange);}
+  .chip.cp5{background:var(--red-bg);color:var(--red);} .chip.cp6{background:var(--purple-bg);color:var(--purple);}
+  .chip.cp7{background:var(--bg);color:var(--text-muted);}
+  .chip.new,.chip.add{background:var(--green-bg);color:var(--green);} .chip.mod{background:var(--yellow-bg);color:var(--yellow);} .chip.fact{background:var(--green-bg);color:var(--green);} .chip.guess{background:var(--yellow-bg);color:var(--yellow);}
+  .chip.move{background:var(--blue-bg);color:var(--blue);} .chip.del{background:var(--red-bg);color:var(--red);}
+  .chip.keep{background:var(--bg);color:var(--text-muted);} .chip.force{background:var(--red-bg);color:var(--red);}
+  .chip.opt{background:var(--blue-bg);color:var(--blue);}
+
+  /* callout */
+  .callout { border-left:3px solid var(--blue); background:var(--blue-bg); padding:10px 14px; border-radius:0 6px 6px 0; margin:10px 0; font-size:13px; }
+  .callout.warn { border-color:var(--yellow); background:var(--yellow-bg); }
+  .callout.success { border-color:var(--green); background:var(--green-bg); }
+  .callout.danger { border-color:var(--red); background:var(--red-bg); }
+
+  /* 진행 체크리스트 */
+  ul.check-list { list-style:none; padding:0; }
+  ul.check-list li { padding:4px 0; }
+  ul.check-list label { cursor:pointer; display:inline-flex; align-items:flex-start; gap:8px; }
+  ul.check-list input[type="checkbox"] { margin-top:4px; cursor:pointer; }
+  ul.check-list label.done span { color:var(--text-muted); text-decoration:line-through; }
+  .hidden { display:none !important; }
+
+  /* split-grid (반응형 규약 대상) */
+  .split-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:12px; margin:12px 0; }
+  .diff-add { background:var(--green-bg); color:var(--green); padding:0 3px; border-radius:3px; }
+  .diff-del { background:var(--red-bg); color:var(--red); padding:0 3px; border-radius:3px; text-decoration:line-through; }
+
+  /* 미리보기 (live demo), §2 직후 */
+  .ux-wrap { border:1px solid var(--border); border-radius:8px; background:var(--bg); padding:16px; margin:12px 0; }
+  .ux-toolbar { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px; align-items:center; }
+  .ux-toolbar .group-label { font-size:11px; color:var(--text-muted); margin-right:4px; min-width:118px; }
+  .ux-toolbar .seg { padding:5px 12px; font-size:12px; font-weight:600; border:1px solid var(--border); background:var(--card); border-radius:6px; cursor:pointer; font-family:var(--mono); }
+  .ux-toolbar .seg:hover { background:var(--blue-bg); }
+  .ux-toolbar .seg.active { background:var(--blue); color:#fff; border-color:var(--blue); }
+  .ux-row { display:flex; flex-wrap:wrap; align-items:center; gap:10px; padding:9px 12px; background:var(--card); border:1px solid var(--border-soft); border-radius:6px; margin-bottom:6px; font-size:13px; }
+  .ux-row.muted { opacity:0.6; } .ux-row.child { margin-left:26px; }
+  .ux-row .label { flex:1; }
+  .ux-row .ux-toolbar { margin-bottom:0; }
+  .ux-row .badge { font-size:10px; padding:2px 7px; border-radius:8px; font-weight:600; }
+  .ux-row .badge.on { background:var(--green-bg); color:var(--green); } .ux-row .badge.off { background:rgba(0,0,0,0.06); color:var(--text-muted); }
+  .ux-row .badge.dep { background:var(--yellow-bg); color:var(--yellow); } .ux-row .badge.del { background:var(--red-bg); color:var(--red); }
+  .n-demo-btn { padding:4px 11px; font-size:12px; border:1px solid var(--blue); color:var(--blue); background:var(--card); border-radius:5px; cursor:pointer; font-weight:600; }
+  .n-demo-btn:hover:not(:disabled) { background:var(--blue-bg); }
+  .n-demo-btn:disabled { opacity:1; cursor:not-allowed; background:rgba(0,0,0,0.07); border-color:transparent; color:var(--text-muted); }
+  .tip { position:relative; display:inline-block; }
+  .tip[data-tip]:hover::after { content:attr(data-tip); position:absolute; bottom:calc(100% + 7px); left:50%; transform:translateX(-50%);
+    background:rgba(31,35,40,0.92); color:#fff; font-size:11px; line-height:1.4; padding:7px 10px; border-radius:6px; width:240px; z-index:5; box-shadow:0 4px 14px rgba(0,0,0,0.2); }
+  .tip[data-tip]:hover::before { content:''; position:absolute; bottom:calc(100% + 1px); left:50%; transform:translateX(-50%); border:6px solid transparent; border-top-color:rgba(31,35,40,0.92); z-index:5; }
+  .ux-caps { font-family:var(--mono); font-size:11.5px; background:var(--card); border:1px solid var(--border-soft); border-radius:6px; padding:10px 12px; margin-top:10px; white-space:pre; overflow-x:auto; }
+  .ux-caps .t { color:var(--red); font-weight:700; } .ux-caps .f { color:var(--green); font-weight:700; }
+  .ux-message { padding:10px 12px; border-radius:6px; font-size:12.5px; min-height:20px; border:1px solid var(--border-soft); background:var(--card); margin-top:10px; }
+  .ux-message.error { background:var(--red-bg); border-color:var(--red); color:var(--red); }
+  .ux-message.success { background:var(--green-bg); border-color:var(--green); color:var(--green); }
+
+  /* .seq (반응형 규약 대상) / .pkg-tree */
+  .seq { display:grid; grid-template-columns:repeat(3,1fr); gap:0; background:var(--bg); border:1px solid var(--border-soft); border-radius:6px; margin:10px 0; overflow:hidden; }
+  .pkg-tree { font-family:var(--mono); font-size:12px; line-height:1.7; background:var(--bg); border:1px solid var(--border-soft); border-radius:6px; padding:14px; white-space:pre; overflow-x:auto; }
+
+  /* 반응형 (명세 3장, 데스크톱 무변경) */
+  html { -webkit-text-size-adjust:100%; -moz-text-size-adjust:100%; text-size-adjust:100%; }
+  @media (max-width:1024px){
+    .layout { grid-template-columns:1fr; gap:16px; padding:16px; }
+    header.page-header { position:static; }
+    nav.toc { position:static; max-height:none; top:auto; }
+    .split-grid { grid-template-columns:1fr; }
+    code { overflow-wrap:break-word; }
+    .seq { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  }
+  @media (max-width:600px){
+    body { font-size:13.5px; line-height:1.6; }
+    header.page-header { padding:14px 16px; }
+    header h1 { font-size:17px; line-height:1.35; }
+    .meta { gap:6px 12px; font-size:11px; }
+    .layout { padding:12px; gap:12px; }
+    details.section > summary { padding:12px 14px; font-size:14px; }
+    pre { font-size:11.5px; }
+    .ux-toolbar .group-label { min-width:0; width:100%; margin:0 0 2px; }
+    .ux-row .label { flex:1 1 55%; }
+    table { display:block; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    th, td { padding:9px 13px; }
+    th:first-child, td:first-child { white-space:nowrap; }
+    th:not(:first-child), td:not(:first-child) { min-width:15em; }
+    table code { font-size:11px; padding:1px 4px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="page-header">
+  <h1>U13 RHEL 계열 패키지 그룹 선택지 <span class="v2-badge">수정 창 2</span></h1>
+  <div class="meta">
+    <span><strong>단계</strong> U13 (기능 슬라이스)</span>
+    <span><strong>브랜치</strong> <code>feat/U13_rhel-package-groups</code> (origin/dev 0a672718)</span>
+    <span><strong>Notion</strong> <a href="https://app.notion.com/p/43cef0e868f98126aa64cec3da16eb1f">단계 페이지</a></span>
+    <span><strong>진행 방식</strong> 무중단 진행(2026-12-20 사용자 지시). 결정은 권장안 채택</span>
+    <span><strong>생성</strong> 2026-12-20 20:54:49 KST</span>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc">
+    <strong>목차</strong>
+    <ol id="toc-list">
+      <li><a href="#s1">§1 현재 상태</a></li>
+      <li><a href="#s2">§2 요구사항 + 비목표</a></li>
+      <li><a href="#s2-preview" class="preview">🎬 미리보기 (라이브 데모)</a></li>
+      <li><a href="#s3">§3 URL / 데이터 흐름</a></li>
+      <li><a href="#s4">§4 도메인 모델 (SSOT)</a></li>
+      <li><a href="#s5">§5 12단계 + CP</a></li>
+      <li><a href="#s6">§6 테스트</a></li>
+      <li><a href="#s7">§7 예외 계층</a></li>
+      <li><a href="#s8">§8 결정 / 배포 / 주의</a></li>
+      <li><a href="#s9">§9 Verification</a></li>
+      <li><a href="#s10">§10 Critical Files</a></li>
+      <li><a href="#s11">§11 다음 마일스톤</a></li>
+    </ol>
+    <div class="toc-actions">
+      <button id="btn-expand">전부 펴기</button>
+      <button id="btn-collapse">전부 접기</button>
+    </div>
+  </nav>
+
+  <main>
+    <input type="text" class="filter-box" placeholder="섹션 / 단어 검색 …" id="filter">
+
+    <!-- §1 현재 상태 -->
+    <details class="section" id="s1" open>
+      <summary>§1. 현재 상태 (진단)</summary>
+      <div class="body">
+        <p>정의서에서 RHEL 계열 OS 의 설치 환경으로 Minimal Install 을 고르면 패키지 그룹 선택지가 core 와 standard 두 개만 나옵니다. 설치 프로그램에서는 Development Tools 같은 그룹도 고를 수 있습니다. 선택지가 좁은 이유는 지금 식이 '그 환경에 묶인 그룹 가운데 ISO 가 제공하는 것' 만 내기 때문입니다. 이 단계는 ISO 를 추출할 때 그룹마다 '사용자에게 보이는 그룹인가(uservisible)' 를 함께 읽어 저장하고, 선택지에 그 그룹들을 더합니다. 저장할 때 검사하는 허용 범위도 같은 식으로 맞춥니다. 이미 등록된 ISO 는 다시 추출해야 값이 들어옵니다.</p>
+        <p><b>출처</b> : 수정 창 2 의 'RHEL 계열 패키지 그룹 선택지' 항목. 2026-12-19 사용자 결정으로 평일에 반드시 고칩니다(전에도 나온 이야기).</p>
+
+        <h4>현행 실태 (코드)</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>자리</th><th>지금</th></tr></thead>
+          <tbody>
+            <tr><td><code>RHELCompsExtractor.parseGroups</code></td><td>그룹마다 id · 이름 · 설명 · default 만 읽는다. <code>uservisible</code> 은 읽지 않는다</td></tr>
+            <tr><td><code>RHELCompsExtractor.parseEnvironments</code></td><td>환경마다 grouplist(늘 깔림)와 optionlist(선택)를 한 목록으로 모은다</td></tr>
+            <tr><td><code>CompsMergeService</code></td><td>그룹 upsert(코드 기준, id 유지), 환경 ↔ 그룹 연결(<code>environment_package_group</code>) 교체, ISO 제공 목록 교체, 끝에 <code>ISO.markExtracted()</code></td></tr>
+            <tr><td><code>OSPackageGroup</code></td><td>열: 코드, 이름, 설명, <code>is_default</code></td></tr>
+            <tr><td>선택지 <code>JpaSettingQueryService.toIsoOption</code></td><td>환경의 groupIds = 환경 그룹 ∩ ISO 제공 그룹</td></tr>
+            <tr><td>저장 검증 <code>RHELInstallationFamilyInspector.validateReferences</code></td><td>허용 그룹 = 환경 그룹 ∩ ISO 제공 그룹</td></tr>
+            <tr><td>재추출 <code>CompsExtractionLauncher</code></td><td><code>ISO.isExtractionComplete()</code>(extracted_at 있음)이면 <code>AlreadyExtractedException</code> 으로 막는다. <code>installSelectionBlockReason</code> 은 추출 상태와 무관(정의서 ISO 선택을 막지 않음)</td></tr>
+            <tr><td>관리 화면 <code>OSMetadataService</code></td><td>환경 응답에 환경의 그룹 코드 목록(grouplist + optionlist)을 보인다</td></tr>
+            <tr><td>설치 <code>KickstartRenderer</code></td><td><code>@^환경</code> + 고른 그룹마다 <code>@그룹</code></td></tr>
+          </tbody>
+        </table></div>
+        <div class="callout warn"><b>진단</b> : 선택지(<code>toIsoOption</code>)와 저장 검증(<code>validateReferences</code>)은 같은 식(환경 그룹 ∩ ISO 제공 그룹)을 두 곳에 따로 적었습니다. 주석은 '단일 SSOT' 라 적지만 실제로는 복붙입니다. 그리고 두 식 모두 uservisible 을 모르므로, 환경에 묶이지 않은 사용자 표시 그룹(Development Tools 등)은 선택지에 나올 수 없습니다.</div>
+      </div>
+    </details>
+
+    <!-- §2 요구사항 + 비목표 -->
+    <details class="section" id="s2" open>
+      <summary>§2. 요구사항 (확정) + 비목표</summary>
+      <div class="body">
+        <p>Notion 단계 페이지의 결정: 그룹의 uservisible 을 읽어 저장하고, 선택지를 '환경의 선택 그룹 + 사용자 표시 그룹' 으로 넓히며, 저장 검증을 같은 기준으로 맞춘다. 이미 등록된 ISO 는 다시 추출해야 값이 들어온다.</p>
+        <ol>
+          <li>추출할 때 그룹마다 <code>&lt;uservisible&gt;</code> 을 읽어 <code>os_package_group.is_user_visible</code> 에 저장한다. 값이 없으면 true(Q3).</li>
+          <li>선택지 = (환경 그룹 ∪ 사용자 표시 그룹) ∩ ISO 제공 그룹. 환경 그룹(grouplist + optionlist)은 지금처럼 둔다(Q1).</li>
+          <li>선택지와 저장 검증이 도메인 메서드 <code>ISO.selectableGroupIds(OSEnvironment)</code> 하나를 함께 부른다. 지금 두 곳에 복붙된 식은 없앤다(Q2).</li>
+          <li>이미 저장된 행은 <code>is_user_visible = false</code>. 재추출 전까지 선택지는 지금과 같다(Q4).</li>
+          <li>재추출은 배포 때 DML 로 RHEL 계열 ISO 의 <code>extracted_at</code> 을 비우고 운영자가 ISO 마다 [추출] 을 다시 눌러 연다(Q5).</li>
+          <li>정의서 폼의 패키지 그룹 구획 마크업과 폼 스크립트는 그대로. 선택지 수만 는다(Q6).</li>
+        </ol>
+        <div class="callout warn"><b>비 목표</b> :
+          <ul>
+            <li>Ubuntu 패키지 선택</li>
+            <li>추가 패키지(이름을 적는 칸)</li>
+            <li>정의서 폼의 사용자 계정 구획(HF54 몫). 이 단계는 패키지 그룹 구획만</li>
+          </ul>
+        </div>
+      </div>
+    </details>
+
+    <!-- 🎬 미리보기 -->
+    <details class="section preview" id="s2-preview" open>
+      <summary>🎬 미리보기: 라이브 데모</summary>
+      <div class="body">
+        <p>가짜 Rocky 9 ISO 하나의 comps 로 선택지를 다시 계산합니다. 환경 · 그룹마다 uservisible · 재추출 전후를 바꾸면 지금 선택지(환경 그룹 ∩ 제공)와 바뀐 선택지((환경 그룹 ∪ uservisible) ∩ 제공)가 함께 다시 계산되고, 새로 늘어난 그룹은 노란 배지로 보입니다. '적용 식' 은 폼과 저장 검증이 어느 식을 쓰는지 고릅니다. 폼과 저장 검증이 같은 식을 부르므로, 폼에 나오지 않는 그룹은 직접 POST 해도 거절됩니다. 판정 JS 는 §4 의 <code>ISO.selectableGroupIds</code> 와 같은 식입니다.</p>
+
+        <div class="ux-wrap">
+          <div class="ux-toolbar" id="demo-presets">
+            <span class="group-label">프리셋</span>
+            <button class="seg" data-sc="0" onclick="demoScenario(0)">1 Minimal 지금</button>
+            <button class="seg" data-sc="1" onclick="demoScenario(1)">2 Minimal 바뀐 뒤</button>
+            <button class="seg" data-sc="2" onclick="demoScenario(2)">3 재추출 전</button>
+            <button class="seg" data-sc="3" onclick="demoScenario(3)">4 Server 바뀐 뒤</button>
+            <button class="seg" data-sc="4" onclick="demoScenario(4)">5 숨은 그룹 직접 요청</button>
+          </div>
+          <div class="ux-toolbar">
+            <span class="group-label">환경</span>
+            <button class="seg" data-env="minimal" onclick="demoEnv('minimal')">minimal-environment</button>
+            <button class="seg" data-env="server" onclick="demoEnv('server')">server-product-environment</button>
+          </div>
+          <div class="ux-toolbar">
+            <span class="group-label">적용 식</span>
+            <button class="seg" data-formula="now" onclick="demoFormula('now')">지금 식</button>
+            <button class="seg" data-formula="after" onclick="demoFormula('after')">바뀐 식</button>
+          </div>
+          <div class="ux-toolbar">
+            <span class="group-label">저장 상태</span>
+            <button class="seg" data-stale="0" onclick="demoStale(false)">재추출 뒤</button>
+            <button class="seg" data-stale="1" onclick="demoStale(true)">재추출 전(모두 false 로 저장)</button>
+          </div>
+          <div class="ux-message" id="demo-banner"></div>
+          <div id="demo-rows"></div>
+          <div class="ux-caps" id="demo-caps"></div>
+          <div class="ux-message" id="demo-message"></div>
+        </div>
+      </div>
+    </details>
+
+    <!-- §3 URL / 데이터 흐름 -->
+    <details class="section" id="s3">
+      <summary>§3. URL / 데이터 흐름</summary>
+      <div class="body">
+        <div class="callout"><b>바뀌는 URL 없음</b>. 선택지 응답 <code>SettingOSOptionResponse.EnvironmentOption.groupIds</code> 의 원소가 늘 뿐 응답 모양은 그대로입니다. 폼 스크립트도 그대로입니다.</div>
+        <div class="pkg-tree">[추출]   운영자가 OS 관리 화면에서 ISO [추출]
+  RHELCompsExtractor.parseGroups      &lt;uservisible&gt; 을 읽어 GroupData.userVisible (없으면 true)
+  CompsMergeService                   그룹 upsert 때 OSPackageGroup.isUserVisible 갱신, 끝에 ISO.markExtracted()
+
+[선택지] 정의서 폼
+  JpaSettingQueryService.toIsoOption  환경마다 ISO.selectableGroupIds(environment)
+  SettingOSOptionResponse.EnvironmentOption.groupIds   원소가 는다
+
+[저장]   정의서 저장
+  RHELInstallationFamilyInspector.validateReferences   ISO.selectableGroupIds(environment) 밖의 그룹이면 400
+
+[설치]   KickstartRenderer                 @^환경 + 고른 그룹마다 @그룹 (그대로)</div>
+      </div>
+    </details>
+
+    <!-- §4 도메인 모델 -->
+    <details class="section" id="s4">
+      <summary>§4. 도메인 모델 (SSOT)</summary>
+      <div class="body">
+        <h4>바뀌는 자리</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>자리</th><th>바뀌는 것</th></tr></thead>
+          <tbody>
+            <tr><td><code>GroupData</code></td><td><code>userVisible</code> 추가</td></tr>
+            <tr><td><code>RHELCompsExtractor.parseGroups</code></td><td><code>&lt;uservisible&gt;</code> 을 읽는다. 없으면 true</td></tr>
+            <tr><td><code>OSPackageGroup</code></td><td><code>isUserVisible</code>(열 <code>is_user_visible</code>). <code>update(...)</code> 와 builder 에 추가</td></tr>
+            <tr><td><code>CompsMergeService</code></td><td>그룹 upsert 때 값 갱신</td></tr>
+            <tr><td><code>ISO</code></td><td>새 도메인 메서드 <code>selectableGroupIds(OSEnvironment)</code></td></tr>
+            <tr><td><code>JpaSettingQueryService.toIsoOption</code></td><td>환경의 groupIds 를 위 메서드로</td></tr>
+            <tr><td><code>RHELInstallationFamilyInspector.validateReferences</code></td><td>허용 그룹을 위 메서드로. 복붙된 식 삭제</td></tr>
+          </tbody>
+        </table></div>
+
+        <h4>서버 판정: 선택지와 저장 검증이 함께 부르는 한 식</h4>
+<pre data-lang="java"><span class="tok-com">// ISO : 선택지와 저장 검증이 함께 부르는 한 식</span>
+<span class="tok-kw">public</span> <span class="tok-type">Set</span>&lt;<span class="tok-type">Long</span>&gt; selectableGroupIds(OSEnvironment environment) {
+    <span class="tok-type">Set</span>&lt;<span class="tok-type">Long</span>&gt; provided = providedPackageGroups.stream().map(OSPackageGroup::getId).collect(<span class="tok-type">Collectors</span>.toSet());
+    <span class="tok-kw">return</span> <span class="tok-type">Stream</span>.concat(environment.getGroups().stream(), providedPackageGroups.stream().filter(OSPackageGroup::isUserVisible))
+            .map(OSPackageGroup::getId).filter(provided::contains).collect(<span class="tok-type">Collectors</span>.toCollection(<span class="tok-type">LinkedHashSet</span>::<span class="tok-kw">new</span>));
+}</pre>
+        <div class="callout success"><b>드리프트 0</b> : 폼 선택지(<code>toIsoOption</code>)와 저장 검증(<code>validateReferences</code>)이 이 메서드 하나를 부릅니다(CLAUDE.md 'UI 차단과 서버 가드는 단일 SSOT'). 🎬 데모의 판정도 같은 식입니다.</div>
+      </div>
+    </details>
+
+    <!-- §5 12단계 + CP -->
+    <details class="section" id="s5">
+      <summary>§5. 수직 슬라이스 12 단계 + CP 묶음</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>Step</th><th>산출물</th><th>CP</th><th>경계</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td>plan html (본 문서)</td><td><span class="chip cp1">CP1</span></td><td>무중단 (승인 대기 없음)</td></tr>
+            <tr><td>2~5</td><td>뷰 · Controller · DTO · Service 시그니처: 변경 없음(URL · 응답 모양 · 폼 마크업 · 폼 스크립트 그대로)</td><td><span class="chip cp2">CP2</span></td><td>보고</td></tr>
+            <tr><td>6~7</td><td>Entity: <code>OSPackageGroup.isUserVisible</code>, <code>ISO.selectableGroupIds</code>. Repository 는 Critical Files 에 없음</td><td><span class="chip cp3">CP3</span></td><td>보고</td></tr>
+            <tr><td>8~9</td><td>추출기 · merge · 선택지 · 검사기 본체, DDL 적용 후 <code>SHOW CREATE TABLE</code>, 단위 · 통합 테스트, 전체 테스트 green (코딩 규약 검사 포함)</td><td><span class="chip cp4">CP4</span></td><td>무중단 (승인 대기 없음)</td></tr>
+            <tr><td>10</td><td>샌드박스 브라우저 검증 (가짜 Rocky comps, 항목별 스크린샷)</td><td><span class="chip cp5">CP5</span></td><td>보고</td></tr>
+            <tr><td>11</td><td>report html</td><td><span class="chip cp6">CP6</span></td><td>무중단 (승인 대기 없음)</td></tr>
+            <tr><td>12</td><td>실기 설치 확인 (사용자)</td><td><span class="chip cp7">CP7</span></td><td>승인</td></tr>
+          </tbody>
+        </table></div>
+        <div class="callout">규약상 승인 게이트는 CP1 · CP4(테스트까지 끝낸 코드 검수) · CP6 · CP7 넷입니다. 이 단계는 무중단 진행(2026-12-20 사용자 지시)이라 CP1 · CP4 · CP6 의 승인을 기다리지 않고, 결정은 권장안을 채택합니다.</div>
+      </div>
+    </details>
+
+    <!-- §6 테스트 -->
+    <details class="section" id="s6">
+      <summary>§6. Step 8 테스트 시나리오</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>분류</th><th>시나리오</th><th>수</th></tr></thead>
+          <tbody>
+            <tr><td>단위 · 추출기</td><td>uservisible true, false, 없음(true 로 읽음)</td><td>3</td></tr>
+            <tr><td>단위 · <code>ISO.selectableGroupIds</code></td><td>환경 그룹 포함, 사용자 표시 그룹 포함, 제공 밖 제외, 숨은 그룹 제외</td><td>4</td></tr>
+            <tr><td>단위 · merge</td><td>재추출 때 <code>isUserVisible</code> 값 갱신</td><td>1</td></tr>
+            <tr><td>단위 · 검사기</td><td>숨은 그룹 400</td><td>1</td></tr>
+            <tr><td>단위 · 선택지 응답</td><td><code>toIsoOption</code> 의 groupIds</td><td>1</td></tr>
+            <tr><td>통합 · 400</td><td>정의서 저장 MockMvc, 허용 밖 그룹</td><td>1</td></tr>
+            <tr><td>통합 · 400 · 2xx</td><td>정의서 저장 MockMvc 의 허용 밖 그룹 400 은 기존 <code>SettingRestControllerSaveFlowTest</code> 가 이미 본다(<code>InvalidEnvironmentSelectionException.groupNotAllowed</code>). 이 슬라이스는 새 예외 · 새 경로가 없어 허용 범위만 단위 테스트로 본다</td><td>-</td></tr>
+          </tbody>
+        </table></div>
+        <p>합계: 단위 10, 통합 1. 신규 예외가 없으므로 예외마다 붙이는 트리거 시나리오는 추가되지 않습니다(§7).</p>
+      </div>
+    </details>
+
+    <!-- §7 예외 계층 -->
+    <details class="section" id="s7">
+      <summary>§7. 예외 계층</summary>
+      <div class="body">
+        <p>신규 예외 없음. Critical Files 에 예외 클래스가 없고, 거절은 기존 경로를 그대로 씁니다.</p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>예외</th><th>HTTP</th><th>구분</th></tr></thead>
+          <tbody>
+            <tr><td>저장 검증 거절 (<code>RHELInstallationFamilyInspector</code>, <code>InvalidEnvironmentSelectionException.groupNotAllowed</code>)</td><td>400</td><td><span class="chip keep">재사용</span> 허용 그룹 범위만 넓어짐</td></tr>
+            <tr><td><code>AlreadyExtractedException</code></td><td>409</td><td><span class="chip keep">재사용</span> 배포 DML 이 <code>extracted_at</code> 을 비워 재추출을 연다(Q5)</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- §8 결정 / 배포 / 주의 -->
+    <details class="section" id="s8">
+      <summary>§8. 결정 / 배포 / 주의</summary>
+      <div class="body">
+        <h4>결정 (모두 권장안 채택, 무중단 진행)</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>#</th><th>질문</th><th>채택</th><th>탈락 대안</th></tr></thead>
+          <tbody>
+            <tr><td>Q1</td><td>선택지 식</td><td>(환경 그룹 ∪ 사용자 표시 그룹) ∩ ISO 제공. 환경 그룹(grouplist + optionlist)은 그대로</td><td>A: optionlist ∪ 사용자 표시(grouplist 를 뺌). B: ISO 가 제공하는 모든 그룹</td></tr>
+            <tr><td>Q2</td><td>식의 자리</td><td><code>ISO.selectableGroupIds(OSEnvironment)</code> 하나를 선택지와 저장 검증이 함께 부름. 복붙된 식 삭제</td><td>두 곳에 같은 식을 고쳐 적기</td></tr>
+            <tr><td>Q3</td><td>uservisible 이 없는 그룹</td><td>comps 기본값대로 true</td><td>-</td></tr>
+            <tr><td>Q4</td><td>이미 저장된 행</td><td>새 열 <code>is_user_visible</code> NOT NULL DEFAULT false</td><td>-</td></tr>
+            <tr><td>Q5</td><td>재추출을 여는 법</td><td>배포 DML 로 RHEL 계열 ISO 의 <code>extracted_at</code> 을 비우고 운영자가 ISO 마다 [추출]</td><td>A: '재추출' 기능 신설. B: 앱 기동 때 자동 재추출</td></tr>
+            <tr><td>Q6</td><td>화면</td><td>패키지 그룹 구획 마크업 그대로(선택지 수만 는다)</td><td>-</td></tr>
+          </tbody>
+        </table></div>
+        <ul>
+          <li><b>Q1 탈락 A</b> : 늘 깔리는 그룹이 섞이는 것은 Notion 의 '함께 볼 것' 이지 결정이 아닙니다. grouplist 를 빼려면 환경 ↔ 그룹 연결의 뜻을 바꿔야 해서 관리 화면과 기존 정의서(core 를 고른 것)가 함께 바뀝니다. 사용자 결정의 동사는 '넓힌다' 입니다. <b>탈락 B</b> : 숨은 그룹(conflicts-* 같은 내부 그룹)까지 나옵니다.</li>
+          <li><b>Q2</b> : CLAUDE.md 'UI 차단과 서버 가드는 단일 SSOT' 에 따라 한 메서드로 둡니다.</li>
+          <li><b>Q3</b> : 실제 Rocky comps 는 그룹마다 값을 적습니다. 없을 때만 기본값을 씁니다.</li>
+          <li><b>Q4</b> : 재추출 전까지 선택지는 지금과 같습니다. 넓어지지 않을 뿐 좁아지지 않습니다.</li>
+          <li><b>Q5</b> : 추출은 코드 기준 upsert 라 그룹 id 가 그대로이고 정의서가 고른 그룹이 깨지지 않습니다. <b>탈락 A</b> : 화면 · 권한 · 확인 창이 늘어 범위가 커집니다. <b>탈락 B</b> : 운영 ISO 를 말없이 다시 엽니다.</li>
+          <li><b>Q6</b> : 늘어난 목록의 모양은 CP5 에서 보고 디자인 세션 판정을 받습니다.</li>
+        </ul>
+
+        <h4>스키마 · 배포</h4>
+        <pre>-- ddl/U13_package_group_user_visible.sql (열이 있으면 건너뜀)
+ALTER TABLE os_package_group ADD COLUMN is_user_visible bit(1) NOT NULL DEFAULT b'0'</pre>
+        <p>DML(같은 파일 또는 배포 문서): RHEL 계열 OS 의 ISO <code>extracted_at = NULL</code>. 배포 대기 <code>docs/deploy/pending/U13.md</code> 의 순서는 다음과 같습니다.</p>
+        <ol>
+          <li>DDL</li>
+          <li>jar</li>
+          <li>DML</li>
+          <li>운영자가 OS 관리 화면에서 RHEL 계열 ISO 마다 [추출]</li>
+          <li>확인 SQL: 그룹 중 <code>is_user_visible</code> 1 인 행 수</li>
+        </ol>
+
+        <h4>잔존 / 주의</h4>
+        <div class="callout warn">
+          <ul>
+            <li>늘 깔리는 그룹(grouplist)이 선택지에 섞이는 것은 남습니다(Q1 탈락 A).</li>
+            <li>재추출 전 ISO 는 지금 선택지입니다. 운영자가 [추출] 을 다시 눌러야 넓어집니다.</li>
+          </ul>
+        </div>
+      </div>
+    </details>
+
+    <!-- §9 Verification -->
+    <details class="section" id="s9">
+      <summary>§9. Verification 체크리스트</summary>
+      <div class="body">
+        <h4>빌드</h4>
+        <ul class="check-list" data-storage="U13-verify-build">
+          <li><label><input type="checkbox" data-key="build"> <span><code>./gradlew compileJava compileTestJava</code> 통과</span></label></li>
+          <li><label><input type="checkbox" data-key="test"> <span><code>./gradlew test</code> 전체 통과 (<code>ArchitectureConventionTest</code> · <code>CodingConventionTest</code> 포함)</span></label></li>
+          <li><label><input type="checkbox" data-key="ddl"> <span>DDL 적용 후 <code>SHOW CREATE TABLE os_package_group</code> 확인</span></label></li>
+        </ul>
+        <h4>기능 (CP5 샌드박스)</h4>
+        <ul class="check-list" data-storage="U13-verify-func">
+          <li><label><input type="checkbox" data-key="fake"> <span>uservisible 이 섞인 가짜 Rocky comps 트리를 두고 DDL 적용</span></label></li>
+          <li><label><input type="checkbox" data-key="extract"> <span>ISO 등록 또는 extracted_at 비움 뒤 [추출]</span></label></li>
+          <li><label><input type="checkbox" data-key="minimal"> <span>정의서 폼에서 Minimal 을 고르면 늘어난 그룹이 보임</span></label></li>
+          <li><label><input type="checkbox" data-key="save"> <span>늘어난 그룹으로 저장 · 상세 확인</span></label></li>
+          <li><label><input type="checkbox" data-key="hidden"> <span>숨은 그룹 직접 POST 400</span></label></li>
+          <li><label><input type="checkbox" data-key="design"> <span>design-audit (1440 · 1024 · 360)</span></label></li>
+        </ul>
+        <h4>회귀</h4>
+        <ul class="check-list" data-storage="U13-verify-reg">
+          <li><label><input type="checkbox" data-key="stale"> <span>재추출 전 ISO 는 지금 선택지와 같음</span></label></li>
+          <li><label><input type="checkbox" data-key="admin"> <span>관리 화면 환경 그룹 목록 그대로</span></label></li>
+          <li><label><input type="checkbox" data-key="e2e"> <span>CP7: 실제 Rocky ISO 재추출 뒤 Minimal + Development Tools 로 설치해 그룹이 깔리는지 (qemu 는 이 맥에서 불가, 실기)</span></label></li>
+        </ul>
+      </div>
+    </details>
+
+    <!-- §10 Critical Files -->
+    <details class="section" id="s10">
+      <summary>§10. Critical Files</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>분류</th><th>파일</th><th>변경</th></tr></thead>
+          <tbody>
+            <tr><td><span class="chip mod">수정</span></td><td><code>RHELCompsExtractor</code></td><td><code>parseGroups</code> 가 <code>&lt;uservisible&gt;</code> 을 읽음</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>CompsExtractionResult</code></td><td><code>GroupData.userVisible</code>(<code>CompsExtractionResult</code> 안의 record)</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>CompsMergeService</code></td><td>upsert 때 값 갱신</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>OSPackageGroup</code></td><td><code>isUserVisible</code>, <code>update(...)</code>, builder</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>ISO</code></td><td><code>selectableGroupIds(OSEnvironment)</code></td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>RHELInstallationFamilyInspector</code></td><td>허용 그룹을 <code>ISO.selectableGroupIds</code> 로, 복붙 식 삭제</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>JpaSettingQueryService</code></td><td><code>toIsoOption</code> 이 <code>ISO.selectableGroupIds</code> 를 부름</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>docs/deploy/README.md</code></td><td>배포 대기 목록에 U13 한 줄</td></tr>
+            <tr><td><span class="chip new">신규</span></td><td><code>ddl/U13_package_group_user_visible.sql</code></td><td>열 추가 DDL (+ DML)</td></tr>
+            <tr><td><span class="chip new">신규</span></td><td><code>docs/deploy/pending/U13.md</code></td><td>배포 순서 (§8)</td></tr>
+            <tr><td><span class="chip new">신규</span> <span class="chip mod">수정</span></td><td>테스트</td><td>신규 <code>RHELCompsExtractorTest</code> · <code>IsoSelectableGroupsTest</code>, 수정 <code>RHELInstallationFamilyInspectorTest</code>(사용자 표시 그룹 사례) · <code>JpaSettingQueryServiceTest</code>(목이 실제 식을 부름)</td></tr>
+            <tr><td><span class="chip keep">유지</span></td><td><code>CompsExtractionLauncher</code></td><td>재추출 기능을 새로 만들지 않음(Q5)</td></tr>
+            <tr><td><span class="chip keep">유지</span></td><td><code>OSMetadataService</code></td><td>관리 화면 환경 그룹 목록 그대로</td></tr>
+            <tr><td><span class="chip keep">유지</span></td><td><code>KickstartRenderer</code></td><td>고른 그룹마다 <code>@그룹</code> 그대로</td></tr>
+            <tr><td><span class="chip keep">유지</span></td><td><code>SettingOSOptionResponse</code></td><td>모양 그대로, 원소만 는다</td></tr>
+            <tr><td><span class="chip keep">유지</span></td><td>정의서 폼 패키지 그룹 구획 마크업 · 폼 스크립트</td><td>그대로(Q6)</td></tr>
+          </tbody>
+        </table></div>
+        <p>수정 8 · 신규 2 + 테스트 · 유지 5.</p>
+      </div>
+    </details>
+
+    <!-- §11 다음 마일스톤 -->
+    <details class="section" id="s11">
+      <summary>§11. 다음 마일스톤</summary>
+      <div class="body">
+        <ul class="check-list" data-storage="U13-next">
+          <li><label><input type="checkbox" data-key="cp7"> <span>CP7 실기에서 고른 그룹이 설치되는지 확인</span></label></li>
+          <li><label><input type="checkbox" data-key="mixed"> <span>잔존: 늘 깔리는 그룹이 선택지에 섞임(Q1 탈락 A). 수정 창 2 범위 밖이고 다룰 단계는 정해지지 않았다(사용자 판단, 원장에 남김)</span></label></li>
+          <li><label><input type="checkbox" data-key="reextract"> <span>잔존: 재추출 전 ISO 는 지금 선택지. 운영 배포 뒤 운영자 [추출] 로 해소</span></label></li>
+        </ul>
+      </div>
+    </details>
+
+  </main>
+</div>
+
+<script>
+  // 4 불가침 로직 (ToC 클릭 open+scroll / 전부 펴기 접기 / filter / check-list localStorage)
+  // 1) ToC 클릭: 해당 섹션 펼치고 부드럽게 스크롤
+  document.querySelectorAll('nav.toc a').forEach(a => {
+    a.addEventListener('click', e => {
+      const href = a.getAttribute('href');
+      if (!href || !href.startsWith('#')) return;
+      e.preventDefault();
+      const target = document.querySelector(href);
+      if (!target) return;
+      target.open = true;
+      window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - 108, behavior: 'smooth' });
+    });
+  });
+  // 2) 전부 펴기 / 접기
+  document.getElementById('btn-expand').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = true));
+  document.getElementById('btn-collapse').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = false));
+  // 3) filter 입력: 매칭 섹션만 표시 (.hidden 토글 + open)
+  document.getElementById('filter').addEventListener('input', e => {
+    const q = e.target.value.trim().toLowerCase();
+    document.querySelectorAll('details.section').forEach(d => {
+      if (!q) { d.classList.remove('hidden'); return; }
+      if (d.textContent.toLowerCase().includes(q)) { d.classList.remove('hidden'); d.open = true; }
+      else d.classList.add('hidden');
+    });
+  });
+  // 4) check-list localStorage 동기화 (+ .done 토글)
+  document.querySelectorAll('ul.check-list').forEach(ul => {
+    const key = ul.dataset.storage;
+    const stored = JSON.parse(localStorage.getItem(key) || '{}');
+    ul.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      cb.checked = !!stored[cb.dataset.key];
+      cb.closest('label').classList.toggle('done', cb.checked);
+      cb.addEventListener('change', () => {
+        stored[cb.dataset.key] = cb.checked;
+        localStorage.setItem(key, JSON.stringify(stored));
+        cb.closest('label').classList.toggle('done', cb.checked);
+      });
+    });
+  });
+
+  // 🎬 데모: 가짜 Rocky 9 ISO 하나의 comps
+  // 판정은 §4 ISO.selectableGroupIds 와 같은 식. ISO 제공 그룹 = 아래 8개 전부.
+  const DEMO_GROUPS = [
+    { code: 'core', uv: false }, { code: 'standard', uv: true }, { code: 'base', uv: false },
+    { code: 'hardware-monitoring', uv: true }, { code: 'development', uv: true },
+    { code: 'system-tools', uv: true }, { code: 'legacy-unix', uv: true }, { code: 'conflicts-baseos', uv: false }
+  ];
+  const DEMO_ENVS = {
+    minimal: { code: 'minimal-environment', grouplist: ['core'], optionlist: ['standard'] },
+    server: { code: 'server-product-environment', grouplist: ['core', 'base'], optionlist: ['hardware-monitoring'] }
+  };
+  const st = { env: 'minimal', formula: 'after', stale: false, uv: {}, req: null, sc: null };
+  DEMO_GROUPS.forEach(g => { st.uv[g.code] = g.uv; });
+
+  // OSEnvironment.getGroups(): grouplist 와 optionlist 를 한 목록으로
+  function envGroups(env) { const e = DEMO_ENVS[env]; return e.grouplist.concat(e.optionlist); }
+  // 저장된 is_user_visible: 재추출 전이면 모두 false
+  function storedUserVisible(code) { return st.stale ? false : st.uv[code]; }
+  // 지금 식: 환경 그룹 ∩ ISO 제공
+  function currentGroupIds(env) {
+    const provided = new Set(DEMO_GROUPS.map(g => g.code));
+    return envGroups(env).filter(c => provided.has(c));
+  }
+  // ISO.selectableGroupIds(environment): (환경 그룹 ∪ 사용자 표시 그룹) ∩ ISO 제공, 순서 유지 중복 제거
+  function selectableGroupIds(env) {
+    const provided = new Set(DEMO_GROUPS.map(g => g.code));
+    const out = [];
+    envGroups(env).concat(DEMO_GROUPS.filter(g => storedUserVisible(g.code)).map(g => g.code))
+      .filter(c => provided.has(c))
+      .forEach(c => { if (!out.includes(c)) out.push(c); });
+    return out;
+  }
+  function activeGroupIds() { return st.formula === 'now' ? currentGroupIds(st.env) : selectableGroupIds(st.env); }
+
+  const DEMO_SCENARIOS = [
+    { env: 'minimal', formula: 'now', stale: false, req: 'development',
+      text: '1 Minimal 지금: 지금 식은 환경 그룹과 ISO 제공 그룹이 겹치는 것만 냅니다. development 를 직접 요청하면 거절합니다.' },
+    { env: 'minimal', formula: 'after', stale: false, req: 'development',
+      text: '2 Minimal 바뀐 뒤: 사용자 표시 그룹이 더해져 선택지가 늘어납니다. development 를 허용합니다.' },
+    { env: 'minimal', formula: 'after', stale: true, req: 'development',
+      text: '3 재추출 전: 저장된 uservisible 이 모두 false 라 바뀐 식이어도 지금과 같습니다. development 는 여전히 거절합니다.' },
+    { env: 'server', formula: 'after', stale: false, req: 'development',
+      text: '4 Server 바뀐 뒤: 환경 그룹 core, base, hardware-monitoring 에 사용자 표시 그룹이 더해집니다.' },
+    { env: 'minimal', formula: 'after', stale: false, req: 'conflicts-baseos',
+      text: '5 숨은 그룹 직접 요청: conflicts-baseos 는 uservisible false 이고 환경 그룹도 아니라 바뀐 식에서도 거절합니다.' }
+  ];
+
+  function demoScenario(i) {
+    const s = DEMO_SCENARIOS[i];
+    st.env = s.env; st.formula = s.formula; st.stale = s.stale; st.req = s.req; st.sc = i;
+    DEMO_GROUPS.forEach(g => { st.uv[g.code] = g.uv; });
+    demoRender();
+  }
+  function demoManual() { st.sc = null; }
+  function demoEnv(e) { st.env = e; demoManual(); demoRender(); }
+  function demoFormula(f) { st.formula = f; demoManual(); demoRender(); }
+  function demoStale(v) { st.stale = v; demoManual(); demoRender(); }
+  function demoUv(code, v) { st.uv[code] = v; demoManual(); demoRender(); }
+  function demoRequest(code) { st.req = code; demoRender(); }
+
+  function demoBtn(code, label, blocked, tip) {
+    const dis = blocked ? ' disabled' : '';
+    const t = blocked ? (' data-tip="' + tip + '"') : '';
+    return '<span class="tip"' + t + '><button class="n-demo-btn"' + dis +
+      ' onclick="demoRequest(\'' + code + '\')">' + label + '</button></span>';
+  }
+  function formulaName() { return st.formula === 'now' ? '지금 식' : '바뀐 식'; }
+
+  function demoRender() {
+    document.querySelectorAll('.ux-toolbar .seg[data-sc]').forEach(b => b.classList.toggle('active', st.sc !== null && +b.dataset.sc === st.sc));
+    document.querySelectorAll('.ux-toolbar .seg[data-env]').forEach(b => b.classList.toggle('active', b.dataset.env === st.env));
+    document.querySelectorAll('.ux-toolbar .seg[data-formula]').forEach(b => b.classList.toggle('active', b.dataset.formula === st.formula));
+    document.querySelectorAll('.ux-toolbar .seg[data-stale]').forEach(b => b.classList.toggle('active', (b.dataset.stale === '1') === st.stale));
+
+    const now = currentGroupIds(st.env), after = selectableGroupIds(st.env), active = activeGroupIds();
+    const added = after.filter(c => !now.includes(c));
+
+    document.getElementById('demo-banner').textContent = st.sc !== null
+      ? DEMO_SCENARIOS[st.sc].text
+      : '직접 바꾼 상태입니다. 프리셋을 누르면 처음 값으로 돌아갑니다.';
+
+    document.getElementById('demo-rows').innerHTML = DEMO_GROUPS.map(g => {
+      const inNow = now.includes(g.code), inAfter = after.includes(g.code), inActive = active.includes(g.code);
+      const nowBadge = inNow ? '<span class="badge on">지금 선택지</span>' : '<span class="badge off">지금 없음</span>';
+      const afterBadge = !inAfter ? '<span class="badge off">바뀐 뒤 없음</span>'
+        : (inNow ? '<span class="badge on">바뀐 뒤 선택지</span>' : '<span class="badge dep">새로 늘어남</span>');
+      const segs = '<span class="ux-toolbar"><span class="group-label">uservisible</span>' +
+        '<button class="seg' + (st.uv[g.code] ? ' active' : '') + '" onclick="demoUv(\'' + g.code + '\', true)">true</button>' +
+        '<button class="seg' + (!st.uv[g.code] ? ' active' : '') + '" onclick="demoUv(\'' + g.code + '\', false)">false</button></span>';
+      const pick = demoBtn(g.code, '폼에서 고르기', !inActive, '이 환경의 선택지에 없는 그룹이라 폼에 나오지 않습니다.');
+      const post = demoBtn(g.code, '직접 POST', false, '');
+      return '<div class="ux-row' + (inActive ? '' : ' muted') + '"><span class="label"><code>' + g.code + '</code></span>' +
+        segs + nowBadge + afterBadge + pick + post + '</div>';
+    }).join('');
+
+    const visible = DEMO_GROUPS.filter(g => storedUserVisible(g.code)).map(g => g.code);
+    let caps =
+      '환경 = ' + DEMO_ENVS[st.env].code + '\n' +
+      '환경 그룹 = ' + envGroups(st.env).join(', ') + '\n' +
+      'ISO 제공 그룹 = ' + DEMO_GROUPS.length + '개\n' +
+      '저장된 is_user_visible true = ' + (visible.length ? visible.join(', ') : '없음') + (st.stale ? ' (재추출 전)' : '') + '\n' +
+      '지금 선택지 = ' + now.join(', ') + ' (' + now.length + '개)\n' +
+      '바뀐 선택지 = ' + after.join(', ') + ' (' + after.length + '개)\n' +
+      '새로 늘어난 그룹 = ' + (added.length ? added.join(', ') : '없음') + '\n' +
+      '적용 식 = ' + formulaName() + (st.formula === 'after' ? ', ISO.selectableGroupIds(environment)' : ', 환경 그룹과 ISO 제공 그룹의 교집합');
+    if (st.req) {
+      const ok = active.includes(st.req);
+      caps += '\n저장 요청 = ' + st.req + ', ' + (ok ? '<span class="f">허용</span>' : '<span class="t">400 거절</span>');
+    }
+    document.getElementById('demo-caps').innerHTML = caps;
+
+    const msg = document.getElementById('demo-message');
+    if (!st.req) {
+      msg.className = 'ux-message';
+      msg.textContent = '그룹 행의 버튼을 누르면 저장 검증 결과가 나옵니다.';
+    } else if (active.includes(st.req)) {
+      msg.className = 'ux-message success';
+      msg.textContent = st.req + ' 저장 요청을 허용합니다. 적용 식은 ' + formulaName() + '입니다.';
+    } else {
+      msg.className = 'ux-message error';
+      msg.textContent = st.req + ' 저장 요청을 400 으로 거절합니다. 이 환경의 허용 그룹에 없습니다. 적용 식은 ' + formulaName() + '입니다.';
+    }
+  }
+
+  demoScenario(1);   // 초기 세팅. 여기서 demoRender() 를 1회 부른다 (불가침: 파일 끝 1회 호출)
+</script>
+</body>
+</html>

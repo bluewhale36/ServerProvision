@@ -133,7 +133,9 @@ class BiosSettingApplicabilityTest {
         given(settingProcess.getFrozenBiosSettings()).willReturn(
                 new FrozenBiosSettings(List.of(new FrozenBiosTemplate(TEMPLATE, frozenBoardId, frozenValues))));
         SettingAssignmentSnapshot snapshot = mock(SettingAssignmentSnapshot.class);
-        given(snapshot.getProcesses()).willReturn(List.of(settingProcess));
+        // 메인보드 몫을 고르는 것은 엔티티의 일이라 그 메서드는 실제 것을 돌린다
+        org.springframework.test.util.ReflectionTestUtils.setField(snapshot, "processes", List.of(settingProcess));
+        given(snapshot.frozenTemplatesFor(any())).willCallRealMethod();
         given(snapshot.processRequestOf(BasicUpdateRequest.class))
                 .willReturn(withFirmwareStep ? Optional.of(firmwareStep()) : Optional.empty());
         given(assignments.findByGuestServer_IdAndSupersededAtIsNull(GUEST)).willReturn(Optional.of(snapshot));

@@ -9,6 +9,12 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * 집행이 원장에 남기는 방식(E2-2) — 여러 행이 같은 모양의 기록을 남기므로 그 조립을 한자리에 모은다.
@@ -65,6 +71,27 @@ public class FlashLedger {
     /** 이 사유가 축의 결과인가, 아니면 phase 수준 사건인가. 사건의 목록은 {@link FlashEvent} 가 든다. */
     public static boolean isPhaseLevel(String reason) {
         return FlashEvent.of(reason).isPresent();
+    }
+
+    /**
+     * 그 펌웨어의 종결 행. 성공, 건너뜀, 실패 어느 것이든 처리됐다는 뜻이고 굽기 행은 그 펌웨어를 다시 굽지 않는다.
+     * 단계 수준 사건 행(전원, 복귀 시한 등)은 펌웨어의 결과가 아니므로 뺀다. 빼지 않으면 전원 차단 행이 첫 펌웨어를
+     * 처리된 것으로 만들어 굽기를 건너뛴다.
+     */
+    public static Optional<ProvisioningHistory> closedRowOf(List<ProvisioningHistory> history, FirmwareAxis axis) {
+        return history.stream()
+                .filter(row -> row.getStepCode() == axis.getStep())
+                .filter(row -> row.getStatus() != ProvisioningStatus.RUNNING)
+                .filter(row -> !isPhaseLevel(row.flashFailureReason()))
+                .max(Comparator.comparing(ProvisioningHistory::getFinishedAt,
+                        Comparator.nullsFirst(Comparator.naturalOrder())));
+    }
+
+    /** 이미 처리되어 다시 굽지 않을 펌웨어들. 착수 전 등급이 이것을 빼고 매겨진다(HF70). */
+    public static Set<FirmwareAxis> settledAxesOf(List<ProvisioningHistory> history) {
+        return Arrays.stream(FirmwareAxis.values())
+                .filter(axis -> closedRowOf(history, axis).isPresent())
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     private final ProvisioningHistoryRecorder recorder;
@@ -147,8 +174,8 @@ public class FlashLedger {
     }
 
     /** 굽기 기록이 아닌 행에 적혔을 때 이어 갈 수 있는 사유. 굽기 전이나 다 구운 뒤에 그 자리에서 적는 행의 것이다. */
-    private static final java.util.Set<String> RESUMABLE_REASONS =
-            java.util.Set.of(RETURN_TIMEOUT, IDENTITY_MISMATCH, BMC_UNREACHABLE, ProvisioningHistory.OPERATOR_ORIGIN);
+    private static final Set<String> RESUMABLE_REASONS =
+            Set.of(RETURN_TIMEOUT, IDENTITY_MISMATCH, BMC_UNREACHABLE, ProvisioningHistory.OPERATOR_ORIGIN);
 
     /**
      * 실패 행이 재시도에 대해 어떤 종류인가. 같은 사유 코드가 굽기 전과 굽는 중에 함께 쓰이므로 행이 굽기 기록인지를 먼저 본다.

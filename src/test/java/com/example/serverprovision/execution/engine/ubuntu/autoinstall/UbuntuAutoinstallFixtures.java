@@ -39,15 +39,15 @@ public final class UbuntuAutoinstallFixtures {
     /** 프리셋 "기본": ops(sudo) 하나, UTC, OpenSSH 설치 · 비밀번호 로그인 허용. */
     public static UbuntuInstallTarget basic() {
         return new UbuntuInstallTarget("ubuntu-node-01", "Asia/Seoul", true, basicPartitions(),
-                List.of(new InstallUser("ops", Optional.of(OPS_CRYPT), true)), true, true);
+                List.of(new InstallUser("ops", OPS_CRYPT, true)), true, true);
     }
 
     /** golden: 사용자 셋(dev 는 sudo 아님, qa 는 비밀번호 없음), UTC 아님, 비밀번호 로그인 차단. */
     public static UbuntuInstallTarget golden() {
         return new UbuntuInstallTarget("ubuntu-node-01", "Asia/Seoul", false, basicPartitions(),
-                List.of(new InstallUser("ops", Optional.of(OPS_CRYPT), true),
-                        new InstallUser("dev", Optional.of(DEV_CRYPT), false),
-                        new InstallUser("qa", Optional.empty(), true)),
+                List.of(new InstallUser("ops", OPS_CRYPT, true),
+                        new InstallUser("dev", DEV_CRYPT, false),
+                        new InstallUser("qa", "$6$fixture$crypt", true)),
                 true, false);
     }
 }

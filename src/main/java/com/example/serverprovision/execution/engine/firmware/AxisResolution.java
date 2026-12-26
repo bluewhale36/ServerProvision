@@ -1,6 +1,7 @@
 package com.example.serverprovision.execution.engine.firmware;
 
 import com.example.serverprovision.global.exception.UserFacingMessage;
+import java.util.Optional;
 
 /**
  * 한 축(BIOS · BMC)의 해석 결과(E2-1-b). 선택됐으면 무엇이 선택됐는지를, 아니면 왜 그런지를 든다.
@@ -47,7 +48,12 @@ public record AxisResolution(AxisOutcome outcome, Long firmwareId, String resour
 
     /** 표시 라벨(E2-4 R7) — "이름 (버전)". 이름이 없으면 버전만(구 데이터 호환). */
     public String displayLabel() {
-        return resourceName == null ? display : resourceName + " (" + display + ")";
+        return labelOf(resourceName, display);
+    }
+
+    /** 펌웨어의 이름과 버전을 화면에 적는 꼴. 구울 것과 이미 구운 것(원장)이 같은 꼴로 보이게 함께 쓴다. */
+    public static String labelOf(String resourceName, String version) {
+        return resourceName == null || version == null ? version : resourceName + " (" + version + ")";
     }
 
     public boolean isSelected() {
@@ -80,6 +86,11 @@ public record AxisResolution(AxisOutcome outcome, Long firmwareId, String resour
      */
     public String failureSentence(String axisLabel) {
         return UserFacingMessage.sentence(explanation != null ? explanation : axisLabel + ": " + reason.getUserMessage());
+    }
+
+    /** 이 결과가 프로비저닝 개시를 막으면 그 사유 문장. 막는지는 사유가 스스로 답한다. */
+    public Optional<String> startBlock(String axisLabel) {
+        return reason == null ? Optional.empty() : reason.startBlock(axisLabel);
     }
 
     /** 화면 · 스크립트가 쓰는 한 줄 — 선택이면 "이름 (버전)" 표기(E2-4 R7). */

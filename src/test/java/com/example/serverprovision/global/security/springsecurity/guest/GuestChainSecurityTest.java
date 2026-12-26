@@ -135,6 +135,64 @@ class GuestChainSecurityTest {
 	}
 
 	@Test
+	@DisplayName("HF57 없앤 토큰 — 저장소에서 찾아지지 않으므로 완료 보고의 재전송과 다른 에이전트 요청이 모두 401 JSON 이고 서비스가 불리지 않는다")
+	void agentChannel_retiredToken() throws Exception {
+		String retired = "c3a9e7f15b2d4086a1e4d7c9b0f25a68";
+		given(guestServerRepository.findByGuestToken(new GuestToken(retired))).willReturn(Optional.empty());
+
+		for (String path : java.util.List.of("/api/pxe/v1/agent/rhel/complete", "/api/pxe/v1/agent/ubuntu/complete",
+				"/api/pxe/v1/agent/windows/complete", "/api/pxe/v1/agent/checkin")) {
+			mvc.perform(post(path).header("X-Guest-Token", retired).contentType("application/json").content("{}"))
+					.andExpect(status().isUnauthorized())
+					.andExpect(jsonPath("$.code").value("GUEST_UNAUTHENTICATED"));
+		}
+		verify(agentReportService, never()).checkin(any());
+	}
+
+	@Test
+	@DisplayName("HF53 회수된 서버 — 저장소에 남은 토큰으로 에이전트 채널을 불러도 위조 토큰과 같은 401 JSON 이고 서비스가 불리지 않는다")
+	void agentChannel_decommissionedServerToken() throws Exception {
+		String reclaimedToken = "b7e1c4d9a2f04e6b8d3c5a1f9e0b7c2d";
+		GuestServer reclaimed = GuestServer.builder().id(UUID.randomUUID()).systemUUID(UUID.randomUUID()).build();
+		reclaimed.decommission(java.time.LocalDateTime.now());
+		given(guestServerRepository.findByGuestToken(new GuestToken(reclaimedToken))).willReturn(Optional.of(reclaimed));
+
+		mvc.perform(post("/api/pxe/v1/agent/checkin").header("X-Guest-Token", reclaimedToken))
+				.andExpect(status().isUnauthorized())
+				.andExpect(jsonPath("$.code").value("GUEST_UNAUTHENTICATED"))
+				.andExpect(jsonPath("$.message").value("게스트 인증이 필요합니다."));
+		verify(agentReportService, never()).checkin(any());
+	}
+
+	@Test
+	@DisplayName("HF53 회수된 서버 — 발급소에 서빙 토큰이 남아 있어도 서빙 경로는 401 이다")
+	void servingPath_decommissionedServer() throws Exception {
+		UUID issued = UUID.randomUUID();
+		UUID reclaimedId = UUID.randomUUID();
+		GuestServer reclaimed = GuestServer.builder().id(reclaimedId).systemUUID(UUID.randomUUID()).build();
+		reclaimed.decommission(java.time.LocalDateTime.now());
+		given(windowsInstallTokenRegistry.guestOf(issued)).willReturn(Optional.of(reclaimedId));
+		given(guestServerRepository.findById(reclaimedId)).willReturn(Optional.of(reclaimed));
+
+		mvc.perform(get("/api/pxe/v1/windows/" + issued + "/wimboot"))
+				.andExpect(status().isUnauthorized())
+				.andExpect(jsonPath("$.code").value("GUEST_UNAUTHENTICATED"));
+	}
+
+	@Test
+	@DisplayName("HF53 회수된 서버 — /boot 에 PXE 부팅 계정 Basic 과 함께 회수된 서버의 토큰을 들고 오면 401 JSON 이다")
+	void boot_withBasic_butDecommissionedServerToken() throws Exception {
+		String reclaimedToken = "c8f2d5e0b3a14f7c9e4d6b2a0f1c8d3e";
+		GuestServer reclaimed = GuestServer.builder().id(UUID.randomUUID()).systemUUID(UUID.randomUUID()).build();
+		reclaimed.decommission(java.time.LocalDateTime.now());
+		given(guestServerRepository.findByGuestToken(new GuestToken(reclaimedToken))).willReturn(Optional.of(reclaimed));
+
+		mvc.perform(get("/api/pxe/v1/boot").with(httpBasic("pxe", "s3cret")).header("X-Guest-Token", reclaimedToken))
+				.andExpect(status().isUnauthorized())
+				.andExpect(jsonPath("$.code").value("GUEST_UNAUTHENTICATED"));
+	}
+
+	@Test
 	@DisplayName("서빙 경로 — 회수 · 미발급 · 형식 위반 토큰은 401, 레지스트리가 아는 토큰은 체인을 지나 컨트롤러가 푼다(헤더는 읽지 않는다)")
 	void servingPath_pathToken() throws Exception {
 		UUID unknown = UUID.randomUUID();

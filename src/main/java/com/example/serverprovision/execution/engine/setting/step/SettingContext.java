@@ -31,6 +31,11 @@ public record SettingContext(
         LocalDateTime now
 ) {
 
+    /** 실행 창 안인가. 회수, 미개시, 실패, 종단한 서버에는 설정 명령을 보내지 않는다. */
+    public boolean inExecutionWindow() {
+        return progress.isInExecutionWindow(server.getDecommissionedAt());
+    }
+
     public SettingAxis axis() {
         return SettingAxis.of(progress.getCurrentStep()).orElse(null);
     }

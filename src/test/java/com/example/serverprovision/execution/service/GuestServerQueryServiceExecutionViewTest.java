@@ -293,6 +293,35 @@ class GuestServerQueryServiceExecutionViewTest {
     }
 
     @Test
+    @DisplayName("설정 축의 복귀 대기는 굽기 구간처럼 남은 시간에 시한 시각을 붙이고, 시한이 지나면 남은 시간을 싣지 않는다(HF69)")
+    void settingAxisReturnWaitCarriesDeadlineClock() {
+        java.time.Duration limit = new FlashTimeoutPolicy(new org.springframework.mock.env.MockEnvironment()).returnLimit();
+        ProvisioningHistory waiting = settingLedger.open(server, new BiosSettingTarget(Map.of("A", "B")), now.minusMinutes(3));
+        settingLedger.markRebooted(waiting, now.minusMinutes(2));
+
+        GuestServerDetailResponse.AxisSetting bios = biosAxisOf(detailWith(
+                progressAt(ProvisioningPhaseStep.BIOS_SETTING, now.minusMinutes(4)), List.of(waiting)));
+
+        assertThat(bios.stageText()).isEqualTo("재부팅 뒤 서버 복귀를 기다리는 중");
+        assertThat(bios.stageRemainingText())
+                .isEqualTo(com.example.serverprovision.global.util.RemainingTimeText.until(now.minusMinutes(2).plus(limit), now));
+
+        ProvisioningHistory expired = settingLedger.open(server, new BiosSettingTarget(Map.of("A", "B")),
+                now.minus(limit).minusMinutes(3));
+        settingLedger.markRebooted(expired, now.minus(limit).minusMinutes(1));
+
+        GuestServerDetailResponse.AxisSetting over = biosAxisOf(detailWith(
+                progressAt(ProvisioningPhaseStep.BIOS_SETTING, now.minus(limit).minusMinutes(4)), List.of(expired)));
+
+        assertThat(over.stageText()).isEqualTo("재부팅 뒤 서버 복귀를 기다리는 중");
+        assertThat(over.stageRemainingText()).isNull();
+    }
+
+    private static GuestServerDetailResponse.AxisSetting biosAxisOf(GuestServerDetailResponse detail) {
+        return detail.firmwareSetting().axes().stream().filter(axis -> axis.label().equals("BIOS")).findFirst().orElseThrow();
+    }
+
+    @Test
     @DisplayName("대기 사유(R6) — 커서가 설정 축인데 열린 행이 없으면 침묵 사유 + 시리얼 부재 힌트")
     void settingWaitingReasonWithSerialHint() {
         GuestServerDetailResponse detail = detailWith(
@@ -302,6 +331,35 @@ class GuestServerQueryServiceExecutionViewTest {
         assertThat(detail.firmwareSetting().waitingReason())
                 .contains("BMC 신원을 확인하는 중")
                 .contains("보드 시리얼이 없어");   // detail 미적재 게스트 — E3-3 O-1 의 재연
+    }
+
+    @Test
+    @DisplayName("HF71 회수한 서버의 설정 판은 신원 확인도 시한도 말하지 않는다. 회수가 닫은 기록이 있어도 같다")
+    void decommissionedDuringSetting_showsNoWait() {
+        ProvisioningProgress progress = progressAt(ProvisioningPhaseStep.BMC_SETTING, now.minusMinutes(2));
+        ProvisioningHistory closed = ProvisioningHistory.openRunning(server, ProvisioningPhaseStep.BMC_SETTING, now.minusMinutes(1),
+                "{\"origin\":\"setting\",\"axis\":\"BMC\",\"items\":{}}");
+        closed.closeHalted("서버 회수", now);
+        server.decommission(now);
+        progress.stopMotion();
+
+        assertThat(detailWith(progress, List.of()).firmwareSetting().waitingReason()).isNull();
+        assertThat(detailWith(progress, List.of(closed)).firmwareSetting().waitingReason()).isNull();
+    }
+
+    @Test
+    @DisplayName("HF71 굽기를 시작하기 전에 회수한 서버는 운동 표시가 비어도 다음 굽기를 예고하지 않는다")
+    void decommissionedBeforeFlash_saysNothingNext() {
+        planned(selected("F29"), selected("13.06.27"));
+        ProvisioningProgress progress = progressAt(ProvisioningPhaseStep.BIOS_UPDATING, now.minusMinutes(1));
+        List<ProvisioningHistory> entered = List.of(powerEvent(ProvisioningPhaseStep.BIOS_UPDATING, FlashLedger.PHASE_ENTERED,
+                "단계를 시작했습니다.", now.minusMinutes(1)));
+        server.decommission(now);
+        progress.stopMotion();
+
+        assertThat(detailWith(progress, List.of()).firmwareFlash().stageText()).isNull();
+        assertThat(detailWith(progress, entered).firmwareFlash().stageText()).isNull();
+        assertThat(detailWith(progress, entered).firmwareFlash().running()).isFalse();
     }
 
     @Test
@@ -800,6 +858,20 @@ class GuestServerQueryServiceExecutionViewTest {
         assertThat(plan.bmc().message()).isEqualTo("BMC 13.06.27 적용 예정");
     }
 
+    @Test
+    @DisplayName("HF70 갱신 계획: 이미 구운 BIOS 의 줄은 지금 막힌 사유가 아니라 구운 사실을 말한다. 남은 BMC 의 줄은 그대로다")
+    void firmwarePlanSaysFlashedForTheSettledBios() {
+        planned(AxisResolution.of(FirmwareAxisReason.NOT_APPROVED), selected("13.06.27"));
+        List<ProvisioningHistory> rows = List.of(closedAxis(ProvisioningPhaseStep.BIOS_UPDATING, "BIOS 표준", "F29", now.minusMinutes(20)));
+
+        GuestServerDetailResponse.FirmwarePlan plan =
+                detailWith(progressAt(ProvisioningPhaseStep.BMC_UPDATING, now.minusMinutes(1)), rows).firmwarePlan();
+
+        assertThat(plan.bios().selected()).isTrue();
+        assertThat(plan.bios().message()).isEqualTo("BIOS BIOS 표준 (F29) 굽기 완료");
+        assertThat(plan.bmc().message()).isEqualTo("BMC 13.06.27 적용 예정");
+    }
+
     // ==== HF48-1 — 시한이 있는 대기와 BMC 접촉 상황 ==============================
 
     private void unreached(ProvisioningProgress progress, int times, LocalDateTime first) {
@@ -876,6 +948,75 @@ class GuestServerQueryServiceExecutionViewTest {
         GuestServerDetailResponse detail = detailWith(progress, List.of(bmc));
 
         assertThat(detail.firmwareFlash().bmcContact().status()).isEqualTo(com.example.serverprovision.execution.engine.firmware.BmcContactStatus.RETRYING);
+    }
+
+    @Test
+    @DisplayName("HF59 BMC 굽기가 끝난 뒤 여유 안에서 닿지 않으면 재기동 중으로 넘긴다. 원장 줄과 같은 판정이다")
+    void bmcFlash_silenceAfterTheFlashClosedIsRebooting() {
+        ProvisioningHistory bmc = closedAxis(ProvisioningPhaseStep.BMC_UPDATING, "BMC 표준", "13.06.27", now.minusMinutes(2));
+        ProvisioningProgress progress = flashingAt(ProvisioningPhaseStep.BMC_UPDATING, now.minusMinutes(4));
+        unreached(progress, 5, now.minusSeconds(70));
+
+        GuestServerDetailResponse.BmcContactView contact = detailWith(progress, List.of(bmc)).firmwareFlash().bmcContact();
+
+        assertThat(contact.status()).isEqualTo(com.example.serverprovision.execution.engine.firmware.BmcContactStatus.RETRYING);
+        assertThat(contact.rebootingAfterFlash()).isTrue();
+    }
+
+    @Test
+    @DisplayName("BMC 를 굽는 중(굽기 완료 판정 전)에 닿지 않으면 경고는 미루되 재기동 중이라고 하지 않는다. 화면은 단절 문장을 쓴다")
+    void bmcFlash_silenceWhileFlashingIsNotRebooting() {
+        ProvisioningHistory bmc = ProvisioningHistory.openRunning(server, ProvisioningPhaseStep.BMC_UPDATING,
+                now.minusMinutes(3), ProvisioningHistory.flashTargetMeta("BMC 표준", "13.06.27", 2L, "/task/2"));
+        ProvisioningProgress progress = flashingAt(ProvisioningPhaseStep.BMC_UPDATING, now.minusMinutes(4));
+        unreached(progress, 5, now.minusSeconds(70));
+
+        GuestServerDetailResponse.BmcContactView contact = detailWith(progress, List.of(bmc)).firmwareFlash().bmcContact();
+
+        assertThat(contact.status()).isEqualTo(com.example.serverprovision.execution.engine.firmware.BmcContactStatus.RETRYING);
+        assertThat(contact.rebootingAfterFlash()).isFalse();
+    }
+
+    @Test
+    @DisplayName("HF59 BMC 굽기 요청의 결과를 모르면(작업 경로 없음) 닿지 않아도 재기동이라고 하지 않는다")
+    void bmcFlash_unsettledRequestSilenceIsNotRebooting() {
+        ProvisioningHistory bmc = ProvisioningHistory.openRunning(server, ProvisioningPhaseStep.BMC_UPDATING,
+                now.minusMinutes(3), ProvisioningHistory.flashTargetMeta("BMC 표준", "13.06.27", 2L, null));
+        ProvisioningProgress progress = flashingAt(ProvisioningPhaseStep.BMC_UPDATING, now.minusMinutes(4));
+        unreached(progress, 2, now.minusSeconds(30));
+
+        GuestServerDetailResponse.BmcContactView contact = detailWith(progress, List.of(bmc)).firmwareFlash().bmcContact();
+
+        assertThat(contact.lost()).isTrue();
+        assertThat(contact.rebootingAfterFlash()).isFalse();
+    }
+
+    @Test
+    @DisplayName("HF59 재기동 여유가 지나 경고가 되면 재기동 중으로 넘기지 않는다. 화면은 단절 문장과 경고를 쓴다")
+    void bmcFlash_silenceBeyondGraceIsNotRebooting() {
+        ProvisioningHistory bmc = ProvisioningHistory.openRunning(server, ProvisioningPhaseStep.BMC_UPDATING,
+                now.minusMinutes(10), ProvisioningHistory.flashTargetMeta("BMC 표준", "13.06.27", 2L, "/task/2"));
+        ProvisioningProgress progress = flashingAt(ProvisioningPhaseStep.BMC_UPDATING, now.minusMinutes(11));
+        unreached(progress, 3, now.minusMinutes(6));
+
+        GuestServerDetailResponse.BmcContactView contact = detailWith(progress, List.of(bmc)).firmwareFlash().bmcContact();
+
+        assertThat(contact.warning()).isTrue();
+        assertThat(contact.rebootingAfterFlash()).isFalse();
+    }
+
+    @Test
+    @DisplayName("HF59 BIOS 를 굽는 중의 단절은 BMC 재기동이 아니다")
+    void biosFlash_silenceIsNotRebooting() {
+        ProvisioningHistory bios = ProvisioningHistory.openRunning(server, ProvisioningPhaseStep.BIOS_UPDATING,
+                now.minusMinutes(3), ProvisioningHistory.flashTargetMeta("BIOS 표준", "F29", 1L, "/task/1"));
+        ProvisioningProgress progress = flashingAt(ProvisioningPhaseStep.BIOS_UPDATING, now.minusMinutes(4));
+        unreached(progress, 2, now.minusSeconds(30));
+
+        GuestServerDetailResponse.BmcContactView contact = detailWith(progress, List.of(bios)).firmwareFlash().bmcContact();
+
+        assertThat(contact.status()).isEqualTo(com.example.serverprovision.execution.engine.firmware.BmcContactStatus.RETRYING);
+        assertThat(contact.rebootingAfterFlash()).isFalse();
     }
 
     @Test
@@ -1022,7 +1163,7 @@ class GuestServerQueryServiceExecutionViewTest {
 
     private static com.example.serverprovision.execution.engine.firmware.FirmwareResolution markerMissing() {
         return new com.example.serverprovision.execution.engine.firmware.FirmwareResolution(
-                AxisResolution.of(com.example.serverprovision.execution.engine.firmware.FirmwareAxisReason.NOT_APPROVED, "건너뜁니다."),
+                AxisResolution.of(com.example.serverprovision.execution.engine.firmware.FirmwareAxisReason.DISABLED, "건너뜁니다."),
                 AxisResolution.of(com.example.serverprovision.execution.engine.firmware.FirmwareAxisReason.MARKER_MISSING, "표식이 없습니다."));
     }
 

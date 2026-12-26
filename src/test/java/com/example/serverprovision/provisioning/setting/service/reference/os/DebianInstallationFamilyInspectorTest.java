@@ -65,16 +65,22 @@ class DebianInstallationFamilyInspectorTest {
     }
 
     @Test
-    @DisplayName("교차 검증 CV-6 — root 가 잠기므로 로그인할 수 있는 sudo 사용자가 없으면 400 field=users(비밀번호 없는 sudo, 비밀번호 있는 비 sudo)")
+    @DisplayName("HF54 — 비밀번호 없는 사용자와 sudo 아닌 첫 사용자는 400 field=users(옛 CV-6 의 두 경우를 새 규칙이 먼저 막는다)")
     void loginSudoerRequired() {
         assertThatThrownBy(() -> inspector.validateReferences(ubuntu(standardPartitions(),
                 List.of(new UserRequest("admin", null, null, true, null, false)))))
                 .isInstanceOf(InvalidUserAccessException.class)
-                .hasFieldOrPropertyWithValue("fieldName", "users");
+                .hasFieldOrPropertyWithValue("fieldName", "users")
+                .hasMessage("사용자(admin)의 비밀번호를 입력해야 합니다.");
         assertThatThrownBy(() -> inspector.validateReferences(ubuntu(standardPartitions(),
                 List.of(new UserRequest("ops", "user-pw-1", null, false, null, false)))))
                 .isInstanceOf(InvalidUserAccessException.class)
-                .hasFieldOrPropertyWithValue("fieldName", "users");
+                .hasFieldOrPropertyWithValue("fieldName", "users")
+                .hasMessage("Ubuntu 설치의 첫 사용자(ops)는 sudo 권한이 있어야 합니다.");
+        assertThatCode(() -> inspector.validateReferences(ubuntu(standardPartitions(), List.of(
+                new UserRequest("admin", "user-pw-1", null, true, null, false),
+                new UserRequest("ops", "user-pw-2", null, false, null, false)))))
+                .doesNotThrowAnyException();
     }
 
     @Test

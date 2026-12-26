@@ -52,9 +52,10 @@ public interface BiosRepository extends JpaRepository<BoardBIOS, Long> {
 	/**
 	 * 신규 등록 선행 shift(E2-1-a) — 보드의 전 행 순위를 +1 해 1위 자리를 비운다(신규 = 최신 기본).
 	 * bulk 갱신이라 영속성 컨텍스트를 거치지 않으므로 flush · clear 를 함께 건다.
+	 * versioned 로 잠금 값도 올려, 먼저 읽어 둔 요청이 옛 순위를 되쓰지 못하게 한다.
 	 */
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
-	@Query("update BoardBIOS b set b.versionRank = b.versionRank + 1 where b.boardModel.id = :boardModelId")
+	@Query("update versioned BoardBIOS b set b.versionRank = b.versionRank + 1 where b.boardModel.id = :boardModelId")
 	int shiftAllVersionRanks(@org.springframework.data.repository.query.Param("boardModelId") Long boardModelId);
 
 	/**

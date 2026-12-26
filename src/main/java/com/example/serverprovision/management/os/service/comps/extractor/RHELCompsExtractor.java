@@ -214,7 +214,8 @@ public class RHELCompsExtractor implements CompsExtractorStrategy {
 							id,
 							defaultLangName(group),
 							textContent(group, "description"),
-							"true".equals(textContent(group, "default"))
+							"true".equals(textContent(group, "default")),
+							userVisible(group)
 					)
 			);
 		}
@@ -229,8 +230,9 @@ public class RHELCompsExtractor implements CompsExtractorStrategy {
 			String id = textContent(env, "id");
 			if (id == null || id.isBlank()) continue;
 
-			List<String> groupCodes = new ArrayList<>();
-			collectGroupIds(env, "grouplist", groupCodes);
+			List<String> mandatoryGroupCodes = new ArrayList<>();
+			collectGroupIds(env, "grouplist", mandatoryGroupCodes);
+			List<String> groupCodes = new ArrayList<>(mandatoryGroupCodes);
 			collectGroupIds(env, "optionlist", groupCodes);
 
 			result.add(new CompsExtractionResult.EnvironmentData(
@@ -238,7 +240,8 @@ public class RHELCompsExtractor implements CompsExtractorStrategy {
 					defaultLangName(env),
 					textContent(env, "description"),
 					"true".equals(textContent(env, "default")),
-					groupCodes
+					groupCodes,
+					mandatoryGroupCodes
 			));
 		}
 		return result;
@@ -255,6 +258,12 @@ public class RHELCompsExtractor implements CompsExtractorStrategy {
 				target.add(code);
 			}
 		}
+	}
+
+	/** comps 의 &lt;uservisible&gt;. 값이 없으면 comps 기본값(보임)이다(U13). 실제 Rocky comps 는 그룹마다 값을 적는다. */
+	private boolean userVisible(Element group) {
+		String value = textContent(group, "uservisible");
+		return value == null || !"false".equals(value);
 	}
 
 	private String defaultLangName(Element parent) {

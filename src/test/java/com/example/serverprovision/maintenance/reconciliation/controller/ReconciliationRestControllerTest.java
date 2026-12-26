@@ -248,7 +248,7 @@ class ReconciliationRestControllerTest {
     @Test
     @DisplayName("POST /drifts/{id}/apply : 존재하지 않는 driftId → 404")
     void apply_notFound() throws Exception {
-        doThrow(new DriftNotFoundException(999L)).when(reconciliationService).apply(999L);
+        doThrow(new DriftNotFoundException(999L)).when(reconciliationService).applyAs(eq(999L), any());
 
         mvc.perform(post("/maintenance/reconciliation/drifts/999/apply"))
                 .andExpect(status().isNotFound());
@@ -323,7 +323,7 @@ class ReconciliationRestControllerTest {
     @DisplayName("POST /drifts/{id}/apply : 자동 적용 불가 종류 → 409")
     void apply_notAllowedKind() throws Exception {
         doThrow(DriftResolutionNotAllowedException.notApplicable(DriftKind.SIGNATURE_INVALID))
-                .when(reconciliationService).apply(1L);
+                .when(reconciliationService).applyAs(eq(1L), any());
 
         mvc.perform(post("/maintenance/reconciliation/drifts/1/apply"))
                 .andExpect(status().isConflict());
@@ -333,7 +333,7 @@ class ReconciliationRestControllerTest {
     @DisplayName("S6-2-2 POST /drifts/{id}/apply : 휴지통 기존 사본 충돌로 회수 거절 → 409")
     void apply_trashCopyConflict() throws Exception {
         doThrow(DriftResolutionNotAllowedException.trashCopyConflict("/opt/.soft-deleted/iso/42/dvd_x.iso"))
-                .when(reconciliationService).apply(1L);
+                .when(reconciliationService).applyAs(eq(1L), any());
 
         mvc.perform(post("/maintenance/reconciliation/drifts/1/apply"))
                 .andExpect(status().isConflict());
@@ -358,7 +358,7 @@ class ReconciliationRestControllerTest {
     @Test
     @DisplayName("S6-3-4 POST /drifts/{id}/accept-hash : 자원명 확인 통과 → 200 + jobId")
     void acceptHash_startsJob() throws Exception {
-        given(hashAcceptService.triggerAccept(1L, "Rocky Linux 9.6 dvd.iso")).willReturn("job-77");
+        given(hashAcceptService.triggerAccept(eq(1L), eq("Rocky Linux 9.6 dvd.iso"), any(), any())).willReturn("job-77");
 
         mvc.perform(post("/maintenance/reconciliation/drifts/1/accept-hash")
                         .param("typedName", "Rocky Linux 9.6 dvd.iso"))
@@ -371,7 +371,7 @@ class ReconciliationRestControllerTest {
     @DisplayName("S6-3-4 POST /drifts/{id}/accept-hash : 스냅샷 부재·상태 변화 → 409")
     void acceptHash_rejectsStale() throws Exception {
         doThrow(DriftResolutionNotAllowedException.staleState())
-                .when(hashAcceptService).triggerAccept(2L, "x");
+                .when(hashAcceptService).triggerAccept(eq(2L), eq("x"), any(), any());
 
         mvc.perform(post("/maintenance/reconciliation/drifts/2/accept-hash").param("typedName", "x"))
                 .andExpect(status().isConflict());
@@ -390,7 +390,7 @@ class ReconciliationRestControllerTest {
     @DisplayName("S6-2-3 POST /drifts/{id}/apply : 보고 시점과 상태가 달라짐(stale) → 409")
     void apply_staleState() throws Exception {
         doThrow(DriftResolutionNotAllowedException.staleState())
-                .when(reconciliationService).apply(1L);
+                .when(reconciliationService).applyAs(eq(1L), any());
 
         mvc.perform(post("/maintenance/reconciliation/drifts/1/apply"))
                 .andExpect(status().isConflict());
@@ -400,7 +400,7 @@ class ReconciliationRestControllerTest {
     @DisplayName("POST /drifts/{id}/apply : 전역 auto-apply OFF (direct POST 안전망) → 409")
     void apply_globalOff() throws Exception {
         doThrow(DriftResolutionNotAllowedException.globalOff())
-                .when(reconciliationService).apply(1L);
+                .when(reconciliationService).applyAs(eq(1L), any());
 
         mvc.perform(post("/maintenance/reconciliation/drifts/1/apply"))
                 .andExpect(status().isConflict());

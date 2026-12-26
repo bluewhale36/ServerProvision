@@ -312,11 +312,10 @@
                         <th:block th:if="${editBlockReason == null and !bios.isDeleted}">
                             <a th:href="@{/management/bios/{boardId}/bios/{biosId}/edit(boardId=${board.id},biosId=${bios.id})}"
                                class="n-btn n-btn-secondary">수정</a>
-                            <span th:if="${collection != null and collection.inUse()}" class="n-btn-tooltip-wrap" data-tooltip-align="right"
-                                  th:data-tooltip="${collection.inUseReason}">
-                                <button type="button" class="n-btn n-btn-outline-danger" disabled>삭제</button>
-                            </span>
-                            <form th:unless="${collection != null and collection.inUse()}"
+                            <th:block th:if="${biosDeleteBlocks[bios.id] != null}">
+                                <span th:replace="~{fragments/ui/lifecycle-actions :: blockedDelete(${biosDeleteBlocks[bios.id]}, null)}"></span>
+                            </th:block>
+                            <form th:unless="${biosDeleteBlocks[bios.id] != null}"
                                   th:action="@{/management/bios/{boardId}/bios/{biosId}/delete(boardId=${board.id},biosId=${bios.id})}"
                                   method="post"
                                   class="mk3-2-delete-form"

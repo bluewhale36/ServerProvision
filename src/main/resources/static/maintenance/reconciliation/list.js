@@ -218,7 +218,8 @@
     function bindAcceptHashForms() {
         ConfirmModal.bindFormSubmit('data-confirm-drift-accept-hash', form => {
             let readTyped = null;
-            ConfirmModal.openLazy(driftModalUrl('DRIFT_ACCEPT_HASH', form), {
+            // HF67 — 확인 창은 점검 영역의 전용 조각이 그린다(자원명과, 수용하면 함께 바뀌는 것의 안내).
+            ConfirmModal.openLazy(form.dataset.acceptConfirmUrl, {
                 title: form.getAttribute('data-resolve-title'),
                 startDisabled: true,
                 afterInject: ({expectedEl, typedInput, confirmBtn}) => {
@@ -240,6 +241,8 @@
         });
     }
 
+    const ACCEPT_FAILED_TITLE = '내용 변경 수용 실패';
+
     function startAcceptHash(form) {
         const btn = form.querySelector('button[type=submit]');
         btn.disabled = true;
@@ -251,7 +254,7 @@
         }).then(res => {
             if (!res.ok) {
                 // R2-6 공용 파서 재사용 — raw JSON 노출 방지 (거절 사유를 정제된 문구로)
-                ErrorModal.fromResponse(res, {fallback: '수용을 시작하지 못했습니다.'});
+                ErrorModal.fromResponse(res, {title: ACCEPT_FAILED_TITLE, fallback: '수용을 시작하지 못했습니다.'});
                 btn.disabled = false;
                 return null;
             }
@@ -262,7 +265,7 @@
             btn.textContent = '지문 재계산 중…';
             UiUtil.toast('내용 수용 작업을 시작했습니다. 완료되면 알립니다.');
         }).catch(() => {
-            ErrorModal.show({message: '서버와 통신할 수 없습니다.', status: 0});
+            ErrorModal.show({title: ACCEPT_FAILED_TITLE, message: '서버와 통신할 수 없습니다.', status: 0});
             btn.disabled = false;
         });
     }

@@ -73,6 +73,7 @@ class BiosSettingTemplateCommandServiceTest {
     @Mock BiosTemplateFirmwarePolicy policy;
     @Spy BiosTemplateValueCoercer coercer = new BiosTemplateValueCoercer();
     @Mock BiosSettingTemplateUsageChecker usageChecker;
+    @Mock BiosSettingTemplateDeletePolicy deletePolicy;
     @InjectMocks BiosSettingTemplateCommandService service;
 
     private static final long BOARD_ID = 2L;
@@ -422,12 +423,13 @@ class BiosSettingTemplateCommandServiceTest {
     /* ─────────────────────────── 삭제 ─────────────────────────── */
 
     @Test
-    @DisplayName("삭제: 세팅 정의서가 쓰는 템플릿은 409")
+    @DisplayName("삭제: 막힌 템플릿은 정책이 준 사유로 409 이고 지우지 않는다")
     void delete_inUse_throws409() {
-        given(usageChecker.isInUse(1L)).willReturn(true);
+        given(deletePolicy.blockReason(1L)).willReturn(java.util.Optional.of("막는 사유"));
 
         assertThatThrownBy(() -> service.delete(1L))
-                .isInstanceOf(BiosSettingTemplateInUseException.class);
+                .isInstanceOf(BiosSettingTemplateInUseException.class).hasMessage("막는 사유");
+        verify(repository, org.mockito.Mockito.never()).delete(any(BiosSettingTemplate.class));
     }
 
     @Test

@@ -33,6 +33,44 @@
         });
     }
 
+    /** 그 칸에 제출 때 붙인 오류 문장들. 묶음(.n-form-group)의 직속 문장이거나, 묶음이 없으면 칸 바로 뒤의 문장이다. */
+    function messagesOf(target) {
+        const group = target.closest('.n-form-group');
+        if (group) return Array.from(group.querySelectorAll(':scope > .' + MESSAGE_CLASS));
+        const found = [];
+        for (let next = target.nextElementSibling; next && next.classList.contains(MESSAGE_CLASS); next = next.nextElementSibling) {
+            found.push(next);
+        }
+        return found;
+    }
+
+    /**
+     * 한 칸의 제출 오류를 지운다. 제출이 막힌 뒤 값을 고친 칸에 쓴다. 다른 칸의 오류와 배너는 그대로 둔다.
+     * 오류 문장이 붙지 않은 붉은 표시(칸마다의 실시간 검사가 단 것)는 제출 오류가 아니므로 건드리지 않는다.
+     * 칸의 단위는 묶음(.n-form-group)이다. 묶음의 표시, 그 안의 입력에 함께 단 표시, 문장을 같이 지운다.
+     * 한 묶음에 이름 붙은 칸(data-error-field)이 둘 이상 오류면 문장이 어느 칸의 것인지 가를 수 없어 고친 칸의 표시만 지운다.
+     * @param {HTMLElement} target - .has-error 가 붙은 요소.
+     */
+    function clearField(target) {
+        const messages = messagesOf(target);
+        if (messages.length === 0) return;
+        const group = target.closest('.n-form-group');
+        if (!group) {
+            target.classList.remove(ERROR_CLASS);
+            messages.forEach(el => el.remove());
+            return;
+        }
+        const named = [group].concat(Array.from(group.querySelectorAll('[data-error-field]')))
+            .filter(el => el.matches('[data-error-field].' + ERROR_CLASS));
+        if (named.length > 1) {
+            target.classList.remove(ERROR_CLASS);
+            return;
+        }
+        group.classList.remove(ERROR_CLASS);
+        group.querySelectorAll('.' + ERROR_CLASS).forEach(el => el.classList.remove(ERROR_CLASS));
+        messages.forEach(el => el.remove());
+    }
+
     /**
      * fieldErrors[] 를 마크업에 매핑한다. 매칭 안되는 필드는 banner 로 폴백.
      * @param {Array} fieldErrors - [{field, message}, ...]
@@ -147,6 +185,7 @@
 
     global.FormError = {
         clear,
+        clearField,
         renderResponse,
         renderFromResponse
     };

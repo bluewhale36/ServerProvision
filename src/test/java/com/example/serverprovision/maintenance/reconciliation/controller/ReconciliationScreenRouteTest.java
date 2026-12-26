@@ -33,7 +33,9 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.regex.Pattern;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.BDDMockito.given;
@@ -155,7 +157,7 @@ class ReconciliationScreenRouteTest {
 		@DisplayName("A4 회차 상세가 점검 범위와 세 모집단을 보여 준다")
 		void 회차_상세() throws Exception {
 			given(reconciliationService.report(10L)).willReturn(report(10L));
-			given(bulkApplyService.targetsInReport(10L)).willReturn(List.of(1L));
+			given(bulkApplyService.targetsInReport(org.mockito.ArgumentMatchers.eq(10L), org.mockito.ArgumentMatchers.any())).willReturn(List.of(1L));
 
 			mvc.perform(get("/maintenance/reconciliation/reports/10"))
 					.andExpect(status().isOk())
@@ -271,6 +273,26 @@ class ReconciliationScreenRouteTest {
 	@Nested
 	@DisplayName("이력 — 관측과 처리를 한 시간축에")
 	class Timeline {
+
+		/** 처리는 가리킬 번호가 없다. 칸을 비우면 휴대폰 카드에 이름표만 남으므로 빈 값('-')을 보인다. */
+		@Test
+		@DisplayName("HF80: 처리 줄의 번호 칸은 '-' 이고 관측 줄은 회차 번호다")
+		void 처리_줄의_번호는_빈_값() throws Exception {
+			given(reconciliationService.drift(1L)).willReturn(drift(1L));
+			given(reconciliationService.timelineOf(1L)).willReturn(new DriftTimelineResponse(List.of(
+					new DriftTimelineEntry(NOW.plusSeconds(60), DriftTimelineKind.HANDLING, "해결",
+							null, null, false, true, null, null),
+					new DriftTimelineEntry(NOW, DriftTimelineKind.OBSERVATION, "정밀 점검에서 관측",
+							425L, null, true, true, null, null)), 0));
+
+			String html = mvc.perform(get("/maintenance/reconciliation/drifts/1"))
+					.andExpect(status().isOk())
+					.andReturn().getResponse().getContentAsString();
+
+			List<String> numbers = Pattern.compile("<td class=\"n-tl-id n-spec-cell\">(.*?)</td>", Pattern.DOTALL)
+					.matcher(html).results().map(cell -> cell.group(1).replaceAll("<[^>]+>", "").strip()).toList();
+			assertThat(numbers).containsExactly("-", "#425");
+		}
 
 		@Test
 		@DisplayName("A12 관측과 처리가 시간순으로 함께 나온다 — 관측은 그 회차로 갈 수 있다")
@@ -431,8 +453,8 @@ class ReconciliationScreenRouteTest {
 		@Test
 		@DisplayName("A7 회차 단위 — 집은 수와 해결한 수를 함께 답한다")
 		void 회차_전체_해결() throws Exception {
-			given(bulkApplyService.targetsInReport(10L)).willReturn(List.of(1L, 2L));
-			given(bulkApplyService.applyAll(List.of(1L, 2L)))
+			given(bulkApplyService.targetsInReport(org.mockito.ArgumentMatchers.eq(10L), org.mockito.ArgumentMatchers.any())).willReturn(List.of(1L, 2L));
+			given(bulkApplyService.applyAll(org.mockito.ArgumentMatchers.eq(List.of(1L, 2L)), org.mockito.ArgumentMatchers.any()))
 					.willReturn(new BulkApplyResponse(2, 2, List.of()));
 
 			mvc.perform(post("/maintenance/reconciliation/reports/10/apply-all"))
@@ -444,8 +466,8 @@ class ReconciliationScreenRouteTest {
 		@Test
 		@DisplayName("A8 열린 것 전체 — 부분 성공을 부분 성공으로 답한다")
 		void 열린_것_전체_해결() throws Exception {
-			given(bulkApplyService.openTargets()).willReturn(List.of(1L, 2L, 3L));
-			given(bulkApplyService.applyAll(List.of(1L, 2L, 3L)))
+			given(bulkApplyService.openTargets(org.mockito.ArgumentMatchers.any())).willReturn(List.of(1L, 2L, 3L));
+			given(bulkApplyService.applyAll(org.mockito.ArgumentMatchers.eq(List.of(1L, 2L, 3L)), org.mockito.ArgumentMatchers.any()))
 					.willReturn(new BulkApplyResponse(3, 2, List.of("#2 — 이미 해결된 드리프트입니다.")));
 
 			mvc.perform(post("/maintenance/reconciliation/drifts/apply-all"))
@@ -457,7 +479,7 @@ class ReconciliationScreenRouteTest {
 		@Test
 		@DisplayName("B4 없는 회차에 전체 해결 → 404")
 		void 없는_회차_전체_해결_404() throws Exception {
-			given(bulkApplyService.targetsInReport(anyLong()))
+			given(bulkApplyService.targetsInReport(anyLong(), org.mockito.ArgumentMatchers.any()))
 					.willThrow(new DriftReportNotFoundException(999L));
 
 			mvc.perform(post("/maintenance/reconciliation/reports/999/apply-all"))

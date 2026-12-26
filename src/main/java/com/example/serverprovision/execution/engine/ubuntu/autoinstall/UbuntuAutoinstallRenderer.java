@@ -7,9 +7,9 @@ import com.example.serverprovision.execution.engine.osinstall.InstallUser;
 import com.example.serverprovision.execution.engine.ubuntu.UbuntuInstallTarget;
 import com.example.serverprovision.execution.engine.osinstall.firstboot.FirstBootReport;
 import com.example.serverprovision.execution.engine.osinstall.firstboot.FirstBootReportAssets;
+import com.example.serverprovision.execution.engine.osinstall.firstboot.InstallerLogSource;
 import com.example.serverprovision.execution.engine.osinstall.firstboot.FirstBootReportLayout;
 import com.example.serverprovision.execution.engine.osinstall.ossetting.OsSettingPlan;
-import com.example.serverprovision.execution.engine.osinstall.ossetting.ServiceIntent;
 import com.example.serverprovision.execution.engine.osinstall.ossetting.UserScript;
 import org.yaml.snakeyaml.DumperOptions;
 import org.yaml.snakeyaml.Yaml;
@@ -33,8 +33,6 @@ public final class UbuntuAutoinstallRenderer {
 
     /** storage 설정의 디스크 자리. early-commands 가 by-id 를 실제 장치로 풀어 이 글자를 바꾼다(plan D4). */
     public static final String DISK_PLACEHOLDER = "__SPV_OS_DISK__";
-    /** 비밀번호 없는 identity 사용자를 잠그는 shadow 값(plan Q23, RHEL 의 잠금과 같은 결과). */
-    static final String LOCKED_PASSWORD = "!";
     private static final String DISK_ID = "disk-os";
     /** curtin 이 설치 대상 시스템을 붙인 자리 — 설치 프로그램 쪽에서 쓰는 경로의 앞부분. */
     private static final String TARGET = "/target";
@@ -83,7 +81,7 @@ public final class UbuntuAutoinstallRenderer {
         Map<String, Object> identity = new LinkedHashMap<>();
         identity.put("hostname", InstallToken.check(target.hostname()));
         identity.put("username", InstallToken.check(user.name()));
-        identity.put("password", user.crypt().map(InstallToken::check).orElse(LOCKED_PASSWORD));
+        identity.put("password", InstallToken.check(user.crypt()));
         return identity;
     }
 
@@ -155,10 +153,6 @@ public final class UbuntuAutoinstallRenderer {
 
     private static List<String> lateCommands(UbuntuInstallTarget target, FirstBootReport report) {
         List<String> commands = new ArrayList<>();
-        if (!target.identity().sudoer()) {
-            // 판에 따라 identity 사용자를 첫 부팅 때 만들 수 있어 실패해도 설치를 세우지 않는다(CP5 O-1, 실기 확인 T3).
-            commands.add(inTarget("sh -c 'deluser " + InstallToken.check(target.identity().name()) + " sudo || true'"));
-        }
         for (InstallUser user : target.additionalUsers()) {
             commands.addAll(addUser(user));
         }
@@ -176,8 +170,7 @@ public final class UbuntuAutoinstallRenderer {
      */
     private static List<String> osSetting(OsSettingPlan plan) {
         List<String> commands = new ArrayList<>();
-        plan.serviceNames(ServiceIntent.ENABLE).forEach(name -> commands.add(inTarget("sh -c 'systemctl enable " + InstallToken.check(name) + " || true'")));
-        plan.serviceNames(ServiceIntent.DISABLE).forEach(name -> commands.add(inTarget("sh -c 'systemctl disable " + InstallToken.check(name) + " || true'")));
+        plan.serviceCommands().forEach(command -> commands.add(inTarget("sh -c '" + command + "'")));
         if (plan.scripts().isEmpty()) {
             return commands;
         }
@@ -215,9 +208,8 @@ public final class UbuntuAutoinstallRenderer {
 
     /** 설치 프로그램이 오류로 멈추면 로그 끝을 한 번 보낸다(E4-1-c-5). 스크립트는 언제나 0 으로 끝나 다른 error-commands 를 막지 않는다. */
     private static String errorReport(AutoinstallRuntime runtime) {
-        return "sh -c 'echo " + base64(FirstBootReportAssets.installFailedScript()) + " | base64 -d > /tmp/spv-install-failed.sh && sh"
-                + " /tmp/spv-install-failed.sh " + InstallToken.check(runtime.errorReportUrl()) + " "
-                + InstallToken.check(runtime.report().guestToken().value()) + "'";
+        return "sh -c 'echo " + base64(FirstBootReportAssets.installFailedScript()) + " | base64 -d > " + InstallerLogSource.SCRIPT_PATH
+                + " && " + InstallerLogSource.SUBIQUITY.invocation(runtime.errorReportUrl(), runtime.report().guestToken().value()) + "'";
     }
 
     private static String base64(String text) {
@@ -229,7 +221,7 @@ public final class UbuntuAutoinstallRenderer {
         String name = InstallToken.check(user.name());
         List<String> commands = new ArrayList<>();
         commands.add(inTarget("useradd -m -s /bin/bash " + (user.sudoer() ? "-G sudo " : "") + name));
-        user.crypt().ifPresent(crypt -> commands.add(inTarget("usermod -p '" + InstallToken.check(crypt) + "' " + name)));
+        commands.add(inTarget("usermod -p '" + InstallToken.check(user.crypt()) + "' " + name));
         return commands;
     }
 

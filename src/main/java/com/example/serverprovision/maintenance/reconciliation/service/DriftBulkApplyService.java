@@ -1,7 +1,10 @@
 package com.example.serverprovision.maintenance.reconciliation.service;
 
+import com.example.serverprovision.global.exception.UserFacingMessage;
+import com.example.serverprovision.global.security.springsecurity.domain.Role;
 import com.example.serverprovision.maintenance.reconciliation.dto.response.BulkApplyResponse;
 import com.example.serverprovision.maintenance.reconciliation.entity.Drift;
+import com.example.serverprovision.maintenance.reconciliation.enums.DriftAction;
 import com.example.serverprovision.maintenance.reconciliation.enums.DriftStatus;
 import com.example.serverprovision.maintenance.reconciliation.exception.DriftReportNotFoundException;
 import com.example.serverprovision.maintenance.reconciliation.repository.DriftReportRepository;
@@ -14,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 
 /**
@@ -50,11 +54,12 @@ public class DriftBulkApplyService {
 	 * 이미 닫힌 것은 {@link Drift#bulkResolvable()} 이 걸러 낸다.</p>
 	 */
 	@Transactional(readOnly = true)
-	public List<Long> targetsInReport(Long reportId) {
+	public List<Long> targetsInReport(Long reportId, Collection<Role> roles) {
 		return driftReportRepository.findById(reportId)
 				.orElseThrow(() -> new DriftReportNotFoundException(reportId))
 				.observedDrifts().stream()
 				.filter(Drift::bulkResolvable)
+				.filter(drift -> permitted(drift, roles))
 				.map(Drift::getId)
 				.toList();
 	}
@@ -66,11 +71,12 @@ public class DriftBulkApplyService {
 	 * 와 정확히 같은 범위가 된다.</p>
 	 */
 	@Transactional(readOnly = true)
-	public List<Long> openTargets() {
+	public List<Long> openTargets(Collection<Role> roles) {
 		Instant now = clock.instant();
 		return driftRepository.findByStatusNot(DriftStatus.RESOLVED).stream()
 				.filter(drift -> drift.isListed(now))
 				.filter(Drift::bulkResolvable)
+				.filter(drift -> permitted(drift, roles))
 				.map(Drift::getId)
 				.toList();
 	}
@@ -82,18 +88,23 @@ public class DriftBulkApplyService {
 	 * 사유와 함께 돌려주므로 무엇이 남았는지 알 수 있다. 예외를 삼키는 것이 아니라 결과로 옮기는
 	 * 것이다 — 삼켰다면 화면이 전부 성공했다고 말했을 것이다.</p>
 	 */
-	public BulkApplyResponse applyAll(List<Long> driftIds) {
+	public BulkApplyResponse applyAll(List<Long> driftIds, Collection<Role> roles) {
 		int applied = 0;
 		List<String> failures = new ArrayList<>();
 		for (Long driftId : driftIds) {
 			try {
-				reconciliationService.apply(driftId);
+				reconciliationService.applyAs(driftId, roles);
 				applied++;
 			} catch (RuntimeException e) {
 				log.warn("[reconciliation] 일괄 해결 중 1 건 실패 — driftId={}", driftId, e);
-				failures.add("#" + driftId + ": " + e.getMessage());
+				failures.add("#" + driftId + ": " + UserFacingMessage.reasonOf(e));
 			}
 		}
 		return new BulkApplyResponse(driftIds.size(), applied, List.copyOf(failures));
+	}
+
+	/** 그 종류를 닫을 등급이 되는가. 등급이 모자란 종류는 대상에서 빠져 버튼의 건수와 실제 처리가 같다. */
+	private static boolean permitted(Drift drift, Collection<Role> roles) {
+		return DriftAction.deniedFor(drift.getKind(), roles).isEmpty();
 	}
 }

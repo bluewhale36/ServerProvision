@@ -1,6 +1,7 @@
 package com.example.serverprovision.global.trash;
 
 import com.example.serverprovision.global.entity.LifecycleEntity;
+import com.example.serverprovision.global.lifecycle.LifecycleVersionLock;
 import com.example.serverprovision.global.marker.Markable;
 import com.example.serverprovision.global.marker.MarkerContent;
 import com.example.serverprovision.global.marker.MarkerLayout;
@@ -14,6 +15,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.dao.OptimisticLockingFailureException;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -28,6 +30,7 @@ import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 /**
  * HF-1 — restore 멱등 사전게이트 (FS 4상태) + FS-first 역보상 + softDelete 대칭 보강 단위 테스트.
@@ -40,13 +43,15 @@ class TrashLifecycleServiceTest {
 
     private TrashService trashService;
     private ProvisionMarkerService markerService;
+    private LifecycleVersionLock versionLock;
     private TrashLifecycleService service;
 
     @BeforeEach
     void setUp() {
         trashService = mock(TrashService.class);
         markerService = mock(ProvisionMarkerService.class);
-        service = new TrashLifecycleService(trashService, markerService);
+        versionLock = mock(LifecycleVersionLock.class);
+        service = new TrashLifecycleService(trashService, markerService, versionLock);
     }
 
     @Nested
@@ -168,6 +173,44 @@ class TrashLifecycleServiceTest {
                     .isInstanceOf(RestorePathOccupiedException.class);
             verify(trashService, never()).moveBack(any(), any());
             assertThat(entity.isDeleted()).isTrue();
+        }
+    }
+
+    @Nested
+    @DisplayName("파일을 건드리기 전의 행 차지하기 (HF79)")
+    class ClaimBeforeFileChange {
+
+        @Test
+        @DisplayName("삭제: 겹친 수정으로 차지하기가 충돌하면 파일을 휴지통으로 옮기지 않는다")
+        void softDelete_claimConflict_leavesFileUntouched(@TempDir Path tmp) {
+            Path resource = tmp.resolve("active/resource.iso");
+            writeFile(resource);
+            TestEntity entity = activeEntity(7L, resource);
+            willThrow(new OptimisticLockingFailureException("stale")).given(versionLock).claimBeforeFileChange(entity);
+
+            assertThatThrownBy(() -> service.softDeleteToTrash(entity))
+                    .isInstanceOf(OptimisticLockingFailureException.class);
+
+            verifyNoInteractions(trashService, markerService);
+            assertThat(Files.exists(resource)).isTrue();
+            assertThat(entity.getTrashedPath()).isNull();
+        }
+
+        @Test
+        @DisplayName("복원: 겹친 수정으로 차지하기가 충돌하면 파일을 원위치로 옮기지 않는다")
+        void restore_claimConflict_leavesFileUntouched(@TempDir Path tmp) {
+            Path trashed = tmp.resolve("trashed.iso");
+            writeFile(trashed);
+            Path original = tmp.resolve("active/original.iso");
+            TestEntity entity = deletedEntity(1L, original, trashed, "h");
+            willThrow(new OptimisticLockingFailureException("stale")).given(versionLock).claimBeforeFileChange(entity);
+
+            assertThatThrownBy(() -> service.restoreFromTrash(entity, e -> Map.of()))
+                    .isInstanceOf(OptimisticLockingFailureException.class);
+
+            verifyNoInteractions(trashService, markerService);
+            assertThat(Files.exists(trashed)).isTrue();
+            assertThat(entity.getTrashedPath()).isNotNull();
         }
     }
 

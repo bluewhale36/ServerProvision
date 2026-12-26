@@ -217,6 +217,27 @@ class ProvisioningProgressTest {
     }
 
     @Test
+    @DisplayName("HF72 게스트의 침묵: 설치 파일을 내준 뒤에만 설치 중이다. 내주기 전, 자원 대기, 실패, 회수한 서버는 종전 표지다")
+    void guestSilence_whileInstalling() {
+        ProvisioningProgress installing = started();
+        installing.advanceToEntry(ProvisioningPhaseStep.OS_INSTALLING, T1);
+        assertThat(installing.guestSilence(null)).isEqualTo(com.example.serverprovision.execution.enums.GuestSilence.NOT_EXPECTED);
+
+        ProvisioningProgress holding = started();
+        holding.advanceToEntry(ProvisioningPhaseStep.OS_INSTALLING, T1);
+        holding.holdForShortage(T1);
+        assertThat(holding.guestSilence(null)).isEqualTo(com.example.serverprovision.execution.enums.GuestSilence.NOT_EXPECTED);
+
+        installing.positionAt(ProvisioningPhaseStep.OS_INSTALLING, T1);
+        assertThat(installing.guestSilence(null)).isEqualTo(com.example.serverprovision.execution.enums.GuestSilence.INSTALLING);
+        assertThat(installing.guestSilence(null).isShownInHeader()).isFalse();
+        assertThat(installing.guestSilence(T1)).isEqualTo(com.example.serverprovision.execution.enums.GuestSilence.NOT_EXPECTED);
+
+        installing.markFailed(T1);
+        assertThat(installing.guestSilence(null)).isEqualTo(com.example.serverprovision.execution.enums.GuestSilence.NOT_EXPECTED);
+    }
+
+    @Test
     @DisplayName("HF48-1 재시도와 함께 전원을 켜는 것은 펌웨어 업데이트 단계의 실패에서만 막는다")
     void retryBootBlocked_onlyForFirmwarePhaseFailure() {
         ProvisioningProgress firmwareFailed = started();
@@ -528,5 +549,41 @@ class ProvisioningProgressTest {
         assertThat(holding.isPowerControlBlocked()).isFalse();
 
         assertThat(started().isPowerControlBlocked()).isFalse();   // 진단 커서
+    }
+
+    private static ProvisioningProgress at(ProvisioningPhaseStep step) {
+        return ProvisioningProgress.builder().currentStep(step).lastTransitionAt(T1).startedAt(T1).build();
+    }
+
+    @Test
+    @DisplayName("HF57 OS 설치 보고를 지났는가: OS 설치 전과 설치 중, 설치에서 실패는 아니다")
+    void pastOsInstallReport_falseBeforeAndDuringInstall() {
+        assertThat(at(ProvisioningPhaseStep.DIAGNOSTIC_BOOTING).isPastOsInstallReport()).isFalse();
+        assertThat(at(ProvisioningPhaseStep.RAID_VERIFYING).isPastOsInstallReport()).isFalse();
+        assertThat(at(ProvisioningPhaseStep.OS_INSTALLING).isPastOsInstallReport()).isFalse();
+
+        ProvisioningProgress failedInstall = at(ProvisioningPhaseStep.OS_INSTALLING);
+        failedInstall.markFailed(T1);
+        assertThat(failedInstall.isPastOsInstallReport()).isFalse();
+
+        assertThat(ProvisioningProgress.builder().lastTransitionAt(T1).build().isPastOsInstallReport()).isFalse();   // 커서 없음
+    }
+
+    @Test
+    @DisplayName("HF57 OS 설치 보고를 지났는가: OS 설치에서 완료됐거나 커서가 그 뒤 단계면 그렇다(실패여도)")
+    void pastOsInstallReport_trueAfterInstall() {
+        ProvisioningProgress completedAtInstall = at(ProvisioningPhaseStep.OS_INSTALLING);
+        completedAtInstall.markCompleted(T1);
+        assertThat(completedAtInstall.isPastOsInstallReport()).isTrue();
+
+        assertThat(at(ProvisioningPhaseStep.OS_SETTING).isPastOsInstallReport()).isTrue();
+
+        ProvisioningProgress failedSetting = at(ProvisioningPhaseStep.OS_SETTING);
+        failedSetting.markFailed(T1);
+        assertThat(failedSetting.isPastOsInstallReport()).isTrue();
+
+        ProvisioningProgress diagnosisOnly = at(ProvisioningPhaseStep.DIAGNOSTIC_BOOTING);
+        diagnosisOnly.markCompleted(T1);
+        assertThat(diagnosisOnly.isPastOsInstallReport()).isFalse();   // 진단만 끝난 완료는 토큰을 그대로 둔다
     }
 }

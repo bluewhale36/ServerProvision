@@ -188,7 +188,7 @@
                                         </div>
                                         <div th:if="${obs.status.name() == 'MATCHES_CONFIRMED'}" class="n-hint">
                                             <span class="n-badge" th:classappend="${obs.badgeClass}"
-                                                  th:text="#{management.raid-card.observation.matches(${obs.agreedValue}, ${obs.guestCount})}">관측 일치</span>
+                                                  th:text="#{management.raid-card.observation.matches}">관측 일치</span>
                                         </div>
                                         <div th:if="${obs.status.name() == 'DIFFERS_FROM_CONFIRMED'}" class="n-alert n-alert-warning"
                                              th:text="#{management.raid-card.observation.differs(${obs.agreedValue}, ${card.pciSubsystemIdDisplay})}">확정값과 다름</div>

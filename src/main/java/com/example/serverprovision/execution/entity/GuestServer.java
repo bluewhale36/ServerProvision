@@ -17,6 +17,8 @@ import java.util.UUID;
  */
 @Entity
 @Table(name = "guest_server")
+// 바꾼 열만 쓴다. 전체 열을 쓰면 먼저 읽어 둔 다른 트랜잭션(운영자 수정, 접촉 시각 갱신)이 없앤 게스트 토큰과 회수 시각을 옛 값으로 되돌린다(HF57).
+@org.hibernate.annotations.DynamicUpdate
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @AllArgsConstructor(access = AccessLevel.PRIVATE)
@@ -56,7 +58,7 @@ public class GuestServer extends BaseTimeEntity {
 
     /**
      * 게스트 신원 토큰(E1-0b, DEC-5) — 부팅 스크립트의 커널 인자로 전달되고 에이전트 API 가 대조한다.
-     * U1 기존 등록분은 null 일 수 있어 /boot 재진입 시 lazy 발급({@link #issueTokenIfAbsent()}).
+     * null 은 둘 가운데 하나다: 토큰 없이 등록된 옛 행(부팅 요청이 채운다), 게스트가 보고할 일이 끝나 없앤 행({@link #retireToken()}).
      */
     @Convert(converter = com.example.serverprovision.execution.converter.GuestTokenConverter.class)
     @Column(name = "guest_token", length = 32, unique = true)
@@ -96,7 +98,7 @@ public class GuestServer extends BaseTimeEntity {
      * 두는 정렬과 같다). 상태 조회(읽기)는 막지 않는다.
      */
     public String powerControlBlockReason(ProvisioningProgress progress) {
-        if (decommissionedAt != null) {
+        if (isDecommissioned()) {
             return "회수된 서버는 전원을 조작할 수 없습니다.";
         }
         return progress == null ? null : progress.powerControlBlockReason();
@@ -107,7 +109,7 @@ public class GuestServer extends BaseTimeEntity {
      * 노출 판정과 {@code GuestServerCommandService.purge} 가드가 이 한 메서드를 함께 부른다.
      */
     public String purgeBlockReason() {
-        if (decommissionedAt == null) {
+        if (!isDecommissioned()) {
             return "회수된 서버만 영구 삭제할 수 있습니다.";
         }
         return null;
@@ -133,13 +135,20 @@ public class GuestServer extends BaseTimeEntity {
         return systemUUIDSuffix();
     }
 
+    /** 회수된 서버인가. 회수 시각이 있으면 참이다. */
+    public boolean isDecommissioned() {
+        return decommissionedAt != null;
+    }
+
     /**
      * 서버 회수 — 회수 시각 기록. 이미 회수된 경우 최초 시각을 보존한다(멱등).
+     * 회수된 기록에 게스트 토큰이 남지 않게 함께 없앤다(HF57). 인증도 회수된 서버를 따로 거른다(HF53).
      */
     public void decommission(LocalDateTime at) {
         if (this.decommissionedAt == null) {
             this.decommissionedAt = at;
         }
+        retireToken();
     }
 
     /**
@@ -157,7 +166,7 @@ public class GuestServer extends BaseTimeEntity {
      * 먼저 본다.</p>
      */
     public String assignBlockReason() {
-        return decommissionedAt != null
+        return isDecommissioned()
                 ? "회수된 서버에는 세팅 정의서를 할당할 수 없습니다."
                 : null;
     }
@@ -173,7 +182,15 @@ public class GuestServer extends BaseTimeEntity {
         this.lastSeenAt = at;
     }
 
-    /** 토큰 lazy 발급(멱등) — U1 기존 등록분(null) 보정 경로. 발급됐으면 보존(회전 없음, DEC-5). */
+    /**
+     * 게스트 토큰을 없앤다. 게스트가 서버에 보고할 일이 끝났을 때(OS 설치 완료 보고를 받은 때, 회수한 때) 부른다(HF57).
+     * 없앤 값은 인증에서 찾을 수 없어 그 토큰의 요청은 401 이 된다.
+     */
+    public void retireToken() {
+        this.guestToken = null;
+    }
+
+    /** 토큰 lazy 발급(멱등) — 토큰 없이 등록된 옛 행을 부팅 요청과 설치 서빙이 채운다. 발급됐으면 보존한다(DEC-5). */
     public com.example.serverprovision.execution.vo.GuestToken issueTokenIfAbsent() {
         if (this.guestToken == null) {
             this.guestToken = com.example.serverprovision.execution.vo.GuestToken.issue();

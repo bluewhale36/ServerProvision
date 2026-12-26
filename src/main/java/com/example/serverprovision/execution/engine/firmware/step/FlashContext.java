@@ -14,7 +14,6 @@ import com.example.serverprovision.execution.entity.GuestServerDetail;
 import com.example.serverprovision.execution.entity.ProvisioningHistory;
 import com.example.serverprovision.execution.entity.ProvisioningProgress;
 import com.example.serverprovision.execution.enums.ProvisioningMotion;
-import com.example.serverprovision.execution.enums.ProvisioningStatus;
 import com.example.serverprovision.global.redfish.RedfishTarget;
 
 import java.time.Duration;
@@ -74,12 +73,15 @@ public record FlashContext(
     }
 
     /**
-     * BMC 가 굽기 요청을 받아들였고 그 뒤의 재기동이 예정된 때인가. 요청이 닿았는지 모르는 굽기 기록(작업 경로 없음)은 세지 않는다.
-     * 원장의 단절 줄이 재기동이라고 말할지를 고를 때 쓴다. 닿지 않은 요청을 두고 '구운 뒤' 라고 적지 않는다.
+     * BMC 굽기가 끝났다고 판정한 뒤의 재기동 여유 안인가. 굽는 중인 기록과 요청이 닿았는지 모르는 기록(작업 경로 없음)은 세지 않는다.
+     * 원장의 단절 줄과 화면이 재기동이라고 말할지를 고를 때 쓴다. 굽는 중에 끊긴 것은 재기동인지 알 수 없어 '구운 뒤' 라고 적지 않는다.
      */
     public boolean bmcRebootingAfterFlash(Duration grace) {
-        return bmcRebootExpected(grace)
-                && flashRowOf(FirmwareAxis.BMC).filter(ProvisioningHistory::hasFlashTask).isPresent();
+        return flashRowOf(FirmwareAxis.BMC)
+                .filter(ProvisioningHistory::hasFlashTask)
+                .map(ProvisioningHistory::getFinishedAt)
+                .filter(finishedAt -> !finishedAt.plus(grace).isBefore(now))
+                .isPresent();
     }
 
     /** 이번 주기에 BMC 를 불러 본 결과를 지금 대기의 기점에 묶어 기록판에 적는다. 전이 시각을 바꾸기 전에 부른다. */
@@ -109,8 +111,7 @@ public record FlashContext(
 
     /** 실행 창 안인가 — 회수 · 미개시 · 실패 · 종단은 집행 대상이 아니다. */
     public boolean inExecutionWindow() {
-        return server.getDecommissionedAt() == null
-                && progress.isStarted() && !progress.isFailed() && !progress.isCompleted();
+        return progress.isInExecutionWindow(server.getDecommissionedAt());
     }
 
     public RedfishTarget target() {
@@ -131,18 +132,9 @@ public record FlashContext(
                         Comparator.nullsFirst(Comparator.naturalOrder())));
     }
 
-    /**
-     * 그 축의 종결 행 — 성공 · 건너뜀 · 실패 어느 것이든 "이 축은 처리됐다" 는 뜻이다.
-     * phase 수준 사건 행(복귀 시한 · 전원 사건 등, E2-4)은 축의 결과가 아니므로 제외한다 —
-     * 빼지 않으면 전원 차단 행이 첫 축을 "처리됨" 으로 둔갑시켜 굽기를 건너뛴다.
-     */
+    /** 그 펌웨어의 종결 행. 판독은 원장이 맡고, 착수 전 등급도 같은 판독으로 처리된 펌웨어를 뺀다. */
     public Optional<ProvisioningHistory> closedRowOf(FirmwareAxis axis) {
-        return history.stream()
-                .filter(row -> row.getStepCode() == axis.getStep())
-                .filter(row -> row.getStatus() != ProvisioningStatus.RUNNING)
-                .filter(row -> !FlashLedger.isPhaseLevel(row.flashFailureReason()))
-                .max(Comparator.comparing(ProvisioningHistory::getFinishedAt,
-                        Comparator.nullsFirst(Comparator.naturalOrder())));
+        return FlashLedger.closedRowOf(history, axis);
     }
 
     /** 아직 손대지 않은 첫 축 — 없으면 모든 축이 끝났다. */
@@ -153,6 +145,16 @@ public record FlashContext(
             }
         }
         return Optional.empty();
+    }
+
+    /**
+     * 집행을 시작할 축. 아직 손대지 않은 첫 축이고, 없으면 재시도가 남겨 둔 커서의 축, 그것도 아니면 첫 축이다.
+     * 착수의 신원 확인, 커서, 전원 차단 줄이 이 축의 자리에 놓인다. 앞 시도가 모두 구운 재시도가 첫 축(BIOS)에 적히지 않게 한다(HF66).
+     */
+    public FirmwareAxis startAxis() {
+        return nextUntouchedAxis()
+                .or(() -> Optional.ofNullable(FirmwareAxis.of(progress.getCurrentStep())))
+                .orElse(FirmwareAxis.values()[0]);
     }
 
     /**

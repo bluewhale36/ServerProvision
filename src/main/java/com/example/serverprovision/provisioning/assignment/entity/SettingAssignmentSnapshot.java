@@ -1,8 +1,10 @@
 package com.example.serverprovision.provisioning.assignment.entity;
 
+import com.example.serverprovision.execution.engine.osinstall.InstallBlockReason;
 import com.example.serverprovision.execution.entity.GuestServer;
 import com.example.serverprovision.global.entity.BaseTimeEntity;
 import com.example.serverprovision.provisioning.assignment.enums.AssignmentState;
+import com.example.serverprovision.provisioning.assignment.vo.FrozenBiosSettings.FrozenBiosTemplate;
 import com.example.serverprovision.provisioning.assignment.vo.OwnedPhases;
 import com.example.serverprovision.provisioning.assignment.vo.OwnedPhasesConverter;
 import com.example.serverprovision.provisioning.assignment.vo.SourceDefinitionRef;
@@ -27,6 +29,7 @@ import lombok.NoArgsConstructor;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -102,6 +105,11 @@ public class SettingAssignmentSnapshot extends BaseTimeEntity {
         return consumedAt != null ? AssignmentState.ACTIVE_CONSUMED : AssignmentState.ACTIVE_UNCONSUMED;
     }
 
+    /** 설치가 막힌 문장이 어느 때의 할 일을 안내할지. 개시한 뒤에는 {@link #reassignBlockReason()} 이 재할당을 막는다. */
+    public InstallBlockReason.Moment installBlockMoment() {
+        return state() == AssignmentState.ACTIVE_CONSUMED ? InstallBlockReason.Moment.STARTED : InstallBlockReason.Moment.BEFORE_START;
+    }
+
     /**
      * 소비 표식(개시 시). 멱등 — 이미 소비됐으면 최초 시각을 보존한다. 종료(superseded)된 스냅샷의 소비는
      * 프로그램 버그(UI 1차 차단 + 활성 유일성 가드를 뚫은 경로)이므로 안전망 예외로 남긴다.
@@ -147,6 +155,16 @@ public class SettingAssignmentSnapshot extends BaseTimeEntity {
                 .filter(requestType::isInstance)
                 .map(requestType::cast)
                 .findFirst();
+    }
+
+    /** 할당할 때 얼린 BIOS 세팅 템플릿 가운데 그 메인보드의 것. */
+    public List<FrozenBiosTemplate> frozenTemplatesFor(Long boardModelId) {
+        return processes.stream()
+                .map(AssignedProcessSnapshot::getFrozenBiosSettings)
+                .filter(Objects::nonNull)
+                .flatMap(frozen -> frozen.templates().stream())
+                .filter(template -> boardModelId.equals(template.boardModelId()))
+                .toList();
     }
 
     public boolean isActive() {

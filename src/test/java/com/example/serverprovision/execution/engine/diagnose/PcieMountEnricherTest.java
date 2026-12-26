@@ -66,6 +66,7 @@ class PcieMountEnricherTest {
     private final List<Duration> delays = new ArrayList<>();
     private ScriptedAmiWebApi api;
     private GuestServerDetail detail;
+    private com.example.serverprovision.execution.entity.GuestServer server;
     private PcieMountEnricher enricher;
 
     @BeforeEach
@@ -74,7 +75,8 @@ class PcieMountEnricherTest {
         AmiWebSession session = mock(AmiWebSession.class);
         given(webClient.login(any(), any())).willReturn(session);
         given(webClient.bind(session)).willReturn(api);
-        detail = GuestServerDetail.builder().bmcIp(IpAddressVO.of("10.10.0.51")).boardSerial("QG260700082").hardwareSpec(SPEC).build();
+        server = com.example.serverprovision.execution.entity.GuestServer.builder().id(serverId).systemUUID(UUID.randomUUID()).build();
+        detail = GuestServerDetail.builder().guestServer(server).bmcIp(IpAddressVO.of("10.10.0.51")).boardSerial("QG260700082").hardwareSpec(SPEC).build();
         given(detailRepository.findByGuestServer_Id(serverId)).willReturn(Optional.of(detail));
         BmcCredentialsFallback fallback = new BmcCredentialsFallback(
                 new BmcCredentialsResolver("admin", "standard-pw"), new BmcCredentialsMemory());
@@ -104,6 +106,20 @@ class PcieMountEnricherTest {
                 .contains("\"device\":\"sda\"");             // 디스크 보존
         verify(eventPublisher).publishEvent(new GuestServerChangedEvent(serverId));
         verify(webClient).logout(any());
+    }
+
+    @Test
+    @DisplayName("HF71 다시 시도하기 전에 서버가 회수되면 그만둔다. 넘겨준 장비의 BMC 에 로그인하지 않는다")
+    void decommissionedBetweenAttempts_stops() {
+        api.respond(PcieMountEnricher.PCI_INFO_PATH, "[]");
+        enricher.onBmcEndpointDiscovered(new BmcEndpointDiscoveredEvent(serverId));
+        queue.poll().run();                                    // 첫 시도 — 미준비라 다음 시도를 예약한다
+        server.decommission(java.time.LocalDateTime.now());
+
+        runQueued();
+
+        verify(webClient, org.mockito.Mockito.times(1)).login(any(), any());
+        assertThat(queue).isEmpty();
     }
 
     @Test

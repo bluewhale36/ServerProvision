@@ -45,6 +45,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyIterable;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.mock;
 
 /** E4-1-b-3 — 활성 스냅숏의 RHEL 설치 payload → kickstart 재료 / 막힘 사유 / 창 밖. */
@@ -58,6 +59,7 @@ class RhelInstallationResolutionProviderImplTest {
     @Mock SettingAssignmentSnapshotRepository assignmentRepository;
     @Mock OSMetadataRepository osMetadataRepository;
     @Mock OSEnvironmentRepository environmentRepository;
+    @Mock com.example.serverprovision.management.os.repository.ISORepository isoRepository;
     @Mock OSPackageGroupRepository packageGroupRepository;
 
     private final LinuxPasswordHasher hasher = new LinuxPasswordHasher();
@@ -66,7 +68,11 @@ class RhelInstallationResolutionProviderImplTest {
     @BeforeEach
     void setUp() {
         provider = new RhelInstallationResolutionProviderImpl(
-                assignmentRepository, osMetadataRepository, environmentRepository, packageGroupRepository, hasher);
+                assignmentRepository, osMetadataRepository, environmentRepository, packageGroupRepository, hasher,
+                new com.example.serverprovision.provisioning.setting.service.InstallIsoPolicy(isoRepository));
+        org.mockito.Mockito.lenient().when(isoRepository.findById(any())).thenReturn(Optional.of(
+                com.example.serverprovision.management.os.entity.ISO.builder().id(7L).name("Rocky-9.5-x86_64-dvd.iso").isoPath("/isos/rocky.iso")
+                        .isEnabled(true).isDeleted(false).build()));
     }
 
     private void stubSnapshot(AbstractProcessRequest... requests) {
@@ -122,7 +128,7 @@ class RhelInstallationResolutionProviderImplTest {
     private static RHELInstallationRequest standard() {
         return rhel(new RootPasswordRequest(null, STORED_ROOT_CRYPT, null, null),
                 List.of(new UserRequest("admin", "Plain!23", null, true, null, null),
-                        new UserRequest("viewer", null, null, null, null, null)),
+                        new UserRequest("viewer", null, "$6$v$h", null, null, null)),
                 true);
     }
 
@@ -154,7 +160,7 @@ class RhelInstallationResolutionProviderImplTest {
     }
 
     @Test
-    @DisplayName("정상 — 저장 해시는 그대로, 옛 평문은 해시, 비밀번호 없는 사용자는 잠금, MiB 환산 · FAT32 → efi · grow 0 → 1, 그룹은 정의서 순서")
+    @DisplayName("정상 — 저장 해시는 그대로, 옛 평문은 해시, MiB 환산 · FAT32 → efi · grow 0 → 1, 그룹은 정의서 순서")
     void ready_target() {
         stubSnapshot(standard());
         stubOs("10.0");
@@ -169,11 +175,11 @@ class RhelInstallationResolutionProviderImplTest {
         assertThat(target.rootCrypt()).contains(STORED_ROOT_CRYPT);
         assertThat(target.allowSshRoot()).isTrue();
         assertThat(target.users().get(0).sudoer()).isTrue();
-        assertThat(target.users().get(0).crypt()).hasValueSatisfying(crypt -> {
+        assertThat(target.users().get(0).crypt()).satisfies(crypt -> {
             assertThat(crypt).startsWith("$6$");
             assertThat(LinuxPasswordHasher.matches("Plain!23", crypt)).isTrue();
         });
-        assertThat(target.users().get(1).crypt()).isEmpty();
+        assertThat(target.users().get(1).crypt()).isEqualTo("$6$v$h");
         assertThat(target.users().get(1).sudoer()).isFalse();
         assertThat(target.partitions()).containsExactly(
                 new InstallPartition("/boot/efi", "efi", 600, false),
@@ -221,6 +227,33 @@ class RhelInstallationResolutionProviderImplTest {
 
         assertThat(b.reason()).isEqualTo(InstallBlockReason.UNSUPPORTED_RELEASE);
         assertThat(b.message()).isEqualTo("Rocky Linux 7.9 는 설치를 지원하는 OS 로 등록되지 않았습니다. 지원하는 OS 버전 아래에 등록한 ISO 를 정의서에서 골라야 합니다.");
+    }
+
+    @Test
+    @DisplayName("HF54 — 비밀번호 없는 사용자가 든 옛 할당은 USER_PASSWORD_MISSING 으로 막고 환경 조회까지 가지 않는다")
+    void userPasswordMissing() {
+        stubSnapshot(rhel(new RootPasswordRequest(null, STORED_ROOT_CRYPT, null, null),
+                List.of(new UserRequest("admin", null, "$6$u$h", true, null, null),
+                        new UserRequest("viewer", null, null, null, null, null)),
+                true));
+        stubOs("9.6");
+
+        InstallResolution.Blocked<RhelInstallTarget> b = blocked();
+
+        assertThat(b.reason()).isEqualTo(InstallBlockReason.USER_PASSWORD_MISSING);
+        assertThat(b.message()).isEqualTo("정의서에 사용자(viewer)의 비밀번호가 없습니다. 정의서에서 비밀번호를 입력한 뒤 다시 할당해야 합니다.");
+        then(environmentRepository).shouldHaveNoInteractions();
+    }
+
+    @Test
+    @DisplayName("HF54 — RHEL 계열은 첫 사용자가 sudo 아니어도 막지 않는다(첫 사용자 sudo 고정은 Debian 계열만)")
+    void rhelFirstUserNotSudoIsReady() {
+        stubSnapshot(rhel(null, List.of(new UserRequest("viewer", null, "$6$v$h", false, null, null)), null));
+        stubOs("9.6");
+        stubEnvironment();
+        stubGroups(31L, 32L);
+
+        assertThat(ready().users().get(0).sudoer()).isFalse();
     }
 
     @Test

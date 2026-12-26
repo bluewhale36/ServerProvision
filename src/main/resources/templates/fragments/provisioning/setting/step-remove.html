@@ -2,10 +2,12 @@
 <html xmlns:th="http://www.thymeleaf.org" lang="ko">
 <body>
 <!--/* HF34 — 단계 카드 머리의 [단계 제거]. 이 단계를 선행으로 둔 단계가 열려 있으면 setting-form.js syncRemoveLocks 가
-       버튼을 비활성하고 같은 차단 사유를 버튼 곁 글자와 tooltip 에 보인다(DESIGN.md 7절 차단 사유). */-->
+       버튼을 비활성하고 차단 사유를 버튼 곁 글자에 보인다(DESIGN.md 7절 차단 사유).
+       HF69: 곁 글자가 사유를 말하므로 버튼을 사유 감싸개(n-btn-tooltip-wrap)로 감싸지 않는다(4절 버튼). 감쌌을 때는 터치 기기에서
+       감싸개의 사유가 버튼 아래 글자로 한 번 더 나왔다(트래커 5-008). 스크립트가 찾는 data-step-remove-wrap 만 남긴다. */-->
 <th:block th:fragment="stepRemoveButton">
     <span class="n-hint" data-step-remove-reason hidden></span>
-    <span class="n-btn-tooltip-wrap" data-tooltip-align="right" data-tooltip-active="false" data-step-remove-wrap>
+    <span data-step-remove-wrap>
         <button type="button" class="n-btn n-btn-outline-danger n-btn-sm" data-step-remove>단계 제거</button>
     </span>
 </th:block>

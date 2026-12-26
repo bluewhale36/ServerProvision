@@ -26,7 +26,8 @@ import java.time.Instant;
  * 흩어지면 "해결됐는데 두고 보기" 같은 불법 조합이 생길 자리가 열린다.</p>
  */
 @Entity
-@Table(name = "drift")
+@Table(name = "drift", indexes = @Index(
+		name = "idx_drift_identity", columnList = "resource_type, resource_id, kind, status"))
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @AllArgsConstructor(access = AccessLevel.PRIVATE)

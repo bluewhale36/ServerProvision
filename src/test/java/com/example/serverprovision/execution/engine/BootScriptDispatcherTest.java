@@ -78,6 +78,20 @@ progress().startedAt(T).currentStep(ProvisioningPhaseStep.INFORMATION_PERSISTING
     }
 
     @Test
+    @DisplayName("HF64 진단 뒤 단계(RAID · 펌웨어)에서 완주 = OS 설치가 없는 정의서를 끝냄 → 완료 안내로 대기(입고 검수 문장 아님, exit 금지)")
+    void completed_afterDiagnosisWithoutOs_saysComplete() {
+        for (ProvisioningPhaseStep last : List.of(ProvisioningPhaseStep.RAID_APPLYING, ProvisioningPhaseStep.BMC_UPDATING)) {
+            String script = dispatch(server(null),
+                    progress().startedAt(T).currentStep(last).completedAt(T).build(), PhaseReadiness.ready(), Q);
+            assertThat(script)
+                    .contains("provisioning complete. no OS install in the definition")
+                    .doesNotContain("intake hold")
+                    .contains("chain " + Q)
+                    .doesNotContain("exit");
+        }
+    }
+
+    @Test
     @DisplayName("4행 이분(E1-2) — 완주 + OS 설치 이후 커서 → exit (로컬 부팅 폴스루)")
     void completed_afterOsInstall_exitsWithoutChain() {
         String script = dispatch(server(null),

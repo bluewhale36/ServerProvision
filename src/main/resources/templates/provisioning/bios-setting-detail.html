@@ -8,7 +8,7 @@
       · id / name / description / boardModelName / createdAt / updatedAt
       · baseFirmware, baseOrigin : 기준 펌웨어와 그 자료의 출처. 이 화면의 묶음과 대조가 이 펌웨어의 자료를 쓴다.
       · compatibleFirmwares[] : 호환으로 둔 펌웨어(firmware, mismatched). 순위 순이다.
-      · inUse : 세팅 정의서가 쓰는 템플릿인가. true 면 [삭제] 를 비활성으로 둔다. 서버 DELETE 409 와 같은 판정이다.
+      · deleteBlockReason : [삭제] 가 막힌 사유(정의서의 참조, 진행 중인 서버). 서버의 삭제 가드(409)와 같은 문장이다.
       · editBlockReason : 기준 펌웨어를 쓸 수 없어 수정이 막힌 사유(휴지통, 승인 취소). 서버의 수정 가드(404)와 같은 판정이다.
           그때는 groups 가 비고 저장한 값이 모두 stale 로 내려와 원래 값 그대로 보인다. [복제] 는 그대로 된다.
       · groups : 메뉴 경로별 묶음(처음 나온 순서). 항목은 화면 이름과 속성 이름, 기본값과 저장한 값이다.
@@ -22,7 +22,7 @@
     <th:block th:replace="~{fragments/layout :: commonHead('BIOS 세팅 템플릿 상세')}"></th:block>
     <link rel="stylesheet" th:href="@{/provisioning/setting.css}">
     <!-- v 쿼리 = 캐시버스터 (스타일 변경 시 증가) -->
-    <link rel="stylesheet" th:href="@{/provisioning/bios-setting.css(v=5)}">
+    <link rel="stylesheet" th:href="@{/provisioning/bios-setting.css(v=10)}">
 </head>
 <body>
 <nav th:replace="~{fragments/layout :: navbar('bios-setting')}"></nav>
@@ -45,13 +45,13 @@
             <a th:unless="${template.editBlocked()}"
                th:href="@{/provisioning/bios-setting/{id}/edit(id=${template.id})}"
                class="n-btn n-btn-secondary">수정</a>
-            <!-- 삭제 UI 차단 판정 = template.inUse — 서버 DELETE 409 안전망과 같은 SSOT.
+            <!-- 삭제가 막힌 사유는 서버의 삭제 가드와 같은 판정에서 온다.
                  활성 상태의 tooltip noise 회피는 data-tooltip-active 토글(S5-3-2 관례). -->
-            <span class="n-btn-tooltip-wrap"
-                  th:data-tooltip-active="${template.inUse} ? 'true' : 'false'"
-                  data-tooltip="정의서에서 사용 중인 템플릿은 삭제할 수 없습니다.">
+            <span class="n-btn-tooltip-wrap" data-tooltip-align="right"
+                  th:data-tooltip-active="${template.deleteBlocked()} ? 'true' : 'false'"
+                  th:data-tooltip="${template.deleteBlockReason}">
                 <button type="button" id="templateDeleteBtn" class="n-btn n-btn-danger"
-                        th:disabled="${template.inUse}"
+                        th:disabled="${template.deleteBlocked()}"
                         th:data-delete-url="@{/provisioning/bios-setting/{id}(id=${template.id})}"
                         th:data-list-url="@{/provisioning/bios-setting}"
                         th:data-resource-label="${template.name}">삭제

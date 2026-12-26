@@ -37,7 +37,7 @@ class GuestServerDetailResponseStageTextTest {
     }
 
     private static GuestServerDetailResponse.OsInstall windows(LocalDateTime servedAt, Long remaining, LocalDateTime completedAt) {
-        return new GuestServerDetailResponse.OsInstall("Windows 계열", ReadinessGrade.READY, List.of(), servedAt, 2, 5, remaining, null, null, false, 0, completedAt, false, null,
+        return new GuestServerDetailResponse.OsInstall("Windows 계열", ReadinessGrade.READY, List.of(), servedAt, 2, 5, remaining, null, null, null, false, 0, completedAt, false, null,
                 new GuestServerDetailResponse.WindowsInstall("WS2025", "Windows Server 2025", null, null, 0, 0, List.of(), null, null, null, null, List.of(), List.of(), List.of(), List.of()));   // R15-2 — driverSummary · driverEntries · driversSkipped · driverInstalls
     }
 
@@ -66,11 +66,11 @@ class GuestServerDetailResponseStageTextTest {
                 new GuestServerDetailResponse.AxisFlash("BIOS", AxisFlashState.SUCCEEDED, "F29", null)), null, null, null, false, null, false);
         var setting = new GuestServerDetailResponse.FirmwareSetting(List.of(
                 new GuestServerDetailResponse.AxisSetting("BIOS", AxisFlashState.SUCCEEDED, null, null, null, null),
-                new GuestServerDetailResponse.AxisSetting("BMC", AxisFlashState.RUNNING, "재부팅: 게스트 복귀 대기", 3L, "2/4 적용", null)),
+                new GuestServerDetailResponse.AxisSetting("BMC", AxisFlashState.RUNNING, "재부팅: 게스트 복귀 대기", "남은 시간 3분(14:07 까지)", "2/4 적용", null)),
                 null);
 
         assertThat(detail(flash, setting, null, List.of()).currentStageText())
-                .isEqualTo("BMC 재부팅: 게스트 복귀 대기, 2/4 적용, 남은 시간 3분");
+                .isEqualTo("BMC 재부팅: 게스트 복귀 대기, 2/4 적용, 남은 시간 3분(14:07 까지)");
     }
 
     @Test

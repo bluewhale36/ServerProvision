@@ -1,10 +1,13 @@
 package com.example.serverprovision.execution.engine.firmware;
 
 import com.example.serverprovision.execution.enums.ProvisioningPhaseStep;
+import com.example.serverprovision.execution.vo.SoftwareSpec;
+import com.example.serverprovision.global.marker.ResourceType;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 
 import java.time.Duration;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 
 /**
@@ -28,9 +31,9 @@ import java.util.function.Function;
 public enum FirmwareAxis {
 
     BIOS(ProvisioningPhaseStep.BIOS_UPDATING, "BIOS", VersionSource.FIRMWARE_INVENTORY, "BIOS",
-            Duration.ofMinutes(15), FirmwareResolution::bios),
+            Duration.ofMinutes(15), FirmwareResolution::bios, SoftwareSpec::withBiosVersion, ResourceType.BIOS_BUNDLE),
     BMC(ProvisioningPhaseStep.BMC_UPDATING, "BMC", VersionSource.MANAGER, "BMC",
-            Duration.ofMinutes(30), FirmwareResolution::bmc);
+            Duration.ofMinutes(30), FirmwareResolution::bmc, SoftwareSpec::withBmcVersion, ResourceType.BMC_FIRMWARE);
 
     /**
      * 반영 확인이 버전을 읽는 원천. BMC 는 13.06.27 부터 {@code FirmwareInventory/BMC} 가 빈 껍데기라
@@ -56,9 +59,20 @@ public enum FirmwareAxis {
     /** 이 축의 판정을 해석 결과에서 꺼내는 접근자 — 소비처가 bios/bmc 로 분기하지 않게 한다. */
     private final Function<FirmwareResolution, AxisResolution> accessor;
 
+    /** 서버 정보의 펌웨어 버전 가운데 이 축의 칸을 바꾸는 함수. 반영 확인이 읽은 버전을 적을 때 축 이름으로 분기하지 않게 한다(HF66). */
+    private final BiFunction<SoftwareSpec, String, SoftwareSpec> versionWriter;
+
+    /** 이 축이 굽는 펌웨어의 자원 종류. 굽기 기록의 펌웨어 id 를 자원으로 되돌릴 때 쓴다(HF74). */
+    private final ResourceType resourceType;
+
     /** 사용자 표시 라벨. BIOS · BMC 는 기술 표준 약어라 그대로 노출한다(new-user-copy 규칙 7). */
     public String label() {
         return updateComponent;
+    }
+
+    /** 서버 정보의 펌웨어 버전에 이 축의 버전을 넣은 값. */
+    public SoftwareSpec writeVersion(SoftwareSpec spec, String version) {
+        return versionWriter.apply(spec, version);
     }
 
     public AxisResolution resolutionOf(FirmwareResolution resolution) {

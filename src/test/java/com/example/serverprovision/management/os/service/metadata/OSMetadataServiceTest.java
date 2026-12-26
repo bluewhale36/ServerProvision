@@ -1,5 +1,6 @@
 package com.example.serverprovision.management.os.service.metadata;
 
+import com.example.serverprovision.global.exception.SaveFailedException;
 import com.example.serverprovision.global.lifecycle.dto.ResourceListQuery;
 import com.example.serverprovision.management.os.dto.request.ISOCreateRequest;
 import com.example.serverprovision.management.os.dto.request.OSMetadataCreateRequest;
@@ -17,6 +18,7 @@ import com.example.serverprovision.global.job.service.BackgroundJobService;
 import com.example.serverprovision.global.marker.MarkerLayout;
 import com.example.serverprovision.global.marker.service.ProvisionMarkerService;
 import com.example.serverprovision.global.marker.IntegrityStatus;
+import org.hibernate.exception.ConstraintViolationException.ConstraintKind;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -36,6 +38,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import static com.example.serverprovision.support.IntegrityViolationFixtures.violation;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -129,12 +132,21 @@ class OSMetadataServiceTest {
         given(osMetadataRepository.findAllByOsNameAndOsVersion(OSName.ROCKY_LINUX_9, "9.6"))
                 .willReturn(List.of());   // 경합 상대가 아직 커밋 전 — 검사 통과
         given(osMetadataRepository.saveAndFlush(any(OSMetadata.class)))
-                .willThrow(new org.springframework.dao.DataIntegrityViolationException(
-                        "Duplicate entry 'ROCKY_LINUX-9.6' for key 'uk_os_metadata_name_version'"));
+                .willThrow(violation(ConstraintKind.UNIQUE));
 
         assertThatThrownBy(() -> osMetadataService.create(request))
                 .isInstanceOf(DuplicateOSMetadataException.class)
                 .hasMessage("이미 등록된 OS 버전입니다. Rocky Linux 9.6");
+    }
+
+    @Test
+    @DisplayName("create(HF75) : 중복이 아닌 무결성 오류는 '이미 등록' 이라고 말하지 않고 저장 실패로 낸다")
+    void create_otherViolation_isNotDuplicate() {
+        given(osMetadataRepository.findAllByOsNameAndOsVersion(OSName.ROCKY_LINUX_9, "9.6")).willReturn(List.of());
+        given(osMetadataRepository.saveAndFlush(any(OSMetadata.class))).willThrow(violation(ConstraintKind.NOT_NULL));
+
+        assertThatThrownBy(() -> osMetadataService.create(new OSMetadataCreateRequest(OSName.ROCKY_LINUX_9, "9.6", null)))
+                .isInstanceOf(SaveFailedException.class).hasMessage("저장하지 못했습니다. 다시 시도해도 같으면 관리자가 시스템 로그를 확인해야 합니다.");
     }
 
     @Test

@@ -11,6 +11,7 @@ import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -189,6 +190,14 @@ public class ProvisioningHistory extends BaseTimeEntity {
         return true;
     }
 
+    /** 원장 meta 에서 설치 프로그램 오류 원인을 적는 키(HF56). OS 설치 원장이 쓰고 재시도 판정이 읽는다. */
+    public static final String INSTALLER_CAUSE_KEY = "installerCause";
+
+    /** 설치 프로그램 오류로 닫힌 OS 설치 행이면 그 원인 이름 — 없으면 null(HF56). */
+    public String installerCause() {
+        return extractMeta(INSTALLER_CAUSE_KEY);
+    }
+
     /** 이 행이 굽기 시작 기록이면 그 Task 경로 — 없으면 null(워커가 상태를 복원할 때 읽는다). */
     public String flashTaskPath() {
         return extractMeta("task");
@@ -315,6 +324,15 @@ public class ProvisioningHistory extends BaseTimeEntity {
     }
 
     /**
+     * 수동 실패 전환의 표식 행이 같은 단계에서 같은 시각에 닫힌 다른 행과 겹치는가(HF63). OS 설치처럼 실행기가 열린 행을 같은 시각에 닫는 단계에서
+     * 같은 사건이 두 줄로 보이므로 세부 단계 표에서만 접는다. 원장과 실패 지점 판독은 표식 행을 그대로 쓴다.
+     */
+    public boolean isOperatorMarkOverlapping(List<ProvisioningHistory> history) {
+        return isOperatorOrigin() && status == ProvisioningStatus.FAILED && finishedAt != null && finishedAt.equals(startedAt)
+                && history.stream().anyMatch(other -> other != this && other.phase() == phase() && finishedAt.equals(other.getFinishedAt()));
+    }
+
+    /**
      * 단발 기록 팩토리(E1-0a, DEC-3) — "판정 즉시 적재" 되는 서버 측 step 은 시작 = 종료 시각이다.
      * ID 생성(UUID v7 — PK 클러스터링)까지 캡슐화해 적재자마다의 ID 조립 중복을 막는다.
      */
@@ -368,6 +386,18 @@ public class ProvisioningHistory extends BaseTimeEntity {
         this.statusMeta = storableMeta(statusMeta);
         this.finishedAt = at;
         return true;
+    }
+
+    /**
+     * 진행이 멈춰 더 이어지지 않을 열린 기록을 실패로 닫는다(HF71). 무엇을 하던 기록인지(목표, 항목별 결과)는 지우지 않고 까닭만 더한다.
+     *
+     * @param why 화면의 사유 칸에 보일 말
+     */
+    public boolean closeHalted(String why, LocalDateTime at) {
+        tools.jackson.databind.JsonNode root = metaRoot();
+        tools.jackson.databind.node.ObjectNode meta = root == null ? META_READER.createObjectNode()
+                : (tools.jackson.databind.node.ObjectNode) root;
+        return close(ProvisioningStatus.FAILED, written(meta.put("detail", why)), at);
     }
 
     /**

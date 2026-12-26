@@ -1,5 +1,6 @@
 package com.example.serverprovision.maintenance.reconciliation.controller;
 
+import com.example.serverprovision.global.security.springsecurity.session.CurrentActor;
 import com.example.serverprovision.global.job.dto.response.JobStartResponse;
 import com.example.serverprovision.maintenance.reconciliation.dto.request.DriftSnoozeRequest;
 import com.example.serverprovision.maintenance.reconciliation.dto.response.BulkApplyResponse;
@@ -77,12 +78,12 @@ public class ReconciliationRestController {
 
 	/**
 	 * (권고1) 마커 서명 일괄 재발급 — secret 회전 후 1회 호출.
-	 * 모든 활성 자원의 marker signature 만 새 secret 으로 재계산하고 manifestHash 는 그대로 둔다.
-	 * 변조 의심 자원의 hash 가 굳어지지 않으므로 이후 deep scan 에서 그대로 감지된다.
+	 * 모든 활성 자원의 marker signature 만 새 secret 으로 재계산하고 지문은 DB 의 등록 지문으로 서명한다.
+	 * 변조 의심 자원의 hash 가 굳어지지 않으므로 이후 deep scan 에서 그대로 감지된다. 최고 관리자만 한다(403).
 	 */
 	@PostMapping("/reissue-all-markers")
 	public ResponseEntity<JobStartResponse> reissueAllMarkers() {
-		String jobId = reconciliationService.triggerReissueAllSignatures();
+		String jobId = reconciliationService.triggerReissueAllSignatures(CurrentActor.roles());
 		return ResponseEntity.ok(new JobStartResponse(jobId));
 	}
 
@@ -91,7 +92,7 @@ public class ReconciliationRestController {
 	 */
 	@PostMapping("/drifts/{driftId}/apply")
 	public RedirectView apply(@PathVariable Long driftId, RedirectAttributes redirectAttributes) {
-		reconciliationService.apply(driftId);
+		reconciliationService.applyAs(driftId, CurrentActor.roles());
 		// R9-3 — JS 경로는 async 제출(토스트+reload)이라 flash 미소비. 이 flash 는 JS 불능 native submit fallback 용.
 		redirectAttributes.addFlashAttribute("flashMessage", "드리프트를 해결했습니다.");
 		return new RedirectView("/maintenance/reconciliation");
@@ -106,7 +107,7 @@ public class ReconciliationRestController {
 	 */
 	@PostMapping("/reports/{reportId}/apply-all")
 	public BulkApplyResponse applyAllInReport(@PathVariable Long reportId) {
-		return bulkApplyService.applyAll(bulkApplyService.targetsInReport(reportId));
+		return bulkApplyService.applyAll(bulkApplyService.targetsInReport(reportId, CurrentActor.roles()), CurrentActor.roles());
 	}
 
 	/**
@@ -117,7 +118,7 @@ public class ReconciliationRestController {
 	 */
 	@PostMapping("/drifts/apply-all")
 	public BulkApplyResponse applyAllOpen() {
-		return bulkApplyService.applyAll(bulkApplyService.openTargets());
+		return bulkApplyService.applyAll(bulkApplyService.openTargets(CurrentActor.roles()), CurrentActor.roles());
 	}
 
 	/**
@@ -134,7 +135,7 @@ public class ReconciliationRestController {
 	}
 
 	/**
-	 * S6-3-4 — [현재 내용을 정본으로 수용] : 자원명 확인 통과 시 백그라운드 수용 작업 시작.
+	 * S6-3-4 — [현재 내용을 정본으로 수용] : 자원명 확인 통과 시 백그라운드 수용 작업 시작. 최고 관리자만 한다(403).
 	 * 완료는 bgjob 이벤트가 카드 제거를 화면에 반영 (표준 apply 와 다른 비동기 계약이라 전용 엔드포인트).
 	 */
 	@PostMapping("/drifts/{driftId}/accept-hash")
@@ -142,7 +143,9 @@ public class ReconciliationRestController {
 	public java.util.Map<String, String> acceptHash(
 			@PathVariable Long driftId,
 			@org.springframework.web.bind.annotation.RequestParam String typedName) {
-		return java.util.Map.of("jobId", hashAcceptService.triggerAccept(driftId, typedName));
+		return java.util.Map.of("jobId", hashAcceptService.triggerAccept(driftId, typedName,
+				CurrentActor.roles(),
+				CurrentActor.name()));
 	}
 
 	/**

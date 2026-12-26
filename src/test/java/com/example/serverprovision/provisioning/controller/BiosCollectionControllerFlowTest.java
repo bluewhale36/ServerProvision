@@ -6,6 +6,7 @@ import com.example.serverprovision.execution.collection.exception.BiosCollection
 import com.example.serverprovision.execution.collection.exception.BiosCollectionNotStartableException;
 import com.example.serverprovision.execution.collection.service.BiosCollectionCommandService;
 import com.example.serverprovision.execution.exception.GuestServerNotFoundException;
+import com.example.serverprovision.global.exception.SaveFailedException;
 import com.example.serverprovision.global.security.springsecurity.domain.Role;
 import com.example.serverprovision.management.bios.exception.BiosNotFoundException;
 import org.junit.jupiter.api.DisplayName;
@@ -97,6 +98,19 @@ class BiosCollectionControllerFlowTest {
         mvc.perform(post(START).param("biosId", "47").accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value("BIOS 자료 수집이 진행 중입니다. 끝난 뒤 다시 시도해야 합니다."));
+    }
+
+    @Test
+    @WithMockUser(roles = {"ADMIN", "USER"})
+    @DisplayName("시작 500(HF75): 중복이 아닌 저장 실패면 시작하지 못했다는 문장이 본문에 실린다")
+    void start_saveFailed() throws Exception {
+        willThrow(new SaveFailedException("BIOS 자료 수집을 시작하지 못했습니다.", null))
+                .given(commandService).start(eq(SERVER), eq(47L), any(), any());
+
+        mvc.perform(post(START).param("biosId", "47").accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.message").value(
+                        "BIOS 자료 수집을 시작하지 못했습니다. 다시 시도해도 같으면 관리자가 시스템 로그를 확인해야 합니다."));
     }
 
     @Test

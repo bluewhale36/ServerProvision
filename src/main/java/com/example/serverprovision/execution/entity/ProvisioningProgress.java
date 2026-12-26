@@ -180,6 +180,16 @@ public class ProvisioningProgress extends BaseTimeEntity {
         this.lastTransitionAt = now;
     }
 
+    /** 회수된 서버의 운동 표시를 비운다(HF71). 회수 뒤에는 움직일 것이 없다. 어디까지 갔는지(현재 단계, 전이 시각)는 기록으로 남긴다. */
+    public void stopMotion() {
+        this.motion = null;
+    }
+
+    /** 실행 창 안인가. 회수, 미개시, 실패, 종단은 집행 대상이 아니다. 진입 게이트와 굽기, 설정 워커가 함께 쓴다. */
+    public boolean isInExecutionWindow(LocalDateTime decommissionedAt) {
+        return decommissionedAt == null && isStarted() && !isFailed() && !isCompleted();
+    }
+
     /** 결손 대기 중인가 — 게이트의 전이 판정과 화면 표시가 함께 쓰는 SSOT. */
     public boolean isHolding() {
         return motion == ProvisioningMotion.HOLD;
@@ -235,8 +245,7 @@ public class ProvisioningProgress extends BaseTimeEntity {
 
     /** 수동 실패 전환 가능 판정 — 뷰 버튼 노출과 서비스 409 가드의 단일 SSOT. 펌웨어 업데이트 단계에서 장비에 명령(전원 차단)을 보낸 뒤엔 불가(R13 후속). */
     public boolean isManualFailable(LocalDateTime decommissionedAt) {
-        return decommissionedAt == null && isStarted() && !isFailed() && !isCompleted()
-                && !isDisruptionBlocked();
+        return isInExecutionWindow(decommissionedAt) && !isDisruptionBlocked();
     }
 
     /**
@@ -314,12 +323,19 @@ public class ProvisioningProgress extends BaseTimeEntity {
     }
 
     /**
-     * 게스트가 조용한 것이 설계인가, 그렇다면 까닭이 무엇인가. 펌웨어 업데이트 단계는 워커가 전원을 다루고 게스트가 할 일이 없다.
+     * 게스트가 조용한 것이 설계인가, 그렇다면 까닭이 무엇인가. OS 를 설치하는 동안에는 설치 프로그램이 접촉을 남기지 않는다.
+     * 펌웨어 업데이트 단계는 워커가 전원을 다루고 게스트가 할 일이 없다.
      * 그 단계의 자원 대기도 워커가 서버와 상관없이 풀므로 조용한 것이 고장이 아니다. 조작을 막는 판정과는 뜻이 다르다.
      */
     public GuestSilence guestSilence(LocalDateTime decommissionedAt) {
         // 회수한 서버는 워커가 다루지 않는다. 대기도 풀리지 않으므로 조용한 것이 설계가 아니다.
-        if (decommissionedAt != null || !isFirmwarePhaseInProgress()) {
+        if (decommissionedAt != null) {
+            return GuestSilence.NOT_EXPECTED;
+        }
+        if (motion == ProvisioningMotion.STEP_RUNNING && currentPhase() == ProvisioningPhase.OS_INSTALLING) {
+            return GuestSilence.INSTALLING;
+        }
+        if (!isFirmwarePhaseInProgress()) {
             return GuestSilence.NOT_EXPECTED;
         }
         return isWaitingForResources(decommissionedAt) ? GuestSilence.HOLDING : GuestSilence.WORKER_DRIVING;
@@ -359,5 +375,17 @@ public class ProvisioningProgress extends BaseTimeEntity {
 
     public boolean isCompleted() {
         return completedAt != null;
+    }
+
+    /**
+     * OS 설치 완료 보고까지 받은 진행인가. 커서가 OS 설치 뒤의 단계에 있거나 OS 설치 단계에서 완료됐으면 참이다.
+     * 그 뒤로는 게스트가 서버에 보고할 일이 없어 게스트 토큰을 다시 내주지 않는다(HF57).
+     */
+    public boolean isPastOsInstallReport() {
+        ProvisioningPhase phase = currentPhase();
+        if (phase == null) {
+            return false;
+        }
+        return phase.isAfterOsInstall() || (isCompleted() && phase == ProvisioningPhase.OS_INSTALLING);
     }
 }

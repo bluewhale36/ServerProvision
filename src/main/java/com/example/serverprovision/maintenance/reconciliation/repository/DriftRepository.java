@@ -3,6 +3,7 @@ package com.example.serverprovision.maintenance.reconciliation.repository;
 import com.example.serverprovision.global.marker.DriftKind;
 import com.example.serverprovision.global.marker.ResourceType;
 import com.example.serverprovision.maintenance.reconciliation.entity.Drift;
+import com.example.serverprovision.maintenance.reconciliation.enums.DriftHandlingAction;
 import com.example.serverprovision.maintenance.reconciliation.enums.DriftStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 
@@ -61,4 +62,10 @@ public interface DriftRepository extends JpaRepository<Drift, Long> {
 	 * <p>여럿일 수 있다 — 하나가 닫히며 여러 종류가 함께 드러나는 fan-out 을 계보가 허용한다.</p>
 	 */
 	List<Drift> findByPredecessor(Drift predecessor);
+
+	/**
+	 * 그 자원의 그 종류 문제 가운데 주어진 처리로 닫힌 가장 늦은 것. 내용 변경을 마지막으로 수용한 때를 읽는다(HF67).
+	 */
+	Optional<Drift> findFirstByResourceTypeAndResourceIdAndKindAndResolvedByOrderByResolvedAtDesc(
+			ResourceType resourceType, Long resourceId, DriftKind kind, DriftHandlingAction resolvedBy);
 }

@@ -1,7 +1,11 @@
 package com.example.serverprovision.execution.asset.service;
 
+import com.example.serverprovision.execution.asset.dto.SealResult;
+import com.example.serverprovision.execution.asset.exception.SystemAssetSealFailedException;
 import com.example.serverprovision.execution.asset.spi.AssetSlotStatus;
 import com.example.serverprovision.execution.asset.spi.SealedFileCondition;
+import com.example.serverprovision.execution.asset.vo.SealTarget;
+import com.example.serverprovision.execution.asset.vo.SealedFileLocation;
 import com.example.serverprovision.global.marker.MarkerContent;
 import com.example.serverprovision.global.marker.MarkerLayout;
 import com.example.serverprovision.global.marker.exception.MarkerMissingException;
@@ -10,14 +14,18 @@ import com.example.serverprovision.global.marker.service.ProvisionMarkerService;
 import com.example.serverprovision.global.security.FileSystemHardener;
 import com.example.serverprovision.global.util.FileDigest;
 import com.example.serverprovision.management.bios.service.BundleManifestService;
+import com.example.serverprovision.management.common.filesystem.exception.BundleExtractionException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -60,56 +68,83 @@ public class SealedFileInspector {
     }
 
     /**
-     * 자산 경로 하나의 현황·무결성을 프로브해 {@link AssetSlotStatus} 로 반환한다. 존재·크기·수정시각을 계산하고
-     * 판정 사다리로 {@link SealedFileCondition} 을 결정한다. 부재·미봉인·손상을 전부 판정으로 흡수하므로 예외로
-     * 거절하지 않는다(진짜 IO 이상만 500). 서빙 비활성은 자산 위치를 알 수 없어 이 부품 밖(영역 어댑터)에서
-     * NOT_CONFIGURED 로 흡수한다 — 이 메서드는 경로가 주어진 경우만 다룬다.
+     * 자산 경로 하나의 현황과 무결성을 판정한다. 부재, 미봉인, 손상, 읽기 실패를 모두 판정으로 돌려주고 예외로 거절하지 않는다.
+     * 읽지 못하는 파일 하나가 화면 전체를 500 으로 만들면 봉인 결과 알림도 함께 사라지기 때문이다(HF77 CP5). 원인은 로그에 남긴다.
+     * 서빙 비활성은 자산 위치를 알 수 없어 구획 쪽에서 NOT_CONFIGURED 로 답한다.
      */
-    public AssetSlotStatus inspect(Path assetPath, MarkerLayout layout) {
-        Probe probe = probe(assetPath, layout);
+    public AssetSlotStatus inspect(SealedFileLocation location, MarkerLayout layout) {
+        Probe probe;
+        try {
+            probe = readProbe(location.body(), layout);
+        } catch (IOException e) {
+            log.error("[sealed-file] 자산을 읽지 못했습니다. path={}", location.body(), e);
+            return AssetSlotStatus.notPresent(SealedFileCondition.UNREADABLE);
+        }
         if (!probe.present()) {
             return AssetSlotStatus.notPresent(SealedFileCondition.MISSING);
         }
-        SealedFileCondition condition = verify(assetPath, layout, probe.hash());
+        SealedFileCondition condition = verify(location.markerAnchor(), layout, probe.hash());
         return AssetSlotStatus.present(probe.sizeBytes(), probe.modifiedAt(), condition);
     }
 
     /**
-     * 자산 경로 하나의 현재 상태를 신뢰 기준으로 마커에 기록/갱신한다 — 존재하면 기록(true), 부재면 건너뜀(false).
-     * <b>자산 파일은 건드리지 않는다</b>(사이드카/인트리 마커만 쓴다). 영역 어댑터의 영역 봉인과 교체 직후 자동
-     * 재봉인이 공유한다(마커 조립 로직 SSOT).
-     *
-     * @param assetPath    자산 본체 경로
-     * @param layout       마커 레이아웃(IN_TREE/SIDECAR)
-     * @param resourceType 마커 {@code resourceType} 문자열(영역별)
-     * @param ordinal      마커 {@code resourceId} 로 기록할 슬롯 서수
-     * @param filename     마커 {@code attributes.filename}
+     * 자산 하나의 현재 상태를 신뢰 기준으로 표지에 적는다. 있으면 적고(true) 없으면 건너뛴다(false). 자산 파일은 건드리지 않는다.
+     * 구획 봉인과 교체 직후의 다시 봉인이 함께 쓴다. 파일 읽기나 표지 쓰기에 실패하면 파일 이름만 담은 예외로 바꿔 던진다.
      */
-    public boolean seal(Path assetPath, MarkerLayout layout, String resourceType, long ordinal, String filename) {
-        Probe probe = probe(assetPath, layout);
-        if (!probe.present()) {
-            return false;
+    public boolean seal(SealTarget target) {
+        try {
+            Probe probe = readProbe(target.location().body(), target.layout());
+            if (!probe.present()) {
+                return false;
+            }
+            MarkerContent content = new MarkerContent(
+                    target.resourceType(), target.ordinal(),
+                    Map.of("filename", target.filename()),
+                    Instant.now(), probe.hash(), null);
+            MarkerContent signed = content.withSignature(markerService.computeSignature(content));
+            Path markerAnchor = target.location().markerAnchor();
+            markerService.write(markerAnchor, target.layout(), signed);
+            fileSystemHardener.applyDefaultPermissionsForFile(markerService.resolveMarkerFile(markerAnchor, target.layout()));
+            return true;
+        } catch (IOException | MarkerWriteFailedException e) {
+            throw new SystemAssetSealFailedException(target.filename(), e);
         }
-        MarkerContent content = new MarkerContent(
-                resourceType, ordinal,
-                Map.of("filename", filename),
-                Instant.now(), probe.hash(), null);
-        MarkerContent signed = content.withSignature(markerService.computeSignature(content));
-        markerService.write(assetPath, layout, signed);   // IO 실패 → MarkerWriteFailedException(500)
-        fileSystemHardener.applyDefaultPermissionsForFile(markerService.resolveMarkerFile(assetPath, layout));
-        return true;
+    }
+
+    /**
+     * 구획의 자산을 차례로 봉인한다. 한 파일이 실패해도 멈추지 않고 나머지를 봉인한 뒤 실패한 파일 이름을 모아 돌려준다.
+     * 앞서 봉인한 파일은 이미 새 기준이 된 뒤라 멈춰서 지켜지는 것이 없기 때문이다.
+     */
+    public SealResult sealAll(List<SealTarget> targets) {
+        int sealed = 0;
+        int skipped = 0;
+        List<String> failed = new ArrayList<>();
+        for (SealTarget target : targets) {
+            try {
+                if (seal(target)) {
+                    sealed++;
+                } else {
+                    skipped++;
+                }
+            } catch (SystemAssetSealFailedException e) {
+                // 결과로 돌려주고 끝나는 실패라 advice 에 닿지 않는다. 원인은 여기서 남긴다.
+                log.error("[sealed-file] 봉인 실패. file={}", target.filename(), e);
+                failed.add(target.filename());
+            }
+        }
+        return new SealResult(sealed, skipped, failed);
     }
 
     // ── 판정 (분기 아닌 우선순위 규약) ────────────────────────────────────────
 
-    private SealedFileCondition verify(Path path, MarkerLayout layout, String recomputedHash) {
+    private SealedFileCondition verify(Path markerAnchor, MarkerLayout layout, String recomputedHash) {
         MarkerContent marker;
         try {
-            marker = markerService.read(path, layout);
+            marker = markerService.read(markerAnchor, layout);
         } catch (MarkerMissingException e) {
             return SealedFileCondition.MARKER_MISSING;                     // 기준선 미설정 → 봉인 유도
         } catch (MarkerWriteFailedException e) {
-            log.warn("[sealed-file] 마커 파싱 실패(손상) — SIGNATURE_INVALID 로 표시 : {}", path, e);
+            log.warn("[sealed-file] 마커 파싱 실패(손상) — SIGNATURE_INVALID 로 표시 : {}", markerAnchor, e);
             return SealedFileCondition.SIGNATURE_INVALID;                  // 마커 자체가 읽히지 않으면 신뢰 불가
         }
         if (!markerService.verifySignature(marker)) {
@@ -129,24 +164,31 @@ public class SealedFileInspector {
         }
     }
 
-    private Probe probe(Path path, MarkerLayout layout) {
+    /**
+     * 폴더 자산의 매니페스트. 읽기 실패를 이 부품의 다른 읽기 실패와 같은 {@link IOException} 으로 모은다.
+     * 원래 예외의 문장에는 서버 경로가 들어 있어, 그대로 두면 봉인의 응답으로 나간다.
+     */
+    private BundleManifestService.ManifestSummary manifestOf(Path directory) throws IOException {
+        try {
+            return bundleManifestService.compute(directory);
+        } catch (BundleExtractionException | UncheckedIOException e) {
+            throw new IOException("폴더 자산의 매니페스트를 계산하지 못했습니다.", e);
+        }
+    }
+
+    private Probe readProbe(Path path, MarkerLayout layout) throws IOException {
         if (!layout.resourceBodyExists(path)) {
             return Probe.absent();
         }
-        try {
-            Instant mtime = Files.getLastModifiedTime(path).toInstant();
-            if (layout == MarkerLayout.IN_TREE) {
-                // 디렉토리 번들은 in-place 수정 시 디렉토리 mtime 이 안 바뀌어 (mtime,size) 지문이 안전하지 않다 —
-                // 매니페스트 해시를 매번 계산한다(REPO 는 소형이라 커널만큼 무겁지 않다). 필요 시 stat 지문 캐시로 확장.
-                BundleManifestService.ManifestSummary ms = bundleManifestService.compute(path);
-                return new Probe(true, ms.totalBytes(), mtime, ms.manifestHash());
-            }
-            long size = Files.size(path);
-            return new Probe(true, size, mtime, cachedSidecarHash(path, mtime, size));
-        } catch (IOException e) {
-            // 존재하는 자산의 읽기 실패는 진짜 IO 이상 — 500 이 정직하다.
-            throw new IllegalStateException("자산 조회 실패 : " + path, e);
+        Instant mtime = Files.getLastModifiedTime(path).toInstant();
+        if (layout == MarkerLayout.IN_TREE) {
+            // 디렉토리 번들은 in-place 수정 시 디렉토리 mtime 이 안 바뀌어 (mtime,size) 지문이 안전하지 않다 —
+            // 매니페스트 해시를 매번 계산한다(REPO 는 소형이라 커널만큼 무겁지 않다). 필요 시 stat 지문 캐시로 확장.
+            BundleManifestService.ManifestSummary ms = manifestOf(path);
+            return new Probe(true, ms.totalBytes(), mtime, ms.manifestHash());
         }
+        long size = Files.size(path);
+        return new Probe(true, size, mtime, cachedSidecarHash(path, mtime, size));
     }
 
     /** (mtime,size) 지문이 캐시와 일치하면 저장된 해시를 재사용하고, 다르면 재계산해 캐시를 갱신한다(비-stale). */

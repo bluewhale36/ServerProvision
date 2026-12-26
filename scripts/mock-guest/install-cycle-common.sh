@@ -74,9 +74,10 @@ complete() {
     409) echo "→ 409: 보고를 받을 상태가 아니다(실패 · 다른 phase · 열린 행 없음)"; exit 1;;
     *) echo "→ FAIL: 기대하지 않은 응답"; exit 1;;
   esac
-  step "2. 같은 보고 한 번 더 — 200 closed:false(중복 no-op) 기대"
+  # HF57 — 완료 보고를 받아들인 순간 서버가 게스트 토큰을 없앤다. 응답을 잃고 다시 보낸 같은 보고는 인증에서 401 을 받는다.
+  step "2. 같은 보고 한 번 더 — 401 기대(완료 보고 뒤 게스트 토큰이 없어졌다)"
   report
-  grep -q '"closed":false' "$STATE_DIR/complete.body" && echo "→ OK: no-op" || { echo "→ FAIL: 중복 보고가 no-op 이 아니다"; exit 1; }
+  [ "$(cat "$STATE_DIR/complete.code")" = 401 ] && echo "→ OK: 401" || { echo "→ FAIL: 완료 보고 뒤에도 옛 토큰이 통한다"; exit 1; }
 }
 
 failed() {   # E4-1-c-5 설치 프로그램 오류 보고 재연(error-commands). LOG_TAIL 로 본문을 바꾼다.

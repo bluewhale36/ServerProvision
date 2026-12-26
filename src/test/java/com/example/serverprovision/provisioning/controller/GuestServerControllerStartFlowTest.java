@@ -369,6 +369,32 @@ class GuestServerControllerStartFlowTest {
     }
 
     @Test
+    @DisplayName("POST /{id}/start: 굽기 목표의 내용 변경으로 막힌 서버를 직접 개시하면 409 이고 본문이 화면의 사유와 같은 문장이다(HF67)")
+    void start_firmwareContentChanged_returns409WithSameSentence() throws Exception {
+        UUID id = UUID.randomUUID();
+        String reason = "BIOS 펌웨어 파일의 내용이 등록한 때와 달라 자원 무결성 점검에서 내용 변경을 해결해야 합니다.";
+        willThrow(ProvisioningStartRejectedException.firmwareBlocked(List.of(reason)))
+                .given(assignmentStartService).startProvisioning(org.mockito.ArgumentMatchers.eq(id), org.mockito.ArgumentMatchers.any());
+
+        mvc.perform(post("/provisioning/server/{id}/start", id).accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isConflict())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.message").value(reason));
+    }
+
+    @Test
+    @DisplayName("POST /{id}/start: 설치 ISO 를 쓸 수 없어 막힌 서버를 직접 개시하면 409 이고 본문이 화면의 사유와 같은 문장이다(HF72)")
+    void start_installIsoUnusable_returns409WithSameSentence() throws Exception {
+        UUID id = UUID.randomUUID();
+        String reason = "정의서의 설치 ISO(rocky.iso)가 비활성 상태입니다. ISO 를 활성화해야 합니다.";
+        willThrow(ProvisioningStartRejectedException.installIsoBlocked(reason))
+                .given(assignmentStartService).startProvisioning(org.mockito.ArgumentMatchers.eq(id), org.mockito.ArgumentMatchers.any());
+
+        mvc.perform(post("/provisioning/server/{id}/start", id).accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isConflict())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.message").value(reason));
+    }
+
+    @Test
     @DisplayName("S23-2-3 상세 렌더 — 최고 관리자 검증 개시: 버튼은 열리고 경고 한 줄 + 확인 창 표지")
     void detail_verificationStart_warnsAndConfirms() throws Exception {
         UUID id = UUID.randomUUID();

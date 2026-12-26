@@ -29,7 +29,6 @@ A6	com/example/serverprovision/execution/dto/BootIPXEInfoRequest.java	BootIPXEIn
 A6	com/example/serverprovision/execution/dto/BootIPXEInfoRequest.java	BootIPXEInfoRequest#macAddress
 A6	com/example/serverprovision/execution/pxeinfra/dto/response/DhcpLeaseView.java	DhcpLeaseView#ip
 A6	com/example/serverprovision/execution/pxeinfra/dto/response/DhcpLeaseView.java	DhcpLeaseView#mac
-J1	com/example/serverprovision/execution/asset/service/DiagnosticAssetActivationService.java	DiagnosticAssetActivationService#activate(DiagnosticAsset,Path,InputStream)
 J1	com/example/serverprovision/execution/engine/diagnose/AgentReportService.java	AgentReportService#closeStep(GuestPrincipal,UUID,ProvisioningStatus,String)
 J1	com/example/serverprovision/execution/engine/diagnose/DiagnoseLinuxExecutor.java	DiagnoseLinuxExecutor#directiveFor(GuestServer,ProvisioningProgress)
 J1	com/example/serverprovision/execution/engine/firmware/FirmwareUpdatingExecutor.java	FirmwareUpdatingExecutor#bootScript(GuestServer,ProvisioningProgress,String)
@@ -93,7 +92,6 @@ J1	com/example/serverprovision/maintenance/reconciliation/repository/DriftReposi
 J1	com/example/serverprovision/maintenance/reconciliation/repository/DriftRepository.java	DriftRepository#findFirstByResourceTypeAndResourceIdAndKindAndStatusNot(ResourceType,Long,DriftKind,DriftStatus)
 J1	com/example/serverprovision/maintenance/reconciliation/service/PathReconciliationService.java	PathReconciliationService#autoApplyKinds()
 J1	com/example/serverprovision/maintenance/reconciliation/service/PathReconciliationService.java	PathReconciliationService#classifyEscape(Markable,MarkerHit,Instant)
-J1	com/example/serverprovision/maintenance/reconciliation/service/PathReconciliationService.java	PathReconciliationService#closeUnobserved(List,Instant,boolean)
 J1	com/example/serverprovision/maintenance/reconciliation/service/PathReconciliationService.java	PathReconciliationService#contentCheckBasisOf(Long)
 J1	com/example/serverprovision/maintenance/reconciliation/service/PathReconciliationService.java	PathReconciliationService#openDriftIdsOf(DriftKind)
 J1	com/example/serverprovision/maintenance/reconciliation/service/PathReconciliationService.java	PathReconciliationService#scanForResource(ResourceType,Long)
@@ -289,7 +287,6 @@ J2	com/example/serverprovision/provisioning/setting/controller/SettingLifecycleC
 J2	com/example/serverprovision/provisioning/setting/dto/request/ProcessRequestDeserializer.java	ProcessRequestDeserializer
 J2	com/example/serverprovision/provisioning/setting/dto/response/SettingOSOptionResponse.java	SettingOSOptionResponse.IsoOption
 J2	com/example/serverprovision/provisioning/setting/entity/SettingDefinition.java	SettingDefinition
-J2	com/example/serverprovision/provisioning/setting/service/AssignmentUsageInspector.java	AssignmentUsageInspector
 J2	com/example/serverprovision/provisioning/usage/ResourceUsageQuery.java	ResourceUsageQuery
 J3	com/example/serverprovision/execution/engine/setting/SettingLedger.java	SettingLedger#AUTH_REJECTED
 J3	com/example/serverprovision/execution/engine/setting/SettingLedger.java	SettingLedger#WRITE_REJECTED
@@ -326,7 +323,6 @@ J3	com/example/serverprovision/global/lifecycle/LifecycleManageable.java	Lifecyc
 J3	com/example/serverprovision/global/lifecycle/LifecycleStage.java	LifecycleStage
 J3	com/example/serverprovision/global/lifecycle/exception/IllegalDeprecationStateException.java	IllegalDeprecationStateException
 J3	com/example/serverprovision/global/lifecycle/exception/IllegalLifecycleTransitionException.java	IllegalLifecycleTransitionException
-J3	com/example/serverprovision/global/marker/DriftKind.java	DriftKind#coveredBy(boolean)
 J3	com/example/serverprovision/global/marker/DriftKind.java	DriftKind#deepOnly
 J3	com/example/serverprovision/global/marker/DriftKind.java	DriftKind#mode
 J3	com/example/serverprovision/global/marker/DriftKind.java	DriftKind#recheckable
@@ -493,7 +489,6 @@ J3	com/example/serverprovision/maintenance/reconciliation/service/HashAcceptStag
 J3	com/example/serverprovision/maintenance/reconciliation/service/PathReconciliationService.java	PathReconciliationService#KST_MINUTE
 J3	com/example/serverprovision/maintenance/reconciliation/service/PathReconciliationService.java	PathReconciliationService#addDuplicateDrifts(Markable,Path,List,List,Instant)
 J3	com/example/serverprovision/maintenance/reconciliation/service/PathReconciliationService.java	PathReconciliationService#autoApplyKinds()
-J3	com/example/serverprovision/maintenance/reconciliation/service/PathReconciliationService.java	PathReconciliationService#closeUnobserved(List,Instant,boolean)
 J3	com/example/serverprovision/maintenance/reconciliation/service/PathReconciliationService.java	PathReconciliationService#computeScanRootsForResource(Markable)
 J3	com/example/serverprovision/maintenance/reconciliation/service/PathReconciliationService.java	PathReconciliationService#contentCheckBasisOf(Long)
 J3	com/example/serverprovision/maintenance/reconciliation/service/PathReconciliationService.java	PathReconciliationService#drift(Long)
@@ -735,7 +730,6 @@ J4	com/example/serverprovision/execution/asset/controller/DiagnosticAssetControl
 J4	com/example/serverprovision/execution/asset/controller/SystemAssetController.java	SystemAssetController
 J4	com/example/serverprovision/execution/asset/controller/WindowsOemPayloadController.java	WindowsOemPayloadController
 J4	com/example/serverprovision/execution/asset/service/DiagnosticAssetActivationService.java	DiagnosticAssetActivationService
-J4	com/example/serverprovision/execution/asset/service/DiagnosticAssetActivationService.java	DiagnosticAssetActivationService#activate(DiagnosticAsset,Path,InputStream)
 J4	com/example/serverprovision/execution/asset/service/DiagnosticAssetActivationService.java	DiagnosticAssetActivationService#replace(DiagnosticAsset,MultipartFile)
 J4	com/example/serverprovision/execution/asset/service/DiagnosticAssetActivationService.java	DiagnosticAssetActivationService#rollback(DiagnosticAsset,Long)
 J4	com/example/serverprovision/execution/asset/service/SealedFileInspector.java	SealedFileInspector
@@ -889,7 +883,6 @@ J4	com/example/serverprovision/maintenance/reconciliation/service/PathReconcilia
 J4	com/example/serverprovision/maintenance/reconciliation/service/PathReconciliationService.java	PathReconciliationService#resourceBodyExists(Path,MarkerLayout)
 J4	com/example/serverprovision/maintenance/reconciliation/service/PathReconciliationService.java	PathReconciliationService#scanForResource(ResourceType,Long)
 J4	com/example/serverprovision/maintenance/reconciliation/service/PathReconciliationService.java	PathReconciliationService#timelineOf(Long)
-J4	com/example/serverprovision/maintenance/reconciliation/service/PathReconciliationService.java	PathReconciliationService#triggerReissueAllSignatures()
 J4	com/example/serverprovision/maintenance/reconciliation/service/resolution/OrphanMarkerQuarantineResolution.java	OrphanMarkerQuarantineResolution
 J4	com/example/serverprovision/maintenance/reconciliation/vo/DriftPriority.java	DriftPriority
 J4	com/example/serverprovision/maintenance/reconciliation/vo/DriftPriority.java	DriftPriority#ORDER
@@ -1014,7 +1007,6 @@ J4	com/example/serverprovision/provisioning/setting/enums/DiskCountMode.java	Dis
 J4	com/example/serverprovision/provisioning/setting/enums/SettingProcessType.java	SettingProcessType#RAID_CONFIGURATION
 J4	com/example/serverprovision/provisioning/setting/enums/WindowsImagePresence.java	WindowsImagePresence#UNSPECIFIED
 J4	com/example/serverprovision/provisioning/setting/repository/SettingDefinitionRepository.java	SettingDefinitionRepository#findByIdAndIsDeletedTrue(Long)
-J4	com/example/serverprovision/provisioning/setting/service/AssignmentUsageInspector.java	AssignmentUsageInspector
 J4	com/example/serverprovision/provisioning/setting/service/JpaSettingCommandService.java	JpaSettingCommandService#activeDefinition(Long)
 J4	com/example/serverprovision/provisioning/setting/service/JpaSettingQueryService.java	JpaSettingQueryService#resolveReferenceNames(List)
 J4	com/example/serverprovision/provisioning/setting/service/SettingCommandService.java	SettingCommandService

@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>S27 plan : 계정이 바뀐 탭의 알림</title>
+<style>
+  :root {
+    --bg:#f6f8fa; --card:#fff; --text:#1f2328; --text-muted:#57606a;
+    --border:#d0d7de; --border-soft:#eaecef;
+    --blue:#0075de; --blue-bg:#e6f0ff; --orange:#dd5b00; --orange-bg:rgba(221,91,0,0.10);
+    --yellow:#C29343; --yellow-bg:#FAF3DD; --green:#1aae39; --green-bg:rgba(26,174,57,0.10);
+    --red:#bf2626; --red-bg:rgba(191,38,38,0.10); --purple:#6f4cdd; --purple-bg:rgba(111,76,221,0.10);
+    --code-kw:#cf222e; --code-str:#0a3069; --code-com:#6e7781; --code-ann:#8250df; --code-type:#953800; --code-key:#0550ae;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  }
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif;
+    margin:0; background:var(--bg); color:var(--text); line-height:1.65; font-size:14px; }
+
+  /* 헤더 (top sticky) */
+  header.page-header { background:linear-gradient(180deg,#fff 0%,#fbfcfd 100%);
+    border-bottom:1px solid var(--border); padding:18px 24px; position:sticky; top:0; z-index:100; }
+  header h1 { margin:0 0 6px; font-size:20px; font-weight:700; letter-spacing:-0.2px; }
+  .meta { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--text-muted); }
+  .meta strong { color:var(--text); font-weight:600; }
+  .v2-badge { background:var(--blue-bg); color:var(--blue); font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; }
+
+  /* 2단 레이아웃 + ToC */
+  .layout { display:grid; grid-template-columns:220px 1fr; gap:24px; max-width:1680px; margin:0 auto; padding:24px; }
+  main { min-width:0; }
+  nav.toc { position:sticky; top:108px; align-self:start; background:var(--card); border:1px solid var(--border); border-radius:8px; padding:14px 16px; font-size:12px; max-height:calc(100vh - 130px); overflow-y:auto; }
+  nav.toc strong { display:block; margin-bottom:6px; font-size:11px; text-transform:uppercase; color:var(--text-muted); letter-spacing:0.5px; }
+  nav.toc ol { list-style:none; padding:0; margin:0 0 12px; }
+  nav.toc li { padding:3px 0; }
+  nav.toc a { color:var(--text-muted); text-decoration:none; display:block; padding:3px 6px; border-radius:4px; }
+  nav.toc a:hover { background:var(--bg); color:var(--blue); }
+  nav.toc a.preview { color:var(--orange); font-weight:600; }
+  nav.toc .toc-actions { display:flex; gap:6px; flex-wrap:wrap; }
+  nav.toc button { border:1px solid var(--border); background:var(--card); padding:4px 8px; font-size:11px; border-radius:4px; cursor:pointer; flex:1; }
+
+  /* 검색 */
+  .filter-box { width:100%; padding:9px 12px; font-size:13px; border:1px solid var(--border); border-radius:6px; margin-bottom:14px; background:var(--card); }
+  .filter-box:focus { outline:2px solid var(--blue); outline-offset:-1px; border-color:var(--blue); }
+
+  /* 접이식 섹션 */
+  details.section { background:var(--card); border:1px solid var(--border); border-radius:8px; margin-bottom:14px; overflow:hidden; }
+  details.section > summary { cursor:pointer; padding:14px 18px; font-size:15px; font-weight:600; list-style:none; user-select:none; display:flex; align-items:center; gap:10px; }
+  details.section > summary::-webkit-details-marker { display:none; }
+  details.section > summary::before { content:'›'; color:var(--text-muted); font-size:18px; transition:transform 0.15s; display:inline-block; width:14px; }
+  details.section[open] > summary::before { transform:rotate(90deg); color:var(--blue); }
+  details.section .body { padding:0 18px 18px; border-top:1px solid var(--border-soft); padding-top:14px; }
+  details.section.preview > summary { background:linear-gradient(90deg,var(--orange-bg) 0%,transparent 60%); }
+
+  /* 타이포, 표, 코드 */
+  h4 { margin:16px 0 6px; font-size:13.5px; color:var(--blue); }
+  h4:first-child { margin-top:0; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; font-size:13px; }
+  .table-scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  th,td { border-bottom:1px solid var(--border-soft); padding:7px 9px; text-align:left; vertical-align:middle; word-break:keep-all; overflow-wrap:break-word; min-width:10em; }
+  th:first-child, td:first-child { min-width:7em; }
+  th { background:var(--bg); font-weight:600; font-size:12px; color:var(--text-muted); }
+  tr:last-child td { border-bottom:none; }
+  code { background:var(--bg); padding:1px 5px; border-radius:3px; font-size:0.92em; font-family:var(--mono); }
+  pre { background:var(--bg); padding:12px 14px; border-radius:6px; overflow-x:auto; font-size:12px; font-family:var(--mono); line-height:1.5; }
+  pre code { background:none; padding:0; }
+  .tok-kw{color:var(--code-kw);font-weight:600;} .tok-str{color:var(--code-str);} .tok-com{color:var(--code-com);font-style:italic;} .tok-ann{color:var(--code-ann);} .tok-type{color:var(--code-type);} .tok-key{color:var(--code-key);}
+  ul,ol { padding-left:22px; } li { padding:2px 0; }
+
+  /* chip */
+  .chip { display:inline-block; white-space:nowrap; padding:1px 7px; border-radius:9px; font-size:11px; font-weight:600; letter-spacing:0.3px; }
+  .chip.cp1{background:var(--blue-bg);color:var(--blue);}  .chip.cp2{background:var(--green-bg);color:var(--green);}
+  .chip.cp3{background:var(--yellow-bg);color:var(--yellow);} .chip.cp4{background:var(--orange-bg);color:var(--orange);}
+  .chip.cp5{background:var(--red-bg);color:var(--red);} .chip.cp6{background:var(--purple-bg);color:var(--purple);}
+  .chip.cp7{background:var(--bg);color:var(--text-muted);}
+  .chip.new,.chip.add{background:var(--green-bg);color:var(--green);} .chip.mod{background:var(--yellow-bg);color:var(--yellow);} .chip.fact{background:var(--green-bg);color:var(--green);} .chip.guess{background:var(--yellow-bg);color:var(--yellow);}
+  .chip.move{background:var(--blue-bg);color:var(--blue);} .chip.del{background:var(--red-bg);color:var(--red);}
+  .chip.keep{background:var(--bg);color:var(--text-muted);} .chip.force{background:var(--red-bg);color:var(--red);}
+  .chip.opt{background:var(--blue-bg);color:var(--blue);}
+
+  /* callout */
+  .callout { border-left:3px solid var(--blue); background:var(--blue-bg); padding:10px 14px; border-radius:0 6px 6px 0; margin:10px 0; font-size:13px; }
+  .callout.warn { border-color:var(--yellow); background:var(--yellow-bg); }
+  .callout.success { border-color:var(--green); background:var(--green-bg); }
+  .callout.danger { border-color:var(--red); background:var(--red-bg); }
+
+  /* 진행 체크리스트 (localStorage 동기화) */
+  ul.check-list { list-style:none; padding:0; }
+  ul.check-list li { padding:4px 0; }
+  ul.check-list label { cursor:pointer; display:inline-flex; align-items:flex-start; gap:8px; }
+  ul.check-list input[type="checkbox"] { margin-top:4px; cursor:pointer; }
+  ul.check-list label.done span { color:var(--text-muted); text-decoration:line-through; }
+  .hidden { display:none !important; }
+
+  /* 미리보기 (라이브 데모) */
+  .ux-wrap { border:1px solid var(--border); border-radius:8px; background:var(--bg); padding:16px; margin:12px 0; }
+  .ux-toolbar { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px; align-items:center; }
+  .ux-toolbar .group-label { font-size:11px; color:var(--text-muted); margin-right:4px; min-width:118px; }
+  .ux-toolbar .seg { padding:5px 12px; font-size:12px; font-weight:600; border:1px solid var(--border); background:var(--card); border-radius:6px; cursor:pointer; font-family:var(--mono); }
+  .ux-toolbar .seg:hover { background:var(--blue-bg); }
+  .ux-toolbar .seg.active { background:var(--blue); color:#fff; border-color:var(--blue); }
+  .ux-row { display:flex; align-items:center; gap:10px; padding:9px 12px; background:var(--card); border:1px solid var(--border-soft); border-radius:6px; margin-bottom:6px; font-size:13px; }
+  .ux-row.muted { opacity:0.6; } .ux-row.child { margin-left:26px; }
+  .ux-row .label { flex:1; }
+  .ux-row .badge { font-size:10px; padding:2px 7px; border-radius:8px; font-weight:600; }
+  .ux-row .badge.on { background:var(--green-bg); color:var(--green); } .ux-row .badge.off { background:rgba(0,0,0,0.06); color:var(--text-muted); }
+  .ux-row .badge.dep { background:var(--yellow-bg); color:var(--yellow); } .ux-row .badge.del { background:var(--red-bg); color:var(--red); }
+  .n-demo-btn { padding:4px 11px; font-size:12px; border:1px solid var(--blue); color:var(--blue); background:var(--card); border-radius:5px; cursor:pointer; font-weight:600; }
+  .n-demo-btn:hover:not(:disabled) { background:var(--blue-bg); }
+  .n-demo-btn:disabled { opacity:1; cursor:not-allowed; background:rgba(0,0,0,0.07); border-color:transparent; color:var(--text-muted); }
+  .tip { position:relative; display:inline-block; }
+  .tip[data-tip]:hover::after { content:attr(data-tip); position:absolute; bottom:calc(100% + 7px); left:50%; transform:translateX(-50%);
+    background:rgba(31,35,40,0.92); color:#fff; font-size:11px; line-height:1.4; padding:7px 10px; border-radius:6px; width:240px; z-index:5; box-shadow:0 4px 14px rgba(0,0,0,0.2); }
+  .tip[data-tip]:hover::before { content:''; position:absolute; bottom:calc(100% + 1px); left:50%; transform:translateX(-50%); border:6px solid transparent; border-top-color:rgba(31,35,40,0.92); z-index:5; }
+  .ux-caps { font-family:var(--mono); font-size:11.5px; background:var(--card); border:1px solid var(--border-soft); border-radius:6px; padding:10px 12px; margin-top:10px; white-space:pre; overflow-x:auto; }
+  .ux-caps .t { color:var(--red); font-weight:700; } .ux-caps .f { color:var(--green); font-weight:700; }
+  .ux-message { padding:10px 12px; border-radius:6px; font-size:12.5px; min-height:20px; border:1px solid var(--border-soft); background:var(--card); margin-top:10px; }
+  .ux-message.error { background:var(--red-bg); border-color:var(--red); color:var(--red); }
+  .ux-message.success { background:var(--green-bg); border-color:var(--green); color:var(--green); }
+
+  /* .seq 스윔레인 (§3) */
+  .seq { display:grid; grid-template-columns:repeat(3,1fr); gap:0; background:var(--bg); border:1px solid var(--border-soft); border-radius:6px; margin:10px 0; overflow:hidden; }
+  .seq .actor { padding:8px 10px; font-family:var(--mono); font-size:11px; font-weight:700; text-align:center; color:var(--text-muted); background:var(--card); border-bottom:1px solid var(--border-soft); }
+  .seq .actor.a1 { color:var(--blue); } .seq .actor.a2 { color:var(--green); } .seq .actor.a3 { color:var(--orange); }
+  .seq .step { padding:6px 12px; font-size:12px; line-height:1.55; border-bottom:1px solid var(--border-soft); }
+  .seq .step:nth-last-child(-n+3) { border-bottom:none; }
+  .seq .step.a1 { background:rgba(0,117,222,0.04); } .seq .step.a2 { background:rgba(26,174,57,0.04); } .seq .step.a3 { background:rgba(221,91,0,0.04); }
+
+  /* card-grid : 데모의 탭 1, 서버 세션, 탭 2 */
+  .card-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; margin:12px 0; }
+  .card { background:var(--card); border:1px solid var(--border-soft); border-radius:6px; padding:14px; }
+  .card h4 { margin:0 0 8px; font-size:14px; font-family:var(--mono); }
+  .card.v-blue { border-color:var(--blue); border-width:2px; background:var(--blue-bg); } .card.v-blue h4 { color:var(--blue); }
+  .card.v-orange { border-color:var(--orange); border-width:2px; background:var(--orange-bg); } .card.v-orange h4 { color:var(--orange); }
+  .card.v-green { border-color:var(--green); border-width:2px; background:var(--green-bg); } .card.v-green h4 { color:var(--green); }
+  .card li { font-size:12px; line-height:1.55; }
+
+  /* 반응형 (명세 3장, 데스크톱 무변경) */
+  html { -webkit-text-size-adjust:100%; -moz-text-size-adjust:100%; text-size-adjust:100%; }
+  @media (max-width:1024px){
+    .layout { grid-template-columns:1fr; gap:16px; padding:16px; }
+    header.page-header { position:static; }
+    nav.toc { position:static; max-height:none; top:auto; }
+    .split-grid { grid-template-columns:1fr; }
+    code { overflow-wrap:break-word; }
+    .seq { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  }
+  @media (max-width:600px){
+    body { font-size:13.5px; line-height:1.6; }
+    header.page-header { padding:14px 16px; }
+    header h1 { font-size:17px; line-height:1.35; }
+    .meta { gap:6px 12px; font-size:11px; }
+    .layout { padding:12px; gap:12px; }
+    details.section > summary { padding:12px 14px; font-size:14px; }
+    pre { font-size:11.5px; }
+    .ux-toolbar .group-label { min-width:0; width:100%; margin:0 0 2px; }
+    table { display:block; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    th, td { padding:9px 13px; }
+    th:first-child, td:first-child { white-space:nowrap; }
+    th:not(:first-child), td:not(:first-child) { min-width:15em; }
+    table code { font-size:11px; padding:1px 4px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="page-header">
+  <h1>S27 : 계정이 바뀐 탭의 알림 <span class="v2-badge">S27</span></h1>
+  <div class="meta">
+    <span><strong>슬라이스</strong> S27 (feature)</span>
+    <span><strong>브랜치</strong> <code>feat/S27_account-changed-notice</code> (origin/dev 0a672718 위)</span>
+    <span><strong>scope</strong> 다른 탭의 로그인으로 계정이 바뀐 화면에 알림 판을 띄운다</span>
+    <span><strong>생성</strong> 2026-12-20 KST</span>
+    <span><strong>진행</strong> 무중단 진행(nonstop-run)</span>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc">
+    <strong>목차</strong>
+    <ol id="toc-list">
+      <li><a href="#s1">§1 현재 상태</a></li>
+      <li><a href="#s2">§2 요구사항 + 비목표</a></li>
+      <li><a href="#s2-preview" class="preview">🎬 미리보기 (라이브 데모)</a></li>
+      <li><a href="#s3">§3 URL / 데이터 흐름</a></li>
+      <li><a href="#s4">§4 도메인 모델 (SSOT)</a></li>
+      <li><a href="#s5">§5 12단계 + CP</a></li>
+      <li><a href="#s6">§6 테스트</a></li>
+      <li><a href="#s7">§7 예외 계층</a></li>
+      <li><a href="#s8">§8 결정 / 주의</a></li>
+      <li><a href="#s9">§9 Verification</a></li>
+      <li><a href="#s10">§10 Critical Files</a></li>
+      <li><a href="#s11">§11 다음 마일스톤</a></li>
+    </ol>
+    <div class="toc-actions">
+      <button id="btn-expand">전부 펴기</button>
+      <button id="btn-collapse">전부 접기</button>
+    </div>
+  </nav>
+
+  <main>
+    <input type="text" class="filter-box" placeholder="섹션 / 단어 검색 …" id="filter">
+
+    <!-- §1 현재 상태 -->
+    <details class="section" id="s1" open>
+      <summary>§1. 현재 상태 (진단)</summary>
+      <div class="body">
+        <h4>무엇을 만드는가</h4>
+        <ul>
+          <li>2026-12-19 실기 검증 중 사용자가 발견했다. 한 브라우저의 다른 탭에서 다른 계정으로 로그인하면 먼저 열어 둔 탭도 새 계정이 된다.</li>
+          <li>원인은 결함이 아니다. 로그인 상태는 세션 쿠키 하나에 담기고, 브라우저는 쿠키를 탭마다가 아니라 사이트마다 하나씩 둔다. 뒤의 로그인이 그 쿠키를 바꾸면 모든 탭이 새 세션을 쓴다(Spring Security 표준 세션).</li>
+          <li>남는 불편: 먼저 열어 둔 탭은 화면에 이전 계정의 이름과 버튼을 그대로 보여 주는데, 요청은 새 계정으로 나간다.</li>
+        </ul>
+        <div class="callout"><b>사용자 결정(2026-12-19)</b> : 계정이 바뀐 탭에 알림을 더한다. 탭마다 다른 계정을 쓰게 바꾸지는 않는다(화면 전체를 다시 짜야 하고 보안이 약해진다).</div>
+
+        <h4>현행 실태 (코드 실측)</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>사실</th><th>자리</th></tr></thead>
+          <tbody>
+            <tr><td>모든 화면이 배경 작업 목록(<code>GET /jobs</code>)을 5 초마다 부른다. 패널을 열면 3 초다</td><td><code>static/global/background-jobs.js</code></td></tr>
+            <tr><td>그 요청이 401 을 받으면 화면을 새로 고쳐 로그인 화면으로 간다</td><td>같은 파일의 <code>reloadForLostSession</code></td></tr>
+            <tr><td>레이아웃의 계정 영역은 <code>CurrentUserModelAdvice</code> 가 세션 principal 에서 채운 <code>currentUser</code> 를 그린다. 화면을 그린 뒤에는 바뀌지 않는다</td><td><code>fragments/layout.html</code></td></tr>
+            <tr><td>웹 체인은 CSRF 를 쓰지 않는다. 그래서 옛 탭에서 보낸 제출도 새 계정의 세션으로 처리된다</td><td><code>SecurityConfig</code></td></tr>
+            <tr><td>권한 판정은 서버가 요청마다 지금 세션의 계정으로 한다. 옛 탭의 버튼이 살아 있어도 새 계정의 등급으로 막히는 동작은 막힌다</td><td><code>SecurityConfig</code>, 정책 메서드</td></tr>
+            <tr><td>다른 탭에서 로그아웃만 한 경우는 이미 다뤄진다(폴링이 401 을 받아 로그인 화면으로 간다)</td><td><code>background-jobs.js</code></td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- §2 요구사항 + 비목표 -->
+    <details class="section" id="s2" open>
+      <summary>§2. 요구사항 (확정) + 비목표</summary>
+      <div class="body">
+        <ol>
+          <li>다른 탭에서 다른 계정으로 로그인하면, 먼저 열어 둔 탭에 알림 판이 뜬다. 이미 도는 폴링의 응답으로 안다(Q1). 다른 탭이 로그인한 지 5 초 안에 안다.</li>
+          <li>알림 판은 새로 고칠 때까지 남는다. 새로 고치거나 다른 화면으로 옮기면 새 계정으로 그려지고 알림이 없다.</li>
+          <li>탭이 다시 보이는 순간 한 번 확인한다(Q5).</li>
+          <li>같은 계정으로 다시 로그인한 경우는 알리지 않는다. 표식이 사용자 행의 id 라 값이 같다(Q2).</li>
+          <li>로그아웃만 한 경우는 종전대로 폴링이 401 을 받아 로그인 화면으로 간다(무회귀).</li>
+          <li>로그인 화면(익명)과 게스트 채널 응답에는 표식이 없다(Q3).</li>
+        </ol>
+        <div class="callout warn"><b>비 목표</b> :
+          <ul>
+            <li>탭마다 다른 계정을 쓰게 바꾸는 일. 화면 전체를 다시 짜야 하고 보안이 약해진다(사용자 결정).</li>
+            <li>알림이 뜬 탭의 제출을 막는 일. 알림만 띄운다(Q4).</li>
+            <li>스키마, 환경 변수, 새 주소, 새 <code>n-</code> 클래스.</li>
+          </ul>
+        </div>
+      </div>
+    </details>
+
+    <!-- 미리보기 (§2 직후, 진짜 인터랙티브) -->
+    <details class="section preview" id="s2-preview" open>
+      <summary>🎬 미리보기 : 탭 둘과 서버 세션</summary>
+      <div class="body">
+        <p>한 브라우저의 탭 둘이 세션 쿠키 하나를 함께 쓰는 상황을 재연합니다. 탭 2 에서 로그인과 로그아웃을 하고 조작 버튼으로 시간을 보내면, 탭 1 이 폴링 응답의 표식을 자기 meta 표식과 견주어 알림 판을 띄웁니다. 시나리오 버튼은 처음 상태에서 그 순서를 한 번에 밟습니다.</p>
+
+        <div class="ux-wrap">
+          <div class="ux-toolbar">
+            <span class="group-label">시나리오 :</span>
+            <button class="seg" data-preset="1" onclick="demoPreset(1)">1 다른 계정으로 로그인</button>
+            <button class="seg" data-preset="2" onclick="demoPreset(2)">2 같은 계정으로 다시 로그인</button>
+            <button class="seg" data-preset="3" onclick="demoPreset(3)">3 로그아웃만</button>
+            <button class="seg" data-preset="4" onclick="demoPreset(4)">4 배경에 있던 탭</button>
+            <button class="seg" data-preset="5" onclick="demoPreset(5)">5 알림 뒤 새로 고침</button>
+          </div>
+          <div class="ux-toolbar" id="demo-ops"><!-- JS 렌더 --></div>
+
+          <div class="card-grid">
+            <div class="card v-blue">
+              <h4>탭 1</h4>
+              <div id="demo-tab1"><!-- JS 렌더 --></div>
+            </div>
+            <div class="card v-green">
+              <h4>서버 세션</h4>
+              <div id="demo-server"><!-- JS 렌더 --></div>
+            </div>
+            <div class="card v-orange">
+              <h4>탭 2</h4>
+              <div id="demo-tab2"><!-- JS 렌더 --></div>
+            </div>
+          </div>
+
+          <div class="ux-caps" id="demo-caps"></div>
+          <div class="ux-message" id="demo-message">시나리오 버튼을 누르거나 탭 2 와 조작 버튼을 직접 누를 수 있습니다.</div>
+        </div>
+
+        <div class="callout success"><b>판정 규칙</b> : 폴링 응답이 401 이면 탭 1 은 로그인 화면으로 간다. 200 이고 응답 머리 <code>X-Session-Account</code> 의 표식이 탭 1 의 meta 표식과 다르면 알림 판이 뜨고 새로 고칠 때까지 남는다. 같으면 아무 일도 없다. 탭 1 로 돌아옴은 그 자리에서 폴링 한 번과 같다. 탭 1 새로 고침은 meta 표식을 지금 세션의 계정으로 바꾸고 알림을 지운다. 서버 쪽 모양은 §4 에 있다.</div>
+      </div>
+    </details>
+
+    <!-- §3 URL / 데이터 흐름 -->
+    <details class="section" id="s3">
+      <summary>§3. URL / 데이터 흐름</summary>
+      <div class="body">
+        <p>새 주소는 없다. 이미 있는 응답에 머리 하나와 meta 하나가 붙는다.</p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>요청</th><th>바뀌는 것</th><th>응답</th></tr></thead>
+          <tbody>
+            <tr><td>로그인한 화면 요청 전부</td><td>응답 머리 <code>X-Session-Account</code>, 레이아웃의 <code>&lt;meta name="session-account"&gt;</code></td><td>종전과 같음</td></tr>
+            <tr><td><code>GET /jobs</code> (폴링)</td><td>응답 머리 <code>X-Session-Account</code></td><td>200 / 401 (종전과 같음)</td></tr>
+            <tr><td>로그인 화면 (익명)</td><td>없음. meta 와 머리가 없다</td><td>종전과 같음</td></tr>
+            <tr><td>게스트 채널</td><td>없음. principal 이 웹 계정이 아니다</td><td>종전과 같음</td></tr>
+          </tbody>
+        </table></div>
+        <p>머리 값은 지금 세션 계정의 사용자 행 id 를 글자로 낸 것이다(Q2). 아이디는 싣지 않는다.</p>
+
+        <h4>탭 1 이 계정 변경을 알아채는 흐름</h4>
+        <div class="seq">
+          <div class="actor a1">탭 1</div><div class="actor a2">서버</div><div class="actor a3">탭 2</div>
+          <div class="step a1">화면 요청</div><div class="step a2">인터셉터가 머리를 싣고 레이아웃이 meta 에 계정 가의 표식을 심는다</div><div class="step a3"></div>
+          <div class="step a1"></div><div class="step a2">세션 쿠키가 새 세션으로 바뀐다</div><div class="step a3">로그아웃 뒤 계정 나로 로그인</div>
+          <div class="step a1">5 초 폴링 <code>GET /jobs</code></div><div class="step a2">응답 머리 <code>X-Session-Account</code> = 계정 나의 표식</div><div class="step a3"></div>
+          <div class="step a1"><code>AccountWatch.observe(response)</code> : meta 와 다르면 알림 판을 드러낸다</div><div class="step a2"></div><div class="step a3"></div>
+          <div class="step a1">탭이 다시 보이면 그 자리에서 한 번 확인</div><div class="step a2"></div><div class="step a3"></div>
+        </div>
+      </div>
+    </details>
+
+    <!-- §4 도메인 모델 (SSOT) -->
+    <details class="section" id="s4">
+      <summary>§4. 도메인 모델 (SSOT)</summary>
+      <div class="body">
+        <p>엔티티와 스키마는 바뀌지 않는다. 표식을 내는 자리는 <code>UserDetails_Impl.accountMark()</code> 하나다. 머리를 싣는 인터셉터와 레이아웃의 meta 가 이 메서드를 함께 쓴다.</p>
+
+        <h4>UserDetails_Impl.accountMark() (추가)</h4>
+        <pre data-lang="java">&lt;code&gt;<span class="tok-com">/** 사용자 행의 id 를 글자로 낸다. 응답 머리와 레이아웃 meta 가 함께 쓴다. */</span>
+<span class="tok-kw">public</span> <span class="tok-type">String</span> accountMark() {
+    <span class="tok-kw">return</span> <span class="tok-type">String</span>.valueOf(user.getId());
+}&lt;/code&gt;</pre>
+
+        <h4>SessionAccountHeaderInterceptor.preHandle (신규)</h4>
+        <pre data-lang="java">&lt;code&gt;<span class="tok-ann">@Override</span>
+<span class="tok-kw">public</span> <span class="tok-kw">boolean</span> preHandle(<span class="tok-type">HttpServletRequest</span> request, <span class="tok-type">HttpServletResponse</span> response, <span class="tok-type">Object</span> handler) {
+    <span class="tok-type">Authentication</span> authentication = <span class="tok-type">SecurityContextHolder</span>.getContext().getAuthentication();
+    <span class="tok-kw">if</span> (authentication != <span class="tok-kw">null</span> &amp;&amp; authentication.getPrincipal() <span class="tok-kw">instanceof</span> <span class="tok-type">UserDetails_Impl</span> principal) {
+        response.setHeader(<span class="tok-str">"X-Session-Account"</span>, principal.accountMark());
+    }
+    <span class="tok-kw">return</span> <span class="tok-kw">true</span>;
+}&lt;/code&gt;</pre>
+        <p>컨트롤러가 본문을 쓰기 전에 머리를 싣는다. 익명이거나 게스트 principal 이면 머리가 없다.</p>
+
+        <h4>CurrentUserModelAdvice.CurrentUser (수정)</h4>
+        <pre data-lang="java">&lt;code&gt;<span class="tok-kw">public</span> <span class="tok-kw">record</span> <span class="tok-type">CurrentUser</span>(<span class="tok-type">String</span> username, <span class="tok-type">String</span> name, <span class="tok-kw">boolean</span> superAdmin,
+                          <span class="tok-kw">boolean</span> mustChangePassword, <span class="tok-type">String</span> accountMark) {
+}&lt;/code&gt;</pre>
+        <p>레이아웃은 <code>currentUser.accountMark</code> 를 <code>&lt;meta name="session-account"&gt;</code> 에 심는다. 화면 스크립트 <code>account-watch.js</code> 는 이 meta 와 응답 머리를 견주고(<code>window.AccountWatch.observe(response)</code>), 다르면 숨겨 둔 알림 판을 드러낸다. <code>background-jobs.js</code> 는 폴링 응답을 받은 자리에서 이 함수를 한 줄로 부른다.</p>
+      </div>
+    </details>
+
+    <!-- §5 12단계 + CP -->
+    <details class="section" id="s5">
+      <summary>§5. 수직 슬라이스 12 단계 + CP 묶음</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>Step</th><th>산출물</th><th>CP</th><th>경계</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td>plan html (본 문서)</td><td><span class="chip cp1">CP1</span></td><td>무중단 진행</td></tr>
+            <tr><td>2~5</td><td><code>layout.html</code> meta 와 알림 판, 인터셉터, <code>CurrentUser</code> 의 <code>accountMark</code></td><td><span class="chip cp2">CP2</span></td><td>보고</td></tr>
+            <tr><td>6~7</td><td>N/A. 엔티티와 Repository 를 바꾸지 않는다</td><td><span class="chip cp3">CP3</span></td><td>보고</td></tr>
+            <tr><td>8~9</td><td>단위와 통합 테스트, 전체 테스트 green (코딩 규약 검사 포함). 스키마 확인은 N/A(스키마 변화 없음)</td><td><span class="chip cp4">CP4</span></td><td>무중단 진행</td></tr>
+            <tr><td>10</td><td>샌드박스 브라우저 검증 A1 ~ C3 (항목별 스크린샷)</td><td><span class="chip cp5">CP5</span></td><td>보고</td></tr>
+            <tr><td>11</td><td>report html</td><td><span class="chip cp6">CP6</span></td><td>무중단 진행</td></tr>
+            <tr><td>12</td><td>실기 브라우저에서 계정 둘로 확인</td><td><span class="chip cp7">CP7</span></td><td>사용자</td></tr>
+          </tbody>
+        </table></div>
+        <div class="callout">이 단계는 무중단 진행(nonstop-run)으로 간다. 아래 Q1 ~ Q5 는 권장안을 채택해 진행한다. 사용자가 결정을 뒤집으면 §8 에 적은 자리를 고친다.</div>
+      </div>
+    </details>
+
+    <!-- §6 테스트 -->
+    <details class="section" id="s6">
+      <summary>§6. Step 8 테스트</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>범주</th><th>묶음</th><th>확인하는 것</th><th>수</th></tr></thead>
+          <tbody>
+            <tr><td>성공</td><td><code>SessionAccountHeaderInterceptorTest</code>(단위)</td><td>웹 계정이면 머리에 표식</td><td>1</td></tr>
+            <tr><td>머리 없음</td><td><code>SessionAccountHeaderInterceptorTest</code>(단위)</td><td>익명이면 머리 없음, 게스트 principal 이면 머리 없음</td><td>2</td></tr>
+            <tr><td>성공</td><td>웹 체인 통합(<code>@WebMvcTest</code>)</td><td>로그인한 요청의 응답에 머리가 있다. <code>/jobs</code> 응답에 있다</td><td>2</td></tr>
+            <tr><td>머리 없음</td><td>웹 체인 통합(<code>@WebMvcTest</code>)</td><td>로그인 화면(익명) 응답에는 없다</td><td>1</td></tr>
+            <tr><td>성공</td><td><code>CurrentUserModelAdvice</code> 테스트</td><td><code>currentUser.accountMark</code> 가 principal 의 표식과 같다</td><td>1</td></tr>
+            <tr><td>화면</td><td>화면 스크립트</td><td>테스트 기반이 없어 CP5 에서 브라우저로 본다</td><td>-</td></tr>
+            <tr><td>400 404 409 500</td><td>해당 없음</td><td>새 주소, 새 입력, 새 예외가 없다</td><td>0</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- §7 예외 계층 -->
+    <details class="section" id="s7">
+      <summary>§7. 예외 계층</summary>
+      <div class="body">
+        <div class="callout">신규 예외 없음. 재사용하는 예외도 없다. 폴링의 401 은 종전의 웹 체인 응답(<code>SecurityConfig</code>) 그대로이고, 이 단계는 그 경로를 바꾸지 않는다.</div>
+      </div>
+    </details>
+
+    <!-- §8 결정 / 주의 -->
+    <details class="section" id="s8">
+      <summary>§8. 결정 / 주의</summary>
+      <div class="body">
+        <h4>Q1. 계정이 바뀐 것을 어떻게 알아채는가</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>안</th><th>내용</th><th>장점</th><th>단점</th></tr></thead>
+          <tbody>
+            <tr><td><span class="chip new">채택</span> A. 이미 도는 폴링의 응답에 계정 표식을 싣는다</td><td>서버가 화면 요청의 응답 머리에 지금 세션의 계정 표식을 싣고, 화면은 그릴 때 받은 표식과 견준다</td><td>서버의 세션이 기준이다. 새 요청과 새 주소가 없다. 다른 탭이 로그인한 지 5 초 안에 안다</td><td>인증된 화면 응답마다 머리 하나가 는다</td></tr>
+            <tr><td>B. 브라우저 저장소로 탭끼리 알린다</td><td>화면이 열릴 때 계정 표식을 localStorage 에 쓰고 다른 탭이 그 변화를 듣는다</td><td>서버를 고치지 않는다</td><td>기준이 서버가 아니라 다른 탭의 스크립트다. 스크립트가 돌지 않은 화면(오류 화면 등)이나 저장소가 막힌 창에서는 놓친다</td></tr>
+            <tr><td>C. 전용 주소를 두고 탭이 보일 때 묻는다</td><td><code>GET</code> 주소 하나를 새로 만들어 탭이 보일 때마다 부른다</td><td>서버가 기준이다</td><td>이미 5 초마다 도는 요청이 있는데 주소와 요청이 는다</td></tr>
+          </tbody>
+        </table></div>
+        <ul>
+          <li>결정: A. 권장안 채택(무중단 진행).</li>
+          <li>탈락 사유: B 는 기준이 서버가 아니어서 놓치는 경우가 생긴다. C 는 있는 폴링과 겹친다.</li>
+          <li>사용자가 뒤집으면 고칠 자리: <code>SessionAccountHeaderInterceptor</code>, <code>account-watch.js</code>.</li>
+        </ul>
+
+        <h4>Q2. 계정 표식으로 무엇을 쓰는가</h4>
+        <ul>
+          <li>결정: 사용자 행의 id. 권장안 채택(무중단 진행).</li>
+          <li>까닭: 숫자라 머리 값의 글자 제약이 없고, 아이디를 응답 머리에 싣지 않는다. 같은 계정으로 다시 로그인하면 값이 같아 알림이 뜨지 않는다.</li>
+          <li>탈락 대안: 아이디(머리 값 인코딩이 필요하고 아이디가 머리에 실린다), 세션 id 의 지문(같은 계정으로 다시 로그인해도 알림이 떠서 사용자 결정의 범위를 넘는다).</li>
+          <li>표식을 내는 자리는 하나다: <code>UserDetails_Impl.accountMark()</code>. 머리를 싣는 쪽과 레이아웃의 meta 가 이 메서드를 함께 쓴다.</li>
+        </ul>
+
+        <h4>Q3. 머리를 어디서 싣는가</h4>
+        <ul>
+          <li>결정: Spring MVC 의 <code>HandlerInterceptor</code>(<code>preHandle</code>). 권장안 채택(무중단 진행).</li>
+          <li>까닭: 컨트롤러가 본문을 쓰기 전에 머리를 싣는다. 인증된 화면 요청 전부에 걸리므로 화면 스크립트가 어느 응답으로든 확인할 수 있다. 게스트 채널의 principal 은 웹 계정이 아니어서 머리가 실리지 않는다.</li>
+          <li>탈락 대안: Spring Security 의 <code>HeaderWriter</code>(작은 응답은 체인이 끝난 뒤에 머리를 쓰는데 그때는 보안 컨텍스트가 이미 비어 있다), <code>/jobs</code> 응답 본문에 싣기(배경 작업 응답에 계정이 섞인다).</li>
+        </ul>
+
+        <h4>Q4. 알림이 뜬 탭의 제출을 막는가</h4>
+        <ul>
+          <li>결정: 막지 않는다. 알림만 띄운다. 권장안 채택(무중단 진행).</li>
+          <li>까닭: 사용자 결정의 범위가 알림이다. 권한 판정은 서버가 지금 세션의 계정으로 하므로, 옛 탭의 버튼으로 새 계정의 권한 밖 동작이 통하지는 않는다.</li>
+          <li>탈락 대안: 알림이 뜨면 전역 제출 경로(<code>form-submit.js</code>)가 제출을 멈춘다. 화면을 그린 계정을 요청에 실어 서버가 대조한다. 둘 다 범위를 넘고, 뒤의 것은 모든 제출 경로를 고쳐야 한다.</li>
+          <li>남는 것: 알림이 뜨기 전 5 초 안에 보낸 제출은 새 계정으로 처리되고 기록에도 새 계정으로 남는다.</li>
+        </ul>
+
+        <h4>Q5. 탭이 다시 보일 때 바로 확인하는가</h4>
+        <ul>
+          <li>결정: 한다. 권장안 채택(무중단 진행).</li>
+          <li>까닭: 브라우저는 배경 탭의 타이머를 늦춘다. 탭이 보이는 순간 한 번 확인해야 돌아온 사용자가 옛 화면을 먼저 보지 않는다.</li>
+        </ul>
+
+        <h4>알림 판과 배포</h4>
+        <div class="callout warn"><b>디자인 판정 대기</b> : 알림 판의 컴포넌트, 자리, 문장은 디자인 세션의 판정을 받는다(요청함). 초안은 본문 영역 맨 위의 <code>n-alert n-alert-warning</code> 과 "다른 계정으로 로그인되었습니다. 이 화면은 이전 계정으로 연 것이므로 새로 고쳐야 합니다." 다. 새 <code>n-</code> 클래스는 만들지 않는다. 스크립트 표지는 <code>data-*</code> 로 단다.</div>
+        <ul>
+          <li>배포 대기 항목: 없음. 스키마, 환경 변수, 새 주소는 없다.</li>
+          <li>권한 원장(<code>docs/dev/permissions.md</code>): 해당 없음. 등급으로 화면이나 동작을 막는 판정을 만들지 않는다.</li>
+          <li><code>DESIGN.md</code>: 새 클래스를 만들지 않으면 고칠 것이 없다. 디자인 세션의 판정에 따른다.</li>
+          <li>남는 일: 알림이 뜨기 전 5 초 안의 제출은 새 계정으로 처리된다. 같은 계정으로 다시 로그인한 경우는 알리지 않는다.</li>
+        </ul>
+      </div>
+    </details>
+
+    <!-- §9 Verification -->
+    <details class="section" id="s9">
+      <summary>§9. Verification 체크리스트</summary>
+      <div class="body">
+        <ul class="check-list" data-storage="S27-verify">
+          <li><label><input type="checkbox" data-key="build"> <span>빌드: <code>./gradlew compileJava compileTestJava</code> 통과</span></label></li>
+          <li><label><input type="checkbox" data-key="test"> <span>기능: <code>./gradlew test</code> 전체 통과 (코딩 규약 검사, 디자인 규약 검사 포함)</span></label></li>
+          <li><label><input type="checkbox" data-key="sandbox"> <span>기능: 샌드박스 브라우저 검증 A1 ~ C3 (항목별 스크린샷)</span></label></li>
+          <li><label><input type="checkbox" data-key="regress"> <span>회귀: B1(로그아웃만)과 C3(배경 작업 패널과 폴링)이 종전대로 동작</span></label></li>
+          <li><label><input type="checkbox" data-key="report"> <span>report html 산출 (CP6)</span></label></li>
+          <li><label><input type="checkbox" data-key="e2e"> <span>실기 브라우저에서 계정 둘로 확인 (CP7)</span></label></li>
+        </ul>
+
+        <h4>CP5 검증 계획</h4>
+        <p>샌드박스 sbx-s23-2-1(7807)에서 계정 둘과 탭 둘로 본다. 한 브라우저 컨텍스트의 두 페이지를 쓴다(쿠키를 공유해야 한다).</p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>식별자</th><th>하는 일</th><th>기대</th></tr></thead>
+          <tbody>
+            <tr><td>A1</td><td>탭 1 에 계정 가로 화면을 연다. 탭 2 에서 로그아웃하고 계정 나로 로그인한다. 탭 1 을 본다</td><td>5 초 안팎에 알림 판이 뜬다. 문장이 보인다</td></tr>
+            <tr><td>A2</td><td>A1 의 탭 1 을 새로 고친다</td><td>계정 영역이 계정 나로 바뀌고 알림이 없다</td></tr>
+            <tr><td>A3</td><td>탭 2 에서 로그아웃하고 같은 계정으로 다시 로그인한다</td><td>탭 1 에 알림이 뜨지 않는다</td></tr>
+            <tr><td>A4</td><td>탭 1 을 배경으로 둔 채 탭 2 에서 계정을 바꾸고, 탭 1 로 돌아온다</td><td>돌아온 직후 알림이 뜬다</td></tr>
+            <tr><td>B1</td><td>탭 2 에서 로그아웃만 한다</td><td>탭 1 은 종전대로 로그인 화면으로 간다(무회귀)</td></tr>
+            <tr><td>B2</td><td>알림이 뜬 탭 1 에서 다른 화면으로 이동한다</td><td>새 화면은 새 계정으로 그려지고 알림이 없다</td></tr>
+            <tr><td>B3</td><td>알림이 뜬 탭 1 에서 목록 화면의 조작을 하나 한다</td><td>서버가 새 계정의 등급으로 처리한다(막히거나 된다). 알림은 남아 있다</td></tr>
+            <tr><td>C1</td><td>알림 판을 1440, 1024, 360 폭에서 본다</td><td>넘침과 겹친 구분선이 없다(<code>scripts/design-audit/</code>)</td></tr>
+            <tr><td>C2</td><td>로그인 화면과 게스트 채널 응답</td><td>meta 와 머리가 없다. 알림이 없다</td></tr>
+            <tr><td>C3</td><td>배경 작업 패널과 폴링</td><td>종전대로 돈다(무회귀)</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- §10 Critical Files -->
+    <details class="section" id="s10">
+      <summary>§10. Critical Files</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>분류</th><th>파일</th><th>변경</th></tr></thead>
+          <tbody>
+            <tr><td><span class="chip new">신규</span></td><td><code>src/main/java/com/example/serverprovision/global/security/springsecurity/session/SessionAccountHeaderInterceptor.java</code></td><td><code>preHandle</code> 에서 principal 이 웹 계정이면 응답 머리 <code>X-Session-Account</code> 에 표식을 싣는다</td></tr>
+            <tr><td><span class="chip new">신규</span></td><td><code>src/main/resources/static/global/account-watch.js</code></td><td>meta 의 표식과 응답 머리의 표식을 견준다(<code>window.AccountWatch.observe(response)</code>). 다르면 알림 판을 드러낸다. 탭이 보일 때 한 번 확인한다</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>src/main/java/com/example/serverprovision/global/security/springsecurity/domain/UserDetails_Impl.java</code></td><td><code>accountMark()</code> 추가. 사용자 행의 id 를 글자로 낸다</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>src/main/java/com/example/serverprovision/global/security/springsecurity/controller/CurrentUserModelAdvice.java</code></td><td><code>CurrentUser</code> 에 <code>accountMark</code> 를 더한다</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>src/main/resources/templates/fragments/layout.html</code></td><td>로그인한 화면에 <code>&lt;meta name="session-account"&gt;</code> 를 심는다. 숨겨 둔 알림 판과 스크립트 한 줄을 더한다</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td><code>src/main/resources/static/global/background-jobs.js</code></td><td>폴링 응답을 받은 자리에서 <code>AccountWatch.observe</code> 를 부르는 한 줄</td></tr>
+            <tr><td><span class="chip mod">수정</span></td><td>인터셉터를 등록하는 설정(기존 <code>WebMvcConfigurer</code>)</td><td>위 인터셉터를 모든 경로에 건다</td></tr>
+            <tr><td><span class="chip keep">유지</span></td><td><code>SecurityConfig</code></td><td>웹 체인과 권한 판정은 그대로다</td></tr>
+            <tr><td><span class="chip keep">유지</span></td><td><code>form-submit.js</code></td><td>알림이 뜬 탭의 제출을 막지 않는다(Q4)</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <!-- §11 다음 마일스톤 -->
+    <details class="section" id="s11">
+      <summary>§11. 다음 마일스톤</summary>
+      <div class="body">
+        <ul class="check-list" data-storage="S27-next">
+          <li><label><input type="checkbox" data-key="design"> <span>알림 판의 컴포넌트, 자리, 문장에 대한 디자인 세션 판정 반영</span></label></li>
+          <li><label><input type="checkbox" data-key="cp5"> <span>CP5 샌드박스 검증 A1 ~ C3</span></label></li>
+          <li><label><input type="checkbox" data-key="cp7"> <span>CP7 실기 브라우저에서 계정 둘로 확인</span></label></li>
+        </ul>
+        <div class="callout warn"><b>남는 일</b> : 알림이 뜨기 전 5 초 안의 제출은 새 계정으로 처리된다. 같은 계정으로 다시 로그인한 경우는 알리지 않는다.</div>
+      </div>
+    </details>
+
+  </main>
+</div>
+
+<script>
+  // 4 불가침 로직 (ToC 클릭 open+scroll / 전부 펴기, 접기 / filter / check-list localStorage)
+  // ① ToC 클릭 → 해당 섹션 펼치고 부드럽게 스크롤
+  document.querySelectorAll('nav.toc a').forEach(a => {
+    a.addEventListener('click', e => {
+      const href = a.getAttribute('href');
+      if (!href || !href.startsWith('#')) return;
+      e.preventDefault();
+      const target = document.querySelector(href);
+      if (!target) return;
+      target.open = true;
+      window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - 108, behavior: 'smooth' });
+    });
+  });
+  // ② 전부 펴기 / 접기
+  document.getElementById('btn-expand').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = true));
+  document.getElementById('btn-collapse').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = false));
+  // ③ filter 입력 → 매칭 섹션만 표시 (.hidden 토글 + open)
+  document.getElementById('filter').addEventListener('input', e => {
+    const q = e.target.value.trim().toLowerCase();
+    document.querySelectorAll('details.section').forEach(d => {
+      if (!q) { d.classList.remove('hidden'); return; }
+      if (d.textContent.toLowerCase().includes(q)) { d.classList.remove('hidden'); d.open = true; }
+      else d.classList.add('hidden');
+    });
+  });
+  // ④ check-list localStorage 동기화 (+ .done 토글)
+  document.querySelectorAll('ul.check-list').forEach(ul => {
+    const key = ul.dataset.storage;
+    let stored = {};
+    try { stored = JSON.parse(localStorage.getItem(key) || '{}'); } catch (_) { stored = {}; }
+    ul.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      cb.checked = !!stored[cb.dataset.key];
+      cb.closest('label').classList.toggle('done', cb.checked);
+      cb.addEventListener('change', () => {
+        stored[cb.dataset.key] = cb.checked;
+        try { localStorage.setItem(key, JSON.stringify(stored)); } catch (_) { /* 저장소가 막힌 창 */ }
+        cb.closest('label').classList.toggle('done', cb.checked);
+      });
+    });
+  });
+
+  // 라이브 데모: 탭 둘이 세션 쿠키 하나를 함께 쓴다.
+  // 서버 쪽 판정 = SessionAccountHeaderInterceptor.preHandle (웹 계정이면 머리, 아니면 없음, 세션 없으면 401)
+  // 화면 쪽 판정 = AccountWatch.observe (meta 와 머리가 다르면 알림, 새로 고칠 때까지 남음)
+  const DEMO_NAME = { ga: '계정 가', na: '계정 나' };
+  const DEMO_MARK = { ga: '계정 가의 id', na: '계정 나의 id' };
+  const DEMO_PRESET_EXPECT = {
+    1: { text: '탭 1 에 알림 판이 뜬다', ok: s => s.tab1.screen === 'page' && s.tab1.alert },
+    2: { text: '알림이 없다', ok: s => s.tab1.screen === 'page' && !s.tab1.alert },
+    3: { text: '탭 1 은 로그인 화면으로 간다', ok: s => s.tab1.screen === 'login' },
+    4: { text: '폴링 없이 돌아온 순간 알림 판이 뜬다', ok: s => s.tab1.screen === 'page' && s.tab1.alert },
+    5: { text: '계정 영역이 계정 나로 바뀌고 알림이 사라진다', ok: s => s.tab1.screen === 'page' && s.tab1.meta === 'na' && !s.tab1.alert }
+  };
+  let demo;
+
+  function demoInit() {
+    demo = {
+      server: 'ga',                                                  // 지금 세션의 계정 (none, ga, na)
+      tab1: { screen: 'page', meta: 'ga', alert: false, last: null }, // 화면을 그릴 때의 계정 = meta 표식
+      log: [], preset: null, verdict: null
+    };
+  }
+
+  // 버튼 차단 판정 (데모 조작용)
+  function demoBlocks(s) {
+    return {
+      logout: s.server === 'none' ? '이미 로그아웃 상태입니다.' : null,
+      poll: s.tab1.screen === 'login' ? '탭 1 이 로그인 화면입니다. 로그인 화면에는 meta 표식이 없어 견주지 않습니다.' : null
+    };
+  }
+
+  // 서버 응답: 세션이 없으면 401, 있으면 200 + X-Session-Account
+  function demoServe(s) {
+    return s.server === 'none' ? { status: 401 } : { status: 200, mark: s.server };
+  }
+
+  // 화면 판정: AccountWatch.observe 와 401 처리
+  function demoObserve(s, resp) {
+    const t = s.tab1;
+    if (resp.status === 401) {
+      t.screen = 'login'; t.meta = null; t.alert = false; t.last = '401';
+      return '응답 401. 탭 1 은 로그인 화면으로 갑니다.';
+    }
+    t.last = resp.mark;
+    if (resp.mark !== t.meta) {
+      t.alert = true;
+      return '응답 200, 표식 ' + DEMO_MARK[resp.mark] + '. meta(' + DEMO_MARK[t.meta] + ')와 다르므로 알림 판이 뜹니다.';
+    }
+    return '응답 200, 표식 ' + DEMO_MARK[resp.mark] + '. meta 와 같으므로 아무 일도 없습니다' + (t.alert ? '(이미 뜬 알림은 새로 고칠 때까지 남습니다).' : '.');
+  }
+
+  // 단계 함수 (렌더 없이 상태만 바꾼다)
+  function stepLogout(s) { s.server = 'none'; s.log.push('탭 2 : 로그아웃. 세션이 끝납니다.'); }
+  function stepLogin(s, acc) { s.server = acc; s.log.push('탭 2 : ' + DEMO_NAME[acc] + '로 로그인. 세션 쿠키가 새 세션으로 바뀝니다.'); }
+  function stepPoll(s) {
+    if (s.tab1.screen === 'login') { s.log.push('5 초 지남 : 탭 1 은 로그인 화면이라 견주지 않습니다.'); return; }
+    s.log.push('5 초 지남 (탭 1 폴링 GET /jobs) : ' + demoObserve(s, demoServe(s)));
+  }
+  function stepVisible(s) {
+    if (s.tab1.screen === 'login') { s.log.push('탭 1 로 돌아옴 : 로그인 화면이라 견주지 않습니다.'); return; }
+    s.log.push('탭 1 로 돌아옴 (보임, 그 자리에서 확인 한 번) : ' + demoObserve(s, demoServe(s)));
+  }
+  function stepRefresh(s) {
+    const t = s.tab1;
+    if (s.server === 'none') {
+      t.screen = 'login'; t.meta = null; t.alert = false; t.last = null;
+      s.log.push('탭 1 새로 고침 : 세션이 없어 로그인 화면이 열립니다.');
+      return;
+    }
+    t.screen = 'page'; t.meta = s.server; t.alert = false; t.last = null;
+    s.log.push('탭 1 새로 고침 : meta 표식이 ' + DEMO_MARK[s.server] + ' 로 바뀌고 알림이 지워집니다.');
+  }
+
+  // 수동 조작
+  function demoAct(kind, arg) {
+    demo.preset = null; demo.verdict = null;
+    if (kind === 'logout') stepLogout(demo);
+    else if (kind === 'login') stepLogin(demo, arg);
+    else if (kind === 'poll') stepPoll(demo);
+    else if (kind === 'visible') stepVisible(demo);
+    else if (kind === 'refresh') stepRefresh(demo);
+    else if (kind === 'reset') { demoInit(); demo.log.push('처음으로 : 탭 1 은 계정 가로 그린 화면, 서버 세션은 계정 가입니다.'); }
+    demoRender();
+  }
+
+  // 원클릭 시나리오 (처음 상태에서 순서대로 밟는다)
+  function demoPreset(n) {
+    demoInit();
+    const s = demo;
+    if (n === 1) { stepLogout(s); stepLogin(s, 'na'); stepPoll(s); }
+    if (n === 2) { stepLogout(s); stepLogin(s, 'ga'); stepPoll(s); }
+    if (n === 3) { stepLogout(s); stepPoll(s); }
+    if (n === 4) { stepLogin(s, 'na'); stepVisible(s); }
+    if (n === 5) { stepLogout(s); stepLogin(s, 'na'); stepPoll(s); stepRefresh(s); }
+    s.preset = n;
+    s.verdict = DEMO_PRESET_EXPECT[n].ok(s);
+    demoRender();
+  }
+
+  function demoBtn(onclick, label, blockedTip) {
+    const dis = blockedTip ? ' disabled' : '';
+    const t = blockedTip ? (' data-tip="' + blockedTip + '"') : '';
+    return '<span class="tip"' + t + '><button class="n-demo-btn"' + dis + ' onclick="' + onclick + '">' + label + '</button></span>';
+  }
+  function demoRow(label, value, badge) {
+    return '<div class="ux-row"><span class="label">' + label + '</span>' +
+      (badge ? '<span class="badge ' + badge + '">' + value + '</span>' : '<strong>' + value + '</strong>') + '</div>';
+  }
+
+  function demoRender() {
+    const s = demo, t = s.tab1, b = demoBlocks(s);
+
+    document.querySelectorAll('.ux-toolbar .seg[data-preset]').forEach(el =>
+      el.classList.toggle('active', String(s.preset) === el.dataset.preset));
+
+    document.getElementById('demo-ops').innerHTML =
+      '<span class="group-label">조작 :</span>' +
+      demoBtn("demoAct('poll')", '5 초 지남(탭 1 폴링)', b.poll) +
+      demoBtn("demoAct('visible')", '탭 1 로 돌아옴(보임)', b.poll) +
+      demoBtn("demoAct('refresh')", '탭 1 새로 고침', null) +
+      demoBtn("demoAct('reset')", '처음으로', null);
+
+    let tab1 = demoRow('화면', t.screen === 'page' ? '업무 화면' : '로그인 화면', t.screen === 'page' ? 'on' : 'off');
+    if (t.screen === 'page') {
+      tab1 += demoRow('meta session-account', DEMO_MARK[t.meta]) +
+              demoRow('계정 영역', DEMO_NAME[t.meta]);
+    }
+    tab1 += demoRow('마지막 폴링이 받은 표식', t.last === null ? '-' : (t.last === '401' ? '401' : DEMO_MARK[t.last]));
+    tab1 += '<div class="callout warn' + (t.alert ? '' : ' hidden') + '"><b>알림 판(초안)</b> : 다른 계정으로 로그인되었습니다. 이 화면은 이전 계정으로 연 것이므로 새로 고쳐야 합니다.</div>';
+    document.getElementById('demo-tab1').innerHTML = tab1;
+
+    document.getElementById('demo-server').innerHTML =
+      demoRow('지금 세션의 계정', s.server === 'none' ? '없음' : DEMO_NAME[s.server], s.server === 'none' ? 'off' : 'on') +
+      demoRow('응답 머리 X-Session-Account', s.server === 'none' ? '없음 (401)' : DEMO_MARK[s.server]);
+
+    document.getElementById('demo-tab2').innerHTML =
+      demoRow('화면', s.server === 'none' ? '로그인 화면' : DEMO_NAME[s.server] + ' 화면', s.server === 'none' ? 'off' : 'on') +
+      '<div class="ux-toolbar">' +
+      demoBtn("demoAct('logout')", '로그아웃', b.logout) +
+      demoBtn("demoAct('login','ga')", '계정 가로 로그인', null) +
+      demoBtn("demoAct('login','na')", '계정 나로 로그인', null) +
+      '</div>';
+
+    const same = t.screen === 'page' && t.last !== null && t.last !== '401' ? (t.last === t.meta) : null;
+    const judge = t.screen === 'login' ? '로그인 화면 (견주지 않음)'
+      : same === null ? '아직 견준 응답 없음'
+      : same ? '<span class="f">같음</span> → 아무 일도 없음'
+      : '<span class="t">다름</span> → 알림 표시';
+    document.getElementById('demo-caps').innerHTML =
+      '서버 세션 계정            = ' + (s.server === 'none' ? '없음' : DEMO_NAME[s.server]) + '\n' +
+      '탭 1 meta session-account = ' + (t.screen === 'page' ? DEMO_MARK[t.meta] : '없음') + '\n' +
+      '마지막 폴링 응답          = ' + (t.last === null ? '-' : t.last === '401' ? '401' : '200, X-Session-Account = ' + DEMO_MARK[t.last]) + '\n' +
+      '견주기                    = ' + judge + '\n' +
+      '알림 판                   = ' + (t.alert ? '<span class="t">표시</span> (새로 고칠 때까지 남음)' : '<span class="f">숨김</span>');
+
+    const msg = document.getElementById('demo-message');
+    if (s.preset !== null) {
+      const exp = DEMO_PRESET_EXPECT[s.preset];
+      msg.className = 'ux-message ' + (s.verdict ? 'success' : 'error');
+      msg.innerHTML = '<b>시나리오 ' + s.preset + '</b> : ' + s.log.map((l, i) => (i + 1) + '. ' + l).join('<br>') +
+        '<br><b>결과</b> : ' + exp.text + (s.verdict ? ' (기대와 같음)' : ' (기대와 다름)');
+    } else if (s.log.length) {
+      msg.className = 'ux-message';
+      msg.innerHTML = s.log[s.log.length - 1];
+    }
+  }
+
+  demoInit();
+  demoRender();   // 불가침 : 파일 끝에서 1회 호출
+</script>
+</body>
+</html>

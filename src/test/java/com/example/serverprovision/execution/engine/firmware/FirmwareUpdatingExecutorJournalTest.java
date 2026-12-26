@@ -48,13 +48,26 @@ class FirmwareUpdatingExecutorJournalTest {
     @DisplayName("대기 진입 줄은 막힌 펌웨어와 그 원인을 말한다. 건너뛰는 펌웨어는 대기의 까닭이 아니라 적지 않는다")
     void holdEnteredNamesTheBlockedFirmware() {
         given(resolutionProvider.resolveFor(server.getId())).willReturn(Optional.of(new FirmwareResolution(
-                AxisResolution.of(FirmwareAxisReason.NOT_APPROVED), AxisResolution.of(FirmwareAxisReason.MARKER_MISSING))));
+                AxisResolution.of(FirmwareAxisReason.DISABLED), AxisResolution.of(FirmwareAxisReason.MARKER_MISSING))));
 
         executor.onHoldEntered(server, progress, T);
 
         assertThat(writtenMeta()).contains("\"origin\":\"hold-enter\"")
                 .contains("BMC: 펌웨어 파일의 무결성 표식이 없습니다.")
                 .doesNotContain("BIOS:");
+    }
+
+    @Test
+    @DisplayName("HF67 지정한 BIOS 펌웨어의 승인이 없어 든 대기: 대기 진입 줄이 그 원인을 말한다")
+    void holdEnteredNamesTheUnapprovedFirmware() {
+        given(resolutionProvider.resolveFor(server.getId())).willReturn(Optional.of(new FirmwareResolution(
+                AxisResolution.of(FirmwareAxisReason.NOT_APPROVED), AxisResolution.selected(2L, "13.06.27", "/fw/bmc"))));
+
+        executor.onHoldEntered(server, progress, T);
+
+        assertThat(writtenMeta()).contains("\"origin\":\"hold-enter\"")
+                .contains("BIOS: 정의서가 지정한 펌웨어가 승인되지 않았습니다.")
+                .doesNotContain("BMC:");
     }
 
     @Test

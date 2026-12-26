@@ -6,6 +6,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -61,5 +62,41 @@ class ProvisioningHistoryTest {
                 "{\"reason\":\"disk\"}", java.time.LocalDateTime.now());
         org.assertj.core.api.Assertions.assertThat(operator.isOperatorOrigin()).isTrue();
         org.assertj.core.api.Assertions.assertThat(guestReport.isOperatorOrigin()).isFalse();
+    }
+
+    // ==== HF63 — 수동 실패 전환 표식 행의 겹침 ====================================
+
+    private ProvisioningHistory operatorMark(GuestServer g, ProvisioningPhaseStep step, LocalDateTime at) {
+        return ProvisioningHistory.instant(g, step, ProvisioningStatus.FAILED, ProvisioningHistory.OPERATOR_ORIGIN_META, at);
+    }
+
+    @Test
+    @DisplayName("HF63 실행기가 같은 시각에 닫은 OS 설치 행이 있으면 표식 행은 겹친다(표에서 접는다), 닫힌 행 자신은 겹치지 않는다")
+    void operatorMark_overlapsSameInstantClosedRow() {
+        GuestServer g = guest();
+        ProvisioningHistory serving = ProvisioningHistory.openRunning(g, ProvisioningPhaseStep.OS_INSTALLING, T0);
+        serving.close(ProvisioningStatus.FAILED, "{\"origin\":\"rhel-install\",\"detail\":\"운영자 수동 실패 전환\"}", T1);
+        ProvisioningHistory mark = operatorMark(g, ProvisioningPhaseStep.OS_INSTALLING, T1);
+        List<ProvisioningHistory> history = List.of(serving, mark);
+
+        assertThat(mark.isOperatorMarkOverlapping(history)).isTrue();
+        assertThat(serving.isOperatorMarkOverlapping(history)).isFalse();
+    }
+
+    @Test
+    @DisplayName("HF63 열린 행이 없는 단계의 표식 행, 시각이 다른 행만 있는 표식 행, 다른 단계의 같은 시각 행은 겹치지 않는다(표에 남는다)")
+    void operatorMark_keptWhenAlone() {
+        GuestServer g = guest();
+        ProvisioningHistory alone = operatorMark(g, ProvisioningPhaseStep.INFORMATION_COLLECTING, T1);
+        assertThat(alone.isOperatorMarkOverlapping(List.of(alone))).isFalse();
+
+        ProvisioningHistory earlier = ProvisioningHistory.openRunning(g, ProvisioningPhaseStep.OS_INSTALLING, T0);
+        earlier.close(ProvisioningStatus.FAILED, "{\"reason\":\"INSTALL_TIMEOUT\"}", T0.plusMinutes(1));
+        ProvisioningHistory mark = operatorMark(g, ProvisioningPhaseStep.OS_INSTALLING, T1);
+        assertThat(mark.isOperatorMarkOverlapping(List.of(earlier, mark))).isFalse();
+
+        ProvisioningHistory otherPhase = ProvisioningHistory.instant(g, ProvisioningPhaseStep.INFORMATION_COLLECTING,
+                ProvisioningStatus.SUCCEEDED, null, T1);
+        assertThat(mark.isOperatorMarkOverlapping(List.of(otherPhase, mark))).isFalse();
     }
 }

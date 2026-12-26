@@ -22,6 +22,7 @@
 | `JpaSettingQueryService.findDefaultPartitions` | 고정 프리셋 유지. 설치 프로그램이 `/boot`, `/boot/efi` 최소 크기를 올렸는지만 확인 | 없음 | U2 |
 | `KickstartRenderer` | 새 메이저의 kickstart 문법 차이(명령 이름, 옵션, `%addon com_redhat_kdump`)를 확인한다. 메이저마다 다른 것은 `RhelRelease` 의 능력 메서드로 가르고, 절 단위로 갈라지면 그때 메이저별로 나눈다 | KickstartRendererTest(골든 `src/test/resources/kickstart/rocky8.ks`, `rocky9.ks`, `rocky10.ks`), ksvalidator 하네스 | E4-1-b-3 |
 | `src/main/resources/kickstart/spv-report.sh` | 첫 부팅 보고 스크립트가 쓰는 명령(`curl` 7.55 이상의 `-H @파일`, `findmnt`, `lsblk`, `udevadm`, `systemctl`, `restorecon`, `sed`, `tr`)이 새 메이저의 최소 설치에 있는지, 유닛 `Type=simple` 과 `/etc/issue.d` 배너를 그대로 지원하는지 확인 | SpvReportScriptTest(가짜 명령), CP5 rockylinux 컨테이너, 실기 | E4-1-b-5 |
+| `MandatorySpoke`, `RhelInstallChainload` 의 `inst.noninteractive` | 무입력 설치에서 필수 항목이 비었을 때 설치 프로그램이 남기는 문장(`mandatory spokes are not completed:`)과 항목 제목이 그대로인지 확인한다. 바뀌면 원인이 일반 문장으로 떨어지고 재시도가 열린다. 부족한 kickstart(디스크보다 큰 고정 파티션)로 한 번 설치해 보고 본문을 본다 | InstallerErrorCauseTest | HF62 |
 
 ## 새 RHEL 계열 배포판 지원(AlmaLinux 등)
 
@@ -156,3 +157,16 @@ RHEL 계열과 Ubuntu 가 OS 설정(서비스, 추가 패키지, 사용자 스�
 | `DiagnosticReportParser` 의 `kindOf` | 종류 판정 키워드 추가(예: `x710`, `connectx`, `lpe32`) | DiagnosticReportParserTest | E1-2 |
 | `DiagnosticReportParser` 의 `CARD_CLASSES` | 적재할 lspci 장치 클래스 추가 | DiagnosticReportParserTest | 미상 |
 | `DiagnosticReportParser` 의 `KNOWN_VENDORS` | 제조사 이름 목록 추가. 없으면 설명의 첫 낱말을 쓴다 | DiagnosticReportParserTest | E1-2 |
+
+## 지원하지 않는 구성
+
+지원 대상이 늘 때 고칠 자리가 아니라, 지원하지 않기로 정한 구성을 적는다. 같은 구성을 다시 검토하지 않도록 까닭을 함께 둔다.
+
+### 직결 데이터 디스크
+
+RAID 카드를 거치지 않고 메인보드에 직접 꽂은 데이터 디스크가 있는 구성은 지원 대상이 아니다(2026-12-19 결정, 실기 트래커 8-016).
+
+- 그렇게 쓰는 경우가 거의 없다.
+- 그 디스크들은 대부분 메인보드의 onboard RAID 로 묶어 쓰는데, onboard RAID 구성은 자동화로 돌릴 수 없다.
+- OS 영역은 RAID 카드의 볼륨에 설치한다. OS 영역 RAID 볼륨과 직결 데이터 디스크가 함께 있는 구성은 실기 확인 대상에서 뺐다(`docs/T3-checklist.md` 의 RHEL 설치 트리 서빙 항목 ⑤ 와 Ubuntu autoinstall 생성물 항목 ⑦).
+- 서버 상세 화면은 RAID 레벨이 없는 볼륨이 섞여 있으면 지원하지 않는다고 알린다. 그 문구와 코드는 이 결정으로 바꾸지 않았다.

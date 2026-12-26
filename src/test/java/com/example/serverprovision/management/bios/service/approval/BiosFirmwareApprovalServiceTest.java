@@ -133,6 +133,17 @@ class BiosFirmwareApprovalServiceTest {
     }
 
     @Test
+    @DisplayName("409: 내용 변경을 수용하기 전에 받은 자료로는 승인할 수 없다. 승인 상태가 바뀌지 않는다")
+    void approveConflict_staleMaterials() {
+        given(materials.predateAcceptedContent(7L)).willReturn(true);
+
+        assertThatThrownBy(() -> service.approve(5L, 7L, List.of(), SUPER, "root"))
+                .isInstanceOf(BiosFirmwareApprovalRejectedException.class)
+                .hasMessage(BiosFirmwareApprovalBlock.MATERIALS_STALE.message());
+        assertThat(unverified.isApproved()).isFalse();
+    }
+
+    @Test
     @DisplayName("409: 미검증 펌웨어의 승인은 취소할 수 없다")
     void revokeConflict() {
         assertThatThrownBy(() -> service.revoke(5L, 7L, SUPER, "root"))

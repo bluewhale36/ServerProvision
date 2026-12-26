@@ -35,6 +35,23 @@ class RhelInstallReadinessTest {
     }
 
     @Test
+    @DisplayName("HF72 막힌 문장은 개시 전과 뒤가 다르다. 개시한 뒤에는 할 수 없는 재할당을 말하지 않는다")
+    void blockedSentenceFollowsTheMoment() {
+        assertThat(isoInTrash(InstallBlockReason.Moment.BEFORE_START).notes())
+                .containsExactly("정의서의 설치 ISO(rocky.iso)가 휴지통에 있습니다. ISO 를 복구하거나 다른 ISO 를 고른 정의서로 재할당해야 합니다.");
+        assertThat(isoInTrash(InstallBlockReason.Moment.STARTED).notes())
+                .containsExactly("정의서의 설치 ISO(rocky.iso)가 휴지통에 있습니다. ISO 를 복구해야 합니다.");
+        for (InstallBlockReason reason : InstallBlockReason.values()) {
+            assertThat(reason.message("x")).as(reason.name()).doesNotContain("재할당");
+        }
+    }
+
+    private static PhaseReadiness isoInTrash(InstallBlockReason.Moment moment) {
+        return LinuxInstallReadiness.judge("rhel", new InstallResolution.Blocked<RhelInstallTarget>(InstallBlockReason.ISO_IN_TRASH, "rocky.iso", moment),
+                true, Optional.empty(), DISK);
+    }
+
+    @Test
     @DisplayName("정의서 막힘 · 주소 미설정 · 트리 사유 · 디스크 막힘을 한 번에 모은다")
     void collectsAllReasons() {
         InstallResolution<RhelInstallTarget> blocked = new InstallResolution.Blocked<RhelInstallTarget>(InstallBlockReason.ENVIRONMENT_MISSING, "12");

@@ -189,6 +189,50 @@ class RedfishPowerServiceTest {
         verify(client, never()).patchJsonRefreshingEtag(anyString(), any(), anyString(), anyString(), any());
     }
 
+    private static RedfishRequestException unanswered(java.io.IOException cause) {
+        return new RedfishRequestException(RedfishError.CONNECT_FAILED, "POST reset",
+                new org.springframework.web.client.ResourceAccessException("I/O error", cause));
+    }
+
+    @Test
+    @DisplayName("reset — 명령의 응답을 잃으면 FAILED 이되 응답 상실 표시와 전용 문장을 싣는다(HF58)")
+    void reset_responseLost() {
+        given(client.postForTask(anyString(), any(), eq(RedfishPowerService.RESET_PATH), any()))
+                .willThrow(unanswered(new java.net.http.HttpTimeoutException("request timed out")));
+
+        PowerControlResult result = service.reset(TARGET, RedfishResetType.GRACEFUL_SHUTDOWN);
+
+        assertThat(result.kind()).isEqualTo(PowerControlResult.Kind.FAILED);
+        assertThat(result.responseLost()).isTrue();
+        assertThat(result.message()).contains("응답을 받지 못했습니다").contains("[상태 조회]");
+    }
+
+    @Test
+    @DisplayName("reset — 연결을 맺지 못한 실패는 종전의 연결 실패 결과다(HF58)")
+    void reset_connectFailed_keepsConnectMessage() {
+        given(client.postForTask(anyString(), any(), eq(RedfishPowerService.RESET_PATH), any()))
+                .willThrow(unanswered(new java.net.http.HttpConnectTimeoutException("connect timed out")));
+
+        PowerControlResult result = service.reset(TARGET, RedfishResetType.GRACEFUL_SHUTDOWN);
+
+        assertThat(result.kind()).isEqualTo(PowerControlResult.Kind.FAILED);
+        assertThat(result.responseLost()).isFalse();
+        assertThat(result.message()).isEqualTo(RedfishError.CONNECT_FAILED.getUserMessage());
+    }
+
+    @Test
+    @DisplayName("powerState — 조회의 응답을 잃은 것은 응답 상실로 표시하지 않는다(HF58, 조회는 적용되는 것이 없다)")
+    void powerState_responseTimeout_isPlainFailure() {
+        given(client.getJson(anyString(), any(), eq(RedfishPowerService.SYSTEM_PATH)))
+                .willThrow(unanswered(new java.net.http.HttpTimeoutException("request timed out")));
+
+        PowerControlResult result = service.powerState(TARGET);
+
+        assertThat(result.kind()).isEqualTo(PowerControlResult.Kind.FAILED);
+        assertThat(result.responseLost()).isFalse();
+        assertThat(result.message()).isEqualTo(RedfishError.CONNECT_FAILED.getUserMessage());
+    }
+
     @Test
     @DisplayName("reset — PATCH 0건 · 문구 그대로(D-6 · D-9, HF24 이후 모든 경로)")
     void reset_noPatch() {

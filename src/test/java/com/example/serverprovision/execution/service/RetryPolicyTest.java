@@ -146,6 +146,53 @@ class RetryPolicyTest {
         assertThat(retryPolicy.blockOf(progress, java.util.List.of())).isEmpty();
     }
 
+    @Test
+    @DisplayName("HF56 정의서 탓 설치 실패(원인 MISSING_PACKAGE) → 차단, 원인을 모르는 설치 실패(UNKNOWN · 기록 없음) → 열림")
+    void osInstallDefinitionFailure_isBlocked() {
+        ProvisioningProgress progress = failedAt(ProvisioningPhaseStep.OS_INSTALLING);
+        assertThat(retryPolicy.blockOf(progress, List.of(failureRow(ProvisioningPhaseStep.OS_INSTALLING,
+                "{\"reason\":\"INSTALLER_ERROR\",\"installerCause\":\"MISSING_PACKAGE\"}"))))
+                .contains(com.example.serverprovision.execution.enums.RetryBlock.OS_INSTALL_DEFINITION);
+        assertThat(retryPolicy.blockOf(progress, List.of(failureRow(ProvisioningPhaseStep.OS_INSTALLING,
+                "{\"reason\":\"INSTALLER_ERROR\",\"installerCause\":\"UNKNOWN\"}")))).isEmpty();
+        assertThat(retryPolicy.blockOf(progress, List.of(failureRow(ProvisioningPhaseStep.OS_INSTALLING,
+                "{\"reason\":\"INSTALL_TIMEOUT\"}")))).isEmpty();
+        // 일시적 실패일 수 있는 원인(프레임 + 이름)은 막지 않는다(HF56 독립 검토)
+        assertThat(retryPolicy.blockOf(progress, List.of(failureRow(ProvisioningPhaseStep.OS_INSTALLING,
+                "{\"reason\":\"INSTALLER_ERROR\",\"installerCause\":\"PACKAGE_INSTALL_FAILED\"}")))).isEmpty();
+    }
+
+    @Test
+    @DisplayName("HF62 정의서 항목 미완(SETTINGS_INCOMPLETE) → 차단, 설치 원본 미완(INSTALL_SOURCE_INCOMPLETE) → 열림")
+    void incompleteSpokes_blockOnlyDefinitionItems() {
+        ProvisioningProgress progress = failedAt(ProvisioningPhaseStep.OS_INSTALLING);
+        assertThat(retryPolicy.blockOf(progress, List.of(failureRow(ProvisioningPhaseStep.OS_INSTALLING,
+                "{\"reason\":\"INSTALLER_ERROR\",\"installerCause\":\"SETTINGS_INCOMPLETE\"}"))))
+                .contains(com.example.serverprovision.execution.enums.RetryBlock.OS_INSTALL_DEFINITION);
+        assertThat(retryPolicy.blockOf(progress, List.of(failureRow(ProvisioningPhaseStep.OS_INSTALLING,
+                "{\"reason\":\"INSTALLER_ERROR\",\"installerCause\":\"INSTALL_SOURCE_INCOMPLETE\"}")))).isEmpty();
+    }
+
+    @Test
+    @DisplayName("HF56 예전 회차의 정의서 탓 실패 행(실패 시각이 다름)은 이번 설치 실패를 막지 않는다")
+    void osInstallDefinitionFailure_olderRoundIgnored() {
+        ProvisioningProgress progress = failedAt(ProvisioningPhaseStep.OS_INSTALLING);
+        ProvisioningHistory older = ProvisioningHistory.instant(server, ProvisioningPhaseStep.OS_INSTALLING, ProvisioningStatus.FAILED,
+                "{\"reason\":\"INSTALLER_ERROR\",\"installerCause\":\"MISSING_PACKAGE\"}", T.minusHours(1));
+        assertThat(retryPolicy.blockOf(progress, List.of(older))).isEmpty();
+    }
+
+    @Test
+    @DisplayName("HF56 가드 경로(원장을 스스로 읽는 blockOf): OS 설치 실패면 원장을 읽어 정의서 탓을 막는다")
+    void osInstallDefinitionFailure_guardPathReadsLedger() {
+        ProvisioningProgress progress = failedAt(ProvisioningPhaseStep.OS_INSTALLING);
+        org.mockito.BDDMockito.given(provisioningHistoryRepository.findAllByServerIdOrderByStartedAt(server.getId()))
+                .willReturn(List.of(failureRow(ProvisioningPhaseStep.OS_INSTALLING,
+                        "{\"reason\":\"INSTALLER_ERROR\",\"installerCause\":\"MISSING_PACKAGE\"}")));
+        assertThat(retryPolicy.blockOf(progress)).contains(com.example.serverprovision.execution.enums.RetryBlock.OS_INSTALL_DEFINITION);
+        assertThat(retryPolicy.isBlocked(progress)).isTrue();
+    }
+
     // ==== HF44 — 실패의 종류로 가른다 ============================================
 
     private ProvisioningHistory closedFlashRecord(ProvisioningPhaseStep step, String reason, String taskPath) {

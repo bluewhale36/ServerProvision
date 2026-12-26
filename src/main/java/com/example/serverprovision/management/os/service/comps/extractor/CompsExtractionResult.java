@@ -15,13 +15,17 @@ public record CompsExtractionResult(
 
 	/**
 	 * comps.xml &lt;environment&gt; 원소.
+	 *
+	 * @param groupCodes          환경의 그룹 전부(&lt;grouplist&gt; 다음 &lt;optionlist&gt;). 관리 화면이 이 목록을 보인다
+	 * @param mandatoryGroupCodes 그 환경이면 늘 깔리는 그룹(&lt;grouplist&gt;, U13 추가 수정). 정의서 선택지에서 뺀다
 	 */
 	public record EnvironmentData(
 			String environmentCode,
 			String displayName,
 			String description,
 			boolean isDefault,
-			List<String> groupCodes
+			List<String> groupCodes,
+			List<String> mandatoryGroupCodes
 	) {
 
 	}
@@ -29,12 +33,15 @@ public record CompsExtractionResult(
 
 	/**
 	 * comps.xml &lt;group&gt; 원소.
+	 *
+	 * @param userVisible 설치 프로그램이 사용자에게 보여 주는 그룹인가(&lt;uservisible&gt;, U13). 정의서 선택지가 읽는다
 	 */
 	public record GroupData(
 			String groupCode,
 			String displayName,
 			String description,
-			boolean isDefault
+			boolean isDefault,
+			boolean userVisible
 	) {
 
 	}

@@ -8,6 +8,7 @@ import com.example.serverprovision.execution.collection.exception.BiosCollection
 import com.example.serverprovision.execution.collection.service.BiosCollectionCommandService;
 import com.example.serverprovision.execution.collection.service.BiosCollectionQueryService;
 import com.example.serverprovision.execution.exception.GuestServerNotFoundException;
+import com.example.serverprovision.global.exception.SaveFailedException;
 import com.example.serverprovision.global.security.springsecurity.domain.Role;
 import com.example.serverprovision.management.bios.exception.BiosNotFoundException;
 import com.example.serverprovision.provisioning.group.dto.response.GroupBadgeResponse;
@@ -258,5 +259,18 @@ class BiosFirmwareCollectionControllerFlowTest {
         mvc.perform(post(START).param("guestServerId", SERVER.toString()).accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value("이 펌웨어로 BIOS 자료 수집이 진행 중입니다. 끝난 뒤 다시 시도해야 합니다."));
+    }
+
+    @Test
+    @WithMockUser(roles = {"ADMIN", "USER"})
+    @DisplayName("시작 500(HF75): 중복이 아닌 저장 실패면 시작하지 못했다는 문장이 본문에 실린다")
+    void start_saveFailed() throws Exception {
+        String message = "BIOS 자료 수집을 시작하지 못했습니다. 다시 시도해도 같으면 관리자가 시스템 로그를 확인해야 합니다.";
+        willThrow(new SaveFailedException("BIOS 자료 수집을 시작하지 못했습니다.", null))
+                .given(commandService).startFromFirmware(eq(5L), eq(47L), eq(SERVER), any(), any());
+
+        mvc.perform(post(START).param("guestServerId", SERVER.toString()).accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.message").value(message));
     }
 }
