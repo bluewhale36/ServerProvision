@@ -1,5 +1,6 @@
 package com.example.serverprovision.management.os.service.metadata;
 
+import com.example.serverprovision.global.lifecycle.LifecycleVersionLock;
 import com.example.serverprovision.global.lifecycle.RunningResourceProbe;
 import com.example.serverprovision.global.lifecycle.RunningResources;
 import com.example.serverprovision.global.lifecycle.exception.ResourceInUseException;
@@ -48,6 +49,7 @@ public class OSMetadataLifecycleService implements com.example.serverprovision.g
 
 	private final OSMetadataRepository osMetadataRepository;
 	private final TrashLifecycleService trashLifecycleService;
+	private final LifecycleVersionLock versionLock;
 	// R1-4-1 — 자식 ISO 의 cascade restore / sidecar 정리는 IsoLifecycleService 에 위임.
 	// 옛 R1-3 의 OSMetadataService 의존을 IsoLifecycleService 로 교체 — parent → leaf 단방향, cycle 없음.
 	private final IsoLifecycleService isoLifecycleService;
@@ -109,6 +111,8 @@ public class OSMetadataLifecycleService implements com.example.serverprovision.g
 	public void softDelete(Long id) {
 		rejectIfRunning(id);
 		OSMetadata image = requireActiveImage(id);
+		// 자식 파일을 옮긴 뒤 커밋에서 부모 행이 충돌하면 DB 만 되돌아가고 파일은 휴지통에 남는다. 부모를 먼저 차지한다.
+		versionLock.claimBeforeFileChange(image);
 		for (ISO iso : image.getIsos()) {
 			if (!iso.isDeleted()) {
 				trashLifecycleService.softDeleteToTrash(iso);
@@ -137,6 +141,7 @@ public class OSMetadataLifecycleService implements com.example.serverprovision.g
 		if (osMetadataRepository.existsByOsNameAndOsVersionAndIsDeletedFalse(image.getOsName(), image.getOsVersion())) {
 			throw new DuplicateOSMetadataException(image.getOsName(), image.getOsVersion());
 		}
+		versionLock.claimBeforeFileChange(image);
 		image.restore();
 		image.clearTrashed();
 		if (!cascade) {

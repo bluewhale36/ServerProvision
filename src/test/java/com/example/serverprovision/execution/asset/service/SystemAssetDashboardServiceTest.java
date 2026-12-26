@@ -9,11 +9,13 @@ import com.example.serverprovision.execution.asset.spi.SealedFileCondition;
 import com.example.serverprovision.execution.asset.spi.SystemAssetArea;
 import com.example.serverprovision.execution.asset.spi.SystemAssetAreaKey;
 import com.example.serverprovision.execution.asset.spi.SystemAssetSlot;
+import com.example.serverprovision.global.security.springsecurity.domain.Role;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -26,6 +28,45 @@ import static org.mockito.Mockito.mock;
  * 주입 순서와 무관한 표시 순서 고정({@code EnumMap} 으로 라우팅 키 선언 순서를 따른다).
  */
 class SystemAssetDashboardServiceTest {
+
+    private static final Set<Role> SUPER_ADMIN = Set.of(Role.SUPER_ADMIN, Role.ADMIN, Role.USER);
+    private static final Set<Role> ADMIN = Set.of(Role.ADMIN, Role.USER);
+    private static final String SEAL_DENIED = "무결성 봉인은 최고 관리자만 할 수 있습니다.";
+
+    @Test
+    @DisplayName("HF77 봉인 사유 — 최고 관리자이고 서빙 활성이면 사유가 없다")
+    void sealBlockReason_open() {
+        SystemAssetArea tftp = area(SystemAssetAreaKey.TFTP, "TFTP 부팅 인프라 자산", List.of());
+
+        SystemAssetOverviewResponse overview = new SystemAssetDashboardService(List.of(tftp)).loadOverview(SUPER_ADMIN);
+
+        assertThat(overview.sealDeniedReason()).isNull();
+        assertThat(overview.areas().get(0).sealBlockReason()).isNull();
+    }
+
+    @Test
+    @DisplayName("HF77 봉인 사유 — 관리자 등급이면 화면 사유와 구획 사유가 모두 등급 문장이다. 서빙 비활성보다 등급이 먼저다")
+    void sealBlockReason_deniedFirst() {
+        SystemAssetArea tftp = area(SystemAssetAreaKey.TFTP, "TFTP 부팅 인프라 자산", List.of());
+        given(tftp.availability()).willReturn(AreaAvailability.NOT_CONFIGURED);
+
+        SystemAssetOverviewResponse overview = new SystemAssetDashboardService(List.of(tftp)).loadOverview(ADMIN);
+
+        assertThat(overview.sealDeniedReason()).isEqualTo(SEAL_DENIED);
+        assertThat(overview.areas().get(0).sealBlockReason()).isEqualTo(SEAL_DENIED);
+    }
+
+    @Test
+    @DisplayName("HF77 봉인 사유 — 최고 관리자여도 서빙 비활성인 구획은 그 사유로 막고, 화면 사유는 없다")
+    void sealBlockReason_servingOff() {
+        SystemAssetArea tftp = area(SystemAssetAreaKey.TFTP, "TFTP 부팅 인프라 자산", List.of());
+        given(tftp.availability()).willReturn(AreaAvailability.NOT_CONFIGURED);
+
+        SystemAssetOverviewResponse overview = new SystemAssetDashboardService(List.of(tftp)).loadOverview(SUPER_ADMIN);
+
+        assertThat(overview.sealDeniedReason()).isNull();
+        assertThat(overview.areas().get(0).sealBlockReason()).isEqualTo("서빙이 비활성이라 봉인할 수 없습니다.");
+    }
 
     @Test
     @DisplayName("집계 — 두 영역의 healthy·전체 슬롯을 합산하고 영역별 소계도 채운다")
@@ -42,7 +83,7 @@ class SystemAssetDashboardServiceTest {
 
         SystemAssetDashboardService service = new SystemAssetDashboardService(List.of(diagnostic, tftp));
 
-        SystemAssetOverviewResponse overview = service.loadOverview();
+        SystemAssetOverviewResponse overview = service.loadOverview(SUPER_ADMIN);
 
         assertThat(overview.totalOk()).isEqualTo(2);
         assertThat(overview.totalCount()).isEqualTo(3);
@@ -76,7 +117,7 @@ class SystemAssetDashboardServiceTest {
         // 주입은 TFTP 를 먼저 — 그래도 EnumMap 이 선언 순서로 순회해야 한다.
         SystemAssetDashboardService service = new SystemAssetDashboardService(List.of(tftp, diagnostic));
 
-        SystemAssetOverviewResponse overview = service.loadOverview();
+        SystemAssetOverviewResponse overview = service.loadOverview(SUPER_ADMIN);
 
         assertThat(overview.areas())
                 .extracting(SystemAssetAreaGroupResponse::areaKey)

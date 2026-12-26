@@ -1,5 +1,6 @@
 package com.example.serverprovision.maintenance.reconciliation.service;
 
+import com.example.serverprovision.global.exception.UserFacingMessage;
 import com.example.serverprovision.global.job.enums.JobType;
 import com.example.serverprovision.global.job.service.BackgroundJobService;
 import com.example.serverprovision.global.marker.ContentAcceptEffect;
@@ -176,7 +177,7 @@ public class HashAcceptService {
 			backgroundJobService.complete(jobId, Map.of("acceptedResource", resourceName));
 		} catch (RuntimeException e) {
 			log.error("[hash-accept] 내용 수용 실패. driftId={}", driftId, e);
-			backgroundJobService.fail(jobId, "내용 수용 실패: " + e.getMessage());
+			backgroundJobService.fail(jobId, UserFacingMessage.jobFailure("내용 수용 실패: ", e));
 		} finally {
 			inFlight.remove(key);
 		}

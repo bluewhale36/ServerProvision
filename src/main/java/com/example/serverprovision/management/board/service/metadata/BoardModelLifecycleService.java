@@ -1,5 +1,6 @@
 package com.example.serverprovision.management.board.service.metadata;
 
+import com.example.serverprovision.global.lifecycle.LifecycleVersionLock;
 import com.example.serverprovision.global.lifecycle.LifecycleService;
 import com.example.serverprovision.global.lifecycle.RunningResourceProbe;
 import com.example.serverprovision.global.lifecycle.RunningResources;
@@ -55,6 +56,7 @@ public class BoardModelLifecycleService implements LifecycleService {
 	private final RunningResourceProbe runningResources;
 	private final BoardModelPurgeGuard purgeGuard;
 	private final BiosFirmwareUseProbe firmwareUseProbe;
+	private final LifecycleVersionLock versionLock;
 
 	/**
 	 * R4-1 — Board 활성/비활성 토글 + 자식 effective 재계산 (양방향).
@@ -137,6 +139,8 @@ public class BoardModelLifecycleService implements LifecycleService {
 		softDeleteBlockReason(id).ifPresent(reason -> {
 			throw new ResourceInUseException(reason);
 		});
+		// 자식 파일을 옮긴 뒤 커밋에서 부모 행이 충돌하면 DB 만 되돌아가고 파일은 휴지통에 남는다. 부모를 먼저 차지한다.
+		versionLock.claimBeforeFileChange(board);
 		children.forEach(child -> child.softDeleteActive(id));
 		// Board 자체 — 메타 자원 lifecycle 메타만 갱신 (자식 동반 이동 後).
 		board.softDelete();
@@ -160,6 +164,7 @@ public class BoardModelLifecycleService implements LifecycleService {
 		if (boardModelRepository.existsByVendorAndModelNameAndIsDeletedFalse(board.getVendor(), board.getModelName())) {
 			throw new DuplicateBoardModelException(board.getVendor(), board.getModelName());
 		}
+		versionLock.claimBeforeFileChange(board);
 		board.restore();
 		board.clearTrashed();  // S5-2-3 — 메타 자원 lifecycle 메타 초기화.
 		if (!cascade) {

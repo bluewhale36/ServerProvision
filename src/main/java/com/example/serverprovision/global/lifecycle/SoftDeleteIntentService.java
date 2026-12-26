@@ -11,6 +11,7 @@ import com.example.serverprovision.management.common.exception.PathCorrectionFai
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -116,7 +117,8 @@ public class SoftDeleteIntentService {
 	 * </ol>
 	 *
 	 * <p>1~4 단계 일시 실패 시 {@link RuntimeException} 을 받아 1s/2s/4s 간격으로 3회 재시도.
-	 * 모두 실패하면 {@link PathCorrectionFailedException} 으로 fail-stop.</p>
+	 * 모두 실패하면 {@link PathCorrectionFailedException} 으로 fail-stop.
+	 * 새 위치를 찾지 못한 것과 겹친 수정(낙관적 잠금 충돌)은 재시도하지 않고 바로 올린다.</p>
 	 */
 	public void reconcileThenDelete(ResourceType type, Long resourceId, Runnable normalSoftDelete) {
 		for (int attempt = 1; attempt <= RETRY_MAX_ATTEMPTS; attempt++) {
@@ -138,8 +140,8 @@ public class SoftDeleteIntentService {
 						type, resourceId, attempt, RETRY_MAX_ATTEMPTS
 				);
 				return;
-			} catch (PathCorrectionFailedException e) {
-				// PATH_DRIFT 미발견은 재시도 의미 없음 — 즉시 throw.
+			} catch (PathCorrectionFailedException | OptimisticLockingFailureException e) {
+				// 새 위치를 찾지 못한 것과 겹친 수정은 같은 트랜잭션에서 다시 해도 풀리지 않는다. 바로 올린다.
 				throw e;
 			} catch (RuntimeException e) {
 				if (attempt == RETRY_MAX_ATTEMPTS) {

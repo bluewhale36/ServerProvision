@@ -34,6 +34,9 @@
     <div th:if="${flashMessage}" class="n-alert n-alert-success"
          th:text="${flashMessage}"></div>
 
+    <!--/* HF77 — 등급이 모자라 못 하는 일은 화면 맨 위에서 한 번 말한다. 버튼은 비활성으로 두고 말풍선이 같은 문장을 보인다. */-->
+    <div th:if="${overview.sealDeniedReason != null}" class="n-alert n-alert-info n-alert-arrive" role="status" th:text="${overview.sealDeniedReason}"></div>
+
     <!--/* ① 이력 보존 개수 (전 영역 공통) */-->
     <div class="n-card">
         <div class="n-card-body">
@@ -80,9 +83,9 @@
                         <td class="n-text-right">
                             <form th:action="@{/system/asset/{k}/seal(k=${area.areaKey})}" method="post">
                                 <span class="n-btn-tooltip-wrap"
-                                      th:attr="data-tooltip=${area.availability != 'CONFIGURED'} ? '서빙이 비활성이라 봉인할 수 없습니다.' : null">
+                                      th:attr="data-tooltip=${area.sealBlockReason}, data-tooltip-touch=${overview.sealDeniedReason != null} ? 'off' : null">
                                 <button type="submit" class="n-btn n-btn-sm n-btn-outline-warning"
-                                        th:disabled="${area.availability != 'CONFIGURED'}">봉인</button>
+                                        th:disabled="${area.sealBlockReason != null}">봉인</button>
                                 </span>
                             </form>
                         </td>

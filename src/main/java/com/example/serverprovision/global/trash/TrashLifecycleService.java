@@ -1,6 +1,7 @@
 package com.example.serverprovision.global.trash;
 
 import com.example.serverprovision.global.entity.LifecycleEntity;
+import com.example.serverprovision.global.lifecycle.LifecycleVersionLock;
 import com.example.serverprovision.global.marker.Markable;
 import com.example.serverprovision.global.marker.MarkerContent;
 import com.example.serverprovision.global.marker.MarkerLayout;
@@ -47,6 +48,7 @@ public class TrashLifecycleService {
 
 	private final TrashService trashService;
 	private final ProvisionMarkerService markerService;
+	private final LifecycleVersionLock versionLock;
 
 	/**
 	 * 공통 soft-delete 흐름.
@@ -58,6 +60,7 @@ public class TrashLifecycleService {
 	 * </ol>
 	 */
 	public <T extends LifecycleEntity & Markable> void softDeleteToTrash(T entity) {
+		versionLock.claimBeforeFileChange(entity);
 		Path resourcePath = entity.getResourcePath();
 		MarkerLayout layout = entity.getMarkerLayout();
 
@@ -123,6 +126,7 @@ public class TrashLifecycleService {
 	public <T extends LifecycleEntity & Markable> void restoreFromTrash(
 			T entity, Function<T, Map<String, String>> attributeBuilder) {
 
+		versionLock.claimBeforeFileChange(entity);
 		String trashedPathStr = entity.getTrashedPath();
 		if (trashedPathStr == null) {
 			// MK3-1 — trashed_path=null 분기 분리.

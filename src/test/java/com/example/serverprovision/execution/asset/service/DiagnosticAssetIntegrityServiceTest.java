@@ -131,4 +131,53 @@ class DiagnosticAssetIntegrityServiceTest {
 
         assertThat(recorded).isFalse();
     }
+
+    // ── HF77 : 상세 화면에서 교체와 되돌리기를 막는 사유 ─────────────────────────────────────────
+
+    private static final java.util.Set<com.example.serverprovision.global.security.springsecurity.domain.Role> SUPER_ADMIN_ROLES = java.util.Set.of(
+            com.example.serverprovision.global.security.springsecurity.domain.Role.SUPER_ADMIN,
+            com.example.serverprovision.global.security.springsecurity.domain.Role.ADMIN,
+            com.example.serverprovision.global.security.springsecurity.domain.Role.USER);
+    private static final java.util.Set<com.example.serverprovision.global.security.springsecurity.domain.Role> ADMIN_ROLES = java.util.Set.of(
+            com.example.serverprovision.global.security.springsecurity.domain.Role.ADMIN,
+            com.example.serverprovision.global.security.springsecurity.domain.Role.USER);
+    private static final String REPLACE_DENIED = "진단 자산의 교체와 되돌리기는 최고 관리자만 할 수 있습니다.";
+
+    @Test
+    @DisplayName("HF77 loadGate — 최고 관리자이고 서빙 활성이면 막는 사유가 없다")
+    void loadGate_open() {
+        assertThat(service.loadGate(DiagnosticAsset.VMLINUZ, SUPER_ADMIN_ROLES))
+                .isEqualTo(new com.example.serverprovision.execution.asset.dto.response.DiagnosticAssetGateResponse(null, null, false, null));
+    }
+
+    @Test
+    @DisplayName("HF77 loadGate — 최고 관리자여도 서빙 비활성이면 교체는 그 사유, 되돌리기는 표 위 한 줄로 막는다")
+    void loadGate_servingOff() {
+        given(propertiesProvider.getIfAvailable()).willReturn(null);
+
+        assertThat(service.loadGate(DiagnosticAsset.VMLINUZ, SUPER_ADMIN_ROLES))
+                .isEqualTo(new com.example.serverprovision.execution.asset.dto.response.DiagnosticAssetGateResponse(
+                        null, "서빙이 비활성이라 교체할 수 없습니다.", true, "서빙이 비활성이라 되돌릴 수 없습니다."));
+    }
+
+    @Test
+    @DisplayName("HF77 loadGate — 관리자 등급이면 등급 사유가 먼저다. 서빙 비활성이어도 표 위 줄은 없다(맨 위 판이 말한다)")
+    void loadGate_deniedFirst() {
+        assertThat(service.loadGate(DiagnosticAsset.VMLINUZ, ADMIN_ROLES))
+                .isEqualTo(new com.example.serverprovision.execution.asset.dto.response.DiagnosticAssetGateResponse(REPLACE_DENIED, REPLACE_DENIED, true, null));
+
+        given(propertiesProvider.getIfAvailable()).willReturn(null);
+        assertThat(service.loadGate(DiagnosticAsset.VMLINUZ, ADMIN_ROLES))
+                .isEqualTo(new com.example.serverprovision.execution.asset.dto.response.DiagnosticAssetGateResponse(REPLACE_DENIED, REPLACE_DENIED, true, null));
+    }
+
+    @Test
+    @DisplayName("HF77 loadGate — 교체 대상이 아닌 자산에는 등급이 모자라도 사유가 없다(버튼이 없는 화면에 권한 안내를 띄우지 않는다)")
+    void loadGate_notReplaceable_none() {
+        given(propertiesProvider.getIfAvailable()).willReturn(null);
+
+        assertThat(service.loadGate(DiagnosticAsset.APKOVL, ADMIN_ROLES))
+                .isEqualTo(com.example.serverprovision.execution.asset.dto.response.DiagnosticAssetGateResponse.none());
+        assertThat(service.loadGate(DiagnosticAsset.REPO, ADMIN_ROLES).deniedReason()).isNull();
+    }
 }

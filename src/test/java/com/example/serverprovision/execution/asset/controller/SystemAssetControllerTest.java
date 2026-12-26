@@ -11,21 +11,21 @@ import com.example.serverprovision.execution.asset.service.SystemAssetDashboardS
 import com.example.serverprovision.execution.asset.spi.SystemAssetAreaKey;
 import com.example.serverprovision.global.history.AssetHistorySettingsService;
 import com.example.serverprovision.global.history.dto.response.AssetHistorySettingsResponse;
-import com.example.serverprovision.global.marker.exception.MarkerWriteFailedException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.data.jpa.mapping.JpaMetamodelMappingContext;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-import java.io.IOException;
 import java.util.List;
 
 import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.containsString;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
@@ -48,6 +48,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * Service mock 이 던지는 예외를 컨트롤러 try/catch 없이 실제로 흘려 검증한다(Mockito 대체는 서비스 단까지).
  */
 @WebMvcTest(controllers = SystemAssetController.class)
+@WithMockUser(roles = "SUPER_ADMIN")   // 봉인은 최고 관리자만 한다(경로 가드). 등급 거절은 SystemAssetGuardFlowTest
 class SystemAssetControllerTest {
 
     @Autowired
@@ -64,7 +65,7 @@ class SystemAssetControllerTest {
 
     @BeforeEach
     void stubRenderContext() {
-        given(dashboardService.loadOverview()).willReturn(overview());
+        given(dashboardService.loadOverview(any())).willReturn(overview());
         given(settingsService.getRetentionCount()).willReturn(3);
         given(settingsService.current()).willReturn(new AssetHistorySettingsResponse(3, null));
     }
@@ -107,7 +108,7 @@ class SystemAssetControllerTest {
     @Test
     @DisplayName("POST /system/asset/DIAGNOSTIC/seal — 302 대시보드 PRG + flash + seal 호출")
     void seal_diagnostic_redirects() throws Exception {
-        given(dashboardService.seal("DIAGNOSTIC")).willReturn(new SealResult(6, 0));
+        given(dashboardService.seal("DIAGNOSTIC")).willReturn(new SealResult(6, 0, List.of()));
 
         mvc.perform(post("/system/asset/DIAGNOSTIC/seal"))
                 .andExpect(status().is3xxRedirection())
@@ -119,7 +120,7 @@ class SystemAssetControllerTest {
     @Test
     @DisplayName("POST /system/asset/TFTP/seal — 302 대시보드 PRG + flash + seal 호출(다중 영역)")
     void seal_tftp_redirects() throws Exception {
-        given(dashboardService.seal("TFTP")).willReturn(new SealResult(1, 0));
+        given(dashboardService.seal("TFTP")).willReturn(new SealResult(1, 0, List.of()));
 
         mvc.perform(post("/system/asset/TFTP/seal"))
                 .andExpect(status().is3xxRedirection())
@@ -154,7 +155,7 @@ class SystemAssetControllerTest {
     @Test
     @DisplayName("POST /system/asset/TFTP/seal (XHR) — 200 + X-Redirect-Location · flash 저장 · seal 호출")
     void seal_xhr_returnsRedirectHeader() throws Exception {
-        given(dashboardService.seal("TFTP")).willReturn(new SealResult(1, 0));
+        given(dashboardService.seal("TFTP")).willReturn(new SealResult(1, 0, List.of()));
 
         mvc.perform(post("/system/asset/TFTP/seal").header("X-Requested-With", "XMLHttpRequest"))
                 .andExpect(status().isOk())
@@ -219,16 +220,92 @@ class SystemAssetControllerTest {
                 .andExpect(status().isConflict());
     }
 
-    // ── 500 : 봉인 중 마커 IO 실패 ─────────────────────────────────────────────
+    // ── 봉인의 일부 실패와 전부 실패 : 화면 이동으로 답하고 알림의 색과 문장으로 알린다(HF77) ──────────
 
     @Test
-    @DisplayName("POST /system/asset/DIAGNOSTIC/seal — 마커 기록 IO 실패 → 500 (MarkerWriteFailed)")
-    void seal_markerWriteFailed_serverError() throws Exception {
-        willThrow(new MarkerWriteFailedException("marker 기록 실패", new IOException("disk full")))
-                .given(dashboardService).seal("DIAGNOSTIC");
+    @DisplayName("POST /system/asset/DIAGNOSTIC/seal — 일부 실패 → 302 + 경고 알림(기록, 실패 건수와 파일 이름, 생략). 성공 알림은 없다")
+    void seal_partialFailure_warns() throws Exception {
+        given(dashboardService.seal("DIAGNOSTIC")).willReturn(new SealResult(3, 1, List.of("vmlinuz-lts", "modloop-lts")));
 
         mvc.perform(post("/system/asset/DIAGNOSTIC/seal"))
-                .andExpect(status().isInternalServerError());
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/system/asset"))
+                .andExpect(flash().attribute("flashWarning",
+                        "봉인하지 못한 파일이 있습니다. 기록 3건, 실패 2건(vmlinuz-lts, modloop-lts), 생략 1건(자산 미배치)."))
+                .andExpect(flash().attributeCount(1));
+    }
+
+    @Test
+    @DisplayName("POST /system/asset/TFTP/seal — 하나도 봉인하지 못함 → 302 + 오류 알림")
+    void seal_allFailed_errors() throws Exception {
+        given(dashboardService.seal("TFTP")).willReturn(new SealResult(0, 0, List.of("ipxe.efi")));
+
+        mvc.perform(post("/system/asset/TFTP/seal"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attribute("flashError", "봉인하지 못한 파일이 있습니다. 기록 0건, 실패 1건(ipxe.efi)."))
+                .andExpect(flash().attributeCount(1));
+    }
+
+    @Test
+    @DisplayName("POST /system/asset/DIAGNOSTIC/seal — 실패 0건이면 종전의 성공 알림(생략이 있으면 덧붙임)")
+    void seal_success_message() throws Exception {
+        given(dashboardService.seal("DIAGNOSTIC")).willReturn(new SealResult(5, 1, List.of()));
+
+        mvc.perform(post("/system/asset/DIAGNOSTIC/seal"))
+                .andExpect(flash().attribute("flashMessage", "무결성을 봉인했습니다. 기록 5건, 생략 1건(자산 미배치)."));
+    }
+
+    @Test
+    @DisplayName("GET /system/asset — 경고와 오류 알림을 제 색의 판으로 그린다")
+    void dashboard_rendersWarningAndErrorFlash() throws Exception {
+        mvc.perform(get("/system/asset").flashAttr("flashWarning", "경고 문장"))
+                .andExpect(content().string(org.hamcrest.Matchers.matchesRegex("(?s).*<div class=\"n-alert n-alert-warning n-lead\">경고 문장</div>.*")));
+        mvc.perform(get("/system/asset").flashAttr("flashError", "오류 문장"))
+                .andExpect(content().string(org.hamcrest.Matchers.matchesRegex("(?s).*<div class=\"n-alert n-alert-danger n-lead\">오류 문장</div>.*")));
+    }
+
+    // ── 봉인 버튼의 비활성 사유 : 서버가 정해 준 값을 그대로 그린다(HF77) ──────────────────────────
+
+    @Test
+    @DisplayName("GET /system/asset — 최고 관리자이고 서빙 활성이면 맨 위 판이 없고 봉인 버튼이 열려 있다")
+    void dashboard_sealOpen() throws Exception {
+        mvc.perform(get("/system/asset"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.not(containsString("n-alert-arrive"))))
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.matchesRegex("(?s).*<button[^>]*disabled[^>]*>봉인</button>.*"))));
+    }
+
+    @Test
+    @DisplayName("GET /system/asset, /settings — 등급 사유가 있으면 맨 위 판 한 번 + 봉인 버튼 비활성과 말풍선, 터치의 아래 글자는 끈다")
+    void sealDenied_bannerAndDisabledButtons() throws Exception {
+        String denied = "무결성 봉인은 최고 관리자만 할 수 있습니다.";
+        SystemAssetAreaGroupResponse area = new SystemAssetAreaGroupResponse("DIAGNOSTIC", "진단 리눅스 부팅 자산", "CONFIGURED",
+                List.of(row("VMLINUZ", "커널 (vmlinuz-lts)", "vmlinuz-lts")), 1, 1, true, List.of(), denied, null);
+        given(dashboardService.loadOverview(any())).willReturn(new SystemAssetOverviewResponse(List.of(area), 1, 1, denied));
+
+        for (String url : new String[]{"/system/asset", "/system/asset/settings"}) {
+            mvc.perform(get(url))
+                    .andExpect(status().isOk())
+                    .andExpect(content().string(org.hamcrest.Matchers.matchesRegex(
+                            "(?s).*<div class=\"n-alert n-alert-info n-alert-arrive[^\"]*\" role=\"status\">" + denied + "</div>.*")))
+                    .andExpect(content().string(org.hamcrest.Matchers.matchesRegex(
+                            "(?s).*data-tooltip=\"" + denied + "\" data-tooltip-touch=\"off\">\\s*<button[^>]*disabled[^>]*>봉인</button>.*")));
+        }
+    }
+
+    @Test
+    @DisplayName("GET /system/asset — 서빙 비활성 사유는 종전대로 버튼의 말풍선만(맨 위 판 없음, 터치의 아래 글자는 켜 둔다)")
+    void sealServingOff_tooltipOnly() throws Exception {
+        String servingOff = "서빙이 비활성이라 봉인할 수 없습니다.";
+        SystemAssetAreaGroupResponse area = new SystemAssetAreaGroupResponse("TFTP", "TFTP 부팅 인프라 자산", "NOT_CONFIGURED",
+                List.of(row("IPXE_EFI", "iPXE 부트 (ipxe.efi)", "ipxe.efi")), 0, 1, true, List.of(), servingOff, null);
+        given(dashboardService.loadOverview(any())).willReturn(new SystemAssetOverviewResponse(List.of(area), 0, 1, null));
+
+        mvc.perform(get("/system/asset"))
+                .andExpect(content().string(org.hamcrest.Matchers.not(containsString("n-alert-arrive"))))
+                .andExpect(content().string(org.hamcrest.Matchers.not(containsString("data-tooltip-touch"))))
+                .andExpect(content().string(org.hamcrest.Matchers.matchesRegex(
+                        "(?s).*data-tooltip=\"" + servingOff + "\">\\s*<button[^>]*disabled[^>]*>봉인</button>.*")));
     }
 
     // ── 픽스처 ──────────────────────────────────────────────────────────────
@@ -237,11 +314,11 @@ class SystemAssetControllerTest {
     private static SystemAssetOverviewResponse overview() {
         SystemAssetAreaGroupResponse diagnostic = new SystemAssetAreaGroupResponse(
                 "DIAGNOSTIC", "진단 리눅스 부팅 자산", "CONFIGURED",
-                List.of(row("VMLINUZ", "커널 (vmlinuz-lts)", "vmlinuz-lts")), 1, 1, true, List.of(), null);
+                List.of(row("VMLINUZ", "커널 (vmlinuz-lts)", "vmlinuz-lts")), 1, 1, true, List.of(), null, null);
         SystemAssetAreaGroupResponse tftp = new SystemAssetAreaGroupResponse(
                 "TFTP", "TFTP 부팅 인프라 자산", "CONFIGURED",
-                List.of(row("IPXE_EFI", "iPXE 부트 (ipxe.efi)", "ipxe.efi")), 1, 1, true, List.of(), null);
-        return new SystemAssetOverviewResponse(List.of(diagnostic, tftp), 2, 2);
+                List.of(row("IPXE_EFI", "iPXE 부트 (ipxe.efi)", "ipxe.efi")), 1, 1, true, List.of(), null, null);
+        return new SystemAssetOverviewResponse(List.of(diagnostic, tftp), 2, 2, null);
     }
 
     private static SystemAssetSlotResponse row(String key, String label, String filename) {
@@ -256,13 +333,13 @@ class SystemAssetControllerTest {
         return new SystemAssetAreaGroupResponse("WINDOWS_INSTALL", "Windows 설치 소스 (Samba 공유)", "CONFIGURED",
                 List.of(row("BOOT_WIM", "WinPE 부팅 이미지 (boot.wim)", "sources/boot.wim")), 1, 1, false,
                 List.of(new com.example.serverprovision.execution.asset.dto.response.AssetContextItemResponse(
-                        "드라이버 페이로드", "미조립 · 제외 1", "n-badge-orange")), actionBlockReason);
+                        "드라이버 페이로드", "미조립 · 제외 1", "n-badge-orange")), null, actionBlockReason);
     }
 
     @Test
     @DisplayName("GET /system/asset — Windows 영역만 조립 버튼(전용 경로) · 차단 사유 없으면 활성 · chip '드라이버 페이로드' 렌더 · 봉인 버튼 없음")
     void dashboard_windowsArea_assembleButton() throws Exception {
-        given(dashboardService.loadOverview()).willReturn(new SystemAssetOverviewResponse(List.of(windowsArea(null)), 1, 1));
+        given(dashboardService.loadOverview(any())).willReturn(new SystemAssetOverviewResponse(List.of(windowsArea(null)), 1, 1, null));
 
         mvc.perform(get("/system/asset"))
                 .andExpect(status().isOk())
@@ -275,8 +352,8 @@ class SystemAssetControllerTest {
     @Test
     @DisplayName("GET /system/asset — 차단 사유가 있으면 조립 버튼 disabled + 사유 tooltip(서버 409 가드와 같은 판정)")
     void dashboard_windowsArea_assembleBlocked() throws Exception {
-        given(dashboardService.loadOverview()).willReturn(new SystemAssetOverviewResponse(
-                List.of(windowsArea("sources/$OEM$ 에 쓰기 권한이 없습니다.")), 1, 1));
+        given(dashboardService.loadOverview(any())).willReturn(new SystemAssetOverviewResponse(
+                List.of(windowsArea("sources/$OEM$ 에 쓰기 권한이 없습니다.")), 1, 1, null));
 
         mvc.perform(get("/system/asset"))
                 .andExpect(status().isOk())

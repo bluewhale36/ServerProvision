@@ -1,6 +1,7 @@
 package com.example.serverprovision.global.trash;
 
 import com.example.serverprovision.global.entity.LifecycleEntity;
+import com.example.serverprovision.global.lifecycle.LifecycleVersionLock;
 import com.example.serverprovision.global.marker.Markable;
 import com.example.serverprovision.global.marker.MarkerLayout;
 import com.example.serverprovision.global.marker.ResourceType;
@@ -37,7 +38,7 @@ class TrashLifecycleServiceGhostRestoreTest {
     void setUp() {
         TrashService trashService = mock(TrashService.class);
         ProvisionMarkerService markerService = mock(ProvisionMarkerService.class);
-        service = new TrashLifecycleService(trashService, markerService);
+        service = new TrashLifecycleService(trashService, markerService, mock(LifecycleVersionLock.class));
     }
 
     @Test

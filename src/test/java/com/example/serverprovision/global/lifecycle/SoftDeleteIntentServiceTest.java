@@ -14,6 +14,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.nio.file.Path;
@@ -100,6 +101,24 @@ class SoftDeleteIntentServiceTest {
                 .isInstanceOf(PathCorrectionFailedException.class);
 
         verify(reconciliationService, never()).persistAndForcedApply(any());
+    }
+
+    @Test
+    @DisplayName("M3 : saga reconcileThenDelete 의 삭제가 겹친 수정으로 끝나면 재시도하지 않고 바로 올린다")
+    void reconcileThenDelete_optimisticLockIsNotRetried(@TempDir Path tmp) {
+        Drift pathDrift = Drift.builder()
+                .resourceType(ResourceType.OS_ISO).resourceId(42L)
+                .kind(com.example.serverprovision.global.marker.DriftKind.PATH_DRIFT)
+                .oldPath("/old").newPath(tmp.resolve("new").toString())
+                .firstDetectedAt(Instant.now()).lastObservedAt(Instant.now()).build();
+        given(reconciliationService.scanForResource(eq(ResourceType.OS_ISO), eq(42L)))
+                .willReturn(List.of(pathDrift));
+
+        assertThatThrownBy(() -> service.reconcileThenDelete(ResourceType.OS_ISO, 42L, () -> {
+            throw new OptimisticLockingFailureException("stale");
+        })).isInstanceOf(OptimisticLockingFailureException.class);
+
+        verify(reconciliationService, times(1)).scanForResource(eq(ResourceType.OS_ISO), eq(42L));
     }
 
     @Test

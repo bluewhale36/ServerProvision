@@ -3,6 +3,7 @@ package com.example.serverprovision.execution.asset.controller;
 import com.example.serverprovision.execution.asset.enums.DiagnosticAsset;
 import com.example.serverprovision.execution.asset.exception.DiagnosticAssetNotReplaceableException;
 import com.example.serverprovision.execution.asset.exception.DiagnosticAssetReplaceEmptyException;
+import com.example.serverprovision.execution.asset.exception.SystemAssetSealFailedException;
 import com.example.serverprovision.execution.asset.exception.SystemAssetServingDisabledException;
 import com.example.serverprovision.execution.asset.service.DiagnosticAssetActivationService;
 import com.example.serverprovision.execution.asset.service.DiagnosticAssetIntegrityService;
@@ -16,6 +17,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.data.jpa.mapping.JpaMetamodelMappingContext;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.multipart.MultipartFile;
@@ -26,6 +28,8 @@ import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.hamcrest.Matchers.containsString;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -34,6 +38,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * 409/400/404 는 Service 가 던지는 예외의 advice 매핑이 실경로다(테스트 규율 — 신규 예외는 실트리거 동반).
  */
 @WebMvcTest(controllers = DiagnosticAssetController.class)
+@WithMockUser(roles = "SUPER_ADMIN")   // 교체와 되돌리기는 최고 관리자만 한다(경로 가드). 등급 거절은 SystemAssetGuardFlowTest
 class DiagnosticAssetControllerActivationTest {
 
     @Autowired
@@ -142,5 +147,37 @@ class DiagnosticAssetControllerActivationTest {
                 .given(activationService).rollback(DiagnosticAsset.VMLINUZ, 1L);
         mvc.perform(post("/system/diagnostic-asset/{slot}/versions/{id}/rollback", "VMLINUZ", 1))
                 .andExpect(status().isConflict());
+    }
+
+    // ── HF77 : 파일은 바뀌었는데 다시 봉인이 실패한 경우 ─────────────────────────────────────────
+
+    private static SystemAssetSealFailedException resealFailed(String doneClause) {
+        return SystemAssetSealFailedException.afterActivation(doneClause,
+                new SystemAssetSealFailedException("vmlinuz-lts", new java.io.IOException("/srv/pxe/assets/vmlinuz-lts.provision.json")));
+    }
+
+    @Test
+    @DisplayName("HF77 교체 — 다시 봉인 실패 → 500. 교체는 됐다는 것과 다음 행동, 파일 이름을 말하고 서버 경로는 말하지 않는다")
+    void replace_resealFailed_serverError() throws Exception {
+        willThrow(resealFailed("자산을 교체했지만")).given(activationService).replace(eq(DiagnosticAsset.VMLINUZ), any(MultipartFile.class));
+
+        mvc.perform(multipart("/system/diagnostic-asset/{slot}/replace", "VMLINUZ").file(upload())
+                        .accept(org.springframework.http.MediaType.APPLICATION_JSON))
+                .andExpect(status().isInternalServerError())
+                .andExpect(content().string(containsString(
+                        "자산을 교체했지만 무결성을 봉인하지 못했습니다. 시스템 자산 화면에서 다시 봉인해야 합니다. 파일: vmlinuz-lts")))
+                .andExpect(content().string(org.hamcrest.Matchers.not(containsString("/srv/pxe"))));
+    }
+
+    @Test
+    @DisplayName("HF77 되돌리기 — 다시 봉인 실패 → 500. 되돌리기는 됐다고 말한다")
+    void rollback_resealFailed_serverError() throws Exception {
+        willThrow(resealFailed("자산을 되돌렸지만")).given(activationService).rollback(DiagnosticAsset.VMLINUZ, 3L);
+
+        mvc.perform(post("/system/diagnostic-asset/{slot}/versions/{id}/rollback", "VMLINUZ", 3)
+                        .accept(org.springframework.http.MediaType.APPLICATION_JSON))
+                .andExpect(status().isInternalServerError())
+                .andExpect(content().string(containsString(
+                        "자산을 되돌렸지만 무결성을 봉인하지 못했습니다. 시스템 자산 화면에서 다시 봉인해야 합니다. 파일: vmlinuz-lts")));
     }
 }

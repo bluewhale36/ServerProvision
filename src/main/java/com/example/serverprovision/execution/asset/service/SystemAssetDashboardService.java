@@ -5,19 +5,23 @@ import com.example.serverprovision.execution.asset.dto.response.AssetContextItem
 import com.example.serverprovision.execution.asset.dto.response.SystemAssetAreaGroupResponse;
 import com.example.serverprovision.execution.asset.dto.response.SystemAssetOverviewResponse;
 import com.example.serverprovision.execution.asset.dto.response.SystemAssetSlotResponse;
+import com.example.serverprovision.execution.asset.enums.SystemAssetAction;
 import com.example.serverprovision.execution.asset.exception.SystemAssetAreaNotFoundException;
 import com.example.serverprovision.execution.asset.spi.AssetCondition;
 import com.example.serverprovision.execution.asset.spi.AssetSlotStatus;
 import com.example.serverprovision.execution.asset.spi.SystemAssetArea;
 import com.example.serverprovision.execution.asset.spi.SystemAssetAreaKey;
 import com.example.serverprovision.execution.asset.spi.SystemAssetSlot;
+import com.example.serverprovision.global.security.springsecurity.domain.Role;
 import com.example.serverprovision.global.util.FileSize;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * 통합 시스템 자산 대시보드의 집계·라우팅. 등록된 {@link SystemAssetArea} 확장점 구현 전량을 주입받아
@@ -46,18 +50,23 @@ public class SystemAssetDashboardService {
         this.areasByKey = map;
     }
 
-    /** 통합 대시보드 조립 — 등록 영역을 순회해 영역별 슬롯 현황·집계와 전 영역 합계를 채운다. */
-    public SystemAssetOverviewResponse loadOverview() {
+    /**
+     * 통합 대시보드 조립 — 등록 영역을 순회해 영역별 슬롯 현황·집계와 전 영역 합계를 채운다.
+     *
+     * @param roles 화면을 여는 사용자의 권한. 봉인 버튼의 비활성 사유를 정한다(경로 가드와 같은 판정)
+     */
+    public SystemAssetOverviewResponse loadOverview(Collection<Role> roles) {
+        Optional<String> sealDenied = SystemAssetAction.SEAL.blockReason(roles);
         List<SystemAssetAreaGroupResponse> groups = new ArrayList<>();
         int totalOk = 0;
         int totalCount = 0;
         for (SystemAssetArea area : areasByKey.values()) {
-            SystemAssetAreaGroupResponse group = toGroup(area);
+            SystemAssetAreaGroupResponse group = toGroup(area, sealDenied);
             groups.add(group);
             totalOk += group.okCount();
             totalCount += group.totalCount();
         }
-        return new SystemAssetOverviewResponse(groups, totalOk, totalCount);
+        return new SystemAssetOverviewResponse(groups, totalOk, totalCount, sealDenied.orElse(null));
     }
 
     /** 영역 라우팅 — 없는 키(문자열 파싱 실패 또는 미등록)는 404 로 거절(주소 위조 방어). */
@@ -82,7 +91,7 @@ public class SystemAssetDashboardService {
 
     // ── 조립 헬퍼 ────────────────────────────────────────────────────────────
 
-    private SystemAssetAreaGroupResponse toGroup(SystemAssetArea area) {
+    private SystemAssetAreaGroupResponse toGroup(SystemAssetArea area, Optional<String> sealDenied) {
         List<SystemAssetSlot> slots = area.slots();
         List<SystemAssetSlotResponse> rows = new ArrayList<>(slots.size());
         int ok = 0;
@@ -98,7 +107,8 @@ public class SystemAssetDashboardService {
                 .toList();
         return new SystemAssetAreaGroupResponse(
                 area.areaKey().name(), area.displayName(), area.availability().name(),
-                rows, ok, slots.size(), area.supportsSeal(), context, area.actionBlockReason().orElse(null));
+                rows, ok, slots.size(), area.supportsSeal(), context,
+                sealDenied.or(() -> area.availability().sealBlockReason()).orElse(null), area.actionBlockReason().orElse(null));
     }
 
     private SystemAssetSlotResponse toRow(SystemAssetSlot slot, AssetSlotStatus status) {

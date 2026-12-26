@@ -217,6 +217,19 @@ class BoardModelLifecycleControllerTest {
     }
 
     @Test
+    @DisplayName("HF79 POST /{id}/toggle — 다른 요청이 같은 행을 먼저 고쳤으면 409 + 겹친 수정 안내 (낙관적 잠금 실매핑)")
+    void toggle_optimisticLock_returns409WithSharedSentence() throws Exception {
+        willThrow(new org.springframework.orm.ObjectOptimisticLockingFailureException("BoardModel", 3L))
+                .given(boardModelService).toggleEnabled(eq(3L));
+
+        mvc.perform(post("/management/board/3/toggle"))
+                .andExpect(status().isConflict())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(
+                        com.example.serverprovision.global.exception.UserFacingMessage.CONCURRENT_MODIFICATION)))
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("BoardModel"))));
+    }
+
+    @Test
     @DisplayName("POST delete(409) : 진행 중인 프로비저닝이 쓰는 자원은 화면을 거치지 않은 요청도 같은 사유로 거절된다(HF74)")
     void delete_whileRunning_409() throws Exception {
         String reason = "이 자원을 쓰는 프로비저닝이 진행 중입니다. 끝난 뒤 다시 시도해야 합니다.";

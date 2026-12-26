@@ -153,6 +153,19 @@ class DiagnosticSystemAssetAreaTest {
         assertThat(agent.condition().label()).isEqualTo("자산 미배치");
     }
 
+    @Test
+    @DisplayName("HF77 일부 실패 — 한 파일의 표지를 쓰지 못해도 나머지 다섯은 봉인하고, 실패한 파일 이름만 돌려준다")
+    void sealContinuesPastFailedFile() throws IOException {
+        stageAllAssets();
+        Files.createDirectory(root.resolve("initramfs-lts.provision.json"));   // 표지 자리에 폴더가 있어 쓰기가 실패한다
+
+        SealResult result = area.seal();
+
+        assertThat(result).isEqualTo(new SealResult(5, 0, java.util.List.of("initramfs-lts")));
+        assertThat(inspect(DiagnosticAsset.VMLINUZ).condition().healthy()).isTrue();
+        assertThat(inspect(DiagnosticAsset.AGENT).condition().healthy()).isTrue();   // 실패한 파일보다 뒤의 슬롯도 봉인됐다
+    }
+
     // ── 서빙 비활성 ─────────────────────────────────────────────────────────
 
     @Test
