@@ -17,6 +17,11 @@
    멱등인 곳은 결과가 같지만, 그렇지 않은 곳(파일을 옮기는 해결 등)에서는 두 번째 요청이 이미
    바뀐 상태를 다시 건드린다. 아래 inFlight 가 그것을 막는다.
 
+   HF78 — inFlight 는 폼 요소가 아니라 요청의 열쇠(메서드와 제출 주소)를 기억한다. 실시간 영역이
+   교체되면(server-stream.js) 같은 주소의 폼이 새 요소가 되는데, 요소로 기억하던 때에는 그 새 폼이
+   진행 중인 줄 몰라 버튼이 다시 눌렸다. 영역을 바꾸는 코드가 이 모듈을 불러 줄 필요는 없다.
+   교체를 알리는 live:replaced 를 여기서 듣고 다시 잠근다.
+
    확인 modal 을 거치는 폼은 여기 오지 않는다. ConfirmModal.bindFormSubmit 이
    대상(form)에서 stopPropagation 하므로 document 까지 버블링되지 않으며,
    사용자 확인 후 ConfirmModal.approveAndSubmit 이 본 모듈의 sendAsync 를 부른다.
@@ -52,47 +57,70 @@
      * 성공(2xx)은 onSuccess, 거절은 본문을 파싱해 onRejected 로 넘긴다.
      */
     /**
-     * 지금 보내는 중인 폼. WeakSet 이라 폼이 DOM 에서 사라지면 함께 사라진다.
-     * reload 로 화면이 갈리는 흐름에서 목록을 손으로 비울 필요가 없다.
+     * 지금 응답을 기다리는 요청의 열쇠. 폼 요소로 기억하면 실시간 영역이 교체돼 새 요소가 된 같은 폼을 놓친다.
+     * 본문은 견주지 않는다. CSRF 토큰 값이 그릴 때마다 달라 새 폼의 본문이 옛 폼과 같지 않다.
      */
-    const inFlight = new WeakSet();
+    const inFlight = new Set();
+    const LOCK_MARK = 'data-submit-locked';
+    const SUBMIT_BUTTONS = 'button[type="submit"], button:not([type])';
+
+    /** 폼이 보낼 요청의 메서드와 제출 주소. */
+    function requestOf(form) {
+        return {
+            method: (form.getAttribute('method') || 'POST').toUpperCase(),
+            action: form.getAttribute('action') || window.location.pathname
+        };
+    }
+
+    function requestKey(form) {
+        const request = requestOf(form);
+        return request.method + ' ' + new URL(request.action, window.location.href).href;
+    }
 
     /**
-     * 응답을 기다리는 동안 제출 버튼을 잠근다.
-     *
-     * <p>원래 잠겨 있던 버튼은 건드리지 않는다 — 그래야 푸는 쪽도 정확해진다. 화면마다 문구가
-     * 달라 텍스트는 바꾸지 않고 잠그기만 한다(각 화면의 스크립트가 자기 문구로 바꾼다).</p>
+     * 그 요청을 보내는 문서 안의 모든 폼의 제출 버튼을 잠근다. 잠근 버튼에는 표지를 달아 풀 때 그 버튼만 푼다.
+     * 원래 잠겨 있던 버튼은 건드리지 않는다. 화면마다 문구가 달라 글자는 바꾸지 않는다.
      */
-    function lockSubmits(form) {
-        const locked = [];
-        form.querySelectorAll('button[type="submit"], button:not([type])').forEach(b => {
-            if (!b.disabled) {
-                b.disabled = true;
-                locked.push(b);
-            }
+    function lockSubmits(key) {
+        document.querySelectorAll('form').forEach(form => {
+            if (requestKey(form) !== key) return;
+            form.querySelectorAll(SUBMIT_BUTTONS).forEach(button => {
+                if (button.disabled) return;
+                button.disabled = true;
+                button.setAttribute(LOCK_MARK, key);
+            });
         });
-        return () => locked.forEach(b => {
-            b.disabled = false;
+    }
+
+    /** 지금 문서에 있는 버튼 가운데 그 요청으로 잠근 것을 푼다. 교체로 떨어져 나간 옛 버튼은 찾지 않는다. */
+    function unlockSubmits(key) {
+        document.querySelectorAll('[' + LOCK_MARK + ']').forEach(button => {
+            if (button.getAttribute(LOCK_MARK) !== key) return;
+            button.disabled = false;
+            button.removeAttribute(LOCK_MARK);
         });
     }
 
     async function sendAsync(form) {
         // 이미 보내는 중이면 두 번째 요청을 만들지 않는다. 버튼 잠금은 눈으로 알리는 장치이고
         // 이 검사가 실제 방벽이다 — 잠금은 Enter 키 제출이나 스크립트 호출을 막지 못한다.
-        if (inFlight.has(form)) return;
-        inFlight.add(form);
-        const unlock = lockSubmits(form);
+        const key = requestKey(form);
+        if (inFlight.has(key)) return;
+        inFlight.add(key);
+        lockSubmits(key);
         try {
             await send(form);
         } finally {
-            inFlight.delete(form);
-            unlock();
+            inFlight.delete(key);
+            unlockSubmits(key);
         }
     }
 
+    // 응답을 기다리는 사이 실시간 영역이 바뀌면 새로 그려진 폼의 버튼은 활성이다. 진행 중인 요청의 폼을 다시 잠근다.
+    document.addEventListener('live:replaced', () => inFlight.forEach(lockSubmits));
+
     async function send(form) {
-        const method = (form.getAttribute('method') || 'POST').toUpperCase();
-        const action = form.getAttribute('action') || window.location.pathname;
+        const {method, action} = requestOf(form);
         const fd = new FormData(form);
         let url = action;
         let body = fd;
