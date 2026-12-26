@@ -167,7 +167,11 @@
                             <!-- Deprecate ↔ Undeprecate 토글 (활성 자원에 대해서만 노출) -->
 
 
-                            <form th:action="@{/management/os/{id}/delete(id=${os.id})}"
+                            <th:block th:if="${osDeleteBlocks[os.id] != null}">
+                                <span th:replace="~{fragments/ui/lifecycle-actions :: blockedDelete(${osDeleteBlocks[os.id]}, null)}"></span>
+                            </th:block>
+                            <form th:unless="${osDeleteBlocks[os.id] != null}"
+                                  th:action="@{/management/os/{id}/delete(id=${os.id})}"
                                   method="post"
                                   data-confirm-soft-delete=""
                                   th:data-resource-label="|OS 버전 '${group.displayName} ${os.osVersion}'|"
@@ -337,7 +341,11 @@
                                                     th:attr="data-os-id=${os.id},data-iso-id=${iso.id}"></button>
                                             <a th:href="@{/management/os/{osId}/iso/{isoId}/edit(osId=${os.id},isoId=${iso.id})}"
                                                class="n-btn n-btn-sm n-btn-secondary">수정</a>
-                                            <form th:action="@{/management/os/{osId}/iso/{isoId}/delete(osId=${os.id},isoId=${iso.id})}"
+                                            <th:block th:if="${isoDeleteBlocks[iso.id] != null}">
+                                                <span th:replace="~{fragments/ui/lifecycle-actions :: blockedDelete(${isoDeleteBlocks[iso.id]}, 'n-btn-sm')}"></span>
+                                            </th:block>
+                                            <form th:unless="${isoDeleteBlocks[iso.id] != null}"
+                                                  th:action="@{/management/os/{osId}/iso/{isoId}/delete(osId=${os.id},isoId=${iso.id})}"
                                                   method="post"
                                                   class="n-accordion-inline-form mk3-2-delete-form"
                                                   data-confirm-soft-delete=""

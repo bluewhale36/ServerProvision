@@ -75,7 +75,7 @@ class ResourceUsageQueryImplTest {
 
 	private void wire(List<ResourceKey> referenced) {
 		query = new ResourceUsageQueryImpl(definitionRepository,
-				new LiveAssignmentReader(assignmentRepository, progressRepository), List.of(inspectorReturning(referenced)));
+				new LiveAssignmentReader(assignmentRepository, progressRepository), new ReferencedResourceReader(List.of(inspectorReturning(referenced))));
 	}
 
 	private static SettingDefinition definitionWithProcess() {

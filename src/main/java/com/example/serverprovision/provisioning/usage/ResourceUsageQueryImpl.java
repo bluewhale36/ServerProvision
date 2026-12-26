@@ -1,26 +1,18 @@
 package com.example.serverprovision.provisioning.usage;
 
 import com.example.serverprovision.global.trash.ResourceKey;
-import com.example.serverprovision.provisioning.assignment.entity.AssignedProcessSnapshot;
 import com.example.serverprovision.provisioning.assignment.service.LiveAssignmentReader;
 import com.example.serverprovision.provisioning.assignment.vo.LiveAssignment;
-import com.example.serverprovision.provisioning.setting.entity.SettingDefinition;
-import com.example.serverprovision.provisioning.setting.entity.SettingProcess;
 import com.example.serverprovision.provisioning.setting.repository.SettingDefinitionRepository;
-import com.example.serverprovision.provisioning.setting.service.reference.ProcessReferenceInspector;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
 /**
  * MK4-2 — 자원 사용 깊이 조회의 구현.
@@ -32,7 +24,7 @@ import java.util.stream.Collectors;
  * 백필 · 쓰기 배선을 늘리는 비용보다 작다.</p>
  *
  * <p>규모가 커져 순회가 부담이 되면 파생 참조 테이블로 옮긴다. 순회가
- * {@link ProcessReferenceInspector} 뒤에 있으므로 호출부를 바꾸지 않고 교체할 수 있다.</p>
+ * {@link ReferencedResourceReader} 뒤에 있으므로 호출부를 바꾸지 않고 교체할 수 있다.</p>
  */
 @Service
 @RequiredArgsConstructor
@@ -40,7 +32,7 @@ public class ResourceUsageQueryImpl implements ResourceUsageQuery {
 
 	private final SettingDefinitionRepository definitionRepository;
 	private final LiveAssignmentReader liveAssignments;
-	private final List<ProcessReferenceInspector> inspectors;
+	private final ReferencedResourceReader references;
 
 	@Override
 	@Transactional(readOnly = true)
@@ -64,47 +56,23 @@ public class ResourceUsageQueryImpl implements ResourceUsageQuery {
 
 	/** 살아 있는 정의서가 지목한 자원 — 최소 {@code DEFINED}. */
 	private void collectFromDefinitions(Set<ResourceKey> wanted, Map<ResourceKey, ResourceUsageLevel> found) {
-		Map<Object, ProcessReferenceInspector> byType = inspectorsByType();
-		for (SettingDefinition definition : definitionRepository.findAllByIsDeletedFalseOrderByIdAsc()) {
-			for (SettingProcess process : definition.getProcesses()) {
-				ProcessReferenceInspector inspector = byType.get(process.getProcessType());
-				if (inspector == null) continue;
-				for (ResourceKey key : inspector.referencedResources(process.getPayload().request())) {
-					raise(wanted, found, key, ResourceUsageLevel.DEFINED);
-				}
-			}
-		}
+		definitionRepository.findAllByIsDeletedFalseOrderByIdAsc().stream()
+				.flatMap(references::of)
+				.forEach(key -> raise(wanted, found, key, ResourceUsageLevel.DEFINED));
 	}
 
 	/** 앞으로 쓰일 수 있는 할당이 지목한 자원. 무엇이 그런 할당인지는 {@link LiveAssignmentReader} 가 정한다. */
 	private void collectFromAssignments(Set<ResourceKey> wanted, Map<ResourceKey, ResourceUsageLevel> found) {
-		Map<Object, ProcessReferenceInspector> byType = inspectorsByType();
 		for (LiveAssignment live : liveAssignments.all()) {
 			ResourceUsageLevel level = live.running() ? ResourceUsageLevel.RUNNING : ResourceUsageLevel.ASSIGNED;
-			for (AssignedProcessSnapshot process : live.assignment().getProcesses()) {
-				ProcessReferenceInspector inspector = byType.get(process.getProcessType());
-				if (inspector == null) continue;
-				for (ResourceKey key : inspector.referencedResources(process.getPayload().request())) {
-					raise(wanted, found, key, level);
-				}
-			}
+			references.of(live.assignment()).forEach(key -> raise(wanted, found, key, level));
 		}
 	}
 
 	/** 관심 있는 자원만, 더 깊은 사용으로만 올린다. */
 	private static void raise(Set<ResourceKey> wanted, Map<ResourceKey, ResourceUsageLevel> found,
 			ResourceKey key, ResourceUsageLevel level) {
-		if (key == null || key.resourceId() == null || !wanted.contains(key)) return;
+		if (!wanted.contains(key)) return;
 		found.merge(key, level, ResourceUsageLevel::deeper);
-	}
-
-	private Map<Object, ProcessReferenceInspector> inspectorsByType() {
-		return inspectors.stream().collect(Collectors.toUnmodifiableMap(
-				ProcessReferenceInspector::target, Function.identity()));
-	}
-
-	/** 진단 · 테스트용 — 등록된 검사기 수. */
-	List<ProcessReferenceInspector> registeredInspectors() {
-		return new ArrayList<>(inspectors);
 	}
 }

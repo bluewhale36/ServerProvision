@@ -55,6 +55,7 @@ class BiosFirmwareApprovalScreenFlowTest {
     @MockitoBean BiosFirmwareFilePolicy biosFirmwareFilePolicy;
     @MockitoBean BiosFirmwareApprovalQueryService approvalQueryService;
     @MockitoBean BiosMaterialQueryService materialQueryService;
+    @MockitoBean com.example.serverprovision.management.bios.service.BiosLifecycleService biosLifecycleService;
     @MockitoBean JpaMetamodelMappingContext jpaMetamodelMappingContext;
     @MockitoBean com.example.serverprovision.management.bios.spi.BiosFirmwareCollectionStatusProvider collectionStatusProvider;
 
@@ -297,7 +298,7 @@ class BiosFirmwareApprovalScreenFlowTest {
     private void collectionsAre(com.example.serverprovision.management.bios.dto.response.BiosFirmwareCollectionStatusResponse f32) {
         given(collectionStatusProvider.statusOf(any())).willReturn(Map.of(
                 7L, f32,
-                8L, new com.example.serverprovision.management.bios.dto.response.BiosFirmwareCollectionStatusResponse(null, null, null)));
+                8L, new com.example.serverprovision.management.bios.dto.response.BiosFirmwareCollectionStatusResponse(null, null)));
     }
 
     private static com.example.serverprovision.management.bios.dto.response.BiosFirmwareCollectionStatusResponse.Shown shown(
@@ -312,7 +313,7 @@ class BiosFirmwareApprovalScreenFlowTest {
     @DisplayName("관리자: 펌웨어 칸에 [BIOS 자료 수집] 이 있고 조각과 시작의 주소, 펌웨어 이름을 든다. 수집한 적이 없으면 필드는 '-' 이고 고르기 창이 화면에 하나 있다")
     void collection_openerAndPicker() throws Exception {
         unverifiedAndApproved(APPROVAL_DENIED, null, true);
-        collectionsAre(new com.example.serverprovision.management.bios.dto.response.BiosFirmwareCollectionStatusResponse(null, null, null));
+        collectionsAre(new com.example.serverprovision.management.bios.dto.response.BiosFirmwareCollectionStatusResponse(null, null));
 
         mvc.perform(get("/management/bios"))
                 .andExpect(status().isOk())
@@ -348,7 +349,8 @@ class BiosFirmwareApprovalScreenFlowTest {
     void collection_runningBlocksStartAndTrash() throws Exception {
         unverifiedAndApproved(APPROVAL_DENIED, IN_USE, false);
         collectionsAre(new com.example.serverprovision.management.bios.dto.response.BiosFirmwareCollectionStatusResponse(
-                IN_USE, IN_USE, shown("굽는 중", true, false, false, false, null, null)));
+                IN_USE, shown("굽는 중", true, false, false, false, null, null)));
+        given(biosLifecycleService.softDeleteBlockReasons(any())).willReturn(Map.of(7L, IN_USE));
 
         mvc.perform(get("/management/bios"))
                 .andExpect(status().isOk())
@@ -370,7 +372,7 @@ class BiosFirmwareApprovalScreenFlowTest {
     void collection_needsReviewShown() throws Exception {
         unverifiedAndApproved(APPROVAL_DENIED, null, true);
         collectionsAre(new com.example.serverprovision.management.bios.dto.response.BiosFirmwareCollectionStatusResponse(
-                null, null, shown("버전 확인 완료", false, false, false, true,
+                null, shown("버전 확인 완료", false, false, false, true,
                 "BMC 에서 받은 BIOS 자료를 저장하지 않았습니다. 속성 JSON 이 승인된 자료와 다릅니다. 바뀐 속성 2개가 있습니다.",
                 "자료를 바꾸려면 최고 관리자가 승인을 취소한 뒤 다시 수집해야 합니다.")));
 
@@ -388,7 +390,7 @@ class BiosFirmwareApprovalScreenFlowTest {
     @DisplayName("사용자 등급: [BIOS 자료 수집] 은 비활성이고 여는 버튼이 없다. 화면 위 안내 띠가 수집을 말하지 않으므로 수집 등급의 사유를 버튼 곁에 둔다")
     void collection_userRole() throws Exception {
         unverifiedAndApproved(APPROVAL_DENIED, MATERIAL_DENIED, false);
-        collectionsAre(new com.example.serverprovision.management.bios.dto.response.BiosFirmwareCollectionStatusResponse(null, null, null));
+        collectionsAre(new com.example.serverprovision.management.bios.dto.response.BiosFirmwareCollectionStatusResponse(null, null));
 
         mvc.perform(get("/management/bios"))
                 .andExpect(status().isOk())
@@ -407,7 +409,7 @@ class BiosFirmwareApprovalScreenFlowTest {
         given(materialQueryService.forFirmwares(any(), any())).willReturn(Map.of());
         given(collectionStatusProvider.statusOf(any())).willReturn(Map.of(
                 9L, new com.example.serverprovision.management.bios.dto.response.BiosFirmwareCollectionStatusResponse(
-                        "휴지통에 있는 펌웨어입니다.", null, null)));
+                        "휴지통에 있는 펌웨어입니다.", null)));
 
         mvc.perform(get("/management/bios").param("includeDeleted", "true"))
                 .andExpect(status().isOk())

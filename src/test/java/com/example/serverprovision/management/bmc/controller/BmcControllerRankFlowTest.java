@@ -26,6 +26,7 @@ class BmcControllerRankFlowTest {
 
     @Autowired MockMvc mvc;
 
+    @MockitoBean com.example.serverprovision.management.bmc.service.BmcLifecycleService bmcLifecycleService;   // HF74
     @MockitoBean BmcService bmcService;
     @MockitoBean BoardModelMetadataService boardModelService;
     @MockitoBean JpaMetamodelMappingContext jpaMetamodelMappingContext;

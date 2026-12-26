@@ -2,7 +2,9 @@ package com.example.serverprovision.management.board.service.metadata;
 
 import com.example.serverprovision.global.lifecycle.LifecycleVersionLock;
 import com.example.serverprovision.global.lifecycle.LifecycleService;
-import com.example.serverprovision.management.bios.exception.BiosFirmwareInUseException;
+import com.example.serverprovision.global.lifecycle.RunningResourceProbe;
+import com.example.serverprovision.global.lifecycle.RunningResources;
+import com.example.serverprovision.global.lifecycle.exception.ResourceInUseException;
 import com.example.serverprovision.management.bios.spi.BiosFirmwareUseProbe;
 import com.example.serverprovision.management.board.entity.BoardModel;
 import com.example.serverprovision.management.board.exception.DuplicateBoardModelException;
@@ -16,8 +18,13 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * R3-3 — BoardModelService 3분할 중 <b>lifecycle 상태 전이</b> 책임. {@link LifecycleService} 구현.
@@ -46,6 +53,7 @@ public class BoardModelLifecycleService implements LifecycleService {
 	private final BoardModelRepository boardModelRepository;
 	// R3-4 — board-scoped 자식(BIOS/BMC/Subprogram) cascade 어댑터. @Order 로 순회 순서 고정.
 	private final List<BoardScopedChildLifecycle> children;
+	private final RunningResourceProbe runningResources;
 	private final BoardModelPurgeGuard purgeGuard;
 	private final BiosFirmwareUseProbe firmwareUseProbe;
 	private final LifecycleVersionLock versionLock;
@@ -99,9 +107,24 @@ public class BoardModelLifecycleService implements LifecycleService {
 		children.forEach(child -> child.recomputeEffective(id));
 	}
 
-	/** 휴지통 이동을 막는 사유. 하위 펌웨어가 다른 작업에 쓰이는 동안 막는다. 화면의 비활성과 서버의 가드가 함께 본다. */
-	public Optional<String> softDeleteBlockReason(Long id) {
-		return firmwareUseProbe.boardInUseReason(id);
+	/**
+	 * 휴지통 이동이 막힌 메인보드와 그 사유. 하위 펌웨어가 BIOS 자료 수집이나 진행 중인 프로비저닝에 쓰이는 동안 막는다.
+	 * 화면의 비활성과 서버의 가드가 이 답을 함께 쓴다.
+	 */
+	public Map<Long, String> softDeleteBlockReasons(Collection<Long> ids) {
+		RunningResources running = runningResources.current();
+		Set<Long> used = children.stream().flatMap(child -> child.boardIdsUsedBy(running).stream()).collect(Collectors.toSet());
+		Map<Long, String> reasons = new HashMap<>();
+		for (Long id : ids) {
+			firmwareUseProbe.boardInUseReason(id)
+					.or(() -> used.contains(id) ? Optional.of(RunningResources.blockReason("이 메인보드의 펌웨어를")) : Optional.empty())
+					.ifPresent(reason -> reasons.put(id, reason));
+		}
+		return reasons;
+	}
+
+	private Optional<String> softDeleteBlockReason(Long id) {
+		return Optional.ofNullable(softDeleteBlockReasons(List.of(id)).get(id));
 	}
 
 	/**
@@ -114,7 +137,7 @@ public class BoardModelLifecycleService implements LifecycleService {
 	public void softDelete(Long id) {
 		BoardModel board = BoardModelGuards.requireActiveBoard(boardModelRepository, id);
 		softDeleteBlockReason(id).ifPresent(reason -> {
-			throw new BiosFirmwareInUseException(reason);
+			throw new ResourceInUseException(reason);
 		});
 		// 자식 파일을 옮긴 뒤 커밋에서 부모 행이 충돌하면 DB 만 되돌아가고 파일은 휴지통에 남는다. 부모를 먼저 차지한다.
 		versionLock.claimBeforeFileChange(board);

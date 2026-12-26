@@ -48,6 +48,13 @@ class IsoLifecycleServiceTest {
 
 	// R7-2 — purgeWithTypedNameCheck 가 의존성 0 인 static TypedNameGuard 를 직접 호출하므로
 	// TypedNameVerifier 빈 주입/mock 이 사라졌다. typed-name 일치/불일치는 ISO 의 displayName() 으로 결정.
+	@Mock com.example.serverprovision.global.lifecycle.RunningResourceProbe runningResources;
+
+	@org.junit.jupiter.api.BeforeEach
+	void nothingIsRunning() {
+		org.mockito.Mockito.lenient().when(runningResources.current()).thenReturn(new com.example.serverprovision.global.lifecycle.RunningResources(java.util.Set.of()));
+	}
+
 	@InjectMocks IsoLifecycleService isoLifecycleService;
 
 	// ==== assertBelongsToOs — URL forging 가드 ============================
@@ -260,5 +267,26 @@ class IsoLifecycleServiceTest {
 				.build();
 		iso.recomputeEffective();   // R4-1 — effective = own ⊕ 부모
 		return iso;
+	}
+
+	// ==== 진행 중인 프로비저닝이 쓰는 자원 (HF74) ========================
+
+	@Test
+	@DisplayName("softDelete, softDeleteWithIntent(409) : 진행 중인 프로비저닝이 쓰는 자원은 옮기지 않는다. 화면의 사유와 같은 문장이고 다른 자원은 막지 않는다")
+	void softDelete_whileRunning_rejected() {
+		given(runningResources.current()).willReturn(new com.example.serverprovision.global.lifecycle.RunningResources(java.util.Set.of(new com.example.serverprovision.global.trash.ResourceKey(com.example.serverprovision.global.marker.ResourceType.OS_ISO, 5L))));
+		given(isoRepository.findById(5L)).willReturn(Optional.of(com.example.serverprovision.management.os.entity.ISO.builder().id(5L).isDeleted(false).build()));
+		String reason = "이 ISO 를 쓰는 프로비저닝이 진행 중입니다. 끝난 뒤 다시 시도해야 합니다.";
+
+		org.assertj.core.api.Assertions.assertThat(isoLifecycleService.softDeleteBlockReasons(java.util.List.of(5L, 6L)))
+				.containsExactly(java.util.Map.entry(5L, reason));
+		org.assertj.core.api.Assertions.assertThatThrownBy(() -> isoLifecycleService.softDelete(5L))
+				.isInstanceOf(com.example.serverprovision.global.lifecycle.exception.ResourceInUseException.class).hasMessage(reason);
+		for (com.example.serverprovision.global.lifecycle.DeleteAction action : com.example.serverprovision.global.lifecycle.DeleteAction.values()) {
+			org.assertj.core.api.Assertions.assertThatThrownBy(() -> isoLifecycleService.softDeleteWithIntent(5L, action))
+					.isInstanceOf(com.example.serverprovision.global.lifecycle.exception.ResourceInUseException.class);
+		}
+		verify(trashLifecycleService, never()).softDeleteToTrash(org.mockito.ArgumentMatchers.any());
+		org.mockito.Mockito.verifyNoInteractions(softDeleteIntentService);
 	}
 }

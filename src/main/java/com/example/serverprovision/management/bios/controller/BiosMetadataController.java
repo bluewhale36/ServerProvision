@@ -9,6 +9,7 @@ import com.example.serverprovision.management.bios.dto.response.BiosResponse;
 import com.example.serverprovision.management.bios.dto.response.BoardWithBiosListResponse;
 import com.example.serverprovision.management.bios.enums.BiosAction;
 import com.example.serverprovision.management.bios.service.BiosFirmwareFilePolicy;
+import com.example.serverprovision.management.bios.service.BiosLifecycleService;
 import com.example.serverprovision.management.bios.service.BiosService;
 import com.example.serverprovision.management.bios.service.approval.BiosFirmwareApprovalQueryService;
 import com.example.serverprovision.management.bios.spi.BiosFirmwareCollectionStatusProvider;
@@ -47,6 +48,7 @@ public class BiosMetadataController {
 	private final BiosFirmwareApprovalQueryService approvalQueryService;
 	private final BiosMaterialQueryService materialQueryService;
 	private final BiosFirmwareCollectionStatusProvider collectionStatusProvider;
+	private final BiosLifecycleService biosLifecycleService;
 
 	// ==== 목록 ========================================================
 
@@ -66,6 +68,7 @@ public class BiosMetadataController {
 		model.addAttribute("biosApprovals", approvalQueryService.forFirmwares(biosIds, CurrentActor.roles()));
 		model.addAttribute("biosMaterials", materialQueryService.forFirmwares(biosIds, CurrentActor.roles()));
 		model.addAttribute("biosCollections", collectionStatusProvider.statusOf(biosIds));
+		model.addAttribute("biosDeleteBlocks", biosLifecycleService.softDeleteBlockReasons(biosIds));
 		model.addAttribute("editBlockReason", BiosAction.EDIT.blockReason(CurrentActor.roles()).orElse(null));
 		model.addAttribute("collectBlockReason", BiosAction.COLLECT.blockReason(CurrentActor.roles()).orElse(null));
 		model.addAttribute("includeDeleted", query.includeDeleted());

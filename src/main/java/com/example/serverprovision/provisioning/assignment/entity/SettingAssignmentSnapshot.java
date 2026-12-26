@@ -3,6 +3,7 @@ package com.example.serverprovision.provisioning.assignment.entity;
 import com.example.serverprovision.execution.entity.GuestServer;
 import com.example.serverprovision.global.entity.BaseTimeEntity;
 import com.example.serverprovision.provisioning.assignment.enums.AssignmentState;
+import com.example.serverprovision.provisioning.assignment.vo.FrozenBiosSettings.FrozenBiosTemplate;
 import com.example.serverprovision.provisioning.assignment.vo.OwnedPhases;
 import com.example.serverprovision.provisioning.assignment.vo.OwnedPhasesConverter;
 import com.example.serverprovision.provisioning.assignment.vo.SourceDefinitionRef;
@@ -27,6 +28,7 @@ import lombok.NoArgsConstructor;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -147,6 +149,16 @@ public class SettingAssignmentSnapshot extends BaseTimeEntity {
                 .filter(requestType::isInstance)
                 .map(requestType::cast)
                 .findFirst();
+    }
+
+    /** 할당할 때 얼린 BIOS 세팅 템플릿 가운데 그 메인보드의 것. */
+    public List<FrozenBiosTemplate> frozenTemplatesFor(Long boardModelId) {
+        return processes.stream()
+                .map(AssignedProcessSnapshot::getFrozenBiosSettings)
+                .filter(Objects::nonNull)
+                .flatMap(frozen -> frozen.templates().stream())
+                .filter(template -> boardModelId.equals(template.boardModelId()))
+                .toList();
     }
 
     public boolean isActive() {

@@ -23,6 +23,8 @@
       ISO · BIOS · BMC 처럼 서명 확인 모달이 필요한 자원만 준다(그 밖은 null).
     · badgeOn · btnOn · btnOff — 어휘. 자원은 'Deprecated' · 'Deprecated 표시' · 'Deprecated 해제',
       세팅 정의서는 '사용 중단' · '사용 중단 권고' · '사용 중단 권고 해제'(문구 통일은 S16-2).
+  blockedDelete(reason, size) — 휴지통 이동이 막힌 [삭제]. 사유는 서버의 가드와 같은 문장이다(HF74).
+    · size — 버튼 크기 클래스(ISO 줄은 'n-btn-sm'). 없으면 null.
   버튼 색은 결과 상태를 말한다(DESIGN.md 6절) — 활성화 초록 · 비활성화 중립 · 권고 노랑 · 해제 중립.
   lifecycleDenied — 조각 인자가 아니라 호출하는 자리가 th:with 로 주는 지역 변수다(BIOS, 메인보드 화면).
     참이면 그 등급으로는 상태를 바꿀 수 없다는 뜻이고, 두 조각 모두 지금 상태에 맞는 버튼 하나를 비활성으로만 그린다.
@@ -34,6 +36,10 @@
   존재만 보므로 값은 무엇이든 된다.
 -->
 <body>
+
+<span th:fragment="blockedDelete(reason, size)" class="n-btn-tooltip-wrap" data-tooltip-align="right" th:data-tooltip="${reason}">
+    <button type="button" class="n-btn n-btn-outline-danger" th:classappend="${size}" disabled>삭제</button>
+</span>
 
 <div th:fragment="statusActions(deleted, enabled, toggleUrl, label, blockEnable, blockTip, toggleTitle, selectKey, includeDeleted)"
      class="n-actions">

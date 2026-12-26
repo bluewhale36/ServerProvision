@@ -318,11 +318,16 @@ class BiosSettingTemplateControllerTest {
 
     private BiosSettingTemplateDetailResponse detail(String editBlockReason, List<CompatibleFirmware> compatible,
                                                      List<StaleEntry> stale) {
+        return detail(editBlockReason, null, compatible, stale);
+    }
+
+    private BiosSettingTemplateDetailResponse detail(String editBlockReason, String deleteBlockReason,
+                                                     List<CompatibleFirmware> compatible, List<StaleEntry> stale) {
         boolean blocked = editBlockReason != null;
         return new BiosSettingTemplateDetailResponse(
                 1L, "Rocky9 표준", "설명", 6L, "MS73-HB1",
                 blocked ? fw(32L, "F32", UNVERIFIED) : fw(32L, "F32"), blocked ? null : "2026-11-30 업로드",
-                compatible, false, AT, AT, editBlockReason,
+                compatible, deleteBlockReason, AT, AT, editBlockReason,
                 blocked ? List.of() : List.of(new BiosSettingTemplateDetailResponse.Group(
                         "./Advanced/Trusted Computing",
                         List.of(new BiosSettingTemplateDetailResponse.Entry(
@@ -333,6 +338,23 @@ class BiosSettingTemplateControllerTest {
                         "{\n  \"Attributes\" : {\n    \"TCG003\" : \"Enable\"\n  }\n}",
                         true, "/redfish/v1/Systems/Self/Actions/ComputerSystem.Reset",
                         "{\"ResetType\": \"ForceRestart\"}"));
+    }
+
+    @Test
+    @DisplayName("GET /{id}: 삭제가 막히면 [삭제] 가 비활성이고 서버가 준 사유가 보인다. 막히지 않으면 사유가 없다(HF74)")
+    void detail_deleteBlocked() throws Exception {
+        String reason = "이 템플릿을 쓰는 프로비저닝이 진행 중입니다. 끝난 뒤 다시 시도해야 합니다.";
+        given(queryService.findDetail(1L)).willReturn(detail(null, reason, List.of(), List.of()));
+        given(queryService.findDetail(2L)).willReturn(detail(null, null, List.of(), List.of()));
+
+        mvc.perform(get("/provisioning/bios-setting/1").accept(MediaType.TEXT_HTML))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().string(org.hamcrest.Matchers.matchesPattern("(?s).*data-tooltip=\"" + reason
+                        + "\"[^>]*>\\s*<button type=\"button\" id=\"templateDeleteBtn\"[^>]*disabled.*")));
+        mvc.perform(get("/provisioning/bios-setting/2").accept(MediaType.TEXT_HTML))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.matchesPattern(
+                        "(?s).*id=\"templateDeleteBtn\"[^>]*disabled.*"))));
     }
 
     @Test

@@ -37,9 +37,8 @@ class BiosFirmwareCollectionStatusServiceTest {
     private final BiosRepository biosRepository = mock(BiosRepository.class);
     private final BiosCollectionRepository collectionRepository = mock(BiosCollectionRepository.class);
     private final BiosCollectionEligibility eligibility = mock(BiosCollectionEligibility.class);
-    private final BiosCollectionGuard guard = mock(BiosCollectionGuard.class);
     private final BiosFirmwareCollectionStatusService service =
-            new BiosFirmwareCollectionStatusService(biosRepository, collectionRepository, eligibility, guard);
+            new BiosFirmwareCollectionStatusService(biosRepository, collectionRepository, eligibility);
 
     private final BoardBIOS bios = firmware(board());
     private final BoardBIOS never = BiosMaterialFixtures.firmware(48L, board(), "F48");
@@ -68,15 +67,13 @@ class BiosFirmwareCollectionStatusServiceTest {
         assertThat(status).containsOnlyKeys(47L, 48L);
         assertThat(status.get(48L).shown()).isNull();
         assertThat(status.get(48L).canStart()).isTrue();
-        assertThat(status.get(48L).inUse()).isFalse();
     }
 
     @Test
-    @DisplayName("진행 중: 단계와 서버의 표기를 싣고, 수집 시작과 휴지통 이동을 가드와 같은 문장으로 막는다")
+    @DisplayName("진행 중: 단계와 서버의 표기를 싣고, 수집 시작을 가드와 같은 문장으로 막는다")
     void running() {
         given(collectionRepository.findActiveByBiosIdIn(IDS)).willReturn(List.of(withId(flashing(named, bios), 3L)));
         given(collectionRepository.findLastClosedByBiosIdIn(IDS)).willReturn(List.of(withId(flashing(named, bios), 3L)));
-        given(guard.inUseReason(47L)).willReturn(Optional.of(BiosCollectionGuard.FIRMWARE_IN_USE));
         given(eligibility.firmwarePanelBlock(bios)).willReturn(Optional.of(BiosCollectionGuard.FIRMWARE_IN_USE));
 
         BiosFirmwareCollectionStatusResponse status = service.statusOf(IDS).get(47L);
@@ -86,7 +83,6 @@ class BiosFirmwareCollectionStatusServiceTest {
         assertThat(status.shown().serverLabel()).isEqualTo("srv-01");
         assertThat(status.shown().guestServerId()).isEqualTo(named.getId());
         assertThat(status.shown().at()).isEqualTo(T0);
-        assertThat(status.inUseReason()).isEqualTo(BiosCollectionGuard.FIRMWARE_IN_USE);
         assertThat(status.startBlockReason()).isEqualTo(BiosCollectionGuard.FIRMWARE_IN_USE);
     }
 
@@ -135,7 +131,6 @@ class BiosFirmwareCollectionStatusServiceTest {
                 .isEqualTo("BMC 에서 받은 BIOS 자료를 저장하지 않았습니다. 속성 JSON 이 승인된 자료와 다릅니다. 바뀐 속성 1개가 있습니다.");
         assertThat(status.shown().nextStep()).isEqualTo("자료를 바꾸려면 최고 관리자가 승인을 취소한 뒤 다시 수집해야 합니다.");
         assertThat(status.shown().at()).isEqualTo(T0.plusMinutes(11));
-        assertThat(status.inUse()).isFalse();
         assertThat(status.canStart()).isTrue();
     }
 
@@ -160,7 +155,7 @@ class BiosFirmwareCollectionStatusServiceTest {
     }
 
     @Test
-    @DisplayName("비활성 펌웨어는 수집 시작만 막는다. 휴지통 이동은 막지 않는다")
+    @DisplayName("비활성 펌웨어는 수집 시작을 막는다")
     void disabledFirmware() {
         given(eligibility.firmwarePanelBlock(bios)).willReturn(Optional.of("비활성인 펌웨어입니다."));
 
@@ -168,6 +163,5 @@ class BiosFirmwareCollectionStatusServiceTest {
 
         assertThat(status.canStart()).isFalse();
         assertThat(status.startBlockReason()).isEqualTo("비활성인 펌웨어입니다.");
-        assertThat(status.inUse()).isFalse();
     }
 }

@@ -54,6 +54,7 @@ class OSMetadataControllerSecurityFlowTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper om;
 
+    @MockitoBean com.example.serverprovision.management.os.service.iso.IsoLifecycleService isoLifecycleService;   // HF74
     @MockitoBean UserPurgeService userPurgeService;   // HF31 — 컨트롤러 의존성(영구 삭제 단일 진입점)
     @MockitoBean OSMetadataService osMetadataService;
     @MockitoBean IsoRegistrationService isoRegistrationService;
