@@ -29,9 +29,12 @@ public interface BmcRepository extends JpaRepository<BoardBMC, Long> {
 	/** 순서 무관 · 삭제 포함 — cascade 대상 수집용. */
 	List<BoardBMC> findAllByBoardModel_Id(Long boardModelId);
 
-	/** 신규 등록 선행 shift(E2-1-a) — 1위 자리 비우기. bulk 라 flush · clear 동반. */
+	/**
+	 * 신규 등록 선행 shift(E2-1-a) — 1위 자리 비우기. bulk 라 flush · clear 동반.
+	 * versioned 로 잠금 값도 올려, 먼저 읽어 둔 요청이 옛 순위를 되쓰지 못하게 한다.
+	 */
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
-	@Query("update BoardBMC b set b.versionRank = b.versionRank + 1 where b.boardModel.id = :boardModelId")
+	@Query("update versioned BoardBMC b set b.versionRank = b.versionRank + 1 where b.boardModel.id = :boardModelId")
 	int shiftAllVersionRanks(@org.springframework.data.repository.query.Param("boardModelId") Long boardModelId);
 
 	/**

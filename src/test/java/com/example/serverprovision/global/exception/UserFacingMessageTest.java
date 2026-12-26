@@ -2,6 +2,7 @@ package com.example.serverprovision.global.exception;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -38,5 +39,31 @@ class UserFacingMessageTest {
                 .isEqualTo("자원을 되살린 뒤 재시도해야 합니다.");
         assertThat(UserFacingMessage.punctuate("결과를 확인하세요."))
                 .isEqualTo("결과를 확인해야 합니다.");
+    }
+
+    @Test
+    @DisplayName("배경 작업의 실패 사유: 겹친 수정이면 예외 원문 대신 공용 문장을 붙인다")
+    void jobFailureUsesSharedSentenceForOptimisticLock() {
+        RuntimeException overlapped = new ObjectOptimisticLockingFailureException("BoardBIOS", 3L);
+
+        assertThat(UserFacingMessage.jobFailure("검증 실패: ", overlapped))
+                .isEqualTo("검증 실패: " + UserFacingMessage.CONCURRENT_MODIFICATION)
+                .doesNotContain("BoardBIOS");
+    }
+
+    @Test
+    @DisplayName("배경 작업의 실패 사유: 그 밖의 예외는 그 예외의 문장을 붙인다")
+    void jobFailureKeepsOtherMessages() {
+        assertThat(UserFacingMessage.jobFailure("점검 실패: ", new IllegalStateException("파일을 읽지 못했습니다.")))
+                .isEqualTo("점검 실패: 파일을 읽지 못했습니다.");
+    }
+
+    @Test
+    @DisplayName("화면에 보일 사유: 겹친 수정이면 공용 문장, 그 밖에는 그 예외의 문장")
+    void reasonOfSwapsOnlyOptimisticLock() {
+        assertThat(UserFacingMessage.reasonOf(new ObjectOptimisticLockingFailureException("ISO", 5L)))
+                .isEqualTo(UserFacingMessage.CONCURRENT_MODIFICATION);
+        assertThat(UserFacingMessage.reasonOf(new java.io.IOException("파일을 읽지 못했습니다.")))
+                .isEqualTo("파일을 읽지 못했습니다.");
     }
 }

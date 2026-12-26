@@ -1,6 +1,7 @@
 package com.example.serverprovision.maintenance.reconciliation.service.resolution;
 
 import com.example.serverprovision.global.entity.LifecycleEntity;
+import com.example.serverprovision.global.lifecycle.LifecycleVersionLock;
 import com.example.serverprovision.global.marker.DriftKind;
 import com.example.serverprovision.global.marker.Markable;
 import com.example.serverprovision.global.marker.MarkableScanner;
@@ -12,6 +13,7 @@ import com.example.serverprovision.maintenance.reconciliation.entity.Drift;
 import com.example.serverprovision.maintenance.reconciliation.exception.DriftResolutionNotAllowedException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Files;
@@ -27,6 +29,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.BDDMockito.willThrow;
 
 /**
  * S6-2-2 — SOFTDEL ESCAPE 해결 전략 2종의 단위 검증.
@@ -36,6 +40,7 @@ class SoftDeleteEscapeResolutionTest {
 
     private final MarkableScanner scanner = mock(MarkableScanner.class);
     private final TrashService trashService = mock(TrashService.class);
+    private final LifecycleVersionLock versionLock = mock(LifecycleVersionLock.class);
     private final ProvisionMarkerService markerService = new ProvisionMarkerService();
 
     /** LifecycleEntity + Markable 겸용 fixture (TrashLifecycleServiceTest.TestEntity 선례). */
@@ -94,7 +99,7 @@ class SoftDeleteEscapeResolutionTest {
         given(scanner.findTrashedById(42L)).willReturn(Optional.of(resource));
         given(trashService.moveToTrash(found, ResourceType.OS_ISO, 42L)).willReturn(moved);
 
-        new SoftDeleteEscapeToOtherResolution(trashService, markerService)
+        new SoftDeleteEscapeToOtherResolution(trashService, markerService, versionLock)
                 .resolve(driftOf(DriftKind.SOFTDEL_ESCAPE_TO_OTHER, found.toString()), scanner);
 
         assertThat(Files.exists(strayMarker)).isFalse();               // 동반 마커 정리
@@ -111,7 +116,7 @@ class SoftDeleteEscapeResolutionTest {
         DeletedIso resource = new DeletedIso(42L, tmp.resolve("iso/dvd.iso"), aliveTrashed.toString());
         given(scanner.findTrashedById(42L)).willReturn(Optional.of(resource));
 
-        assertThatThrownBy(() -> new SoftDeleteEscapeToOtherResolution(trashService, markerService)
+        assertThatThrownBy(() -> new SoftDeleteEscapeToOtherResolution(trashService, markerService, versionLock)
                 .resolve(driftOf(DriftKind.SOFTDEL_ESCAPE_TO_OTHER, tmp.resolve("backup/dvd.iso").toString()), scanner))
                 .isInstanceOf(DriftResolutionNotAllowedException.class)
                 .hasMessageContaining("휴지통");
@@ -131,7 +136,7 @@ class SoftDeleteEscapeResolutionTest {
         given(scanner.findTrashedById(42L)).willReturn(Optional.of(resource));
         given(trashService.moveToTrash(found, ResourceType.OS_ISO, 42L)).willReturn(moved);
 
-        assertThatThrownBy(() -> new SoftDeleteEscapeToOtherResolution(trashService, markerService)
+        assertThatThrownBy(() -> new SoftDeleteEscapeToOtherResolution(trashService, markerService, versionLock)
                 .resolve(driftOf(DriftKind.SOFTDEL_ESCAPE_TO_OTHER, found.toString()), scanner))
                 .isInstanceOf(IllegalStateException.class);
         verify(trashService, times(1)).moveBack(moved, found); // 역보상 — 롤백과 디스크 동방향
@@ -147,11 +152,33 @@ class SoftDeleteEscapeResolutionTest {
         DeletedIso resource = new DeletedIso(42L, tmp.resolve("iso/dvd.iso"), null);
         given(scanner.findTrashedById(42L)).willReturn(Optional.of(resource));
 
-        assertThatThrownBy(() -> new SoftDeleteEscapeToOtherResolution(trashService, markerService)
+        assertThatThrownBy(() -> new SoftDeleteEscapeToOtherResolution(trashService, markerService, versionLock)
                 .resolve(driftOf(DriftKind.SOFTDEL_ESCAPE_TO_OTHER, found.toString()), scanner))
                 .isInstanceOf(DriftResolutionNotAllowedException.class)
                 .hasMessageContaining("발견 위치에 파일이 더 이상 없습니다");
         assertThat(Files.exists(strayMarker)).isTrue(); // 비가역 정리가 선행되지 않음
         verify(trashService, never()).moveToTrash(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("HF79 이탈 회수 : 행 차지하기가 겹친 수정으로 충돌하면 동반 마커도 본체도 건드리지 않는다")
+    void toOther_claimConflict_leavesDiskUntouched(@TempDir Path tmp) throws Exception {
+        Path found = tmp.resolve("backup/dvd.iso");
+        Files.createDirectories(found.getParent());
+        Files.writeString(found, "body");
+        Path strayMarker = tmp.resolve("backup/dvd.iso.provision.json");
+        Files.writeString(strayMarker, "{}");
+        DeletedIso resource = new DeletedIso(42L, tmp.resolve("iso/dvd.iso"), null);
+        given(scanner.findTrashedById(42L)).willReturn(Optional.of(resource));
+        willThrow(new OptimisticLockingFailureException("stale")).given(versionLock).claimBeforeFileChange(resource);
+
+        assertThatThrownBy(() -> new SoftDeleteEscapeToOtherResolution(trashService, markerService, versionLock)
+                .resolve(driftOf(DriftKind.SOFTDEL_ESCAPE_TO_OTHER, found.toString()), scanner))
+                .isInstanceOf(OptimisticLockingFailureException.class);
+
+        assertThat(Files.exists(strayMarker)).isTrue();
+        assertThat(Files.exists(found)).isTrue();
+        verifyNoInteractions(trashService);
+        assertThat(resource.getTrashedPath()).isNull();
     }
 }

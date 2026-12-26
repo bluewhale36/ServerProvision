@@ -213,8 +213,7 @@ public class ApiExceptionHandler {
 	public ResponseEntity<ApiErrorResponse> handleOptimisticLock(OptimisticLockingFailureException ex) {
 		log.warn("OptimisticLockingFailureException : {}", ex.getMessage());
 		return ResponseEntity.status(HttpStatus.CONFLICT)
-				.body(new ApiErrorResponse(
-						"다른 작업이 같은 항목을 동시에 수정했습니다. 페이지를 새로 고친 뒤 다시 시도해야 합니다."));
+				.body(new ApiErrorResponse(UserFacingMessage.CONCURRENT_MODIFICATION));
 	}
 
 	/**

@@ -1,6 +1,7 @@
 package com.example.serverprovision.management.bios.controller;
 
 import org.springframework.security.test.context.support.WithMockUser;
+import com.example.serverprovision.global.exception.UserFacingMessage;
 import com.example.serverprovision.management.bios.exception.BiosNotFoundException;
 import com.example.serverprovision.management.bios.service.BiosService;
 import com.example.serverprovision.management.board.exception.InvalidVersionRankRequestException;
@@ -11,6 +12,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.data.jpa.mapping.JpaMetamodelMappingContext;
 import org.springframework.http.MediaType;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -95,5 +97,17 @@ class BiosControllerRankFlowTest {
         mvc.perform(patch(URL).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"orderedIds\":[77]}"))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("PATCH rank — 다른 요청이 같은 행을 먼저 고쳤으면 409 + 겹친 수정 안내 (HF79 낙관적 잠금 실매핑)")
+    void reorder_optimisticLock_returns409WithSharedSentence() throws Exception {
+        willThrow(new ObjectOptimisticLockingFailureException("BoardBIOS", 2L))
+                .given(biosService).reorderVersionRanks(eq(10L), eq(List.of(2L, 1L)));
+
+        mvc.perform(patch(URL).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"orderedIds\":[2,1]}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value(UserFacingMessage.CONCURRENT_MODIFICATION));
     }
 }
