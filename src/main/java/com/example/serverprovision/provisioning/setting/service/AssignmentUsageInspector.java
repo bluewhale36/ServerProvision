@@ -1,24 +1,13 @@
 package com.example.serverprovision.provisioning.setting.service;
 
 /**
- * 세팅 정의서를 참조하는 <b>활성 할당</b>의 사용중 판정 Service Provider Interface(SPI — 도메인이 구현해
- * 끼우는 확장점).
+ * 정의서를 쓰는 할당 수를 묻는 확장점. {@code assignment} 가 구현한다 — 정의서 쪽이 할당을 직접 부르면
+ * 두 패키지가 서로를 참조하게 된다.
  *
- * <p>순환 회피가 목적이다(DEC-D). {@code assignment → setting} 컴파일 의존은 이미 존재하지만
- * {@code setting → assignment} 는 없다. 정의서 삭제 시 "이 정의서를 참조하는 활성 할당 N개" 경고를
- * {@code setting} 이 {@code assignment} 를 직접 호출해 만들면 {@code setting ↔ assignment} 순환이
- * 재생성된다. 그래서 인터페이스는 {@code provisioning.setting} 이 소유하고, 구현은 이미 setting 에
- * 의존하는 {@code provisioning.assignment} 가 제공한다({@code OwnedPhasesProvider} ·
- * BIOS 세팅 템플릿 {@code SettingProcessTemplateUsageChecker} 와 동형).</p>
- *
- * <p>삭제는 차단이 아니라 <b>경고</b>다(DEC-C). 정의서 → 할당은 FK 없는 소프트참조라 정의서를 지워도 할당
- * 스냅샷은 생존하므로, 이 카운트는 정보성 안내이지 삭제를 막는 무결성 근거가 아니다.</p>
+ * <p>이 수는 삭제를 막지 않는다. 할당은 정의서의 사본이라 정의서를 지워도 남고, 화면이 그 사실을 알릴 때만 쓴다.</p>
  */
 public interface AssignmentUsageInspector {
 
-    /** 이 정의서를 참조하는 활성 할당 수(경고 문구용, {@code supersededAt IS NULL}). */
+    /** 이 정의서로 만든 할당 가운데 앞으로 쓰일 수 있는 것의 수. 완료된 서버와 회수된 서버의 할당은 세지 않는다. */
     long countReferencing(Long definitionId);
-
-    /** 참조 여부 저비용 분기 — 카운트가 불필요한 곳의 존재 여부 판정. */
-    boolean isReferenced(Long definitionId);
 }

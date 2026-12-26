@@ -287,7 +287,6 @@ J2	com/example/serverprovision/provisioning/setting/controller/SettingLifecycleC
 J2	com/example/serverprovision/provisioning/setting/dto/request/ProcessRequestDeserializer.java	ProcessRequestDeserializer
 J2	com/example/serverprovision/provisioning/setting/dto/response/SettingOSOptionResponse.java	SettingOSOptionResponse.IsoOption
 J2	com/example/serverprovision/provisioning/setting/entity/SettingDefinition.java	SettingDefinition
-J2	com/example/serverprovision/provisioning/setting/service/AssignmentUsageInspector.java	AssignmentUsageInspector
 J2	com/example/serverprovision/provisioning/usage/ResourceUsageQuery.java	ResourceUsageQuery
 J3	com/example/serverprovision/execution/engine/setting/SettingLedger.java	SettingLedger#AUTH_REJECTED
 J3	com/example/serverprovision/execution/engine/setting/SettingLedger.java	SettingLedger#WRITE_REJECTED
@@ -1008,7 +1007,6 @@ J4	com/example/serverprovision/provisioning/setting/enums/DiskCountMode.java	Dis
 J4	com/example/serverprovision/provisioning/setting/enums/SettingProcessType.java	SettingProcessType#RAID_CONFIGURATION
 J4	com/example/serverprovision/provisioning/setting/enums/WindowsImagePresence.java	WindowsImagePresence#UNSPECIFIED
 J4	com/example/serverprovision/provisioning/setting/repository/SettingDefinitionRepository.java	SettingDefinitionRepository#findByIdAndIsDeletedTrue(Long)
-J4	com/example/serverprovision/provisioning/setting/service/AssignmentUsageInspector.java	AssignmentUsageInspector
 J4	com/example/serverprovision/provisioning/setting/service/JpaSettingCommandService.java	JpaSettingCommandService#activeDefinition(Long)
 J4	com/example/serverprovision/provisioning/setting/service/JpaSettingQueryService.java	JpaSettingQueryService#resolveReferenceNames(List)
 J4	com/example/serverprovision/provisioning/setting/service/SettingCommandService.java	SettingCommandService
