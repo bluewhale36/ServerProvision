@@ -20,6 +20,9 @@ public enum SealedFileCondition implements AssetCondition {
     /** 자산 본체 부재 — 봉인/검증 대상이 없음. */
     MISSING("자산 미배치", "n-badge-gray"),
 
+    /** 자산은 있으나 앱이 읽지 못함(권한, 디스크 오류). 해시를 계산할 수 없어 봉인도 검증도 못 한다. */
+    UNREADABLE("읽기 실패", "n-badge-red"),
+
     /** 마커 파일 자체가 없음 — 기준선 미설정, 봉인 유도. */
     MARKER_MISSING(IntegrityStatus.MARKER_MISSING.getDisplayMessage(), "n-badge-gray"),
 

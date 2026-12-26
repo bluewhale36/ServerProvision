@@ -30,6 +30,6 @@ public class BoardEditWebConfig implements WebMvcConfigurer {
     }
 
     private static Optional<RuntimeException> denial(Collection<Role> roles) {
-        return BoardAction.EDIT.allows(roles) ? Optional.empty() : Optional.of(new BoardAccessDeniedException(BoardAction.EDIT));
+        return BoardAction.EDIT.denial(roles, () -> new BoardAccessDeniedException(BoardAction.EDIT));
     }
 }

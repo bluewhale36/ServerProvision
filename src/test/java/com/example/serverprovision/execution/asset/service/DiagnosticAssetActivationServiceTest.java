@@ -4,6 +4,7 @@ import com.example.serverprovision.execution.asset.dto.response.SystemAssetSlotR
 import com.example.serverprovision.execution.asset.enums.DiagnosticAsset;
 import com.example.serverprovision.execution.asset.exception.DiagnosticAssetNotReplaceableException;
 import com.example.serverprovision.execution.asset.exception.DiagnosticAssetReplaceEmptyException;
+import com.example.serverprovision.execution.asset.exception.SystemAssetSealFailedException;
 import com.example.serverprovision.execution.asset.exception.SystemAssetServingDisabledException;
 import com.example.serverprovision.execution.config.PxeAssetsProperties;
 import com.example.serverprovision.global.asset.AtomicAssetSwap;
@@ -248,6 +249,50 @@ class DiagnosticAssetActivationServiceTest {
 
         assertThat(Files.readString(root.resolve("vmlinuz-lts"))).isEqualTo("kernel-v1");   // 스왑 미실행
         verify(historyService, never()).remove(any(), any());                               // 버전 미제거
+    }
+
+    // ── HF77 : 파일은 바뀌었는데 다시 봉인이 실패한 경우 ─────────────────────────────────────────
+
+    /** 표지 자리에 폴더를 두어 다시 봉인의 표지 쓰기가 실패하게 한다. */
+    private void blockMarkerOf(String filename) throws IOException {
+        Files.createDirectory(root.resolve(filename + ".provision.json"));
+    }
+
+    @Test
+    @DisplayName("HF77 교체 — 다시 봉인이 실패하면 '교체했지만 봉인하지 못했다' 로 알린다. 파일은 새 내용이고 문장에 서버 경로가 없다")
+    void replace_resealFails_saysReplacedAndNextAction() throws IOException {
+        blockMarkerOf("vmlinuz-lts");
+
+        assertThatThrownBy(() -> activationService.replace(DiagnosticAsset.VMLINUZ, file("vmlinuz-lts", "NEW-KERNEL")))
+                .isInstanceOf(SystemAssetSealFailedException.class)
+                .hasMessage("자산을 교체했지만 무결성을 봉인하지 못했습니다. 시스템 자산 화면에서 다시 봉인해야 합니다. 파일: vmlinuz-lts")
+                .hasMessageNotContaining(root.toString());
+        assertThat(Files.readString(root.resolve("vmlinuz-lts"))).isEqualTo("NEW-KERNEL");
+    }
+
+    @Test
+    @DisplayName("HF77 되돌리기 — 다시 봉인이 실패하면 '되돌렸지만 봉인하지 못했다' 로 알린다. 파일은 이미 그 버전이라 이력에서는 지운다")
+    void rollback_resealFails_saysRolledBack() throws IOException {
+        blockMarkerOf("vmlinuz-lts");
+        AssetVersionKey key = new AssetVersionKey("DIAGNOSTIC", "vmlinuz-lts");
+        given(historyService.openVersion(key, 3L)).willReturn(Files.writeString(store.resolve("archived-v3"), "KERNEL-v3"));
+
+        assertThatThrownBy(() -> activationService.rollback(DiagnosticAsset.VMLINUZ, 3L))
+                .isInstanceOf(SystemAssetSealFailedException.class)
+                .hasMessage("자산을 되돌렸지만 무결성을 봉인하지 못했습니다. 시스템 자산 화면에서 다시 봉인해야 합니다. 파일: vmlinuz-lts");
+        assertThat(Files.readString(root.resolve("vmlinuz-lts"))).isEqualTo("KERNEL-v3");
+        verify(historyService).remove(key, 3L);
+    }
+
+    @Test
+    @DisplayName("HF77 되돌리기 — 보관된 버전 파일을 열지 못하면 파일 이름만 말한다(보관 폴더의 경로는 나가지 않는다)")
+    void rollback_versionFileUnreadable_filenameOnly() {
+        AssetVersionKey key = new AssetVersionKey("DIAGNOSTIC", "vmlinuz-lts");
+        given(historyService.openVersion(key, 3L)).willReturn(store.resolve("gone-version"));
+
+        assertThatThrownBy(() -> activationService.rollback(DiagnosticAsset.VMLINUZ, 3L))
+                .hasMessage("보관된 버전 파일을 열지 못했습니다. 파일: vmlinuz-lts")
+                .hasMessageNotContaining(store.toString());
     }
 
     // ── 픽스처 ──────────────────────────────────────────────────────────────
