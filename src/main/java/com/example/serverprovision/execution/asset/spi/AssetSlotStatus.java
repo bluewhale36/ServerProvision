@@ -20,7 +20,7 @@ public record AssetSlotStatus(
         AssetCondition condition
 ) {
 
-    /** 자산이 없는 슬롯. 크기 0·수정시각 null·주어진 부재 판정으로 조립한다(MISSING / NOT_CONFIGURED 등). */
+    /** 크기와 수정 시각을 말할 수 없는 슬롯(자산 없음, 서빙 비활성, 읽기 실패). 크기 0 과 수정 시각 null 에 주어진 판정을 붙인다. */
     public static AssetSlotStatus notPresent(AssetCondition condition) {
         return new AssetSlotStatus(false, 0L, null, condition);
     }

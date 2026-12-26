@@ -109,7 +109,9 @@ class AssetHistoryServiceTest {
         Path src = src("modloop-lts", "x");
 
         assertThatThrownBy(() -> bad.archive(KEY, src))
-                .isInstanceOf(AssetVersionArchiveFailedException.class);
+                .isInstanceOf(AssetVersionArchiveFailedException.class)
+                .hasMessage("이전 버전을 보관하지 못했습니다. 파일: modloop-lts")   // HF77: 문장은 응답으로 나간다. 보관 경로는 싣지 않는다
+                .hasMessageNotContaining(rootAsFile.toString());
         verify(repository, never()).save(any());
     }
 

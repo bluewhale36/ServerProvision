@@ -29,7 +29,6 @@ A6	com/example/serverprovision/execution/dto/BootIPXEInfoRequest.java	BootIPXEIn
 A6	com/example/serverprovision/execution/dto/BootIPXEInfoRequest.java	BootIPXEInfoRequest#macAddress
 A6	com/example/serverprovision/execution/pxeinfra/dto/response/DhcpLeaseView.java	DhcpLeaseView#ip
 A6	com/example/serverprovision/execution/pxeinfra/dto/response/DhcpLeaseView.java	DhcpLeaseView#mac
-J1	com/example/serverprovision/execution/asset/service/DiagnosticAssetActivationService.java	DiagnosticAssetActivationService#activate(DiagnosticAsset,Path,InputStream)
 J1	com/example/serverprovision/execution/engine/diagnose/AgentReportService.java	AgentReportService#closeStep(GuestPrincipal,UUID,ProvisioningStatus,String)
 J1	com/example/serverprovision/execution/engine/diagnose/DiagnoseLinuxExecutor.java	DiagnoseLinuxExecutor#directiveFor(GuestServer,ProvisioningProgress)
 J1	com/example/serverprovision/execution/engine/firmware/FirmwareUpdatingExecutor.java	FirmwareUpdatingExecutor#bootScript(GuestServer,ProvisioningProgress,String)
@@ -732,7 +731,6 @@ J4	com/example/serverprovision/execution/asset/controller/DiagnosticAssetControl
 J4	com/example/serverprovision/execution/asset/controller/SystemAssetController.java	SystemAssetController
 J4	com/example/serverprovision/execution/asset/controller/WindowsOemPayloadController.java	WindowsOemPayloadController
 J4	com/example/serverprovision/execution/asset/service/DiagnosticAssetActivationService.java	DiagnosticAssetActivationService
-J4	com/example/serverprovision/execution/asset/service/DiagnosticAssetActivationService.java	DiagnosticAssetActivationService#activate(DiagnosticAsset,Path,InputStream)
 J4	com/example/serverprovision/execution/asset/service/DiagnosticAssetActivationService.java	DiagnosticAssetActivationService#replace(DiagnosticAsset,MultipartFile)
 J4	com/example/serverprovision/execution/asset/service/DiagnosticAssetActivationService.java	DiagnosticAssetActivationService#rollback(DiagnosticAsset,Long)
 J4	com/example/serverprovision/execution/asset/service/SealedFileInspector.java	SealedFileInspector
