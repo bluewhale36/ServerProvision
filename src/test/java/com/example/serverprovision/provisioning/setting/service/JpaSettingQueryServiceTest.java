@@ -80,6 +80,7 @@ class JpaSettingQueryServiceTest {
     // 판정은 실제 정책으로 지난다. 화면이 받는 막힌 사유가 정책의 문장과 같은지 본다.
     @org.mockito.Spy com.example.serverprovision.provisioning.setting.service.reference.BoardSelectionPolicy boardSelectionPolicy =
             new com.example.serverprovision.provisioning.setting.service.reference.BoardSelectionPolicy();
+    @Mock InstallIsoPolicy installIsoPolicy;   // HF72 — 설치 ISO 를 쓸 수 있는지. 개시 가드와 같은 판정
     @InjectMocks JpaSettingQueryService service;
 
     /** 저장 순서를 선언 순의 역(BASIC_SETTING → BASIC_UPDATE)으로 구성 — 재조립이 정렬함을 검증한다. */
@@ -151,6 +152,30 @@ class JpaSettingQueryServiceTest {
 
         given(repository.findById(99L)).willReturn(Optional.empty());
         assertThatThrownBy(() -> service.findDetail(99L)).isInstanceOf(SettingNotFoundException.class);
+    }
+
+    @Test
+    @DisplayName("HF72 findDetail: 설치 ISO 를 쓸 수 없으면 개시할 수 없다고 경고하고, 쓸 수 있으면 경고가 없다")
+    void findDetail_warnsWhenInstallIsoIsUnusable() {
+        given(referenceInspectors.inspectorFor(any())).willReturn(inspector);
+        given(inspector.describeDeprecatedReferences(any())).willReturn(List.of());
+        var install = new com.example.serverprovision.provisioning.setting.dto.request.UbuntuInstallationRequest(4L, 40L,
+                new com.example.serverprovision.provisioning.setting.dto.request.TimezoneRequest("Asia/Seoul", false),
+                List.of(), List.of(), "ubuntu-node-01", true, true);
+        given(repository.findById(1L)).willReturn(Optional.of(SettingDefinition.builder().name("설치")
+                .processes(List.of(new SettingProcess(new ProcessPayload(install)))).build()));
+
+        assertThat(service.findDetail(1L).executionWarnings()).isEmpty();
+
+        given(installIsoPolicy.blockOf(any(), any())).willReturn(Optional.of(
+                new com.example.serverprovision.execution.engine.osinstall.InstallResolution.Blocked<>(
+                        com.example.serverprovision.execution.engine.osinstall.InstallBlockReason.ISO_DISABLED, "rocky.iso")));
+
+        assertThat(service.findDetail(1L).executionWarnings()).singleElement().satisfies(warning -> {
+            assertThat(warning.blocking()).isTrue();
+            assertThat(warning.warnings()).containsExactly(
+                    "선택한 설치 ISO 가 삭제되었거나 비활성 상태라 이 정의서로는 프로비저닝을 개시할 수 없습니다.");
+        });
     }
 
     /**

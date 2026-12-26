@@ -1,5 +1,9 @@
 package com.example.serverprovision.provisioning.assignment.service;
 
+import com.example.serverprovision.management.os.entity.ISO;
+import com.example.serverprovision.management.os.repository.ISORepository;
+import com.example.serverprovision.provisioning.setting.dto.request.LinuxInstallationRequest;
+import com.example.serverprovision.provisioning.setting.service.InstallIsoPolicy;
 import com.example.serverprovision.execution.engine.firmware.AxisResolution;
 import com.example.serverprovision.execution.engine.firmware.FirmwareAxisReason;
 import com.example.serverprovision.execution.engine.firmware.FirmwareResolution;
@@ -45,7 +49,9 @@ class ProvisioningStartBlocksTest {
     private final BiosSettingApplicability biosSetting = mock(BiosSettingApplicability.class);
     private final com.example.serverprovision.execution.collection.service.BiosCollectionGuard collectionGuard = mock(com.example.serverprovision.execution.collection.service.BiosCollectionGuard.class);
     private final FirmwareResolutionProvider firmware = mock(FirmwareResolutionProvider.class);
-    private final ProvisioningStartBlocks blocks = new ProvisioningStartBlocks(assignments, details, network, biosSetting, collectionGuard, firmware);
+    private final ISORepository isos = mock(ISORepository.class);
+    private final InstallIsoPolicy isoPolicy = new InstallIsoPolicy(isos);
+    private final ProvisioningStartBlocks blocks = new ProvisioningStartBlocks(assignments, details, network, biosSetting, collectionGuard, firmware, isoPolicy);
     private final GuestServerDetail detail = mock(GuestServerDetail.class);
 
     @BeforeEach
@@ -111,6 +117,53 @@ class ProvisioningStartBlocksTest {
         assertThat(blocks.of(GUEST, USER)).isEqualTo(new StartBlockVerdict(List.of(BIOS_BLOCKED), false));
         assertThatThrownBy(() -> blocks.assertStartable(GUEST, USER)).isInstanceOf(ProvisioningStartRejectedException.class)
                 .hasMessage(BIOS_BLOCKED);
+    }
+
+    /** 리눅스 설치 단계가 있는 할당. ISO 이름은 rocky.iso 다. */
+    private void installing(Long isoId) {
+        SettingAssignmentSnapshot snapshot = mock(SettingAssignmentSnapshot.class);
+        LinuxInstallationRequest install = mock(LinuxInstallationRequest.class);
+        given(install.getIsoId()).willReturn(isoId);
+        given(snapshot.processRequestOf(LinuxInstallationRequest.class)).willReturn(Optional.of(install));
+        given(assignments.findByGuestServer_IdAndSupersededAtIsNull(GUEST)).willReturn(Optional.of(snapshot));
+    }
+
+    private void iso(boolean enabled, boolean deleted) {
+        given(isos.findById(7L)).willReturn(Optional.of(ISO.builder().id(7L).name("rocky.iso").isoPath("/isos/rocky.iso")
+                .isEnabled(enabled).isDeleted(deleted).build()));
+    }
+
+    @Test
+    @DisplayName("HF72 설치 ISO: 비활성, 휴지통, 없음이면 사유 목록에 실리고 개시 요청은 같은 문장의 409 로 거절된다")
+    void installIsoUnusable() {
+        board(Vendor.GIGABYTE, true);
+        installing(7L);
+
+        iso(false, false);
+        assertIsoBlocks("정의서의 설치 ISO(rocky.iso)가 비활성 상태입니다. ISO 를 활성화해야 합니다.");
+        iso(true, true);
+        assertIsoBlocks("정의서의 설치 ISO(rocky.iso)가 휴지통에 있습니다. ISO 를 복구하거나 다른 ISO 를 고른 정의서로 재할당해야 합니다.");
+        given(isos.findById(7L)).willReturn(Optional.empty());
+        assertIsoBlocks("정의서의 설치 ISO 를 찾을 수 없습니다. 다른 ISO 를 고른 정의서로 재할당해야 합니다.");
+    }
+
+    private void assertIsoBlocks(String sentence) {
+        assertThat(blocks.of(GUEST, USER)).isEqualTo(new StartBlockVerdict(List.of(sentence), false));
+        assertThatThrownBy(() -> blocks.assertStartable(GUEST, USER)).isInstanceOf(ProvisioningStartRejectedException.class)
+                .hasMessage(sentence);
+    }
+
+    @Test
+    @DisplayName("HF72 설치 ISO: 쓸 수 있으면 열려 있다. ISO 를 고르지 않은 옛 할당은 종전대로 개시를 받는다")
+    void installIsoUsableOrNotSelected() {
+        board(Vendor.GIGABYTE, true);
+        installing(7L);
+        iso(true, false);
+        assertThat(blocks.of(GUEST, USER).reasons()).isEmpty();
+
+        installing(null);
+        assertThat(blocks.of(GUEST, USER).reasons()).isEmpty();
+        org.assertj.core.api.Assertions.assertThatCode(() -> blocks.assertStartable(GUEST, USER)).doesNotThrowAnyException();
     }
 
     @Test

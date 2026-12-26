@@ -1,5 +1,6 @@
 package com.example.serverprovision.provisioning.assignment.entity;
 
+import com.example.serverprovision.execution.engine.osinstall.InstallBlockReason;
 import com.example.serverprovision.execution.entity.GuestServer;
 import com.example.serverprovision.global.entity.BaseTimeEntity;
 import com.example.serverprovision.provisioning.assignment.enums.AssignmentState;
@@ -100,6 +101,11 @@ public class SettingAssignmentSnapshot extends BaseTimeEntity {
             return AssignmentState.SUPERSEDED;
         }
         return consumedAt != null ? AssignmentState.ACTIVE_CONSUMED : AssignmentState.ACTIVE_UNCONSUMED;
+    }
+
+    /** 설치가 막힌 문장이 어느 때의 할 일을 안내할지. 개시한 뒤에는 {@link #reassignBlockReason()} 이 재할당을 막는다. */
+    public InstallBlockReason.Moment installBlockMoment() {
+        return state() == AssignmentState.ACTIVE_CONSUMED ? InstallBlockReason.Moment.STARTED : InstallBlockReason.Moment.BEFORE_START;
     }
 
     /**

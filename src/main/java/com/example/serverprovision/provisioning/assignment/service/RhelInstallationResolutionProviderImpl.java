@@ -20,6 +20,7 @@ import com.example.serverprovision.provisioning.setting.dto.request.RHELOSSettin
 import com.example.serverprovision.provisioning.setting.dto.request.RHELInstallationRequest;
 import com.example.serverprovision.provisioning.setting.dto.request.RootPasswordRequest;
 import com.example.serverprovision.provisioning.setting.enums.FileSystem;
+import com.example.serverprovision.provisioning.setting.service.InstallIsoPolicy;
 import com.example.serverprovision.provisioning.setting.service.LinuxPasswordHasher;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -47,6 +48,7 @@ public class RhelInstallationResolutionProviderImpl implements RhelInstallationR
     private final OSEnvironmentRepository environmentRepository;
     private final OSPackageGroupRepository packageGroupRepository;
     private final LinuxPasswordHasher hasher;
+    private final InstallIsoPolicy installIsoPolicy;
 
     @Override
     @Transactional(readOnly = true)
@@ -54,7 +56,7 @@ public class RhelInstallationResolutionProviderImpl implements RhelInstallationR
         return assignmentRepository
                 .findByGuestServer_IdAndSupersededAtIsNull(guestServerId)
                 .flatMap(snapshot -> snapshot.processRequestOf(RHELInstallationRequest.class)
-                        .map(install -> resolve(install, snapshot.processRequestOf(RHELOSSettingRequest.class))));
+                        .map(install -> resolve(install, snapshot.installBlockMoment(), snapshot.processRequestOf(RHELOSSettingRequest.class))));
     }
 
     @Override
@@ -66,9 +68,11 @@ public class RhelInstallationResolutionProviderImpl implements RhelInstallationR
                 .map(RhelInstallationResolutionProviderImpl::toOsSettingPlan);
     }
 
-    private InstallResolution<RhelInstallTarget> resolve(RHELInstallationRequest request, Optional<RHELOSSettingRequest> osSetting) {
+    private InstallResolution<RhelInstallTarget> resolve(RHELInstallationRequest request, InstallBlockReason.Moment moment,
+                                                         Optional<RHELOSSettingRequest> osSetting) {
         return LinuxInstallMaterials.withMedia(request, osMetadataRepository.findById(request.getOsMetadataId()),
                 os -> os.rhelRelease().isPresent(),
+                installIsoPolicy.blockOf(request, moment),
                 (os, media) -> resolveCatalog(request, osSetting, os.rhelRelease().orElseThrow(), media));
     }
 

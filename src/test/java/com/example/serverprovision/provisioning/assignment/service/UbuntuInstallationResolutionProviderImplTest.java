@@ -47,11 +47,19 @@ class UbuntuInstallationResolutionProviderImplTest {
     @Mock SettingAssignmentSnapshotRepository assignmentRepository;
     @Mock OSMetadataRepository osMetadataRepository;
 
+    @Mock com.example.serverprovision.management.os.repository.ISORepository isoRepository;
     private UbuntuInstallationResolutionProviderImpl provider;
 
     @BeforeEach
     void setUp() {
-        provider = new UbuntuInstallationResolutionProviderImpl(assignmentRepository, osMetadataRepository, new LinuxPasswordHasher());
+        provider = new UbuntuInstallationResolutionProviderImpl(assignmentRepository, osMetadataRepository, new LinuxPasswordHasher(),
+                new com.example.serverprovision.provisioning.setting.service.InstallIsoPolicy(isoRepository));
+        org.mockito.Mockito.lenient().when(isoRepository.findById(40L)).thenReturn(Optional.of(iso(true, false)));
+    }
+
+    private static com.example.serverprovision.management.os.entity.ISO iso(boolean enabled, boolean deleted) {
+        return com.example.serverprovision.management.os.entity.ISO.builder().id(40L).name("ubuntu-24.04.1.iso").isoPath("/isos/ubuntu-24.04.1.iso")
+                .isEnabled(enabled).isDeleted(deleted).build();
     }
 
     private void stubSnapshot(AbstractProcessRequest... requests) {
@@ -60,6 +68,7 @@ class UbuntuInstallationResolutionProviderImplTest {
             Class<?> type = inv.getArgument(0);
             return Arrays.stream(requests).filter(type::isInstance).findFirst();
         });
+        org.mockito.Mockito.lenient().when(snapshot.installBlockMoment()).thenReturn(InstallBlockReason.Moment.BEFORE_START);
         given(assignmentRepository.findByGuestServer_IdAndSupersededAtIsNull(GUEST_ID)).willReturn(Optional.of(snapshot));
     }
 
@@ -124,6 +133,19 @@ class UbuntuInstallationResolutionProviderImplTest {
         stubSnapshot(ubuntu(40L, false, true));
         stubOs(OSName.UBUNTU_22_04, "22.04.5");
         assertThat(ready().target().sshPasswordLogin()).isFalse();
+    }
+
+    @Test
+    @DisplayName("HF72 막힘: 고른 ISO 가 비활성이거나 휴지통에 있으면 파일이 있어도 설치하지 않는다")
+    void blocked_unusableIso() {
+        stubSnapshot(ubuntu(40L, true, true));
+        stubOs(OSName.UBUNTU_24_04, "24.04.1");
+
+        given(isoRepository.findById(40L)).willReturn(Optional.of(iso(false, false)));
+        assertThat(blocked().reason()).isEqualTo(InstallBlockReason.ISO_DISABLED);
+
+        given(isoRepository.findById(40L)).willReturn(Optional.of(iso(true, true)));
+        assertThat(blocked().reason()).isEqualTo(InstallBlockReason.ISO_IN_TRASH);
     }
 
     @Test

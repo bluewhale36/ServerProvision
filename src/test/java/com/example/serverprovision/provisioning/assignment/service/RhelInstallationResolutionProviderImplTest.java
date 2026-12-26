@@ -59,6 +59,7 @@ class RhelInstallationResolutionProviderImplTest {
     @Mock SettingAssignmentSnapshotRepository assignmentRepository;
     @Mock OSMetadataRepository osMetadataRepository;
     @Mock OSEnvironmentRepository environmentRepository;
+    @Mock com.example.serverprovision.management.os.repository.ISORepository isoRepository;
     @Mock OSPackageGroupRepository packageGroupRepository;
 
     private final LinuxPasswordHasher hasher = new LinuxPasswordHasher();
@@ -67,7 +68,11 @@ class RhelInstallationResolutionProviderImplTest {
     @BeforeEach
     void setUp() {
         provider = new RhelInstallationResolutionProviderImpl(
-                assignmentRepository, osMetadataRepository, environmentRepository, packageGroupRepository, hasher);
+                assignmentRepository, osMetadataRepository, environmentRepository, packageGroupRepository, hasher,
+                new com.example.serverprovision.provisioning.setting.service.InstallIsoPolicy(isoRepository));
+        org.mockito.Mockito.lenient().when(isoRepository.findById(any())).thenReturn(Optional.of(
+                com.example.serverprovision.management.os.entity.ISO.builder().id(7L).name("Rocky-9.5-x86_64-dvd.iso").isoPath("/isos/rocky.iso")
+                        .isEnabled(true).isDeleted(false).build()));
     }
 
     private void stubSnapshot(AbstractProcessRequest... requests) {

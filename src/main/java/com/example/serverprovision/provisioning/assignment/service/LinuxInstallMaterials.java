@@ -36,12 +36,14 @@ final class LinuxInstallMaterials {
     }
 
     /**
-     * 두 계열 해석의 앞 단계 — OS 메타가 없거나, 계열이 지원하는 판이 아니거나, ISO 를 고르지 않았거나, 사용자가 계정 규칙을 어기면 막힘이고,
+     * 두 계열 해석의 앞 단계 — OS 메타가 없거나, 계열이 지원하는 판이 아니거나, ISO 를 쓸 수 없거나, 사용자가 계정 규칙을 어기면 막힘이고,
      * 아니면 그 OS 의 설치 매체와 함께 계열 해석으로 넘긴다.
      *
      * @param supported 계열이 설치할 수 있는 판인가(RHEL = rhelRelease 있음, Ubuntu = ubuntuInstallable)
+     * @param isoBlock  고른 ISO 를 쓸 수 없는 까닭({@code InstallIsoPolicy}). 쓸 수 있으면 비어 있다
      */
     static <T> InstallResolution<T> withMedia(LinuxInstallationRequest request, Optional<OSMetadata> os, Predicate<OSMetadata> supported,
+                                              Optional<InstallResolution.Blocked<T>> isoBlock,
                                               BiFunction<OSMetadata, InstallMedia, InstallResolution<T>> resolver) {
         if (os.isEmpty()) {
             return new InstallResolution.Blocked<>(InstallBlockReason.OS_METADATA_MISSING, String.valueOf(request.getOsMetadataId()));
@@ -50,8 +52,8 @@ final class LinuxInstallMaterials {
         if (!supported.test(found)) {
             return new InstallResolution.Blocked<>(InstallBlockReason.UNSUPPORTED_RELEASE, found.displayName());
         }
-        if (request.getIsoId() == null) {
-            return new InstallResolution.Blocked<>(InstallBlockReason.ISO_NOT_SELECTED, null);
+        if (isoBlock.isPresent()) {
+            return isoBlock.get();
         }
         Optional<InstallResolution<T>> accountBlock = accountBlock(request.getUsers(), OSFamily.of(found.getOsName()));
         if (accountBlock.isPresent()) {

@@ -314,12 +314,19 @@ public class ProvisioningProgress extends BaseTimeEntity {
     }
 
     /**
-     * 게스트가 조용한 것이 설계인가, 그렇다면 까닭이 무엇인가. 펌웨어 업데이트 단계는 워커가 전원을 다루고 게스트가 할 일이 없다.
+     * 게스트가 조용한 것이 설계인가, 그렇다면 까닭이 무엇인가. OS 를 설치하는 동안에는 설치 프로그램이 접촉을 남기지 않는다.
+     * 펌웨어 업데이트 단계는 워커가 전원을 다루고 게스트가 할 일이 없다.
      * 그 단계의 자원 대기도 워커가 서버와 상관없이 풀므로 조용한 것이 고장이 아니다. 조작을 막는 판정과는 뜻이 다르다.
      */
     public GuestSilence guestSilence(LocalDateTime decommissionedAt) {
         // 회수한 서버는 워커가 다루지 않는다. 대기도 풀리지 않으므로 조용한 것이 설계가 아니다.
-        if (decommissionedAt != null || !isFirmwarePhaseInProgress()) {
+        if (decommissionedAt != null) {
+            return GuestSilence.NOT_EXPECTED;
+        }
+        if (motion == ProvisioningMotion.STEP_RUNNING && currentPhase() == ProvisioningPhase.OS_INSTALLING) {
+            return GuestSilence.INSTALLING;
+        }
+        if (!isFirmwarePhaseInProgress()) {
             return GuestSilence.NOT_EXPECTED;
         }
         return isWaitingForResources(decommissionedAt) ? GuestSilence.HOLDING : GuestSilence.WORKER_DRIVING;
