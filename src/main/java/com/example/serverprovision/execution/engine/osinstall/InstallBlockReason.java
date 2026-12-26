@@ -18,7 +18,43 @@ public enum InstallBlockReason {
     ISO_NOT_SELECTED {
         @Override
         public String message(String detail) {
-            return "정의서에 설치 ISO 가 지정되지 않았습니다. 정의서에서 ISO 를 골라야 합니다.";
+            return "정의서에 설치 ISO 가 지정되지 않았습니다. 서버를 회수하고 ISO 를 고른 정의서로 다시 투입해야 합니다.";
+        }
+
+        @Override
+        public String messageBeforeStart(String detail) {
+            return "정의서에 설치 ISO 가 지정되지 않았습니다. 정의서에서 ISO 를 고른 뒤 다시 할당해야 합니다.";
+        }
+    },
+    /** 고른 ISO 가 영구 삭제됐다. */
+    ISO_MISSING {
+        @Override
+        public String message(String detail) {
+            return "정의서의 설치 ISO 를 찾을 수 없습니다. 서버를 회수하고 다른 ISO 를 고른 정의서로 다시 투입해야 합니다.";
+        }
+
+        @Override
+        public String messageBeforeStart(String detail) {
+            return "정의서의 설치 ISO 를 찾을 수 없습니다. 다른 ISO 를 고른 정의서로 재할당해야 합니다.";
+        }
+    },
+    /** detail = ISO 이름. 원래 자리에 다른 파일이 놓여 있을 수 있어 파일이 있어도 막는다. */
+    ISO_IN_TRASH {
+        @Override
+        public String message(String detail) {
+            return "정의서의 설치 ISO(" + detail + ")가 휴지통에 있습니다. ISO 를 복구해야 합니다.";
+        }
+
+        @Override
+        public String messageBeforeStart(String detail) {
+            return "정의서의 설치 ISO(" + detail + ")가 휴지통에 있습니다. ISO 를 복구하거나 다른 ISO 를 고른 정의서로 재할당해야 합니다.";
+        }
+    },
+    /** detail = ISO 이름. */
+    ISO_DISABLED {
+        @Override
+        public String message(String detail) {
+            return "정의서의 설치 ISO(" + detail + ")가 비활성 상태입니다. ISO 를 활성화해야 합니다.";
         }
     },
     ENVIRONMENT_MISSING {
@@ -49,5 +85,14 @@ public enum InstallBlockReason {
         }
     };
 
+    /** 프로비저닝을 개시하기 전인가. 개시한 뒤에는 정의서를 다시 할당할 수 없어 같은 사유라도 할 일이 다르다. */
+    public enum Moment { BEFORE_START, STARTED }
+
+    /** 개시한 뒤의 문장. */
     public abstract String message(String detail);
+
+    /** 개시하기 전의 문장. 할 일이 같으면 개시한 뒤와 같다. */
+    public String messageBeforeStart(String detail) {
+        return message(detail);
+    }
 }

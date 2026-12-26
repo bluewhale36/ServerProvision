@@ -32,6 +32,7 @@ git diff --name-status 6f984df origin/dev -- ddl/ sql/ src/main/resources/applic
 | HF57 | 점검 SQL, DML | [pending/HF57.md](pending/HF57.md) |
 | U13 | DDL, DML, 재추출, 사용자 결정 | [pending/U13.md](pending/U13.md) |
 | HF67 | 점검 SQL, 사용자 결정 | [pending/HF67.md](pending/HF67.md) |
+| HF72 | 점검 SQL | [pending/HF72.md](pending/HF72.md) |
 | HF79 | DDL(jar 앞), 점검 SQL | [pending/HF79.md](pending/HF79.md) |
 
 ## 항목 파일 쓰는 법

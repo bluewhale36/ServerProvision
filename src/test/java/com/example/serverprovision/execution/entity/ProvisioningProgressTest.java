@@ -217,6 +217,27 @@ class ProvisioningProgressTest {
     }
 
     @Test
+    @DisplayName("HF72 게스트의 침묵: 설치 파일을 내준 뒤에만 설치 중이다. 내주기 전, 자원 대기, 실패, 회수한 서버는 종전 표지다")
+    void guestSilence_whileInstalling() {
+        ProvisioningProgress installing = started();
+        installing.advanceToEntry(ProvisioningPhaseStep.OS_INSTALLING, T1);
+        assertThat(installing.guestSilence(null)).isEqualTo(com.example.serverprovision.execution.enums.GuestSilence.NOT_EXPECTED);
+
+        ProvisioningProgress holding = started();
+        holding.advanceToEntry(ProvisioningPhaseStep.OS_INSTALLING, T1);
+        holding.holdForShortage(T1);
+        assertThat(holding.guestSilence(null)).isEqualTo(com.example.serverprovision.execution.enums.GuestSilence.NOT_EXPECTED);
+
+        installing.positionAt(ProvisioningPhaseStep.OS_INSTALLING, T1);
+        assertThat(installing.guestSilence(null)).isEqualTo(com.example.serverprovision.execution.enums.GuestSilence.INSTALLING);
+        assertThat(installing.guestSilence(null).isShownInHeader()).isFalse();
+        assertThat(installing.guestSilence(T1)).isEqualTo(com.example.serverprovision.execution.enums.GuestSilence.NOT_EXPECTED);
+
+        installing.markFailed(T1);
+        assertThat(installing.guestSilence(null)).isEqualTo(com.example.serverprovision.execution.enums.GuestSilence.NOT_EXPECTED);
+    }
+
+    @Test
     @DisplayName("HF48-1 재시도와 함께 전원을 켜는 것은 펌웨어 업데이트 단계의 실패에서만 막는다")
     void retryBootBlocked_onlyForFirmwarePhaseFailure() {
         ProvisioningProgress firmwareFailed = started();

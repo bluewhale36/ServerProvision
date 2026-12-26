@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HF72 설치 중의 연결 표지와 쓸 수 없는 ISO 차단</title>
+<style>
+  :root {
+    --bg:#f6f8fa; --card:#fff; --text:#1f2328; --text-muted:#57606a;
+    --border:#d0d7de; --border-soft:#eaecef;
+    --blue:#0075de; --blue-bg:#e6f0ff; --orange:#dd5b00; --orange-bg:rgba(221,91,0,0.10);
+    --yellow:#C29343; --yellow-bg:#FAF3DD; --green:#1aae39; --green-bg:rgba(26,174,57,0.10);
+    --red:#bf2626; --red-bg:rgba(191,38,38,0.10); --purple:#6f4cdd; --purple-bg:rgba(111,76,221,0.10);
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  }
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif;
+    margin:0; background:var(--bg); color:var(--text); line-height:1.65; font-size:14px; }
+
+  header.page-header { background:linear-gradient(180deg,var(--card) 0%,var(--bg) 100%);
+    border-bottom:1px solid var(--border); padding:18px 24px; position:sticky; top:0; z-index:100; }
+  header h1 { margin:0 0 6px; font-size:20px; font-weight:700; letter-spacing:-0.2px; }
+  .meta { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--text-muted); }
+  .meta strong { color:var(--text); font-weight:600; }
+  .meta a { color:var(--blue); }
+
+  .layout { display:grid; grid-template-columns:220px 1fr; gap:24px; max-width:1680px; margin:0 auto; padding:24px; }
+  main { min-width:0; }
+  nav.toc { position:sticky; top:108px; align-self:start; background:var(--card); border:1px solid var(--border); border-radius:8px; padding:14px 16px; font-size:12px; max-height:calc(100vh - 130px); overflow-y:auto; }
+  nav.toc strong { display:block; margin-bottom:6px; font-size:11px; color:var(--text-muted); letter-spacing:0.5px; }
+  nav.toc ol { list-style:none; padding:0; margin:0 0 12px; }
+  nav.toc li { padding:3px 0; }
+  nav.toc a { color:var(--text-muted); text-decoration:none; display:block; padding:3px 6px; border-radius:4px; }
+  nav.toc a:hover { background:var(--bg); color:var(--blue); }
+  nav.toc .toc-actions { display:flex; gap:6px; flex-wrap:wrap; }
+  nav.toc button { border:1px solid var(--border); background:var(--card); color:var(--text); padding:4px 8px; font-size:11px; border-radius:4px; cursor:pointer; flex:1; }
+
+  .filter-box { width:100%; padding:9px 12px; font-size:13px; border:1px solid var(--border); border-radius:6px; margin-bottom:14px; background:var(--card); }
+  .filter-box:focus { outline:2px solid var(--blue); outline-offset:-1px; border-color:var(--blue); }
+
+  details.section { background:var(--card); border:1px solid var(--border); border-radius:8px; margin-bottom:14px; overflow:hidden; }
+  details.section > summary { cursor:pointer; padding:14px 18px; font-size:15px; font-weight:600; list-style:none; user-select:none; display:flex; align-items:center; gap:10px; }
+  details.section > summary::-webkit-details-marker { display:none; }
+  details.section > summary::before { content:'›'; color:var(--text-muted); font-size:18px; transition:transform 0.15s; display:inline-block; width:14px; }
+  details.section[open] > summary::before { transform:rotate(90deg); color:var(--blue); }
+  details.section .body { padding:14px 18px 18px; border-top:1px solid var(--border-soft); }
+
+  h4 { margin:16px 0 6px; font-size:13.5px; color:var(--blue); }
+  h4:first-child { margin-top:0; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; font-size:13px; }
+  .table-scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  th,td { border-bottom:1px solid var(--border-soft); padding:7px 9px; text-align:left; vertical-align:middle; word-break:keep-all; overflow-wrap:break-word; min-width:10em; }
+  th:first-child, td:first-child { min-width:7em; }
+  th { background:var(--bg); font-weight:600; font-size:12px; color:var(--text-muted); }
+  tr:last-child td { border-bottom:none; }
+  code { background:var(--bg); padding:1px 5px; border-radius:3px; font-size:0.92em; font-family:var(--mono); }
+  ul,ol { padding-left:22px; } li { padding:2px 0; }
+
+  .chip { display:inline-block; white-space:nowrap; padding:1px 7px; border-radius:9px; font-size:11px; font-weight:600; letter-spacing:0.3px; }
+  .chip.new { background:var(--green-bg); color:var(--green); }
+  .chip.mod { background:var(--yellow-bg); color:var(--yellow); }
+
+  .callout { border-left:3px solid var(--blue); background:var(--blue-bg); padding:10px 14px; border-radius:0 6px 6px 0; margin:10px 0; font-size:13px; }
+  .callout.warn { border-color:var(--yellow); background:var(--yellow-bg); }
+
+  ul.check-list { list-style:none; padding:0; }
+  ul.check-list li { padding:4px 0; }
+  ul.check-list label { cursor:pointer; display:inline-flex; align-items:flex-start; gap:8px; }
+  ul.check-list input[type="checkbox"] { margin-top:4px; cursor:pointer; }
+  ul.check-list label.done span { color:var(--text-muted); text-decoration:line-through; }
+  .hidden { display:none !important; }
+
+  html { -webkit-text-size-adjust:100%; -moz-text-size-adjust:100%; text-size-adjust:100%; }
+  @media (max-width:1024px){
+    .layout { grid-template-columns:minmax(0,1fr); gap:16px; padding:16px; }
+    header.page-header { position:static; }
+    nav.toc { position:static; max-height:none; top:auto; }
+    code { overflow-wrap:break-word; }
+  }
+  @media (max-width:600px){
+    body { font-size:13.5px; line-height:1.6; }
+    header.page-header { padding:14px 16px; }
+    header h1 { font-size:17px; line-height:1.35; }
+    .meta { gap:6px 12px; font-size:11px; }
+    .layout { padding:12px; gap:12px; }
+    details.section > summary { padding:12px 14px; font-size:14px; }
+    table { display:block; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    th, td { padding:9px 13px; }
+    th:first-child, td:first-child { white-space:nowrap; }
+    th:not(:first-child), td:not(:first-child) { min-width:15em; }
+    table code { font-size:11px; padding:1px 4px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="page-header">
+  <h1>HF72 설치 중의 연결 표지와 쓸 수 없는 ISO 차단</h1>
+  <div class="meta">
+    <span><strong>단계</strong> HF72</span>
+    <span><strong>브랜치</strong> <code>fix/HF72_install-contact-iso-block</code>(origin/dev)</span>
+    <span><strong>Notion</strong> <a href="https://app.notion.com/p/441ef0e868f981cc88fac4b2661e611e" target="_blank" rel="noopener">HF72 단계 페이지</a></span>
+    <span><strong>진행 방식</strong> 무중단 진행(2026-12-26). 결정은 권장안 채택</span>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc">
+    <strong>목차</strong>
+    <ol id="toc-list">
+      <li><a href="#s1">§1 배경</a></li>
+      <li><a href="#s2">§2 실측(코드)</a></li>
+      <li><a href="#s3">§3 결론</a></li>
+      <li><a href="#s4">§4 수정 방향</a></li>
+      <li><a href="#s5">§5 결정</a></li>
+      <li><a href="#s6">§6 검증</a></li>
+      <li><a href="#s7">§7 Critical Files</a></li>
+    </ol>
+    <div class="toc-actions">
+      <button id="btn-expand" type="button">전부 펴기</button>
+      <button id="btn-collapse" type="button">전부 접기</button>
+    </div>
+  </nav>
+
+  <main>
+    <input type="text" class="filter-box" placeholder="섹션 / 단어 검색" id="filter">
+
+    <details class="section" id="s1" open>
+      <summary>§1. 배경</summary>
+      <div class="body">
+        <ol>
+          <li>OS 설치 중에는 정상 설치에서도 '연결 단절' 이 거의 내내 보인다. 설치 파일을 받아 가는 것은 접촉으로 치지 않기 때문이다.</li>
+          <li>비활성이거나 휴지통에 있는 ISO 를 가리키는 정의서로도 OS 설치가 시작된다. 휴지통으로 보낸 뒤 원래 경로에 다른 파일이 놓이면 그 파일로 설치될 수 있다(HF76 CP5 에서 정의서가 옛 ISO 를 그대로 가리키는 것까지 확인, 설치 진행은 추정). 펌웨어는 비활성이면 굽지 않는다.</li>
+          <li><code>/boot</code> 의 검증 실패 로그가 어느 필드가 틀렸는지 말하지 않는다.</li>
+        </ol>
+        <div class="callout"><b>출처</b> : 수정 창 2 '12-25 준비' 절 Q12(가), Q6 의 '함께 정할 것'(비활성 ISO 를 막는다), 400 로그의 필드 이름. 2026-12-26 범위 추가: HF76 토론 Q1(가, 휴지통 ISO 도 막는다).</div>
+        <div class="callout warn"><b>비목표</b>
+          <ul>
+            <li>조용한 시간이 얼마를 넘으면 알리는 기준 시간</li>
+            <li>자원 쪽 상태 변경의 차단(HF74)</li>
+            <li>이미 설치 파일을 받은 서버의 중단</li>
+            <li>Windows 설치(ISO 자원을 읽지 않는다)</li>
+            <li>등록 지문과 파일의 대조</li>
+          </ul>
+        </div>
+      </div>
+    </details>
+
+    <details class="section" id="s2" open>
+      <summary>§2. 실측(코드)</summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th>자리</th><th>지금</th></tr></thead>
+          <tbody>
+            <tr><td><code>ProvisioningProgress.guestSilence</code></td><td>펌웨어 업데이트 단계에만 '조용한 것이 설계' 표지가 있음</td></tr>
+            <tr><td><code>LinuxInstallMaterials.withMedia</code></td><td>정의서의 ISO 번호가 있는지만 봄</td></tr>
+            <tr><td><code>InstallTreeManager.resolveSource</code></td><td>ISO 의 경로만 읽음. 삭제 · 활성 · 지문을 보지 않음</td></tr>
+            <tr><td><code>ProvisioningStartBlocks</code></td><td>개시 사유에 ISO 없음</td></tr>
+            <tr><td><code>JpaSettingQueryService.collectExecutionWarnings</code></td><td>정의서 상세의 경고만 삭제와 비활성을 봄. 문장은 '실행이 실패합니다'</td></tr>
+            <tr><td><code>LinuxTreeInstaller.bootScript</code></td><td>설치 파일을 이미 받은 서버(열린 설치 기록)는 해석을 다시 거치지 않음. 새 판정이 도는 설치를 끊지 않음</td></tr>
+            <tr><td><code>SettingAssignmentSnapshot.reassignBlockReason</code></td><td>개시한 뒤에는 재할당이 막힘(회수 후 재등록). 개시 전과 뒤의 다음 행동이 다름</td></tr>
+            <tr><td><code>ExceptionLogPolicy.record</code></td><td>예외 종류 · 상태 · 결과만 적음</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <details class="section" id="s3" open>
+      <summary>§3. 결론</summary>
+      <div class="body">
+        <ul>
+          <li>표지는 이미 있는 틀(<code>GuestSilence</code>)에 까닭 하나를 더하면 상세와 목록이 함께 바뀐다.</li>
+          <li>ISO 를 쓸 수 있는지는 한 곳에서 판정하고, 개시 가드 · 개시 버튼의 사유 · 설치 단계의 준비도 · 정의서 상세의 경고가 함께 읽는다.</li>
+          <li>개시한 뒤 ISO 가 막히면 설치 단계 앞에서 자원 대기로 기다린다. 비활성과 휴지통은 되살리면 이어 간다. 영구 삭제된 것은 되살릴 수 없어 회수를 안내한다(펌웨어와 같은 사다리).</li>
+        </ul>
+      </div>
+    </details>
+
+    <details class="section" id="s4" open>
+      <summary>§4. 수정 방향</summary>
+      <div class="body">
+        <ol>
+          <li><code>GuestSilence.INSTALLING</code>: OS 설치 단계에서 설치 파일을 내준 뒤(단계 실행 중)의 침묵. 표지 '설치 중', 파랑, 머리 띠에는 보이지 않음. 자원 대기 · 설치 전 · 실패 · 완료 · 회수는 종전 표지.</li>
+          <li>새 <code>InstallIsoPolicy</code>: ISO 번호를 받아 쓸 수 없는 까닭을 낸다(없음 · 휴지통 · 비활성, 이 순서). 쓸 수 있으면 비어 있음.</li>
+          <li><code>InstallBlockReason</code> 에 상수 셋(<code>ISO_MISSING</code>, <code>ISO_IN_TRASH</code>, <code>ISO_DISABLED</code>)과 개시 전 문장을 더한다. 준비도는 개시 여부로 문장을 고른다.</li>
+          <li><code>LinuxInstallMaterials.withMedia</code> 가 이 판정을 부른다(RHEL · Ubuntu 공통).</li>
+          <li><code>ProvisioningStartBlocks</code>: 개시 사유와 409 에 같은 판정을 더한다. BIOS 설정과 펌웨어 다음, 네트워크 앞.</li>
+          <li><code>JpaSettingQueryService</code>: 경고가 같은 판정을 부르고 문장을 바꾼다.</li>
+          <li><code>ExceptionLogPolicy</code>: 요청 검증 예외면 틀린 필드 이름을 덧붙인다. 받은 값은 적지 않는다.</li>
+          <li>배포 대기 항목: 비활성이거나 휴지통에 있는 ISO 를 가리키는 활성 할당을 찾는 읽기 전용 점검 SQL. DDL 없음.</li>
+        </ol>
+        <h4>문장(디자인 세션 판정 통과, 2026-12-26)</h4>
+        <div class="table-scroll"><table>
+          <thead><tr><th>경우</th><th>개시 전</th><th>개시 뒤</th></tr></thead>
+          <tbody>
+            <tr><td>비활성</td><td>'정의서의 설치 ISO(이름)가 비활성 상태입니다. ISO 를 활성화해야 합니다.'</td><td>같음</td></tr>
+            <tr><td>휴지통</td><td>'정의서의 설치 ISO(이름)가 휴지통에 있습니다. ISO 를 복구하거나 다른 ISO 를 고른 정의서로 재할당해야 합니다.'</td><td>'… ISO 를 복구해야 합니다.'</td></tr>
+            <tr><td>없음</td><td>'정의서의 설치 ISO 를 찾을 수 없습니다. 다른 ISO 를 고른 정의서로 재할당해야 합니다.'</td><td>'… 서버를 회수하고 다른 ISO 를 고른 정의서로 다시 투입해야 합니다.'</td></tr>
+            <tr><td>미지정(종전 사유)</td><td>'정의서에 설치 ISO 가 지정되지 않았습니다. 정의서에서 ISO 를 고른 뒤 다시 할당해야 합니다.'</td><td>'… 서버를 회수하고 ISO 를 고른 정의서로 다시 투입해야 합니다.'</td></tr>
+            <tr><td>정의서 상세의 경고</td><td>'선택한 설치 ISO 가 삭제되었거나 비활성 상태라 이 정의서로는 프로비저닝을 개시할 수 없습니다.'</td><td>-</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <details class="section" id="s5" open>
+      <summary>§5. 결정</summary>
+      <div class="body">
+        <div class="callout">Q1 ~ Q7 모두 <b>권장안 채택(무중단 진행)</b>.</div>
+        <div class="table-scroll"><table>
+          <thead><tr><th>Q</th><th>권장안</th><th>탈락 대안과 사유</th></tr></thead>
+          <tbody>
+            <tr><td><b>Q1</b> 막는 자리</td><td>개시에서 막고, 개시 뒤에는 설치 단계 앞의 자원 대기</td><td><b>개시에서만</b>: 개시한 뒤 비활성이 되면 그대로 설치됨<br><b>할당에서 막음</b>: 되살리면 되는 일인데 할당부터 막혀 준비가 늦어짐</td></tr>
+            <tr><td><b>Q2</b> 개시 뒤 쓸 수 없게 되면</td><td>기다림</td><td><b>실패로 닫음</b>: 펌웨어 미승인을 대기로 둔 결정(HF67 Q3)과 어긋남</td></tr>
+            <tr><td><b>Q3</b> 도는 설치</td><td>끊지 않음</td><td><b>중단</b>: 이미 내준 트리로 설치 중이고, 중단하면 반쯤 설치된 디스크가 남음</td></tr>
+            <tr><td><b>Q4</b> 영구 삭제된 ISO</td><td>함께 막음</td><td><b>종전대로(설치 단계에서 실패)</b>: 같은 조회에서 나오는 답이고 늦게 실패할 까닭이 없음</td></tr>
+            <tr><td><b>Q5</b> 필드 이름을 적는 자리</td><td>로그 정책 한 곳</td><td><b><code>/boot</code> 컨트롤러만</b>: 검증 예외를 넘기는 자리가 늘어도 같은 꼴이 됨. 지금 다른 호출자는 검증 예외를 넘기지 않아 형식이 바뀌지 않음</td></tr>
+            <tr><td><b>Q6</b> ISO 미지정의 개시</td><td>막지 않음(종전 자원 대기)</td><td><b>함께 막음</b>: 사용자 결정의 범위가 아니고, 저장 검사가 있어 옛 정의서에서만 남</td></tr>
+            <tr><td><b>Q7</b> Windows 정의서</td><td>개시 차단과 정의서 상세의 경고 모두 대상에서 뺌</td><td><b>경고는 종전대로 둠</b>: Windows 설치는 ISO 자원을 읽지 않고 따로 둔 설치 원본을 씀. 개시할 수 없다는 문장이 사실과 다름</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <details class="section" id="s6" open>
+      <summary>§6. 검증</summary>
+      <div class="body">
+        <h4>테스트</h4>
+        <ul class="check-list" data-storage="HF72-test">
+          <li><label><input type="checkbox" data-key="unit"> <span>단위 · 통합: 표지(단계와 운동별), <code>InstallIsoPolicy</code> 네 경우, RHEL · Ubuntu 해석, 개시 가드 409, 정의서 경고, 준비도의 개시 전후 문장, 로그의 필드 이름(받은 값이 없음)</span></label></li>
+          <li><label><input type="checkbox" data-key="all"> <span>전체 테스트와 규약 검사</span></label></li>
+        </ul>
+        <h4>CP5 샌드박스(u9, headless)</h4>
+        <ul class="check-list" data-storage="HF72-cp5">
+          <li><label><input type="checkbox" data-key="A1"> <span><b>A1</b> 설치 중 90 초 뒤 상세 개요와 목록의 '설치 중' 표지, '연결 단절' 0 건</span></label></li>
+          <li><label><input type="checkbox" data-key="A2"> <span><b>A2</b> 비활성 ISO: 개시 버튼 비활성과 사유, 409. 활성화하면 열림</span></label></li>
+          <li><label><input type="checkbox" data-key="A3"> <span><b>A3</b> 휴지통 ISO: 같음. 복구하면 열림</span></label></li>
+          <li><label><input type="checkbox" data-key="A4"> <span><b>A4</b> 개시한 뒤 비활성: 설치 단계 앞 자원 대기와 까닭, 활성화하면 설치로 이어 감</span></label></li>
+          <li><label><input type="checkbox" data-key="A5"> <span><b>A5</b> 정의서 상세의 경고 문장</span></label></li>
+          <li><label><input type="checkbox" data-key="A6"> <span><b>A6</b> <code>/boot</code> 검증 실패 로그의 필드 이름</span></label></li>
+          <li><label><input type="checkbox" data-key="B1"> <span><b>B1</b> 휴지통으로 보낸 뒤 원래 경로에 다른 파일을 둠 → 설치가 시작되지 않음</span></label></li>
+          <li><label><input type="checkbox" data-key="B2"> <span><b>B2</b> 설치 중인 서버의 ISO 를 비활성 → 설치가 이어짐</span></label></li>
+          <li><label><input type="checkbox" data-key="B3"> <span><b>B3</b> 실패 · 회수 · 자원 대기의 표지는 종전</span></label></li>
+          <li><label><input type="checkbox" data-key="B4"> <span><b>B4</b> 쓸 수 있는 ISO 는 종전대로 설치 시작(RHEL · Ubuntu)</span></label></li>
+          <li><label><input type="checkbox" data-key="C1"> <span><b>C1</b> design-audit 세 폭, 목록 연결 칸 넘침, 긴 ISO 이름의 줄바꿈</span></label></li>
+        </ul>
+        <h4>실기(12-27)</h4>
+        <ul class="check-list" data-storage="HF72-field">
+          <li><label><input type="checkbox" data-key="contact"> <span>설치 중인 서버의 연결 행이 '설치 중' 인지</span></label></li>
+        </ul>
+      </div>
+    </details>
+
+    <details class="section" id="s7" open>
+      <summary>§7. Critical Files</summary>
+      <div class="body">
+        <h4>main</h4>
+        <ul>
+          <li><span class="chip new">신규</span> <code>provisioning/setting/service/InstallIsoPolicy.java</code></li>
+          <li><span class="chip new">신규</span> <code>docs/deploy/pending/HF72.md</code></li>
+          <li><span class="chip mod">수정</span> <code>execution/enums/GuestSilence.java</code></li>
+          <li><span class="chip mod">수정</span> <code>execution/entity/ProvisioningProgress.java</code></li>
+          <li><span class="chip mod">수정</span> <code>execution/engine/osinstall/InstallBlockReason.java</code></li>
+          <li><span class="chip mod">수정</span> <code>execution/engine/osinstall/InstallResolution.java</code></li>
+          <li><span class="chip mod">수정</span> <code>execution/engine/osinstall/LinuxInstallReadiness.java</code></li>
+          <li><span class="chip mod">수정</span> <code>execution/engine/osinstall/LinuxInstallReadinessResolver.java</code></li>
+          <li><span class="chip mod">수정</span> <code>execution/engine/osinstall/LinuxTreeInstaller.java</code></li>
+          <li><span class="chip mod">수정</span> <code>provisioning/assignment/service/LinuxInstallMaterials.java</code></li>
+          <li><span class="chip mod">수정</span> <code>provisioning/assignment/service/ProvisioningStartBlocks.java</code></li>
+          <li><span class="chip mod">수정</span> <code>execution/exception/ProvisioningStartRejectedException.java</code></li>
+          <li><span class="chip mod">수정</span> <code>provisioning/setting/service/JpaSettingQueryService.java</code></li>
+          <li><span class="chip mod">수정</span> <code>global/exception/ExceptionLogPolicy.java</code></li>
+          <li><span class="chip mod">수정</span> <code>messages.properties</code></li>
+        </ul>
+        <h4>test</h4>
+        <ul>
+          <li><span class="chip new">신규</span> <code>InstallIsoPolicyTest</code></li>
+          <li><span class="chip new">신규</span> <code>ExceptionLogPolicyTest</code></li>
+          <li><span class="chip mod">수정</span> <code>RhelInstallReadinessTest</code>, <code>JpaSettingQueryServiceTest</code>, <code>GuestServerControllerStartFlowTest</code></li>
+          <li><span class="chip mod">수정</span> <code>ProvisioningProgressTest</code></li>
+          <li><span class="chip mod">수정</span> <code>RhelInstallationResolutionProviderImplTest</code></li>
+          <li><span class="chip mod">수정</span> <code>UbuntuInstallationResolutionProviderImplTest</code></li>
+          <li><span class="chip mod">수정</span> <code>ProvisioningStartBlocksTest</code></li>
+        </ul>
+      </div>
+    </details>
+  </main>
+</div>
+
+<script>
+  // 1. 목차 클릭: 섹션을 펴고 부드럽게 스크롤
+  document.querySelectorAll('nav.toc a[href^="#"]').forEach(a => {
+    a.addEventListener('click', e => {
+      e.preventDefault();
+      const target = document.querySelector(a.getAttribute('href'));
+      if (!target) return;
+      target.open = true;
+      window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - 108, behavior: 'smooth' });
+    });
+  });
+  // 2. 전부 펴기 / 접기
+  document.getElementById('btn-expand').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = true));
+  document.getElementById('btn-collapse').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = false));
+  // 3. 검색: 맞는 섹션만 표시
+  document.getElementById('filter').addEventListener('input', e => {
+    const q = e.target.value.trim().toLowerCase();
+    document.querySelectorAll('details.section').forEach(d => {
+      if (!q) { d.classList.remove('hidden'); return; }
+      if (d.textContent.toLowerCase().includes(q)) { d.classList.remove('hidden'); d.open = true; }
+      else d.classList.add('hidden');
+    });
+  });
+  // 4. 체크 목록을 localStorage 에 보존
+  document.querySelectorAll('ul.check-list[data-storage]').forEach(ul => {
+    const key = ul.dataset.storage;
+    const stored = JSON.parse(localStorage.getItem(key) || '{}');
+    ul.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      cb.checked = !!stored[cb.dataset.key];
+      cb.closest('label').classList.toggle('done', cb.checked);
+      cb.addEventListener('change', () => {
+        stored[cb.dataset.key] = cb.checked;
+        localStorage.setItem(key, JSON.stringify(stored));
+        cb.closest('label').classList.toggle('done', cb.checked);
+      });
+    });
+  });
+</script>
+</body>
+</html>

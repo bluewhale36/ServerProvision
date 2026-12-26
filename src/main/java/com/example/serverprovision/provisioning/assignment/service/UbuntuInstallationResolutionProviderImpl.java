@@ -1,5 +1,6 @@
 package com.example.serverprovision.provisioning.assignment.service;
 
+import com.example.serverprovision.execution.engine.osinstall.InstallBlockReason;
 import com.example.serverprovision.execution.engine.osinstall.InstallResolution;
 import com.example.serverprovision.execution.engine.ubuntu.UbuntuInstallTarget;
 import com.example.serverprovision.execution.engine.ubuntu.UbuntuInstallationResolutionProvider;
@@ -9,6 +10,7 @@ import com.example.serverprovision.provisioning.setting.dto.request.UbuntuInstal
 import com.example.serverprovision.provisioning.setting.dto.request.UbuntuOSSettingRequest;
 import com.example.serverprovision.execution.engine.osinstall.ossetting.OsSettingPlan;
 import com.example.serverprovision.provisioning.setting.enums.FileSystem;
+import com.example.serverprovision.provisioning.setting.service.InstallIsoPolicy;
 import com.example.serverprovision.provisioning.setting.service.LinuxPasswordHasher;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -28,6 +30,7 @@ public class UbuntuInstallationResolutionProviderImpl implements UbuntuInstallat
     private final SettingAssignmentSnapshotRepository assignmentRepository;
     private final OSMetadataRepository osMetadataRepository;
     private final LinuxPasswordHasher hasher;
+    private final InstallIsoPolicy installIsoPolicy;
 
     @Override
     @Transactional(readOnly = true)
@@ -35,7 +38,7 @@ public class UbuntuInstallationResolutionProviderImpl implements UbuntuInstallat
         return assignmentRepository
                 .findByGuestServer_IdAndSupersededAtIsNull(guestServerId)
                 .flatMap(snapshot -> snapshot.processRequestOf(UbuntuInstallationRequest.class)
-                        .map(install -> resolve(install, snapshot.processRequestOf(UbuntuOSSettingRequest.class))));
+                        .map(install -> resolve(install, snapshot.installBlockMoment(), snapshot.processRequestOf(UbuntuOSSettingRequest.class))));
     }
 
     @Override
@@ -51,9 +54,11 @@ public class UbuntuInstallationResolutionProviderImpl implements UbuntuInstallat
         return LinuxInstallMaterials.osSettingPlan(request, Optional.empty());   // Ubuntu 는 SELinux 항목이 없다
     }
 
-    private InstallResolution<UbuntuInstallTarget> resolve(UbuntuInstallationRequest request, Optional<UbuntuOSSettingRequest> osSetting) {
+    private InstallResolution<UbuntuInstallTarget> resolve(UbuntuInstallationRequest request, InstallBlockReason.Moment moment,
+                                                           Optional<UbuntuOSSettingRequest> osSetting) {
         return LinuxInstallMaterials.withMedia(request, osMetadataRepository.findById(request.getOsMetadataId()),
                 os -> os.getOsName().ubuntuInstallable(),
+                installIsoPolicy.blockOf(request, moment),
                 (os, media) -> new InstallResolution.Ready<>(new UbuntuInstallTarget(
                         request.getHostname(),
                         request.getTimezone().getTimezone(),

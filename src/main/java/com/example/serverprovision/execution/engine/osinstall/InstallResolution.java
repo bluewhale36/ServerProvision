@@ -25,14 +25,20 @@ public sealed interface InstallResolution<T> {
         }
     }
 
-    /** detail = 사유가 가리키는 대상(카탈로그 id 또는 OS 화면 이름). */
-    record Blocked<T>(InstallBlockReason reason, String detail) implements InstallResolution<T> {
+    /** detail = 사유가 가리키는 대상(카탈로그 id, OS 나 ISO 의 화면 이름). moment = 문장이 안내할 할 일을 가르는 때. */
+    record Blocked<T>(InstallBlockReason reason, String detail, InstallBlockReason.Moment moment) implements InstallResolution<T> {
         public Blocked {
             Objects.requireNonNull(reason, "reason");
+            Objects.requireNonNull(moment, "moment");
+        }
+
+        /** 개시 전과 뒤에 할 일이 같은 사유. */
+        public Blocked(InstallBlockReason reason, String detail) {
+            this(reason, detail, InstallBlockReason.Moment.STARTED);
         }
 
         public String message() {
-            return reason.message(detail);
+            return moment == InstallBlockReason.Moment.BEFORE_START ? reason.messageBeforeStart(detail) : reason.message(detail);
         }
 
         @Override
