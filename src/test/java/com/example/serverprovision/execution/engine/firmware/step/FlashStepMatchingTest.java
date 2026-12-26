@@ -5,6 +5,7 @@ import com.example.serverprovision.execution.engine.firmware.FirmwareAxis;
 import com.example.serverprovision.execution.engine.firmware.FirmwareAxisReason;
 import com.example.serverprovision.execution.engine.firmware.FirmwareResolution;
 import com.example.serverprovision.execution.engine.firmware.FirmwareUpdateProvider;
+import com.example.serverprovision.execution.engine.firmware.FlashLedger;
 import com.example.serverprovision.execution.entity.GuestServer;
 import com.example.serverprovision.execution.entity.GuestServerDetail;
 import com.example.serverprovision.execution.entity.ProvisioningHistory;
@@ -86,6 +87,18 @@ class FlashStepMatchingTest {
     @DisplayName("3행 — 착수 전 판정이 BLOCKED 면 진입하지 않는다(결손 사다리가 받는다)")
     void blockedBeforeStartSkips() {
         assertThat(matched(context(awaitingBoot(), List.of(), blocked()))).isInstanceOf(SkipUnreadyStep.class);
+    }
+
+    @Test
+    @DisplayName("HF70 4행: 재시도한 서버의 BIOS 가 이미 구워졌으면 그 BIOS 가 막혔어도 대기하지 않고 착수한다")
+    void retriedServerWithFlashedBiosBegins() {
+        List<ProvisioningHistory> history = List.of(closedRow(FirmwareAxis.BIOS, ProvisioningStatus.SUCCEEDED));
+        FirmwareResolution notApproved = new FirmwareResolution(AxisResolution.of(FirmwareAxisReason.NOT_APPROVED),
+                AxisResolution.selected(2L, "13.06.27", "/opt/fw/bmc/image.ima_enc"));
+
+        assertThat(matched(context(awaitingBoot(), history, notApproved))).isInstanceOf(SkipUnreadyStep.class);
+        assertThat(matched(context(awaitingBoot(), history, notApproved.withSettled(FlashLedger.settledAxesOf(history)))))
+                .isInstanceOf(BeginFlashStep.class);
     }
 
     @Test
