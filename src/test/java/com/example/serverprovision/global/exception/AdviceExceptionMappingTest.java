@@ -2,6 +2,10 @@ package com.example.serverprovision.global.exception;
 
 import com.example.serverprovision.global.marker.ResourceType;
 import com.example.serverprovision.global.security.exception.PathTraversalException;
+import com.example.serverprovision.global.security.springsecurity.controller.CurrentUserModelAdvice;
+import com.example.serverprovision.global.security.springsecurity.domain.Role;
+import com.example.serverprovision.global.security.springsecurity.domain.UserDetails_Impl;
+import com.example.serverprovision.global.security.springsecurity.entity.Users;
 import com.example.serverprovision.management.common.filesystem.controller.DirectoryBrowseController;
 import com.example.serverprovision.management.board.exception.BoardModelNotFoundException;
 import com.example.serverprovision.management.board.exception.DuplicateBoardModelException;
@@ -14,17 +18,22 @@ import com.example.serverprovision.management.common.filesystem.exception.Invali
 import com.example.serverprovision.management.common.filesystem.service.DirectoryBrowseService;
 import com.example.serverprovision.management.common.nudge.exception.InvalidReplaceTargetException;
 import com.example.serverprovision.management.common.nudge.exception.NudgeSessionExpiredException;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.http.MediaType;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
@@ -279,6 +288,45 @@ class AdviceExceptionMappingTest {
 						.andReturn().getModelAndView().getModel().get("statusLabel");
 				assertThat(String.valueOf(label)).doesNotContainPattern("[A-Za-z]");
 			}
+		}
+	}
+
+	/** 예외 처리기가 그리는 화면에는 @ModelAttribute 가 불리지 않는다. 처리기가 직접 싣지 않으면 옆 메뉴의 계정 구획이 사라진다. */
+	@Nested
+	@DisplayName("HF80: SSR 오류 화면의 현재 사용자")
+	class CurrentUserOnErrorView {
+
+		private final MockMvc mvc = MockMvcBuilders
+				.standaloneSetup(new AdviceProbeController())
+				.setControllerAdvice(new WebExceptionHandler(), new ApiExceptionHandler(emptyMessages()))
+				.build();
+
+		@AfterEach
+		void clear() {
+			SecurityContextHolder.clearContext();
+		}
+
+		@Test
+		@DisplayName("로그인한 요청은 400, 404, 409 어느 오류 화면에도 현재 사용자가 실린다")
+		void loggedIn_hasCurrentUser() throws Exception {
+			Users user = Users.builder().id(42L).username("hong.gildong").password("x").name("홍길동").isEnabled(true).isLocked(false).build();
+			UserDetails_Impl principal = new UserDetails_Impl(user, List.of(Role.USER));
+			SecurityContextHolder.getContext().setAuthentication(
+					UsernamePasswordAuthenticationToken.authenticated(principal, null, principal.getAuthorities()));
+
+			for (String kind : List.of("typed-name-mismatch", "not-found", "conflict")) {
+				mvc.perform(get("/_test/advice").param("kind", kind).accept(MediaType.TEXT_HTML))
+						.andExpect(view().name("error"))
+						.andExpect(model().attribute("currentUser", new CurrentUserModelAdvice().currentUser()));
+			}
+		}
+
+		@Test
+		@DisplayName("인증이 없으면 오류 화면에도 현재 사용자가 없다")
+		void anonymous_hasNoCurrentUser() throws Exception {
+			mvc.perform(get("/_test/advice").param("kind", "not-found").accept(MediaType.TEXT_HTML))
+					.andExpect(view().name("error"))
+					.andExpect(model().attribute("currentUser", (Object) null));
 		}
 	}
 

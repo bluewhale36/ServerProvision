@@ -33,7 +33,9 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.regex.Pattern;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.BDDMockito.given;
@@ -271,6 +273,26 @@ class ReconciliationScreenRouteTest {
 	@Nested
 	@DisplayName("이력 — 관측과 처리를 한 시간축에")
 	class Timeline {
+
+		/** 처리는 가리킬 번호가 없다. 칸을 비우면 휴대폰 카드에 이름표만 남으므로 빈 값('-')을 보인다. */
+		@Test
+		@DisplayName("HF80: 처리 줄의 번호 칸은 '-' 이고 관측 줄은 회차 번호다")
+		void 처리_줄의_번호는_빈_값() throws Exception {
+			given(reconciliationService.drift(1L)).willReturn(drift(1L));
+			given(reconciliationService.timelineOf(1L)).willReturn(new DriftTimelineResponse(List.of(
+					new DriftTimelineEntry(NOW.plusSeconds(60), DriftTimelineKind.HANDLING, "해결",
+							null, null, false, true, null, null),
+					new DriftTimelineEntry(NOW, DriftTimelineKind.OBSERVATION, "정밀 점검에서 관측",
+							425L, null, true, true, null, null)), 0));
+
+			String html = mvc.perform(get("/maintenance/reconciliation/drifts/1"))
+					.andExpect(status().isOk())
+					.andReturn().getResponse().getContentAsString();
+
+			List<String> numbers = Pattern.compile("<td class=\"n-tl-id n-spec-cell\">(.*?)</td>", Pattern.DOTALL)
+					.matcher(html).results().map(cell -> cell.group(1).replaceAll("<[^>]+>", "").strip()).toList();
+			assertThat(numbers).containsExactly("-", "#425");
+		}
 
 		@Test
 		@DisplayName("A12 관측과 처리가 시간순으로 함께 나온다 — 관측은 그 회차로 갈 수 있다")

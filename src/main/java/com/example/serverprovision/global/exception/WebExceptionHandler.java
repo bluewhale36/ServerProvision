@@ -1,6 +1,7 @@
 package com.example.serverprovision.global.exception;
 
 
+import com.example.serverprovision.global.security.springsecurity.controller.CurrentUserModelAdvice;
 import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -120,5 +121,7 @@ public class WebExceptionHandler {
 		model.addAttribute("statusLabel", ErrorStatusLabels.of(status));
 		// S22-4 — JSON 응답(ApiErrorResponse)과 같은 화면 경계 다듬기를 오류 화면에도 적용한다(내부 식별자 제거, 대시와 가운뎃점 변환).
 		model.addAttribute("message", UserFacingMessage.withoutInternalIds(message));
+		// HF80: 옆 메뉴의 계정 구획(이름, 비밀번호 변경, 로그아웃)과 메뉴 잠금이 오류 화면에서도 보이게 한다.
+		model.addAttribute(CurrentUserModelAdvice.ATTRIBUTE, CurrentUserModelAdvice.resolve());
 	}
 }

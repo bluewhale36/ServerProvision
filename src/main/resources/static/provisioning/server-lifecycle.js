@@ -79,6 +79,9 @@
                     const input = document.getElementById('serverPurgeTypedInput');
                     if (wrap) wrap.hidden = false;
                     if (target) target.textContent = expected;
+                    // 공용 조각의 라벨은 '자원명' 이다. 여기서 넣는 값은 UUID 끝자리라 라벨도 함께 바꾼다(HF80).
+                    const label = wrap && wrap.querySelector('.cm-typed-target-label');
+                    if (label) label.textContent = '입력해야 할 SMBIOS UUID 끝자리';
                     if (!input) return null;
                     input.value = '';
                     input.placeholder = expected;

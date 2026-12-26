@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HF80 Plan: 디자인 판정이 먼저였던 화면 수정</title>
+<style>
+  :root {
+    --bg:#f6f8fa; --card:#fff; --text:#1f2328; --text-muted:#57606a;
+    --border:#d0d7de; --border-soft:#eaecef;
+    --blue:#0075de; --blue-bg:#e6f0ff; --orange:#dd5b00; --orange-bg:rgba(221,91,0,0.10);
+    --yellow:#C29343; --yellow-bg:#FAF3DD; --green:#1aae39; --green-bg:rgba(26,174,57,0.10);
+    --red:#bf2626; --red-bg:rgba(191,38,38,0.10); --purple:#6f4cdd; --purple-bg:rgba(111,76,221,0.10);
+    --code-kw:#cf222e; --code-str:#0a3069; --code-com:#6e7781; --code-ann:#8250df; --code-type:#953800; --code-key:#0550ae;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  }
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif;
+    margin:0; background:var(--bg); color:var(--text); line-height:1.65; font-size:14px; }
+  header.page-header { background:var(--card);
+    border-bottom:1px solid var(--border); padding:18px 24px; position:sticky; top:0; z-index:100; }
+  header h1 { margin:0 0 6px; font-size:20px; font-weight:700; letter-spacing:-0.2px; }
+  .meta { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--text-muted); }
+  .meta strong { color:var(--text); font-weight:600; }
+  .v2-badge { background:var(--blue-bg); color:var(--blue); font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; }
+  .layout { display:grid; grid-template-columns:220px 1fr; gap:24px; max-width:1680px; margin:0 auto; padding:24px; }
+  main { min-width:0; }
+  nav.toc { position:sticky; top:108px; align-self:start; background:var(--card); border:1px solid var(--border); border-radius:8px; padding:14px 16px; font-size:12px; max-height:calc(100vh - 130px); overflow-y:auto; }
+  nav.toc strong { display:block; margin-bottom:6px; font-size:11px; text-transform:uppercase; color:var(--text-muted); letter-spacing:0.5px; }
+  nav.toc ol { list-style:none; padding:0; margin:0 0 12px; }
+  nav.toc li { padding:3px 0; }
+  nav.toc a { color:var(--text-muted); text-decoration:none; display:block; padding:3px 6px; border-radius:4px; }
+  nav.toc a:hover { background:var(--bg); color:var(--blue); }
+  nav.toc .toc-actions { display:flex; gap:6px; flex-wrap:wrap; }
+  nav.toc button { border:1px solid var(--border); background:var(--card); padding:4px 8px; font-size:11px; border-radius:4px; cursor:pointer; flex:1; }
+  .filter-box { width:100%; padding:9px 12px; font-size:13px; border:1px solid var(--border); border-radius:6px; margin-bottom:14px; background:var(--card); }
+  .filter-box:focus { outline:2px solid var(--blue); outline-offset:-1px; border-color:var(--blue); }
+  details.section { background:var(--card); border:1px solid var(--border); border-radius:8px; margin-bottom:14px; overflow:hidden; }
+  details.section > summary { cursor:pointer; padding:14px 18px; font-size:15px; font-weight:600; list-style:none; user-select:none; display:flex; align-items:center; gap:10px; }
+  details.section > summary::-webkit-details-marker { display:none; }
+  details.section > summary::before { content:'›'; color:var(--text-muted); font-size:18px; transition:transform 0.15s; display:inline-block; width:14px; }
+  details.section[open] > summary::before { transform:rotate(90deg); color:var(--blue); }
+  details.section .body { padding:0 18px 18px; border-top:1px solid var(--border-soft); padding-top:14px; }
+  h4 { margin:16px 0 6px; font-size:13.5px; color:var(--blue); }
+  h4:first-child { margin-top:0; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; font-size:13px; }
+  .table-scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  th,td { border-bottom:1px solid var(--border-soft); padding:7px 9px; text-align:left; vertical-align:middle; word-break:keep-all; overflow-wrap:break-word; min-width:10em; }
+  th:first-child, td:first-child { min-width:7em; }
+  th { background:var(--bg); font-weight:600; font-size:12px; color:var(--text-muted); }
+  tr:last-child td { border-bottom:none; }
+  code { background:var(--bg); padding:1px 5px; border-radius:3px; font-size:0.92em; font-family:var(--mono); }
+  pre { background:var(--bg); padding:12px 14px; border-radius:6px; overflow-x:auto; font-size:12px; font-family:var(--mono); line-height:1.5; }
+  pre code { background:none; padding:0; }
+  ul,ol { padding-left:22px; } li { padding:2px 0; }
+  .chip { display:inline-block; white-space:nowrap; padding:1px 7px; border-radius:9px; font-size:11px; font-weight:600; letter-spacing:0.3px; }
+  .chip.cp1{background:var(--blue-bg);color:var(--blue);}  .chip.cp2{background:var(--green-bg);color:var(--green);}
+  .chip.cp3{background:var(--yellow-bg);color:var(--yellow);} .chip.cp4{background:var(--orange-bg);color:var(--orange);}
+  .chip.cp5{background:var(--red-bg);color:var(--red);} .chip.cp6{background:var(--purple-bg);color:var(--purple);}
+  .chip.cp7{background:var(--bg);color:var(--text-muted);}
+  .chip.new,.chip.add{background:var(--green-bg);color:var(--green);} .chip.mod{background:var(--yellow-bg);color:var(--yellow);} .chip.fact{background:var(--green-bg);color:var(--green);} .chip.guess{background:var(--yellow-bg);color:var(--yellow);}
+  .chip.move{background:var(--blue-bg);color:var(--blue);} .chip.del{background:var(--red-bg);color:var(--red);}
+  .chip.keep{background:var(--bg);color:var(--text-muted);} .chip.force{background:var(--red-bg);color:var(--red);}
+  .chip.opt{background:var(--blue-bg);color:var(--blue);} .chip.v2{background:var(--orange-bg);color:var(--orange);}
+  .callout { border-left:3px solid var(--blue); background:var(--blue-bg); padding:10px 14px; border-radius:0 6px 6px 0; margin:10px 0; font-size:13px; }
+  .callout.warn { border-color:var(--yellow); background:var(--yellow-bg); }
+  .callout.success { border-color:var(--green); background:var(--green-bg); }
+  .callout.danger { border-color:var(--red); background:var(--red-bg); }
+  ul.check-list { list-style:none; padding:0; }
+  ul.check-list li { padding:4px 0; }
+  ul.check-list label { cursor:pointer; display:inline-flex; align-items:flex-start; gap:8px; }
+  ul.check-list input[type="checkbox"] { margin-top:4px; cursor:pointer; }
+  ul.check-list label.done span { color:var(--text-muted); text-decoration:line-through; }
+  .hidden { display:none !important; }
+  html { -webkit-text-size-adjust:100%; -moz-text-size-adjust:100%; text-size-adjust:100%; }
+  @media (max-width:1024px){
+    .layout { grid-template-columns:1fr; gap:16px; padding:16px; }
+    header.page-header { position:static; }
+    nav.toc { position:static; max-height:none; top:auto; }
+    code { overflow-wrap:break-word; }
+  }
+  @media (max-width:600px){
+    body { font-size:13.5px; line-height:1.6; }
+    header.page-header { padding:14px 16px; }
+    header h1 { font-size:17px; line-height:1.35; }
+    .meta { gap:6px 12px; font-size:11px; }
+    .layout { padding:12px; gap:12px; }
+    details.section > summary { padding:12px 14px; font-size:14px; }
+    pre { font-size:11.5px; }
+    table { display:block; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    th, td { padding:9px 13px; }
+    th:first-child, td:first-child { white-space:nowrap; }
+    th:not(:first-child), td:not(:first-child) { min-width:15em; }
+    table code { font-size:11px; padding:1px 4px; }
+  }
+  td ul { margin:0; padding-left:18px; }
+</style>
+</head>
+<body>
+<header class="page-header">
+  <h1>HF80 디자인 판정이 먼저였던 화면 수정 <span class="v2-badge">HF plan</span></h1>
+  <div class="meta">
+    <span><strong>브랜치</strong> <code>fix/HF80_design-judged-screens</code> (기준 origin/dev 635bbebb)</span>
+    <span><strong>담당</strong> SPV_Design</span>
+    <span><strong>실행</strong> 수정 창 2 무중단 실행 (2026-12-26)</span>
+    <span><strong>생성</strong> 2026-12-26 10:44 KST</span>
+    <span><strong>병합 마감</strong> 2026-12-26 23:00 KST</span>
+    <span><strong>Notion</strong> <a href="https://app.notion.com/p/441ef0e868f98122a75be5dda28bc69d">단계 페이지</a></span>
+  </div>
+</header>
+<div class="layout">
+  <nav class="toc">
+    <strong>목차</strong>
+    <ol id="toc-list">
+      <li><a href="#s1">§1 배경</a></li>
+      <li><a href="#s2">§2 실측</a></li>
+      <li><a href="#s3">§3 판정과 수정 방향 (Q1 ~ Q9)</a></li>
+      <li><a href="#s4">§4 하지 않는 것</a></li>
+      <li><a href="#s5">§5 검증 계획</a></li>
+      <li><a href="#s6">§6 Critical Files</a></li>
+    </ol>
+    <div class="toc-actions">
+      <button id="btn-expand">전부 펴기</button>
+      <button id="btn-collapse">전부 접기</button>
+    </div>
+  </nav>
+  <main>
+    <div class="callout"><b>권장안 채택(무중단 진행).</b> 사용자 승인은 단계 페이지의 '무중단 진행 기록' 으로 갈음하며, 뒤집으면 고칠 자리를 3절의 표에 적었습니다.</div>
+    <input type="text" class="filter-box" placeholder="섹션 / 단어 검색" id="filter">
+<details class="section" id="s1" open>
+<summary>§1. 배경</summary>
+<div class="body">
+<p>앞 단계(HF63, HF67, HF68, HF69)가 디자인 판정이 먼저라 남긴 화면 항목 아홉 건입니다. 넷은 디자인 원장(D-115, D-116, D-118, D-119)에 있고, 다섯은 HF67 과 HF68 의 CP5 가 본 것입니다.</p><div class="table-scroll"><table>
+<thead><tr><th>항목</th><th>나온 단계</th><th>내용</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>HF63</td><td>서버 상세 펌웨어 판과 진단 판에서 점검 도구가 '빈 구분선' 을 알립니다(D-118).</td></tr>
+<tr><td>2</td><td>HF63</td><td>360 폭 세부 단계 표의 사유가 좁은 칸에서 여러 줄로 꺾입니다(D-119).</td></tr>
+<tr><td>3</td><td>HF67</td><td>내용 변경 수용이 거절된 창의 제목이 '오류가 발생했습니다' 입니다.</td></tr>
+<tr><td>4</td><td>HF67</td><td>권한 거절 화면의 옆 메뉴에 계정 구획(이름, 비밀번호 변경, 로그아웃)이 없습니다.</td></tr>
+<tr><td>5</td><td>HF67</td><td>좁은 창을 마우스로 볼 때 막힌 [프로비저닝 개시] 의 말풍선 왼쪽이 화면 밖으로 잘립니다.</td></tr>
+<tr><td>6</td><td>HF67</td><td>360 폭 드리프트 이력의 처리 줄에 '번호' 이름표만 있고 값이 빈칸입니다.</td></tr>
+<tr><td>7</td><td>HF68</td><td>서버 영구 삭제 창의 라벨이 '정확히 입력해야 할 자원명' 인데 넣을 값은 UUID 끝자리입니다.</td></tr>
+<tr><td>8</td><td>HF69</td><td>정의서 폼 단계 카드의 넘침 규칙(<code>overflow: visible</code>)의 까닭이 없어졌는지 확인합니다(D-115).</td></tr>
+<tr><td>9</td><td>HF69</td><td>BIOS 세팅 템플릿 편집기의 도움말 자리 글이 터치 기기에서도 '마우스를 올리면' 이라고 말합니다(D-116).</td></tr>
+</tbody></table></div>
+</div>
+</details>
+<details class="section" id="s2" open>
+<summary>§2. 실측</summary>
+<div class="body">
+<ul><li>시각과 환경: 2026-12-26 10시 ~ 11시(KST), 디자인 샌드박스 7800 에 dev 635bbebb jar 를 올리고 headless Chrome 으로 열었습니다. GET 외 요청은 차단했습니다.</li><li>폭: 1440, 1024, 360(마우스), 360(터치), 390(터치).</li><li>원자료: <code>sbx-r21-1/hf80/before/</code></li></ul><div class="table-scroll"><table>
+<thead><tr><th>항목</th><th>확인한 사실</th><th>까닭과 범위</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>판 머리 아래 선과 첫 구획 머리(<code>n-section</code>)의 간격이 16px 입니다(예정 단계 판은 12px). 사진에서 선이 겹치거나 빈 선으로 보이지 않습니다.</td><td><code>n-section</code> 은 네 변 테두리와 옅은 바탕을 가진 띠이고, 판 본문의 안쪽 여백만큼 떨어져 섭니다. 같은 배치가 모든 판에 있습니다.</td></tr>
+<tr><td>2</td><td>사유 칸의 글자 폭이 360 에서 154px 입니다. 66자 사유가 5줄, 160자 사유가 9줄입니다.</td><td>카드 이름표 열 104px 은 'SMBIOS UUID' 가 들어가도록 정한 값인데, 이 표의 이름표는 상태, 사유, 시작, 종료, Step 으로 짧습니다. 카드 줄의 좌우 여백 14px 도 판 본문 여백 20px 안에 한 번 더 들어갑니다.</td></tr>
+<tr><td>3</td><td><code>ErrorModal.fromResponse(res, {fallback})</code> 에 title 을 넘기지 않아 기본 제목이 나옵니다.</td><td>BIOS 검증 시작 실패는 이미 '검증 시작 실패' 를 넘깁니다.</td></tr>
+<tr><td>4</td><td>네 경로를 열었습니다. 도메인 예외(없는 서버 404)는 계정 구획이 없습니다. 핸들러 없는 404, 시큐리티 403(<code>/users</code>), 바인딩 400 은 계정 구획이 있습니다.</td><td>아래 '항목 4 의 원인' 에 적었습니다.</td></tr>
+<tr><td>5</td><td>말풍선은 폭 280px(글자 260 + 여백 20)이고 버튼 가운데에 맞춥니다. 버튼 왼쪽이 41px(360), 53px(1024)이라 말풍선 왼쪽이 화면 밖으로 약 41px, 29px 나갑니다.</td><td>1024 에서도 납니다(사이드바가 접혀 본문이 화면 왼쪽 끝에서 시작합니다). 미할당 서버는 앞에 [정의서 할당] 이 서서 버튼 왼쪽이 141px 이고 잘리지 않습니다. 터치 기기는 버튼 아래 글자라 해당하지 않습니다.</td></tr>
+<tr><td>6</td><td>처리 줄의 번호 칸이 모든 폭에서 빈 글자입니다.</td><td>넓은 폭의 표에서도 빈칸입니다.</td></tr>
+<tr><td>7</td><td>창 본문은 'SMBIOS UUID 의 마지막 12자리를 입력해야 합니다' 로 맞습니다.</td><td>라벨만 공용 조각의 기본값입니다.</td></tr>
+<tr><td>8</td><td>OS 설정 카드의 [+ 스크립트 추가] 가 상한(10개)에 닿으면 사유 말풍선이 카드 왼쪽 밖으로 41px 나갑니다(1440, 1024, 360 모두). 첫 실측은 도움말 표식을 가운데 맞춤으로 가정해 틀렸고, CP5 뒤 실제 자리로 다시 쟀습니다. 도움말 표식의 말풍선은 1440 과 1024 에서 카드 안에 있습니다.</td><td>카드가 잘라내면 글자가 가려집니다. 규칙은 지금도 필요하고 까닭만 바뀌었습니다.</td></tr>
+<tr><td>9</td><td>코드로 확인했습니다(<code>bios-setting-editor.html</code> 191행).</td><td>편집기는 초점과 마우스 올림 둘 다에서 설명을 보입니다.</td></tr>
+</tbody></table></div><div class="callout"><b>항목 4 의 원인</b><br><code>WebExceptionHandler</code> 가 <code>@ExceptionHandler</code> 로 error 뷰를 그릴 때 Spring 이 <code>@ControllerAdvice</code> 의 <code>@ModelAttribute</code>(currentUser)를 부르지 않습니다. 그래서 403 만이 아니라 이 처리기가 그리는 모든 오류 화면(400, 404, 409, 500)이 같습니다. 비밀번호 강제 변경 중의 메뉴 잠금 표시와 계정 표식(meta session-account)도 함께 빠집니다.</div>
+</div>
+</details>
+<details class="section" id="s3" open>
+<summary>§3. 판정과 수정 방향 (Q1 ~ Q9)</summary>
+<div class="body">
+<p>아홉 건 모두 권장안 채택(무중단 진행)입니다. Q 번호는 1절의 항목 번호와 같습니다.</p><div class="table-scroll"><table>
+<thead><tr><th>Q</th><th>정한 것</th><th>탈락한 대안과 까닭</th><th>뒤집으면 고칠 자리</th></tr></thead>
+<tbody>
+<tr><td><b>Q1</b> (항목 1)</td><td>화면은 고치지 않습니다. 정상 꼴입니다. 점검 도구 line-scan 이 '판 머리 선 바로 아래의 n-section 띠' 를 세지 않게 하고 README 에 적습니다.</td><td><ul><li><b>n-section 위 여백을 없애 판 머리에 붙임</b>: 모든 판의 모양이 바뀌고 두 선이 겹칩니다(DESIGN.md 5절 '경계 하나에 선 하나').</li><li><b>그냥 둠</b>: CP5 마다 같은 알림이 다시 올라옵니다(D-108, D-118).</li></ul></td><td><code>scripts/design-audit/lib.mjs</code> 의 예외 한 줄</td></tr>
+<tr><td><b>Q2</b> (항목 2)</td><td>640 이하에서 이 표만 이름표 열을 56px 로 줄이고 카드 줄의 좌우 여백을 0 으로 합니다. 사유 폭이 154px 에서 230px 로 늘고, 66자가 5줄에서 3줄로 줄어듭니다.</td><td><ul><li><b>이름표를 값 위에 세움</b>: 폭은 258px 이지만 짧은 사유까지 한 줄씩 늘어 표가 더 깁니다(1728px 에서 1872px).</li><li><b>카드 여백만 제거</b>: 182px 이고 66자가 여전히 5줄입니다.</li></ul></td><td><code>server.css</code> 의 <code>n-steps-table</code> 640 이하 규칙</td></tr>
+<tr><td><b>Q3</b> (항목 3)</td><td>수용 거절 창의 제목을 '내용 변경 수용 실패' 로 합니다. 서버 거절과 통신 실패 둘 다 같습니다.</td><td><ul><li><b>공용 기본 제목을 바꿈</b>: 모든 거절 창이 함께 바뀌어 이 항목의 범위를 넘습니다(후속 후보로 적습니다).</li><li><b>'수용 거절'</b>: 통신 실패에는 맞지 않습니다.</li></ul></td><td><code>maintenance/reconciliation/list.js</code></td></tr>
+<tr><td><b>Q4</b> (항목 4)</td><td><code>WebExceptionHandler</code> 가 오류 화면의 모델을 채울 때 currentUser 도 함께 싣습니다. 값은 <code>CurrentUserModelAdvice</code> 의 한 메서드에서 만듭니다.</td><td><ul><li><b>템플릿에서 principal 을 직접 읽음</b>: 같은 값의 출처가 둘이 됩니다.</li><li><b>403 만 고침</b>: 같은 처리기의 404, 409, 500 이 그대로 남습니다.</li></ul></td><td><code>WebExceptionHandler.populate</code>, <code>CurrentUserModelAdvice</code></td></tr>
+<tr><td><b>Q5</b> (항목 5)</td><td>1024 이하에서 '다음 행동' 줄의 말풍선을 버튼이 아니라 줄의 왼쪽 끝에 맞춥니다. 버튼이 줄의 어디에 있어도 화면 안에 듭니다.</td><td><ul><li><b><code>data-tooltip-align="left"</code> 변형 추가</b>: 앞에 [정의서 할당] 이 서는 360 폭에서는 오른쪽이 잘립니다(141 + 280 &gt; 360).</li><li><b>가운데 맞춤 유지</b>: 지금 결함입니다.</li></ul></td><td><code>server.css</code> 의 <code>n-next-actions</code> 1024 이하 규칙</td></tr>
+<tr><td><b>Q6</b> (항목 6)</td><td>가리킬 번호가 없는 처리 줄에 '-' 를 보입니다. 폭과 무관합니다.</td><td><ul><li><b>360 에서만 줄을 숨김</b>: 빈 값은 '-' 라는 DESIGN.md 7절 표기 3 과 어긋나고 폭마다 다른 화면이 됩니다.</li><li><b>자기 번호를 채움</b>: 제목 옆 번호를 줄마다 되풀이합니다.</li></ul></td><td><code>drift-detail.html</code> 의 번호 칸</td></tr>
+<tr><td><b>Q7</b> (항목 7)</td><td>서버 영구 삭제 창의 라벨만 '입력해야 할 SMBIOS UUID 끝자리' 로 합니다. 창을 여는 스크립트가 제목과 본문을 넣는 자리에서 함께 넣습니다.</td><td><ul><li><b>공용 조각에 라벨 인자를 더함</b>: 부르는 세 자리를 함께 고쳐야 하고 다른 창의 글자는 바뀌지 않습니다.</li><li><b>'정확히' 를 남김</b>: 서버와 화면이 대소문자를 가리지 않아 사실과 다릅니다.</li></ul></td><td><code>provisioning/server-lifecycle.js</code></td></tr>
+<tr><td><b>Q8</b> (항목 8)</td><td>규칙은 두고 주석의 까닭을 지금 사실(카드 왼쪽 끝에 붙은 막힌 버튼의 말풍선)로 고칩니다.</td><td><ul><li><b>규칙을 걷음</b>: 상한 사유의 앞 글자가 카드에 잘립니다(실측 41px).</li></ul></td><td><code>setting.css</code> 의 <code>n-step-card</code> 주석</td></tr>
+<tr><td><b>Q9</b> (항목 9)</td><td>'항목을 고르면 설명이 표시됩니다.' 한 문장으로 바꿉니다.</td><td><ul><li><b>기기별로 두 문장</b>: 같은 사실을 두 벌 관리합니다.</li><li><b>문장을 없앰</b>: 빈 판이 무엇인지 알 수 없습니다.</li></ul></td><td><code>bios-setting-editor.html</code> 191행</td></tr>
+</tbody></table></div><div class="callout success">DESIGN.md 는 고치지 않습니다. 새 <code>n-</code> 클래스와 새 변형이 없습니다.</div>
+</div>
+</details>
+<details class="section" id="s4" open>
+<summary>§4. 하지 않는 것</summary>
+<div class="body">
+<div class="callout warn"><b>비 목표</b><ul><li>12-27 실기에서 본 뒤 정할 화면 항목(단계 페이지 ② 절).</li><li>다른 세션의 자리: 개요의 연결 행(HF72), [보관] 창의 초점(HF76), <code>form-submit.js</code> 와 <code>server-stream.js</code>(HF78).</li><li><code>docs/design-audit.md</code> 는 커밋 범위에 넣지 않습니다.</li></ul></div><h4>후속 후보로만 적는 것</h4><ul><li>개시 불가 사유가 여럿일 때 한 문단으로 이어지는 것(D-117).</li><li>공용 거절 창의 기본 제목.</li><li>360 폭 정의서 폼의 도움말 말풍선이 화면 오른쪽 밖으로 나가는 것.</li></ul><h4>같은 파일을 고치는 다른 단계</h4><p><code>WebExceptionHandler</code> 는 HF79(#202)도 고칩니다. 고치는 줄이 다릅니다. HF79 는 동시 수정 문장이고, HF80 은 <code>populate</code> 와 import 입니다.</p>
+</div>
+</details>
+<details class="section" id="s5" open>
+<summary>§5. 검증 계획</summary>
+<div class="body">
+<h4>단위와 통합 테스트</h4><ul class="check-list" data-storage="HF80-verify"><li><label><input type="checkbox" data-key="k1"> <span><code>AdviceExceptionMappingTest</code> 류: 도메인 404 화면의 모델 currentUser(로그인 있음, 비인증 null)</span></label></li><li><label><input type="checkbox" data-key="k2"> <span>드리프트 상세 처리 줄의 '-'</span></label></li><li><label><input type="checkbox" data-key="k3"> <span>전체 테스트 green</span></label></li></ul><h4>CP5 샌드박스 검증</h4><p>A1 ~ A9 는 항목 번호와 같습니다. 폭은 1440, 1024, 360(마우스), 360(터치), 390(터치)입니다.</p><div class="table-scroll"><table>
+<thead><tr><th>식별자</th><th>확인할 것</th></tr></thead>
+<tbody>
+<tr><td>A1</td><td>서버 상세 펌웨어 판과 진단 판의 '빈 구분선' 알림 (Q1)</td></tr>
+<tr><td>A2</td><td>360 폭 세부 단계 표의 사유 줄바꿈 (Q2)</td></tr>
+<tr><td>A3</td><td>수용 거절 창의 제목 (Q3)</td></tr>
+<tr><td>A4</td><td>오류 화면 옆 메뉴의 계정 구획 (Q4)</td></tr>
+<tr><td>A5</td><td>막힌 [프로비저닝 개시] 의 말풍선 (Q5)</td></tr>
+<tr><td>A6</td><td>드리프트 이력 처리 줄의 번호 칸 (Q6)</td></tr>
+<tr><td>A7</td><td>서버 영구 삭제 창의 라벨 (Q7)</td></tr>
+<tr><td>A8</td><td>단계 카드의 넘침 규칙 (Q8)</td></tr>
+<tr><td>A9</td><td>BIOS 세팅 템플릿 편집기의 도움말 자리 글 (Q9)</td></tr>
+<tr><td>B1</td><td>앞에 [정의서 할당] 이 서는 서버의 말풍선</td></tr>
+<tr><td>B2</td><td>다른 영구 삭제 창(정의서)의 라벨이 그대로인지</td></tr>
+<tr><td>B3</td><td>비인증 오류 화면</td></tr>
+<tr><td>B4</td><td>수용 창에서 틀린 자원명과 끊긴 통신</td></tr>
+<tr><td>C1</td><td>넓은 폭의 세부 단계 표와 다른 목록 카드가 바뀌지 않았는지</td></tr>
+<tr><td>C2</td><td>line-scan 이 다른 빈 구분선은 여전히 잡는지</td></tr>
+<tr><td>C3</td><td>copy-scan, overflow-scan 세 폭</td></tr>
+</tbody></table></div>
+</div>
+</details>
+<details class="section" id="s6" open>
+<summary>§6. Critical Files</summary>
+<div class="body">
+<div class="table-scroll"><table>
+<thead><tr><th>분류</th><th>파일</th><th>관련 Q</th></tr></thead>
+<tbody>
+<tr><td><span class="chip mod">수정</span></td><td><code>scripts/design-audit/lib.mjs</code></td><td>Q1</td></tr>
+<tr><td><span class="chip mod">수정</span></td><td><code>scripts/design-audit/README.md</code></td><td>Q1</td></tr>
+<tr><td><span class="chip mod">수정</span></td><td><code>static/provisioning/server.css</code></td><td>Q2, Q5</td></tr>
+<tr><td><span class="chip mod">수정</span></td><td><code>static/provisioning/setting.css</code></td><td>Q8</td></tr>
+<tr><td><span class="chip mod">수정</span></td><td><code>static/provisioning/server-lifecycle.js</code></td><td>Q7</td></tr>
+<tr><td><span class="chip mod">수정</span></td><td><code>static/maintenance/reconciliation/list.js</code></td><td>Q3</td></tr>
+<tr><td><span class="chip mod">수정</span></td><td><code>templates/maintenance/reconciliation/drift-detail.html</code></td><td>Q6</td></tr>
+<tr><td><span class="chip mod">수정</span></td><td><code>templates/provisioning/bios-setting-editor.html</code></td><td>Q9</td></tr>
+<tr><td><span class="chip mod">수정</span></td><td><code>global/exception/WebExceptionHandler.java</code></td><td>Q4</td></tr>
+<tr><td><span class="chip mod">수정</span></td><td><code>global/security/springsecurity/controller/CurrentUserModelAdvice.java</code></td><td>Q4</td></tr>
+<tr><td>테스트</td><td>관련 테스트</td><td>Q4, Q6</td></tr>
+</tbody></table></div><div class="callout"><b>배포 대기</b>: 없습니다(DDL, env, 서버 준비 없음).</div>
+</div>
+</details>
+  </main>
+</div>
+<script>
+  document.querySelectorAll('nav.toc a').forEach(a => {
+    a.addEventListener('click', e => {
+      const href = a.getAttribute('href');
+      if (!href || !href.startsWith('#')) return;
+      e.preventDefault();
+      const target = document.querySelector(href);
+      if (!target) return;
+      target.open = true;
+      window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - 108, behavior: 'smooth' });
+    });
+  });
+  document.getElementById('btn-expand').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = true));
+  document.getElementById('btn-collapse').addEventListener('click', () =>
+    document.querySelectorAll('details.section').forEach(d => d.open = false));
+  document.getElementById('filter').addEventListener('input', e => {
+    const q = e.target.value.trim().toLowerCase();
+    document.querySelectorAll('details.section').forEach(d => {
+      if (!q) { d.classList.remove('hidden'); return; }
+      if (d.textContent.toLowerCase().includes(q)) { d.classList.remove('hidden'); d.open = true; }
+      else d.classList.add('hidden');
+    });
+  });
+  document.querySelectorAll('ul.check-list').forEach(ul => {
+    const key = ul.dataset.storage;
+    const stored = JSON.parse(localStorage.getItem(key) || '{}');
+    ul.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      cb.checked = !!stored[cb.dataset.key];
+      cb.closest('label').classList.toggle('done', cb.checked);
+      cb.addEventListener('change', () => {
+        stored[cb.dataset.key] = cb.checked;
+        localStorage.setItem(key, JSON.stringify(stored));
+        cb.closest('label').classList.toggle('done', cb.checked);
+      });
+    });
+  });
+</script>
+</body>
+</html>

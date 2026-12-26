@@ -241,6 +241,8 @@
         });
     }
 
+    const ACCEPT_FAILED_TITLE = '내용 변경 수용 실패';
+
     function startAcceptHash(form) {
         const btn = form.querySelector('button[type=submit]');
         btn.disabled = true;
@@ -252,7 +254,7 @@
         }).then(res => {
             if (!res.ok) {
                 // R2-6 공용 파서 재사용 — raw JSON 노출 방지 (거절 사유를 정제된 문구로)
-                ErrorModal.fromResponse(res, {fallback: '수용을 시작하지 못했습니다.'});
+                ErrorModal.fromResponse(res, {title: ACCEPT_FAILED_TITLE, fallback: '수용을 시작하지 못했습니다.'});
                 btn.disabled = false;
                 return null;
             }
@@ -263,7 +265,7 @@
             btn.textContent = '지문 재계산 중…';
             UiUtil.toast('내용 수용 작업을 시작했습니다. 완료되면 알립니다.');
         }).catch(() => {
-            ErrorModal.show({message: '서버와 통신할 수 없습니다.', status: 0});
+            ErrorModal.show({title: ACCEPT_FAILED_TITLE, message: '서버와 통신할 수 없습니다.', status: 0});
             btn.disabled = false;
         });
     }
