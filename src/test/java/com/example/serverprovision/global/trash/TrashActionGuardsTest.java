@@ -30,14 +30,14 @@ class TrashActionGuardsTest {
     void guardedTypes() {
         assertThat(guards.blockReason(ResourceType.BIOS_BUNDLE, ADMIN)).isEmpty();
         assertThat(guards.blockReason(ResourceType.BIOS_BUNDLE, USER))
-                .contains("BIOS 펌웨어는 관리자만 등록하거나 바꿀 수 있습니다.");
+                .contains("휴지통의 BIOS 펌웨어는 관리자만 처리할 수 있습니다.");
         assertThat(guards.blockReason(ResourceType.BOARD_MODEL, USER))
-                .contains("메인보드는 관리자만 등록하거나 바꿀 수 있습니다.");
+                .contains("휴지통의 메인보드는 관리자만 처리할 수 있습니다.");
 
         assertThatCode(() -> guards.assertAllowed(ResourceType.BIOS_BUNDLE, ADMIN)).doesNotThrowAnyException();
         assertThatThrownBy(() -> guards.assertAllowed(ResourceType.BIOS_BUNDLE, USER))
                 .isInstanceOf(BiosAccessDeniedException.class)
-                .hasMessage("BIOS 펌웨어는 관리자만 등록하거나 바꿀 수 있습니다.");
+                .hasMessage("휴지통의 BIOS 펌웨어는 관리자만 처리할 수 있습니다.");
         assertThatThrownBy(() -> guards.assertAllowed(ResourceType.BOARD_MODEL, USER))
                 .isInstanceOf(BoardAccessDeniedException.class);
     }

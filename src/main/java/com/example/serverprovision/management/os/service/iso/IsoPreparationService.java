@@ -1,5 +1,6 @@
 package com.example.serverprovision.management.os.service.iso;
 
+import com.example.serverprovision.global.util.FileTree;
 import com.example.serverprovision.management.os.exception.ExtractionFailedException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -9,7 +10,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 
 /**
@@ -144,44 +144,56 @@ public class IsoPreparationService {
 
 	private PreparedIsoPath mountIso(Path isoFile) throws IOException, InterruptedException {
 		Path mountDir = Files.createTempDirectory("iso_mount_");
-		log.info("[IsoPreparationService] loop 마운트 시도. iso={}, mountDir={}", isoFile, mountDir);
-
-		Process proc = new ProcessBuilder("mount", "-o", "loop,ro", isoFile.toString(), mountDir.toString())
-				.redirectErrorStream(true)
-				.start();
-		int exitCode = proc.waitFor();
-
-		if (exitCode != 0) {
-			String stderr = new String(proc.getInputStream().readAllBytes()).trim();
-			Files.deleteIfExists(mountDir);
-			throw new IOException("mount 실패 (exit=" + exitCode + "): " + stderr);
+		boolean mounted = false;
+		try {
+			log.info("[IsoPreparationService] loop 마운트 시도. iso={}, mountDir={}", isoFile, mountDir);
+			Process proc = new ProcessBuilder("mount", "-o", "loop,ro", isoFile.toString(), mountDir.toString())
+					.redirectErrorStream(true)
+					.start();
+			int exitCode = proc.waitFor();
+			if (exitCode != 0) {
+				String stderr = new String(proc.getInputStream().readAllBytes()).trim();
+				throw new IOException("mount 실패 (exit=" + exitCode + "): " + stderr);
+			}
+			mounted = true;
+			log.info("[IsoPreparationService] loop 마운트 성공. mountDir={}", mountDir);
+			return new PreparedIsoPath(mountDir.toString(), () -> unmountAndClean(mountDir));
+		} finally {
+			if (!mounted) {
+				deleteTempDirectory(mountDir);
+			}
 		}
-
-		log.info("[IsoPreparationService] loop 마운트 성공. mountDir={}", mountDir);
-		return new PreparedIsoPath(mountDir.toString(), () -> unmountAndClean(mountDir));
 	}
 
 	private PreparedIsoPath extractIso(Path isoFile) {
 		try {
-			Path extractDir = Files.createTempDirectory("iso_extract_");
+			return extractToTempDirectory(isoFile);
+		} catch (IOException e) {
+			throw new ExtractionFailedException("ISO 압축을 풀지 못했습니다: " + isoFile, e);
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+			throw new ExtractionFailedException("ISO 압축 풀기가 중단되었습니다: " + isoFile, e);
+		}
+	}
+
+	/** 임시 폴더에 ISO 를 푼다. 풀지 못하고 끝나면 어떤 까닭이든 그 폴더를 지운다. */
+	private PreparedIsoPath extractToTempDirectory(Path isoFile) throws IOException, InterruptedException {
+		Path extractDir = Files.createTempDirectory("iso_extract_");
+		boolean extracted = false;
+		try {
 			log.info("[IsoPreparationService] ISO 압축 해제 시도. iso={}, extractDir={}", isoFile, extractDir);
-
-			boolean extracted = runExtract7z(isoFile, extractDir)
-					|| runExtractBsdtar(isoFile, extractDir);
-
+			extracted = runExtract7z(isoFile, extractDir) || runExtractBsdtar(isoFile, extractDir);
 			if (!extracted) {
-				deleteDirectory(extractDir);
 				throw new ExtractionFailedException(
 						"ISO 파일을 열 수 없습니다: " + isoFile + ". 마운트 권한과 7z 또는 bsdtar 설치 상태를 확인해야 합니다."
 				);
 			}
-
 			log.info("[IsoPreparationService] ISO 압축 해제 성공. extractDir={}", extractDir);
-			return new PreparedIsoPath(extractDir.toString(), () -> deleteDirectory(extractDir));
-
-		} catch (IOException | InterruptedException e) {
-			throw new ExtractionFailedException(
-					"ISO 압축을 풀지 못했습니다: " + isoFile, e);
+			return new PreparedIsoPath(extractDir.toString(), () -> deleteTempDirectory(extractDir));
+		} finally {
+			if (!extracted) {
+				deleteTempDirectory(extractDir);
+			}
 		}
 	}
 
@@ -244,22 +256,17 @@ public class IsoPreparationService {
 		} catch (Exception e) {
 			log.warn("[IsoPreparationService] 마운트 해제 실패. mountDir={}, 원인={}", mountDir, e.getMessage());
 		} finally {
-			deleteDirectory(mountDir);
+			deleteTempDirectory(mountDir);
 		}
 	}
 
-	private void deleteDirectory(Path dir) {
-		if (dir == null || !Files.exists(dir)) return;
-		try (var paths = Files.walk(dir)) {
-			paths.sorted(Comparator.reverseOrder()).forEach(p -> {
-				try {
-					Files.delete(p);
-				} catch (IOException e) {
-					log.warn("[IsoPreparationService] 파일 삭제 실패. path={}", p);
-				}
-			});
+	/** 임시 폴더를 지운다. 지우지 못해도 추출 결과는 그대로 쓰므로 예외 대신 경고를 한 번 남긴다. */
+	private void deleteTempDirectory(Path dir) {
+		try {
+			FileTree.delete(dir);
 		} catch (IOException e) {
-			log.warn("[IsoPreparationService] 임시 디렉토리 삭제 실패. dir={}, 원인={}", dir, e.getMessage());
+			log.warn("[IsoPreparationService] 임시 폴더 삭제 실패. dir={}, 원인={}: {}",
+					dir, e.getClass().getSimpleName(), e.getMessage());
 		}
 	}
 }

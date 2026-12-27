@@ -470,9 +470,19 @@ class GuestServerCommandServiceTest {
         given(guestServerRepository.existsById(id)).willReturn(true);
         given(provisioningProgressRepository.findByGuestServer_Id(id)).willReturn(Optional.of(progress));
 
-        service.markFailedManually(id);
+        var logger = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(GuestServerCommandService.class);
+        var lines = new ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>();
+        lines.start();
+        logger.addAppender(lines);
+        try {
+            service.markFailedManually(id);
+        } finally {
+            logger.detachAppender(lines);
+        }
 
         assertThat(progress.isFailed()).isTrue();
+        assertThat(lines.list).extracting(ch.qos.logback.classic.spi.ILoggingEvent::getFormattedMessage)
+                .containsExactly("[provisioning] " + id + " — 운영자 수동 실패 전환 : step=OS_INSTALLING");
         verify(phaseHalter).halt(server, progress,
                 com.example.serverprovision.execution.engine.phase.PhaseHaltCause.OPERATOR_FAILED, progress.getFailedAt());
     }

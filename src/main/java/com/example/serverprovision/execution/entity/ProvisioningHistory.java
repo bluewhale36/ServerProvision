@@ -285,6 +285,13 @@ public class ProvisioningHistory extends BaseTimeEntity {
         return items.isEmpty() ? null : String.join(" · ", items);
     }
 
+    private static final java.util.regex.Pattern AGENT_REASON_CODE = java.util.regex.Pattern.compile("[A-Z0-9_]{1,40}");
+
+    /** 진단 환경이 실패 보고에 실은 사유 코드. 게스트가 보낸 값이라 코드 꼴일 때만 돌려주어 로그에 그대로 적을 수 있게 한다. */
+    public java.util.Optional<String> agentFailureReason() {
+        return java.util.Optional.ofNullable(extractMeta("reason")).filter(r -> AGENT_REASON_CODE.matcher(r).matches());
+    }
+
     /** 사람이 읽을 상세 — 사유만으로는 부족한 맥락(목표 버전 · 확인값 등). */
     public String flashDetail() {
         return extractMeta("detail");

@@ -146,8 +146,8 @@ public class AgentReportService {
             }
             // 가드가 미실패·미종단을 이미 보장하므로 markFailed 는 곧바로 안전하다.
             progress.markFailed(now);
-            log.warn("게스트 실패 보고 — 실패 신호 기록 : guestServerId={}, step={}",
-                    server.getId(), step.getStepCode());
+            log.warn("게스트 실패 보고 — 실패 신호 기록 : guestServerId={}, step={}, reason={}",
+                    server.getId(), step.getStepCode(), step.agentFailureReason().orElse("-"));
         }
         if (closed && result == ProvisioningStatus.SUCCEEDED) {
             // phase 소비 위임(E1-2) — 접수 창구의 분기 증식 대신 실행기 훅(DEC-6 확장 자리).

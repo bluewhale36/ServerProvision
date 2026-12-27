@@ -8,6 +8,7 @@ import com.example.serverprovision.execution.enums.ProvisioningPhaseStep;
 import com.example.serverprovision.execution.enums.ProvisioningStatus;
 import com.example.serverprovision.execution.repository.ProvisioningHistoryRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
@@ -19,6 +20,7 @@ import java.util.Optional;
  * 코드다. 에이전트도 같은 코드 문자열을 쓴다(TOOL_MISSING · CREATE_REJECTED — agent.sh 계약 주석 참조).
  * 보류(PENDING)와 실패(FAILED)를 구분한다 — 보류는 정의서 수정 · 축 도입으로 저절로 풀리는 상태다.
  */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class RaidLedger {
@@ -54,8 +56,11 @@ public class RaidLedger {
      */
     public void failInstant(GuestServer server, ProvisioningProgress progress, ProvisioningPhaseStep stepCode,
                             String reason, String detail, LocalDateTime now) {
-        recorder.recordInstant(server, stepCode, ProvisioningStatus.FAILED, reasonJson(reason, detail), now);
+        String cause = reasonJson(reason, detail);
+        recorder.recordInstant(server, stepCode, ProvisioningStatus.FAILED, cause, now);
         progress.markFailed(now);
+        // 사유에는 게스트가 보고한 글자가 섞인다. 줄바꿈이 이스케이프된 JSON 을 적어 로그가 한 줄을 넘지 않게 한다.
+        log.warn("[raid] {} — 실패 전환 : step={}, {}", server.getId(), stepCode, cause);
     }
 
     /**

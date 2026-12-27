@@ -24,11 +24,13 @@ import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.util.StringUtils;
 
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
@@ -50,8 +52,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WebMvcTest(controllers = TrashController.class)
 class TrashControllerRoleGuardFlowTest {
 
-    private static final String BOARD_DENIED = "메인보드는 관리자만 등록하거나 바꿀 수 있습니다.";
-    private static final String BIOS_DENIED = "BIOS 펌웨어는 관리자만 등록하거나 바꿀 수 있습니다.";
+    private static final String BOARD_DENIED = "휴지통의 메인보드는 관리자만 처리할 수 있습니다.";
+    private static final String BIOS_DENIED = "휴지통의 BIOS 펌웨어는 관리자만 처리할 수 있습니다.";
 
     @Autowired MockMvc mvc;
     @MockitoBean UserPurgeService userPurgeService;
@@ -79,14 +81,15 @@ class TrashControllerRoleGuardFlowTest {
 
     @Test
     @WithMockUser(roles = "USER")
-    @DisplayName("사용자 등급: 메인보드 행의 [복구], 연장, [영구 삭제] 가 비활성이고 등급 사유는 표 위 안내 띠가 한 번만 말한다")
+    @DisplayName("사용자 등급: 메인보드 행의 [복구], 연장, [영구 삭제] 가 비활성이고, 등급 사유가 표 위 띠와 세 버튼의 말풍선에 있다. 터치 기기의 아래 글자는 끈다")
     void user_rowBlocked() throws Exception {
         givenTrashedBoard();
 
         mvc.perform(get("/maintenance/trash"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("<div class=\"n-alert n-alert-info\" role=\"status\">" + BOARD_DENIED + "</div>")))
-                .andExpect(content().string(not(containsString("data-tooltip=\"" + BOARD_DENIED + "\""))))
+                .andExpect(result -> assertThat(StringUtils.countOccurrencesOf(result.getResponse().getContentAsString(),
+                        "data-tooltip=\"" + BOARD_DENIED + "\" data-tooltip-touch=\"off\"")).isEqualTo(3))
                 .andExpect(content().string(containsString("disabled=\"disabled\">복구</button>")))
                 .andExpect(content().string(containsString("disabled=\"disabled\">영구 삭제</button>")))
                 .andExpect(content().string(not(containsString("이 자원 종류는 보존 기간을 연장할 수 없습니다."))));
@@ -102,7 +105,8 @@ class TrashControllerRoleGuardFlowTest {
                 .andExpect(status().isOk())
                 .andExpect(content().string(not(containsString(BOARD_DENIED))))
                 .andExpect(content().string(not(containsString("disabled=\"disabled\">복구</button>"))))
-                .andExpect(content().string(containsString("data-tooltip=\"이 자원 종류는 보존 기간을 연장할 수 없습니다.\"")));
+                .andExpect(content().string(containsString("data-tooltip=\"이 자원 종류는 보존 기간을 연장할 수 없습니다.\"")))
+                .andExpect(content().string(not(containsString("data-tooltip-touch"))));
     }
 
     @Test
