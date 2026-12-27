@@ -91,7 +91,7 @@ public class TrashController {
 		items.sort(Comparator.comparing(TrashItemResponse::trashedAt, Comparator.nullsLast(Comparator.reverseOrder())));
 
 		model.addAttribute("trashItems", items);
-		// 등급이 모자라 막힌 행의 사유는 행마다 되풀이하지 않고 표 위에서 한 번만 말한다. 자원 종류마다 문장이 다르면 문장마다 한 번이다.
+		// 등급이 모자라 막힌 행의 사유를 표 위의 띠로도 보인다. 터치 기기에는 말풍선이 없다. 자원 종류마다 문장이 다르면 문장마다 한 번이다.
 		model.addAttribute("permissionNotices", items.stream()
 				.map(TrashItemResponse::permissionBlock).filter(Objects::nonNull).distinct().toList());
 		return "maintenance/trash/list";

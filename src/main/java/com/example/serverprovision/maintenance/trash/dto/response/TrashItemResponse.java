@@ -37,7 +37,7 @@ import java.time.Instant;
  * @param driftId            MK4-5-1 — 이 자원의 열린 '휴지통 자원 소실' 문제 번호 (없으면 null).
  *                           <b>차단 판정에는 쓰지 않는다</b> — 막는 근거는 파일시스템이고, 이 값은 "어디를 눌러 보면 되는가"
  *                           만 답한다. 그래서 null 이어도 차단은 유지되고 안내만 다음 점검을 가리킨다.
- * @param permissionBlock    등급이 모자라 이 행을 다룰 수 없는 사유. 서버 가드와 같은 판정이고, 없으면 null 이다. 화면은 표 위에서 한 번만 보인다.
+ * @param permissionBlock    등급이 모자라 이 행을 다룰 수 없는 사유. 서버 가드와 같은 판정이고, 없으면 null 이다. 이 행의 다른 사유보다 먼저 보인다.
  */
 public record TrashItemResponse(
 		ResourceType resourceType,
@@ -65,7 +65,7 @@ public record TrashItemResponse(
 
 	private static final String EXTEND_UNSUPPORTED = "이 자원 종류는 보존 기간을 연장할 수 없습니다.";
 
-	/** 등급이 모자라 이 행의 동작이 모두 막혔는가. 그 사유는 표 위에서 한 번만 말한다. */
+	/** 등급이 모자라 이 행의 동작이 모두 막혔는가. 표 위의 띠가 같은 사유를 말하므로 터치 기기의 버튼 아래 글자는 끈다. */
 	public boolean permissionBlocked() {
 		return permissionBlock != null;
 	}
@@ -74,27 +74,33 @@ public record TrashItemResponse(
 		return permissionBlocked() || restoreBlock != null;
 	}
 
-	/** 복구 버튼 곁에 보일 이 행만의 사유. 등급으로 막힌 행과 막히지 않은 행은 null 이다. */
-	public String restoreOwnReason() {
-		return permissionBlocked() || restoreBlock == null ? null : restoreBlock.getGuidance();
+	/** 복구 버튼의 비활성 사유. 막히지 않았으면 null 이다. */
+	public String restoreReason() {
+		if (permissionBlocked()) {
+			return permissionBlock;
+		}
+		return restoreBlock == null ? null : restoreBlock.getGuidance();
 	}
 
 	public boolean extendDisabled() {
 		return permissionBlocked() || !ttlExtendable;
 	}
 
-	/** 보존 기간 연장 버튼 곁에 보일 이 행만의 사유. */
-	public String extendOwnReason() {
-		return permissionBlocked() || ttlExtendable ? null : EXTEND_UNSUPPORTED;
+	/** 보존 기간 연장 버튼의 비활성 사유. 막히지 않았으면 null 이다. */
+	public String extendReason() {
+		if (permissionBlocked()) {
+			return permissionBlock;
+		}
+		return ttlExtendable ? null : EXTEND_UNSUPPORTED;
 	}
 
 	public boolean purgeDisabled() {
 		return permissionBlocked() || purgeBlockReason != null;
 	}
 
-	/** 영구 삭제와 유령 기록 정리 버튼 곁에 보일 이 행만의 사유. 참조가 남은 메인보드와 BIOS 펌웨어가 여기에 든다. */
-	public String purgeOwnReason() {
-		return permissionBlocked() ? null : purgeBlockReason;
+	/** 영구 삭제와 유령 기록 정리 버튼의 비활성 사유. 참조가 남은 메인보드와 BIOS 펌웨어가 여기에 든다. */
+	public String purgeReason() {
+		return permissionBlocked() ? permissionBlock : purgeBlockReason;
 	}
 
 	/**
