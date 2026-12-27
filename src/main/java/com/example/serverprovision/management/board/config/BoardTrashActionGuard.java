@@ -21,11 +21,11 @@ public class BoardTrashActionGuard implements TrashActionGuard {
 
     @Override
     public Optional<String> blockReason(Collection<Role> roles) {
-        return BoardAction.EDIT.blockReason(roles);
+        return BoardAction.TRASH_MANAGE.blockReason(roles);
     }
 
     @Override
     public RuntimeException denied() {
-        return new BoardAccessDeniedException(BoardAction.EDIT);
+        return new BoardAccessDeniedException(BoardAction.TRASH_MANAGE);
     }
 }

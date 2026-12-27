@@ -21,11 +21,11 @@ public class BiosTrashActionGuard implements TrashActionGuard {
 
     @Override
     public Optional<String> blockReason(Collection<Role> roles) {
-        return BiosAction.EDIT.blockReason(roles);
+        return BiosAction.TRASH_MANAGE.blockReason(roles);
     }
 
     @Override
     public RuntimeException denied() {
-        return new BiosAccessDeniedException(BiosAction.EDIT);
+        return new BiosAccessDeniedException(BiosAction.TRASH_MANAGE);
     }
 }
