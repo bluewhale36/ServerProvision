@@ -87,10 +87,10 @@ public class PollFlashTaskStep implements FlashStep {
         if (state.isTerminal()) {
             // 굽기가 끝났으니 파일을 더 열어 둘 이유가 없다(CP5 F-3).
             tokenRegistry.revoke(context.server().getId(), axis);
-            ledger.close(row, state.getTerminalStatus(), state.getReasonCode(),
-                    state.getUserDetail(), context.now());
             if (state.getTerminalStatus() == ProvisioningStatus.FAILED) {
-                context.progress().markFailed(context.now());
+                ledger.failFlash(row, context.progress(), state.getReasonCode(), state.getUserDetail(), context.now());
+            } else {
+                ledger.close(row, state.getTerminalStatus(), state.getReasonCode(), state.getUserDetail(), context.now());
             }
             return;
         }

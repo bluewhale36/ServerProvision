@@ -4,8 +4,10 @@ import com.example.serverprovision.execution.engine.ProvisioningHistoryRecorder;
 import com.example.serverprovision.execution.entity.GuestServer;
 import com.example.serverprovision.execution.entity.ProvisioningHistory;
 import com.example.serverprovision.execution.entity.ProvisioningProgress;
+import com.example.serverprovision.execution.enums.ProvisioningPhaseStep;
 import com.example.serverprovision.execution.enums.ProvisioningStatus;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
@@ -23,6 +25,7 @@ import java.util.stream.Collectors;
  * 네트워크를 볼지, 주소가 어긋난 원인을 급히 찾을지가 사유마다 갈린다. 어휘를 뭉치면 원장을 읽고도
  * 어디부터 봐야 할지 알 수 없다.</p>
  */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class FlashLedger {
@@ -143,7 +146,7 @@ public class FlashLedger {
     public void failFlash(ProvisioningHistory row, ProvisioningProgress progress, String reason,
                           String detail, LocalDateTime now) {
         close(row, ProvisioningStatus.FAILED, reason, detail, now);
-        progress.markFailed(now);
+        markFailed(row.getGuestServer(), progress, row.getStepCode(), reason, detail, now);
     }
 
     /**
@@ -154,7 +157,7 @@ public class FlashLedger {
                              String reason, String detail, LocalDateTime now) {
         recorder.recordInstant(server, progress.getCurrentStep(), ProvisioningStatus.FAILED,
                 ProvisioningHistory.flashOutcomeMeta(reason, detail), now);
-        progress.markFailed(now);
+        markFailed(server, progress, progress.getCurrentStep(), reason, detail, now);
     }
 
     /** 커서 자리에 실패를 적으면서 그 실패가 닫은 대기를 함께 적는다. 같은 사유가 여러 대기에서 나는 실패에 쓴다. */
@@ -162,7 +165,7 @@ public class FlashLedger {
                          String reason, String detail, LocalDateTime now) {
         recorder.recordInstant(server, progress.getCurrentStep(), ProvisioningStatus.FAILED,
                 ProvisioningHistory.flashOutcomeMeta(reason, detail, closedWait), now);
-        progress.markFailed(now);
+        markFailed(server, progress, progress.getCurrentStep(), reason, detail, now);
     }
 
     /** 그 축 자리에 실패를 적는다. */
@@ -170,7 +173,14 @@ public class FlashLedger {
                          String reason, String detail, LocalDateTime now) {
         recorder.recordInstant(server, axis.getStep(), ProvisioningStatus.FAILED,
                 ProvisioningHistory.flashOutcomeMeta(reason, detail), now);
+        markFailed(server, progress, axis.getStep(), reason, detail, now);
+    }
+
+    /** 펌웨어 업데이트의 실패 전환이 모두 지나는 자리. 앱 로그만 보는 사람도 어느 단계가 왜 멈췄는지 알도록 여기서 한 줄을 남긴다. */
+    private void markFailed(GuestServer server, ProvisioningProgress progress, ProvisioningPhaseStep step,
+                            String reason, String detail, LocalDateTime now) {
         progress.markFailed(now);
+        log.warn("[flash] {} — 실패 전환 : step={}, reason={}, detail={}", server.getId(), step, reason, detail);
     }
 
     /** 굽기 기록이 아닌 행에 적혔을 때 이어 갈 수 있는 사유. 굽기 전이나 다 구운 뒤에 그 자리에서 적는 행의 것이다. */

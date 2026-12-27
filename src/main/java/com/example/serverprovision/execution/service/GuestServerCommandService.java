@@ -20,6 +20,7 @@ import com.example.serverprovision.execution.repository.GuestServerRepository;
 import com.example.serverprovision.execution.repository.ProvisioningProgressRepository;
 import com.example.serverprovision.global.exception.TypedNameMismatchException;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,6 +41,7 @@ import java.util.UUID;
  */
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class GuestServerCommandService {
 
     private final GuestServerRepository guestServerRepository;
@@ -199,6 +201,7 @@ public class GuestServerCommandService {
                 ProvisioningStatus.FAILED, ProvisioningHistory.OPERATOR_ORIGIN_META, now);
         // phase 뒷정리(E4-1-a-3 CP5 F-1) — 열린 원장 행과 토큰을 지금 닫는다. 실패 뒤에는 게스트의 종료 보고를 받지 않는다.
         phaseHalter.halt(server, progress, PhaseHaltCause.OPERATOR_FAILED, now);
+        log.warn("[provisioning] {} — {} : step={}", id, PhaseHaltCause.OPERATOR_FAILED.detail(), progress.getCurrentStep());
         publishChanged(id);
     }
 
