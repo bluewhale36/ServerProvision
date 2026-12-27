@@ -6,9 +6,9 @@ dev 에 병합됐지만 아직 운영에 적용하지 않은, 사람이 손으�
 
 | 환경 | 커밋 | 일자 | 비고 |
 |---|---|---|---|
-| 운영 (spv-01) | `9f1783d` | 2026-12-26 | 수정 창 2 의 나머지 단계(HF62 ~ HF80)와 BMC 를 굽는 중의 단절 문장 수정(PR #190) 포함. 진행 중인 서버가 0 인 것과 점검 SQL 셋(HF67 둘, HF72)이 0 행인 것을 확인하고, 사본 DB 에서 DDL 을 두 번, DML 을 두 번 예행한 뒤 `ddl/HF79_lifecycle_lock_version.sql` 을 적용했다(잠금 열 7개, 드리프트 인덱스는 운영에 없어서 새로 만들었다). jar 를 바꿔 16:13:10 에 재기동했고(기동 16.6 초, 오류 0) 이어 `sql/HF79_board_support_changed_by.sql`(7 행)을 적용했다. 게스트 서버를 가리키는 외래 키는 모두 CASCADE 임을 읽기 전용으로 확인했다. 백업은 서버의 `/root/spv-backup-20261226-1612/`, 옛 jar 는 `serverprovision.jar.bak-20261226-1612` 다. 잠금 열은 옛 jar 도 그대로 두고 돌 수 있어 jar 만 되돌려도 된다. 직전 배포는 2026-12-22 의 `3955dbb` 다(HF53 ~ HF61, U13, S27. U13 의 DDL 둘과 HF57 의 DML, 환경 파일의 `PXE_TFTP_ROOT`) |
+| 운영 (spv-01) | `d6efdad` | 2026-12-27 | 2026-12-27 실기 확인 중에 고친 셋 포함: RHEL 8 계열 ISO 를 추출한 뒤 임시 폴더가 남던 것(PR #214), 서버를 실패로 닫을 때 앱 로그에 줄이 남지 않던 것(PR #213), 휴지통에서 등급으로 막힌 버튼의 사유 문장과 말풍선(PR #215). DDL, DML, 환경 변수 변경이 없어 jar 만 바꿨다. 진행 중인 서버가 0 인 것을 확인하고 16:20:18 에 앱을 멈춰 jar 를 바꾼 뒤 재기동했다(기동 16.5 초, 오류 0). jar 는 102,574,295 바이트, sha256 앞 `7f2c7fa5974cd148` 이다. 백업은 서버의 `/root/spv-backup-20261227-1620/`, 옛 jar 는 `serverprovision.jar.bak-20261227-1620` 다. 스키마 변경이 없어 jar 만 되돌려도 된다. 배포 뒤에 화면에서 볼 것: Rocky 8.10 ISO 의 [추출] 뒤 임시 폴더가 남지 않는지, 서버를 실패로 닫을 때 앱 로그 한 줄, 사용자 등급의 휴지통 BIOS 와 메인보드 행 버튼의 말풍선. 직전 배포는 2026-12-26 의 `9f1783d` 다(HF62 ~ HF80, PR #190, `ddl/HF79_lifecycle_lock_version.sql` 과 `sql/HF79_board_support_changed_by.sql`) |
 | 스테이징 VM | `2dc689e` | 2026-09-17 | 16차 재배포. 이후 VM 이 꺼져 있다(2026-09-23 확인) |
-| `main` 브랜치 | 2026-12-12 의 release 병합 | 2026-12-12 | 운영 배포본(`3941006`)에 배포 기록을 더한 dev 를 병합했다. 직전 갱신은 2026-12-11 의 release 병합(`c9d9fef`) |
+| `main` 브랜치 | 2026-12-27 의 release 병합 | 2026-12-27 | 운영 배포본(`d6efdad`)에 배포 기록을 더한 dev 를 병합했다. 직전 갱신은 2026-12-26 의 release 병합(`36bbbd6`, 4차와 5차 배포분) |
 
 운영에 배포하면 이 표의 커밋과 일자를 바꾼다.
 
@@ -17,7 +17,7 @@ dev 에 병합됐지만 아직 운영에 적용하지 않은, 사람이 손으�
 항목 파일은 `pending/<단계 코드>.md` 이다. 등록을 빠뜨린 항목은 아래 비교로 찾는다. 결과에 나온 파일이 `pending/` 의 어느 항목에도 없으면 그 단계에 항목 파일을 만든다.
 
 ```bash
-git diff --name-status 9f1783d origin/dev -- ddl/ sql/ src/main/resources/application.properties
+git diff --name-status d6efdad origin/dev -- ddl/ sql/ src/main/resources/application.properties
 ```
 
 ## 대기 목록
