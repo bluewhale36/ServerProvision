@@ -75,7 +75,6 @@ public class FlashAxisStep implements FlashStep {
             // 실패의 사유는 표 밖의 실패 띠에도 그대로 나간다. 띠에는 펌웨어 이름이 없으므로 문장이 어느 펌웨어인지 말하게 한다.
             ledger.failAxis(context.server(), context.progress(), axis, FlashLedger.RESOLVE_BLOCKED,
                     decided.failureSentence(axis.label()), context.now());
-            log.warn("[flash] {} — {} 굽기 불가, 실패 전환 : {}", context.server().getId(), axis.label(), decided.reason());
             return;
         }
         // 건너뛴 줄은 표의 앞 칸이 어느 펌웨어를 건너뛰었는지 이미 말한다. 사유에는 원인만 적는다.
