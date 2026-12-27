@@ -1,23 +1,17 @@
 package com.example.serverprovision.execution.installtree.service;
 
 import com.example.serverprovision.execution.installtree.config.InstallTreeProperties;
+import com.example.serverprovision.global.util.FileTree;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
 import java.nio.file.DirectoryStream;
-import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
-import java.nio.file.attribute.BasicFileAttributes;
-import java.nio.file.attribute.PosixFileAttributeView;
-import java.nio.file.attribute.PosixFilePermission;
-import java.util.EnumSet;
-import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
@@ -54,7 +48,7 @@ public class InstallTreeStore {
         if (Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
             delete(retire(target));
         }
-        ensureOwnerWritable(staging);
+        FileTree.ensureOwnerWritable(staging);
         return Files.move(staging, target, StandardCopyOption.ATOMIC_MOVE);
     }
 
@@ -62,42 +56,19 @@ public class InstallTreeStore {
     public Path retire(Path tree) throws IOException {
         Path graveyard = Files.createDirectories(root().resolve(STAGING)).resolve("retired-" + UUID.randomUUID());
         if (!Files.isSymbolicLink(tree)) {
-            ensureOwnerWritable(tree);
+            FileTree.ensureOwnerWritable(tree);
         }
         return Files.move(tree, graveyard, StandardCopyOption.ATOMIC_MOVE);
     }
 
     /**
-     * 트리 재귀 삭제. 심볼릭 링크는 따라가지 않고 링크만 지운다(HF6 {@code PurgeExecutorImpl.deleteRecursively} 선례).
-     * ISO 에서 풀린 디렉터리는 읽기 전용(0555)인 경우가 많아, 들어가기 전에 소유자 쓰기 권한을 준다.
+     * 트리를 안의 것까지 지운다. 읽기 전용으로 풀린 폴더와 심볼릭 링크는 {@link FileTree#delete} 가 다룬다.
      *
      * @return 다 지웠으면(또는 원래 없으면) 참. 실패는 WARN 으로 남긴다
      */
     public boolean delete(Path target) {
-        if (!Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
-            return true;
-        }
         try {
-            Files.walkFileTree(target, new SimpleFileVisitor<>() {
-                @Override
-                public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) throws IOException {
-                    ensureOwnerWritable(dir);
-                    return FileVisitResult.CONTINUE;
-                }
-
-                @Override
-                public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
-                    Files.delete(file);
-                    return FileVisitResult.CONTINUE;
-                }
-
-                @Override
-                public FileVisitResult postVisitDirectory(Path dir, IOException exc) throws IOException {
-                    if (exc != null) throw exc;
-                    Files.delete(dir);
-                    return FileVisitResult.CONTINUE;
-                }
-            });
+            FileTree.delete(target);
             return true;
         } catch (IOException e) {
             log.warn("[install-tree] 삭제 실패. path={}, cause={}: {}", target, e.getClass().getSimpleName(), e.getMessage());
@@ -136,18 +107,5 @@ public class InstallTreeStore {
     private Path root() {
         return properties.treeRootPath()
                 .orElseThrow(() -> new IllegalStateException("provision.install-tree.root 미설정 상태에서 작업 트리 저장소를 쓸 수 없다"));
-    }
-
-    private static void ensureOwnerWritable(Path dir) throws IOException {
-        PosixFileAttributeView view = Files.getFileAttributeView(dir, PosixFileAttributeView.class);
-        if (view == null) {
-            return;
-        }
-        Set<PosixFilePermission> perms = EnumSet.noneOf(PosixFilePermission.class);
-        perms.addAll(view.readAttributes().permissions());
-        if (perms.add(PosixFilePermission.OWNER_WRITE) | perms.add(PosixFilePermission.OWNER_EXECUTE)
-                | perms.add(PosixFilePermission.OWNER_READ)) {
-            view.setPermissions(perms);
-        }
     }
 }
